@@ -3774,8 +3774,8 @@ class LanternStore(app: Application) : AndroidViewModel(app) {
         if (bookId in restoringIds) return
         restoringIds = restoringIds + bookId
         RestoreScheduler.resume(getApplication(), jobNamespace, bookId)
-        val workId = RestoreScheduler.enqueue(getApplication(), jobNamespace, owner, bookId, keepOffline = true)
         viewModelScope.launch(Dispatchers.IO) {
+            val workId = RestoreScheduler.enqueue(getApplication(), jobNamespace, owner, bookId, keepOffline = true)
             RestoreScheduler.await(getApplication(), jobNamespace, bookId, workId)
             val updated = BookRecords.read(profiles.file(jobNamespace, "library.json"))
                 .firstOrNull { it.id == bookId }

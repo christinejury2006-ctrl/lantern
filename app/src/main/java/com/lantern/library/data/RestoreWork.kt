@@ -81,10 +81,40 @@ object RestoreJobs {
 }
 
 object RestoreScheduler {
-    fun enqueue(context: Context, namespace: String, accountId: String, bookId: String, keepOffline: Boolean = true): UUID? {
+    suspend fun enqueue(
+        context: Context,
+        namespace: String,
+        accountId: String,
+        bookId: String,
+        keepOffline: Boolean = true
+    ): UUID? = withContext(Dispatchers.IO) {
         if (!Profiles.isValidNamespace(namespace) || namespace == Profiles.GUEST ||
             accountId.isBlank() || bookId.isBlank()
-        ) return null
+        ) return@withContext null
+
+        val workManager = WorkManager.getInstance(context)
+        val uniqueName = RestoreJobs.name(namespace, bookId)
+        val existing = runCatching { workManager.getWorkInfosForUniqueWork(uniqueName).get() }
+            .getOrDefault(emptyList())
+        val unfinished = existing.filterNot { it.state.isFinished }
+
+        // Join an already queued request instead of appending another download every time the
+        // reader opens the same cloud-only book. An explicit offline pin may need one lightweight
+        // follow-up if the current temporary reader restore was not pinned.
+        if (keepOffline) {
+            unfinished.firstOrNull {
+                it.inputData.getBoolean(RestoreJobs.KEY_KEEP_OFFLINE, false)
+            }?.let { return@withContext it.id }
+        }
+        val active = unfinished.firstOrNull()
+        if (active != null &&
+            (!keepOffline || active.inputData.getBoolean(RestoreJobs.KEY_KEEP_OFFLINE, false))
+        ) return@withContext active.id
+
+        // A temporary reader restore may already be running. Queue a pinning follow-up behind it;
+        // DownloadService will see the now-present file and only update its offline protection.
+        val policy = if (active != null) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP
+
         // A restore is an explicit reader action, so it may use the currently connected network.
         // The backup-only mobile-data preference must not leave an opened book waiting forever.
         val request = OneTimeWorkRequestBuilder<RestoreWorker>()
@@ -96,26 +126,22 @@ object RestoreScheduler {
             .addTag(RestoreJobs.TAG_ALL)
             .addTag("restore-account:$accountId")
             .build()
-        return runCatching {
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                RestoreJobs.name(namespace, bookId),
-                ExistingWorkPolicy.APPEND_OR_REPLACE,
-                request
-            )
-            request.id
+
+        runCatching {
+            workManager.enqueueUniqueWork(uniqueName, policy, request).result.get()
+            val updated = workManager.getWorkInfosForUniqueWork(uniqueName).get()
+            updated.firstOrNull { it.id == request.id }?.id
+                ?: updated.firstOrNull { !it.state.isFinished }?.id
         }.getOrNull()
     }
 
-    /** Waits for the exact restore enqueued by the caller, even if it finishes before observation. */
+    /** Waits for the exact restore enqueued or joined by the caller, even if it finishes before observation. */
     suspend fun await(context: Context, namespace: String, bookId: String, workId: UUID? = null): Boolean {
         if (workId == null) return false
         val live = WorkManager.getInstance(context)
             .getWorkInfosForUniqueWorkLiveData(RestoreJobs.name(namespace, bookId))
         val finished = CompletableDeferred<Boolean>()
         val observer = Observer<List<WorkInfo>> { infos ->
-            // Match the request UUID, not merely the unique-work name. That prevents a previous
-            // completed restore from satisfying this wait, and catches a fast job that completed
-            // before LiveData delivered an intermediate ENQUEUED/RUNNING state.
             val exact = infos.orEmpty().firstOrNull { it.id == workId } ?: return@Observer
             if (exact.state.isFinished) {
                 finished.complete(exact.state == WorkInfo.State.SUCCEEDED)

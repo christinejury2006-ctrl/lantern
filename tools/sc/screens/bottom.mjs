@@ -1,0 +1,13 @@
+import puppeteer from 'puppeteer-core';
+import chromium from '@sparticuz/chromium';
+const exe = await chromium.executablePath();
+const browser = await puppeteer.launch({args: [...chromium.args], executablePath: exe, headless: 'shell'});
+const page = await browser.newPage();
+await page.setViewport({width: 393, height: 852, deviceScaleFactor: 2});
+await page.goto('file:///home/user/lantern/design/index.html', {waitUntil: 'networkidle0'});
+await new Promise(r=>setTimeout(r,1300));
+await page.evaluate(()=>{const s=document.querySelector('.scroll'); s.scrollTop = s.scrollHeight;});
+await new Promise(r=>setTimeout(r,800));
+await page.screenshot({path:'/tmp/cap/bottom.png'});
+console.log(await page.evaluate(()=>{const s=document.querySelector('.scroll'); return {h:s.scrollHeight, top:s.scrollTop, ch:s.clientHeight};}));
+await browser.close();

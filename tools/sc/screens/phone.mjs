@@ -1,0 +1,11 @@
+import puppeteer from 'puppeteer-core';
+import chromium from '@sparticuz/chromium';
+const exe = await chromium.executablePath();
+const browser = await puppeteer.launch({args: [...chromium.args], executablePath: exe, headless: 'shell'});
+const page = await browser.newPage();
+await page.setViewport({width: 393, height: 852, deviceScaleFactor: 3});
+await page.goto('file:///home/user/lantern/design/index.html', {waitUntil: 'networkidle0'});
+await new Promise(r=>setTimeout(r,1600));
+await page.screenshot({path:'/tmp/phone-home.png'});
+console.log(await page.evaluate(()=>document.getElementById('device').getBoundingClientRect().toJSON()));
+await browser.close();

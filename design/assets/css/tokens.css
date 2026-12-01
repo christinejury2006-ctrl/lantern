@@ -1,0 +1,222 @@
+/* ==========================================================================
+   QUIRE — design tokens
+   A private library, made quiet.
+   --------------------------------------------------------------------------
+   The palette is built from a reading room at dusk: deep green joinery,
+   limestone, aged brass and bone paper. Chrome stays neutral so the books
+   supply the colour.
+   ========================================================================== */
+
+@font-face {
+  font-family: "Fraunces";
+  src: url("../fonts/fraunces.woff2") format("woff2-variations");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Fraunces";
+  src: url("../fonts/fraunces-italic.woff2") format("woff2-variations");
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("../fonts/instrumentsans.woff2") format("woff2-variations");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("../fonts/instrumentsans-italic.woff2") format("woff2-variations");
+  font-weight: 400 700;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Newsreader";
+  src: url("../fonts/newsreader.woff2") format("woff2-variations");
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Newsreader";
+  src: url("../fonts/newsreader-italic.woff2") format("woff2-variations");
+  font-weight: 200 800;
+  font-style: italic;
+  font-display: swap;
+}
+
+:root {
+  /* ---- type ------------------------------------------------------------ */
+  --f-display: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --f-ui: "Instrument Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --f-read: "Newsreader", "Iowan Old Style", Georgia, serif;
+
+  --fs-display-xl: 34px;
+  --fs-display-l: 28px;
+  --fs-display-m: 23px;
+  --fs-display-s: 19px;
+  --fs-ui-l: 16px;
+  --fs-ui-m: 14px;
+  --fs-ui-s: 13px;
+  --fs-ui-xs: 11.5px;
+  --fs-ui-2xs: 10px;
+  --ls-eyebrow: 0.16em;
+
+  /* ---- space ----------------------------------------------------------- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-7: 32px;
+  --sp-8: 40px;
+  --sp-9: 56px;
+  --gutter: 22px;
+
+  /* ---- radii ----------------------------------------------------------- */
+  --r-xs: 6px;
+  --r-s: 10px;
+  --r-m: 14px;
+  --r-l: 20px;
+  --r-xl: 26px;
+  --r-xxl: 34px;
+  --r-pill: 999px;
+  --r-arch: 120px 120px 18px 18px;
+
+  /* ---- motion ---------------------------------------------------------- */
+  --e-quiet: cubic-bezier(0.22, 0.61, 0.21, 1);
+  --e-lift: cubic-bezier(0.16, 1, 0.3, 1);
+  --e-swift: cubic-bezier(0.3, 0.7, 0.2, 1);
+  --t-fast: 160ms;
+  --t-mid: 320ms;
+  --t-slow: 520ms;
+  --t-cinema: 720ms;
+}
+
+/* ==========================================================================
+   DUSK — the default environment. After-hours, lamps lit.
+   ========================================================================== */
+:root,
+[data-theme="dusk"] {
+  color-scheme: dark;
+
+  --ground: #0c1512;
+  --ground-2: #0a1210;
+  --env-1: #11201b;
+  --env-2: #162923;
+  --env-3: #1c332c;
+
+  --surface-1: rgba(233, 238, 231, 0.045);
+  --surface-2: rgba(233, 238, 231, 0.075);
+  --surface-3: rgba(233, 238, 231, 0.11);
+  --surface-solid: #16231f;
+  --surface-raised: #1a2a25;
+
+  --text-1: #efeae0;
+  --text-2: #b9b6ab;
+  --text-3: #85867e;
+  --text-inverse: #10201b;
+
+  --hairline: rgba(239, 234, 224, 0.1);
+  --hairline-strong: rgba(239, 234, 224, 0.18);
+
+  --brass: #c8ab7c;
+  --brass-dim: #8f7b58;
+  --brass-glow: rgba(214, 183, 128, 0.18);
+  --verdigris: #8fb3a3;
+  --verdigris-soft: rgba(143, 179, 163, 0.16);
+
+  --signal: #d4674a;
+  --signal-deep: #b9543a;
+  --signal-soft: rgba(212, 103, 74, 0.16);
+
+  --glass-tint: rgba(16, 28, 24, 0.55);
+  --glass-edge: rgba(255, 255, 255, 0.1);
+  --glass-edge-soft: rgba(255, 255, 255, 0.05);
+  --glass-sheen: rgba(255, 255, 255, 0.06);
+
+  --shadow-soft: 0 2px 6px rgba(0, 0, 0, 0.24);
+  --shadow-lift: 0 18px 40px -12px rgba(0, 0, 0, 0.6), 0 6px 16px -6px rgba(0, 0, 0, 0.45);
+  --shadow-book: 0 14px 22px -10px rgba(0, 0, 0, 0.65), 0 3px 6px rgba(0, 0, 0, 0.35);
+  --shadow-shelf: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 -30px 50px -30px rgba(0, 0, 0, 0.7);
+
+  --shelf-wall: linear-gradient(180deg, #101d19 0%, #0f1c18 46%, #0c1714 100%);
+  --shelf-back: linear-gradient(180deg, #12211c 0%, #0e1a16 72%, #0b1512 100%);
+  --shelf-sill-hi: #7d6544;
+  --shelf-sill: #4c3b27;
+  --shelf-sill-deep: #241a10;
+  --shelf-recess: rgba(0, 0, 0, 0.42);
+
+  --scrim: rgba(7, 12, 10, 0.6);
+  --selection: rgba(212, 103, 74, 0.22);
+}
+
+/* ==========================================================================
+   DAYLIGHT — the same room at noon. Limestone, green joinery, ink.
+   ========================================================================== */
+[data-theme="daylight"] {
+  color-scheme: light;
+
+  --ground: #e9e4d8;
+  --ground-2: #e2dccd;
+  --env-1: #efeade;
+  --env-2: #e7e1d3;
+  --env-3: #ddd6c5;
+
+  --surface-1: rgba(255, 255, 255, 0.5);
+  --surface-2: rgba(255, 255, 255, 0.68);
+  --surface-3: rgba(255, 255, 255, 0.84);
+  --surface-solid: #f5f1e7;
+  --surface-raised: #fbf8f1;
+
+  --text-1: #17221d;
+  --text-2: #4d5851;
+  --text-3: #7a827b;
+  --text-inverse: #f4efe4;
+
+  --hairline: rgba(23, 34, 29, 0.12);
+  --hairline-strong: rgba(23, 34, 29, 0.2);
+
+  --brass: #8a6f43;
+  --brass-dim: #a08a63;
+  --brass-glow: rgba(138, 111, 67, 0.12);
+  --verdigris: #3f6859;
+  --verdigris-soft: rgba(63, 104, 89, 0.12);
+
+  --signal: #b8512f;
+  --signal-deep: #9c4225;
+  --signal-soft: rgba(184, 81, 47, 0.12);
+
+  --glass-tint: rgba(250, 247, 238, 0.52);
+  --glass-edge: rgba(255, 255, 255, 0.72);
+  --glass-edge-soft: rgba(23, 34, 29, 0.06);
+  --glass-sheen: rgba(255, 255, 255, 0.55);
+
+  --shadow-soft: 0 2px 6px rgba(51, 41, 24, 0.08);
+  --shadow-lift: 0 22px 44px -16px rgba(51, 41, 24, 0.28), 0 6px 16px -8px rgba(51, 41, 24, 0.16);
+  --shadow-book: 0 16px 24px -12px rgba(51, 41, 24, 0.34), 0 3px 6px rgba(51, 41, 24, 0.12);
+  --shadow-shelf: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 -20px 40px -28px rgba(51, 41, 24, 0.3);
+
+  --shelf-wall: linear-gradient(180deg, #e9e3d5 0%, #e6dfd0 46%, #ded6c5 100%);
+  --shelf-back: linear-gradient(180deg, #dfd8c8 0%, #d9d1c0 70%, #cec5b2 100%);
+  --shelf-sill-hi: #f7efdc;
+  --shelf-sill: #d3bd97;
+  --shelf-sill-deep: #8e7754;
+  --shelf-recess: rgba(64, 52, 32, 0.16);
+
+  --scrim: rgba(28, 36, 30, 0.32);
+  --selection: rgba(184, 81, 47, 0.14);
+}
+
+/* reading papers — independent of the app environment */
+[data-paper="ivory"]   { --page-bg: #f5efe1; --page-ink: #2b241a; --page-ink-soft: #6d6252; --page-rule: rgba(43, 36, 26, 0.1); }
+[data-paper="bone"]    { --page-bg: #efebe2; --page-ink: #232323; --page-ink-soft: #67655f; --page-rule: rgba(35, 35, 35, 0.09); }
+[data-paper="sepia"]   { --page-bg: #e9d9b9; --page-ink: #3a2d1c; --page-ink-soft: #7c6a4f; --page-rule: rgba(58, 45, 28, 0.12); }
+[data-paper="night"]   { --page-bg: #101715; --page-ink: #d7d2c4; --page-ink-soft: #8d8b80; --page-rule: rgba(215, 210, 196, 0.1); }
+[data-paper="graphite"]{ --page-bg: #1b1d1c; --page-ink: #cfccc3; --page-ink-soft: #8b8982; --page-rule: rgba(207, 204, 195, 0.1); }

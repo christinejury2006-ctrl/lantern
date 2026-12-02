@@ -76,10 +76,29 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: ./gradlew -p crimson :app:connectedDebugAndroidTest --no-daemon
+          script: |
+            adb shell svc wifi disable
+            adb shell svc data disable
+            ./gradlew -p crimson :app:connectedDebugAndroidTest --no-daemon
+      - name: Verify instrumentation results are nonempty and passing
+        run: |
+          python3 - <<'PYTEST'
+          import glob, xml.etree.ElementTree as ET
+          paths = glob.glob('crimson/app/build/outputs/androidTest-results/connected/**/TEST-*.xml', recursive=True)
+          assert paths, 'No instrumentation XML results found'
+          tests = failures = errors = skipped = 0
+          for path in paths:
+              root = ET.parse(path).getroot()
+              tests += int(root.get('tests', 0)); failures += int(root.get('failures', 0))
+              errors += int(root.get('errors', 0)); skipped += int(root.get('skipped', 0))
+          print(f'Instrumentation results: tests={tests}, failed={failures}, errors={errors}, skipped={skipped}')
+          assert tests > skipped and failures == 0 and errors == 0, 'No executed tests or test failures'
+          PYTEST
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: crimson-instrumentation-results
-          path: crimson/app/build/reports/androidTests/connected/
+          path: |
+            crimson/app/build/reports/androidTests/connected/
+            crimson/app/build/outputs/androidTest-results/connected/
           if-no-files-found: warn

@@ -55,4 +55,20 @@ class LibraryDatabaseTest {
         assertEquals(0, db.library().countBook(badId))
         assertEquals("abd", java.io.File(root, ".$badId.partial").readText())
     }
+    @Test fun committedPositionSurvivesDatabaseCloseAndReopen() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val name = "position-test-" + java.util.UUID.randomUUID() + ".db"
+        val first = Room.databaseBuilder(app, LibraryDatabase::class.java, name).build()
+        try {
+            val dao = first.library()
+            dao.add(Book("book", "Test", "Unknown"), BookFile("file", "book", "TXT", "book", 3, "hash"))
+            assertEquals(1, dao.savePosition("book", 42, 1, 5))
+        } finally { first.close() }
+        val second = Room.databaseBuilder(app, LibraryDatabase::class.java, name).build()
+        try {
+            assertEquals(42, second.library().getBook("book")!!.position)
+            assertEquals(5L, second.library().getBook("book")!!.positionRevision)
+            assertEquals(0, second.library().savePosition("book", 3, 2, 4))
+        } finally { second.close(); app.deleteDatabase(name) }
+    }
 }

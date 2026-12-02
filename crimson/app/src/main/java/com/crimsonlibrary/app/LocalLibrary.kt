@@ -90,11 +90,19 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
     private val root = File(context.filesDir, "originals")
     suspend fun importFile(uri: Uri): String = withContext(Dispatchers.IO) { ImportLock.mutex.withLock {
         root.mkdirs()
-        val name = runCatching {
-            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-                if (it.moveToFirst()) it.getString(0) else null
+        val metadata = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                if (!cursor.moveToFirst()) null else {
+                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    val name = if (nameIndex >= 0 && !cursor.isNull(nameIndex)) cursor.getString(nameIndex) else null
+                    val size = if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex).takeIf { it >= 0 } else null
+                    name to size
+                }
             }
-        }.getOrNull() ?: "Untitled"
+        }.getOrNull()
+        val name = metadata?.first ?: "Untitled"
+        val expectedSize = metadata?.second
         val id = UUID.randomUUID().toString()
         val stage = File(root, ".$id.partial")
         var publishedId: String? = null
@@ -107,6 +115,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             } }
             val size = copied.size
             val hash = copied.sha256
+            require(expectedSize == null || size == expectedSize) { "Selected file was incomplete (expected $expectedSize bytes, read $size)" }
             if (dao.countHash(hash) > 0) return@withLock "Already in your library: $name"
             val format = FileInspector.detect(stage, name)
             val title = name.substringBeforeLast('.', name).ifBlank { "Untitled" }

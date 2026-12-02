@@ -9,3 +9,5 @@ Baseline: `1bfd1ba6e0f687d42527cda5912f6fb38e7af169`; working branch `arena/a383
 **Blocked:** no local Java/Android SDK, `java: not found` exit 127; no APK and no emulator/device result. Branch creation/switch forbidden in this session; no branch named `crimson` created. Separate folders permit a later authorized cherry-pick. Firebase project/OAuth credentials need owner provisioning; no cloud services created or connected.
 
 **Untested:** Gradle compilation, runtime package isolation, existing Lore regression, Firebase rules and all Crimson runtime paths. Phase 0 acceptance is therefore **not complete**.
+
+**Later CI update:** run [46984867553](https://github.com/christinejury2006-ctrl/lantern/actions/runs/46984867553) successfully built and uploaded an independent debug APK at source commit `ac5d5604bb4fa046441134db3b97fe7995ec0fd9`; application ID check passed. Local build is still blocked, and side-by-side install/device tests, Firebase and release signing remain unverified; phase 0 is not fully accepted.

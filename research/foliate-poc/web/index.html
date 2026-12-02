@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Crimson Foliate PoC</title>
+<style>html,body{margin:0;height:100%}#viewer{height:100vh}foliate-view{display:block;height:100%}</style>
+<div id="viewer"></div>
+<script type="module">
+// PoC harness: loads UPSTREAM foliate-js (MIT), never BookOrbit's AGPL-modified copies.
+// In Android, assets are served via WebViewAssetLoader at https://appassets.androidplatform.net/
+import '../foliate/view.js';
+const view = document.createElement('foliate-view');
+document.getElementById('viewer').append(view);
+const bridge = window.CrimsonBridge; // @JavascriptInterface from Kotlin, absent in desktop test
+view.addEventListener('relocate', e => bridge?.onProgress(JSON.stringify(e.detail)));
+export async function openBook(url) { await view.open(await (await fetch(url)).blob()); view.renderer.next(); }
+window.crimson = {
+  openBook,
+  next: () => view.next(), prev: () => view.prev(),
+  goTo: cfi => view.goTo(cfi),
+  setFontSize: pct => { view.renderer.setStyles?.(`html{font-size:${pct}%}`); },
+  search: async q => { const hits=[]; for await (const r of view.search({query:q})) hits.push(r); bridge?.onSearch(JSON.stringify(hits)); },
+};
+</script>

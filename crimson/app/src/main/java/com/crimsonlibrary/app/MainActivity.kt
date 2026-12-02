@@ -1,0 +1,192 @@
+package com.crimsonlibrary.app
+
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.jsoup.Jsoup
+import java.io.File
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val dao = LibraryDatabase.get(applicationContext).library()
+        val importer = LocalImporter(applicationContext, dao)
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFDF929C),
+                background = Color(0xFF0E101D), surface = Color(0xFF211925))) {
+                val scope = rememberCoroutineScope()
+                val books by dao.shelf().collectAsState(initial = null)
+                var query by remember { mutableStateOf("") }
+                var selected by remember { mutableStateOf<ShelfItem?>(null) }
+                var reading by remember { mutableStateOf<ShelfItem?>(null) }
+                var importing by remember { mutableStateOf(false) }
+                var message by remember { mutableStateOf("") }
+                val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                    if (uris.isNotEmpty()) scope.launch {
+                        importing = true
+                        val results = mutableListOf<String>()
+                        try {
+                            uris.forEachIndexed { index, uri ->
+                                message = "Importing ${index + 1} of ${uris.size}…"
+                                results += importer.importFile(uri)
+                            }
+                            message = results.joinToString("\n")
+                        } finally { importing = false }
+                    }
+                }
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    val current = reading
+                    if (current != null) {
+                        Reader(current, File(filesDir, "originals/${current.relativePath}"),
+                            onPosition = { position -> scope.launch(Dispatchers.IO) {
+                                dao.savePosition(current.id, position, System.currentTimeMillis())
+                            } }, onBack = { reading = null })
+                    } else {
+                        Column(Modifier.fillMaxSize().padding(20.dp)) {
+                            Text("CRIMSON", style = MaterialTheme.typography.headlineMedium, fontFamily = FontFamily.Serif)
+                            Text("YOUR PRIVATE LIBRARY", style = MaterialTheme.typography.labelSmall, color = Color(0xFFDA9AA3))
+                            Spacer(Modifier.height(20.dp))
+                            Text("Your reading shelf", style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif)
+                            OutlinedTextField(query, { query = it }, label = { Text("Search titles or authors") },
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), singleLine = true)
+                            Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream")) }, enabled = !importing) {
+                                Text(if (importing) "Importing…" else "Import books")
+                            }
+                            if (message.isNotBlank()) Text(message, modifier = Modifier.padding(vertical = 10.dp), style = MaterialTheme.typography.bodySmall)
+                            val shelf = books
+                            when {
+                                shelf == null -> Text("Loading library…", modifier = Modifier.padding(top = 20.dp))
+                                shelf.isEmpty() -> Text("Your shelf is empty. Import books from your device to begin.", modifier = Modifier.padding(top = 20.dp))
+                                else -> {
+                                    val visible = shelf.filter { it.title.contains(query, true) || it.author.contains(query, true) }
+                                    if (visible.isEmpty()) Text("No books match your search.", modifier = Modifier.padding(top = 20.dp))
+                                    else LazyVerticalGrid(columns = GridCells.Fixed(2), contentPadding = PaddingValues(top = 16.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        items(visible, key = { it.id }) { book ->
+                                            Card(Modifier.fillMaxWidth().clickable { selected = book }) {
+                                                Column(Modifier.padding(14.dp)) {
+                                                    Text(book.format, color = Color(0xFFDB9AA6), style = MaterialTheme.typography.labelSmall)
+                                                    Spacer(Modifier.height(36.dp))
+                                                    Text(book.title, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Serif)
+                                                    Text(book.author, style = MaterialTheme.typography.bodySmall)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                selected?.let { book ->
+                    AlertDialog(onDismissRequest = { selected = null }, title = { Text(book.title) },
+                        text = { Text("${book.author}\n${book.format} · ${book.bytes} bytes\n\n${book.description}") },
+                        confirmButton = { TextButton(onClick = { selected = null; reading = book }) { Text("Read") } },
+                        dismissButton = { TextButton(onClick = { selected = null }) { Text("Close") } })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Reader(book: ShelfItem, file: File, onPosition: (Int) -> Unit, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var size by remember { mutableIntStateOf(20) }
+    var page by remember(book.id) { mutableIntStateOf(book.position.coerceAtLeast(0)) }
+    var content by remember(book.id) { mutableStateOf<String?>(null) }
+    var error by remember(book.id) { mutableStateOf<String?>(null) }
+    var bitmap by remember(book.id) { mutableStateOf<Bitmap?>(null) }
+    var count by remember(book.id) { mutableIntStateOf(0) }
+    val scroll = rememberScrollState(initial = if (book.format == "TXT" || book.format == "HTML") book.position.coerceAtLeast(0) else 0)
+    LaunchedEffect(book.id, page) {
+        error = null
+        try {
+            when (book.format) {
+                "TXT", "HTML" -> if (content == null) content = withContext(Dispatchers.IO) {
+                    require(file.length() <= 5L * 1024 * 1024) { "Text is too large for this experimental reader" }
+                    val raw = file.readText(Charsets.UTF_8)
+                    if (book.format == "HTML") Jsoup.parse(raw).apply { select("script,style,iframe,object").remove() }.text() else raw
+                }
+                "PDF" -> {
+                    val rendered = withContext(Dispatchers.IO) {
+                        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+                            PdfRenderer(descriptor).use { renderer ->
+                                require(renderer.pageCount > 0) { "PDF has no pages" }
+                                val selected = page.coerceIn(0, renderer.pageCount - 1)
+                                renderer.openPage(selected).use { pdfPage ->
+                                    val w = 1000
+                                    val h = (w.toFloat() * pdfPage.height / pdfPage.width).toInt().coerceIn(1, 2000)
+                                    val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                                    result.eraseColor(android.graphics.Color.WHITE)
+                                    pdfPage.render(result, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                    Triple(result, renderer.pageCount, selected)
+                                }
+                            }
+                        }
+                    }
+                    bitmap = rendered.first; count = rendered.second
+                    if (page != rendered.third) page = rendered.third
+                }
+                else -> error = "EPUB reader is not yet available. The original file remains safely stored."
+            }
+        } catch (e: Exception) { error = "Unable to open this book: ${e.message ?: "invalid or unsupported file"}" }
+    }
+    val closeReader = {
+        if (error == null && (book.format == "PDF" && bitmap != null || content != null))
+            onPosition(if (book.format == "PDF") page else scroll.value)
+        onBack()
+    }
+    BackHandler(onBack = closeReader)
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = closeReader) { Text("← Library") }
+            Text(book.title, modifier = Modifier.weight(1f).padding(top = 12.dp), maxLines = 1)
+            if (book.format == "TXT" || book.format == "HTML") TextButton(onClick = { size = if (size >= 28) 16 else size + 2 }) { Text("Aa") }
+        }
+        when {
+            error != null -> Text(error.orEmpty(), Modifier.padding(20.dp))
+            book.format == "PDF" && bitmap != null -> {
+                Image(bitmap!!.asImageBitmap(), contentDescription = "PDF page ${page + 1}", modifier = Modifier.weight(1f).fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    TextButton(onClick = { page--; onPosition(page) }, enabled = page > 0) { Text("Previous") }
+                    Text("${page + 1} / $count", modifier = Modifier.padding(top = 12.dp))
+                    TextButton(onClick = { page++; onPosition(page) }, enabled = page + 1 < count) { Text("Next") }
+                }
+            }
+            content != null -> Text(content.orEmpty(), Modifier.weight(1f).verticalScroll(scroll).padding(22.dp), fontSize = size.sp, lineHeight = (size * 1.5).sp)
+            else -> Text("Opening…", Modifier.padding(20.dp))
+        }
+    }
+    // Checkpoint scrolling while reading instead of relying solely on the back button.
+    LaunchedEffect(book.id, scroll) {
+        if (book.format == "TXT" || book.format == "HTML") snapshotFlow { scroll.value }.collect { value ->
+            onPosition(value)
+        }
+    }
+}

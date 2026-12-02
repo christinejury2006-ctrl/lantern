@@ -1,0 +1,35 @@
+name: Crimson foundation build
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'crimson/**'
+      - '.github/workflows/crimson-foundation.yml'
+      - 'gradle/wrapper/**'
+      - 'gradlew'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK 34
+        run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+      - name: Check foundation isolation
+        run: python3 -m unittest discover -s crimson/tests -p 'check_*.py' -v
+      - name: Test and build independent debug APK
+        run: ./gradlew -p crimson :app:testDebugUnitTest :app:assembleDebug --no-daemon
+      - name: Inspect application ID
+        run: |
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging crimson/app/build/outputs/apk/debug/app-debug.apk | grep "package: name='com.crimsonlibrary.app'"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crimson-phase0-debug
+          path: crimson/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

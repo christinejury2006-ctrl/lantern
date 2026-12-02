@@ -1,0 +1,7 @@
+# Lore isolation report — 2026-12-02
+
+**Completed:** checked local diff and four static checks. Lore's `app/build.gradle.kts`, `app/google-services.json`, `.firebaserc`, `firestore.rules` and `.github/workflows/release-apk.yml` have no local modifications relative to baseline `1bfd1ba6e0f687d42527cda5912f6fb38e7af169`. Lore ID remains `com.lantern.library`; its signing/release configuration is unchanged. Crimson has independent root under `crimson/`, ID `com.crimsonlibrary.app`, package and Room DB `crimson-library.db`, and internal `filesDir/originals`. No Lore credentials or data paths are referenced by Crimson application source; no cloud integration is wired. Network permission is absent.
+
+**Partial:** independent package/config makes side-by-side install plausible but does not prove it. `crimson/firebase/firestore.rules` is a draft, not deployed or emulator-tested. Structural checks passed 4/4: `python3 -m unittest discover -s crimson/tests -p 'check_*.py' -v`.
+
+**Blocked:** Android build and device/emulator. **Untested:** actual side-by-side install, runtime private-storage boundaries, Lore regression, cloud/project isolation, signing and Firebase rules behavior. Inspect compiled manifest/APK and test both apps on a device before accepting. Current branch is fixed to `arena/a383a1e2-lantern`; no `crimson` branch was created. Crimson changes are isolated by directory plus an independent workflow; concept source remains in `docs/` and can be cherry-picked later.

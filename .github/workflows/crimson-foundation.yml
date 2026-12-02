@@ -19,8 +19,17 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
-      - name: Install Android SDK 34
-        run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+        with:
+          packages: platform-tools
+          accept-android-sdk-licenses: true
+      - name: Accept licences and install Android SDK 34
+        shell: bash
+        run: |
+          # yes may receive SIGPIPE when sdkmanager finishes; retain sdkmanager's exit status.
+          set +o pipefail
+          yes | sdkmanager --licenses
+          set -o pipefail
+          sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0'
       - name: Check foundation isolation
         run: python3 -m unittest discover -s crimson/tests -p 'check_*.py' -v
       - name: Test and build independent debug APK

@@ -80,6 +80,19 @@ jobs:
             adb shell svc wifi disable
             adb shell svc data disable
             ./gradlew -p crimson :app:connectedDebugAndroidTest --no-daemon
+            # Separate smoke checks: empty-library launch after force-stop, connectivity changes,
+            # and reboot. They do not verify imported-book recovery or reader positions.
+            adb install -r crimson/app/build/outputs/apk/debug/app-debug.apk
+            adb shell am force-stop com.crimsonlibrary.app
+            adb shell am start -W -n com.crimsonlibrary.app/.MainActivity
+            adb shell pidof com.crimsonlibrary.app
+            adb shell svc wifi enable
+            adb shell pidof com.crimsonlibrary.app
+            adb reboot
+            adb wait-for-device
+            adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
+            adb shell am start -W -n com.crimsonlibrary.app/.MainActivity
+            adb shell pidof com.crimsonlibrary.app
       - name: Verify instrumentation results are nonempty and passing
         run: |
           python3 - <<'PYTEST'

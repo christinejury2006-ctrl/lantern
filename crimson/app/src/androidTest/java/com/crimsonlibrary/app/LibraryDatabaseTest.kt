@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -70,5 +71,24 @@ class LibraryDatabaseTest {
             assertEquals(5L, second.library().getBook("book")!!.positionRevision)
             assertEquals(0, second.library().savePosition("book", 3, 2, 4))
         } finally { second.close(); app.deleteDatabase(name) }
+    }
+    @Test fun publishedCopyWithoutRecordIsRecoveredAndMissingCopyIsNotInvented() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val testRoot = java.io.File(app.cacheDir, "published-" + java.util.UUID.randomUUID()).apply { mkdirs() }
+        val context = object : android.content.ContextWrapper(app) { override fun getFilesDir() = testRoot }
+        val root = java.io.File(testRoot, "originals").apply { mkdirs() }
+        val hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        val id = java.util.UUID.randomUUID().toString()
+        val p = PendingImport(id, "Published", "TXT", 3, hash)
+        java.io.File(root, id).writeText("abc")
+        ImportJournal.write(root, p)
+        val missingId = java.util.UUID.randomUUID().toString()
+        ImportJournal.write(root, p.copy(id = missingId))
+        val issues = LocalImporter(context, db.library()).recover()
+        assertEquals(1, db.library().countBook(id))
+        assertEquals(0, db.library().countBook(missingId))
+        assertEquals("abc", java.io.File(root, id).readText())
+        assertEquals(1, issues.size)
+        assertTrue(ImportJournal.path(root, missingId).exists())
     }
 }

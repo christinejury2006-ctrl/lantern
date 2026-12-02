@@ -20,7 +20,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.security.MessageDigest
 import java.util.UUID
 
 @Entity(tableName = "books")
@@ -83,24 +82,14 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
         val stage = File(root, ".${UUID.randomUUID()}.partial")
         var publishedId: String? = null
         try {
-            val digest = MessageDigest.getInstance("SHA-256")
-            var size = 0L
             val stream = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected file")
-            stream.use { input -> stage.outputStream().use { output ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    if (count == 0) continue
-                    size += count
-                    require(size <= 512L * 1024 * 1024) { "File exceeds the 512 MB local import limit" }
-                    digest.update(buffer, 0, count)
-                    output.write(buffer, 0, count)
-                }
+            val copied = stream.use { input -> stage.outputStream().use { output ->
+                val result = ImportBytes.copy(input, output, 512L * 1024 * 1024)
                 output.fd.sync()
+                result
             } }
-            require(size > 0) { "File is empty" }
-            val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            val size = copied.size
+            val hash = copied.sha256
             if (dao.countHash(hash) > 0) return@withContext "Already in your library: $name"
             val format = FileInspector.detect(stage, name)
             val id = UUID.randomUUID().toString()

@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
                 var reading by remember { mutableStateOf<ShelfItem?>(null) }
                 var importing by remember { mutableStateOf(false) }
                 var message by remember { mutableStateOf("") }
+                var saveError by remember { mutableStateOf<String?>(null) }
                 var recoveryComplete by remember { mutableStateOf(false) }
                 var damaged by remember { mutableStateOf<Set<String>>(emptySet()) }
                 LaunchedEffect(Unit) {
@@ -80,10 +81,16 @@ class MainActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val current = reading
                     if (current != null) {
-                        Reader(current, File(filesDir, "originals/${current.relativePath}"),
+                        Reader(current, File(filesDir, "originals/${current.relativePath}"), saveError,
                             onPosition = { position ->
                                 val revision = PositionClock.next(current.positionRevision)
-                                checkpointScope.launch { dao.savePosition(current.id, position, System.currentTimeMillis(), revision) }
+                                checkpointScope.launch {
+                                    try { dao.savePosition(current.id, position, System.currentTimeMillis(), revision) }
+                                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                                    catch (e: Exception) { withContext(Dispatchers.Main) {
+                                        saveError = "Could not save reading position. Your last saved position may be older."
+                                    } }
+                                }
                             }, onBack = { reading = null })
                     } else {
                         Column(Modifier.fillMaxSize().padding(20.dp)) {
@@ -135,7 +142,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Reader(book: ShelfItem, file: File, onPosition: (Int) -> Unit, onBack: () -> Unit) {
+private fun Reader(book: ShelfItem, file: File, saveError: String?, onPosition: (Int) -> Unit, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var size by remember { mutableIntStateOf(20) }
     var page by remember(book.id) { mutableIntStateOf(book.position.coerceAtLeast(0)) }
@@ -189,6 +196,7 @@ private fun Reader(book: ShelfItem, file: File, onPosition: (Int) -> Unit, onBac
             Text(book.title, modifier = Modifier.weight(1f).padding(top = 12.dp), maxLines = 1)
             if (book.format == "TXT" || book.format == "HTML") TextButton(onClick = { size = if (size >= 28) 16 else size + 2 }) { Text("Aa") }
         }
+        if (saveError != null) Text(saveError, Modifier.padding(horizontal = 12.dp), color = Color(0xFFFFA5A5))
         when {
             error != null -> Text(error.orEmpty(), Modifier.padding(20.dp))
             book.format == "PDF" && bitmap != null -> {

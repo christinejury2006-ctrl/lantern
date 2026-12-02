@@ -1,0 +1,33 @@
+package com.crimsonlibrary.app
+
+import java.io.File
+import java.util.zip.ZipFile
+
+/** Preliminary classification, not a full parser or a guarantee that a file is readable. */
+object FileInspector {
+    fun detect(file: File, name: String): String {
+        val head = file.inputStream().use { input ->
+            val buffer = ByteArray(4096)
+            var total = 0
+            while (total < buffer.size) {
+                val n = input.read(buffer, total, buffer.size - total)
+                if (n <= 0) break
+                total += n
+            }
+            buffer.copyOf(total)
+        }
+        require(head.isNotEmpty()) { "File is empty" }
+        if (head.take(1024).toByteArray().toString(Charsets.ISO_8859_1).contains("%PDF-")) return "PDF"
+        if (head.size >= 4 && head[0] == 0x50.toByte() && head[1] == 0x4b.toByte()) {
+            val valid = runCatching { ZipFile(file).use { zip ->
+                zip.getEntry("META-INF/container.xml") != null && zip.size() <= 10000
+            } }.getOrDefault(false)
+            require(valid) { "ZIP is not a supported EPUB" }
+            return "EPUB"
+        }
+        require(!head.contains(0.toByte())) { "Unsupported binary format" }
+        val lower = name.lowercase(java.util.Locale.ROOT)
+        require(lower.endsWith(".txt") || lower.endsWith(".html") || lower.endsWith(".htm")) { "Unsupported format" }
+        return if (lower.endsWith(".txt")) "TXT" else "HTML"
+    }
+}

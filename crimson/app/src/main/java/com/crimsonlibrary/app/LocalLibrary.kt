@@ -22,7 +22,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
-import java.util.zip.ZipFile
 
 @Entity(tableName = "books")
 data class Book(
@@ -48,6 +47,8 @@ data class ShelfItem(val id: String, val title: String, val author: String, val 
 abstract class LibraryDao {
     @Query("SELECT books.*, book_files.format, book_files.relativePath, book_files.bytes, book_files.sha256 FROM books JOIN book_files ON books.id = book_files.bookId ORDER BY books.importedAt DESC")
     abstract fun shelf(): Flow<List<ShelfItem>>
+    @Query("SELECT COUNT(*) FROM books WHERE id = :id")
+    abstract suspend fun countBook(id: String): Int
     @Query("SELECT COUNT(*) FROM book_files WHERE sha256 = :hash")
     abstract suspend fun countHash(hash: String): Int
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertBook(book: Book)
@@ -80,6 +81,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             }
         }.getOrNull() ?: "Untitled"
         val stage = File(root, ".${UUID.randomUUID()}.partial")
+        var publishedId: String? = null
         try {
             val digest = MessageDigest.getInstance("SHA-256")
             var size = 0L
@@ -100,10 +102,11 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             require(size > 0) { "File is empty" }
             val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
             if (dao.countHash(hash) > 0) return@withContext "Already in your library: $name"
-            val format = detect(stage, name)
+            val format = FileInspector.detect(stage, name)
             val id = UUID.randomUUID().toString()
             val dest = File(root, id)
             check(stage.renameTo(dest)) { "Could not safely save the local copy" }
+            publishedId = id
             val title = name.substringBeforeLast('.', name).ifBlank { "Untitled" }
             dao.add(Book(id = id, title = title, author = "Unknown author"),
                 BookFile(UUID.randomUUID().toString(), id, format, id, size, hash))
@@ -112,28 +115,9 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             // An interrupted database commit may have succeeded: never delete a published copy here.
             // An orphan can be reconciled later; the source selected by the user is never touched.
             if (e is CancellationException) throw e
-            "Could not import $name: ${e.message ?: "unknown error"}"
+            val retained = publishedId?.let { " A private copy was retained (ID: $it); recovery is not yet implemented." }.orEmpty()
+            "Could not import $name: ${e.message ?: "unknown error"}.$retained"
         } finally { stage.delete() }
     }
 
-    private fun detect(file: File, name: String): String {
-        val head = file.inputStream().use { it.readNBytesCompat(4096) }
-        if (head.take(1024).toByteArray().toString(Charsets.ISO_8859_1).contains("%PDF-")) return "PDF"
-        if (head.size >= 4 && head[0] == 0x50.toByte() && head[1] == 0x4b.toByte()) {
-            val valid = runCatching { ZipFile(file).use { zip ->
-                zip.getEntry("META-INF/container.xml") != null && zip.size() <= 10000
-            } }.getOrDefault(false)
-            require(valid) { "ZIP is not a supported EPUB" }
-            return "EPUB"
-        }
-        require(!head.contains(0.toByte())) { "Unsupported binary format" }
-        val lower = name.lowercase()
-        require(lower.endsWith(".txt") || lower.endsWith(".html") || lower.endsWith(".htm")) { "Unsupported format" }
-        return if (lower.endsWith(".txt")) "TXT" else "HTML"
-    }
-}
-private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
-    val data = ByteArray(limit); var total = 0
-    while (total < limit) { val n = read(data, total, limit - total); if (n <= 0) break; total += n }
-    return data.copyOf(total)
 }

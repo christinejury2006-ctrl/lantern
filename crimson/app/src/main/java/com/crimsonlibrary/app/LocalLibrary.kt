@@ -14,11 +14,15 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.Transaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.util.UUID
 
@@ -26,7 +30,7 @@ import java.util.UUID
 data class Book(
     @PrimaryKey val id: String, val title: String, val author: String,
     val description: String = "", val coverPath: String? = null,
-    val status: String = "UNREAD", val position: Int = 0, val lastOpened: Long = 0,
+    val status: String = "UNREAD", val position: Int = 0, val lastOpened: Long = 0, @androidx.room.ColumnInfo(defaultValue = "0") val positionRevision: Long = 0,
     val importedAt: Long = System.currentTimeMillis()
 )
 
@@ -39,47 +43,60 @@ data class BookFile(
 )
 
 data class ShelfItem(val id: String, val title: String, val author: String, val description: String,
-    val coverPath: String?, val status: String, val position: Int, val lastOpened: Long,
+    val coverPath: String?, val status: String, val position: Int, val lastOpened: Long, val positionRevision: Long,
     val importedAt: Long, val format: String, val relativePath: String, val bytes: Long, val sha256: String)
 
 @Dao
 abstract class LibraryDao {
     @Query("SELECT books.*, book_files.format, book_files.relativePath, book_files.bytes, book_files.sha256 FROM books JOIN book_files ON books.id = book_files.bookId ORDER BY books.importedAt DESC")
     abstract fun shelf(): Flow<List<ShelfItem>>
+    @Query("SELECT * FROM books WHERE id = :id LIMIT 1")
+    abstract suspend fun getBook(id: String): Book?
     @Query("SELECT COUNT(*) FROM books WHERE id = :id")
     abstract suspend fun countBook(id: String): Int
     @Query("SELECT COUNT(*) FROM book_files WHERE sha256 = :hash")
     abstract suspend fun countHash(hash: String): Int
+    @Query("SELECT * FROM book_files")
+    abstract suspend fun allFiles(): List<BookFile>
+    @Query("SELECT * FROM book_files WHERE sha256 = :hash LIMIT 1")
+    abstract suspend fun fileByHash(hash: String): BookFile?
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertBook(book: Book)
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertFile(file: BookFile)
     @Transaction open suspend fun add(book: Book, file: BookFile) { insertBook(book); insertFile(file) }
-    @Query("UPDATE books SET position = :position, lastOpened = :opened, status = 'READING' WHERE id = :id")
-    abstract suspend fun savePosition(id: String, position: Int, opened: Long)
+    @Query("UPDATE books SET position = :position, lastOpened = :opened, positionRevision = :revision, status = 'READING' WHERE id = :id AND positionRevision < :revision")
+    abstract suspend fun savePosition(id: String, position: Int, opened: Long, revision: Long): Int
 }
 
-@Database(entities = [Book::class, BookFile::class], version = 1, exportSchema = false)
+@Database(entities = [Book::class, BookFile::class], version = 2, exportSchema = false)
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
     companion object {
         @Volatile private var INSTANCE: LibraryDatabase? = null
         fun get(context: Context): LibraryDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, "crimson-library.db")
-                .build().also { INSTANCE = it }
+                .addMigrations(object : Migration(1, 2) {
+                    override fun migrate(db: SupportSQLiteDatabase) {
+                        db.execSQL("ALTER TABLE books ADD COLUMN positionRevision INTEGER NOT NULL DEFAULT 0")
+                    }
+                }).build().also { INSTANCE = it }
         }
     }
 }
 
+private object ImportLock { val mutex = Mutex() }
+
 /** Copies only selected documents, never moves/deletes provider originals. No network or cloud code. */
 class LocalImporter(private val context: Context, private val dao: LibraryDao) {
     private val root = File(context.filesDir, "originals")
-    suspend fun importFile(uri: Uri): String = withContext(Dispatchers.IO) {
+    suspend fun importFile(uri: Uri): String = withContext(Dispatchers.IO) { ImportLock.mutex.withLock {
         root.mkdirs()
         val name = runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
                 if (it.moveToFirst()) it.getString(0) else null
             }
         }.getOrNull() ?: "Untitled"
-        val stage = File(root, ".${UUID.randomUUID()}.partial")
+        val id = UUID.randomUUID().toString()
+        val stage = File(root, ".$id.partial")
         var publishedId: String? = null
         try {
             val stream = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected file")
@@ -90,23 +107,78 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             } }
             val size = copied.size
             val hash = copied.sha256
-            if (dao.countHash(hash) > 0) return@withContext "Already in your library: $name"
+            if (dao.countHash(hash) > 0) return@withLock "Already in your library: $name"
             val format = FileInspector.detect(stage, name)
-            val id = UUID.randomUUID().toString()
+            val title = name.substringBeforeLast('.', name).ifBlank { "Untitled" }
+            val pending = PendingImport(id, title, format, size, hash)
+            ImportJournal.write(root, pending)
             val dest = File(root, id)
             check(stage.renameTo(dest)) { "Could not safely save the local copy" }
             publishedId = id
-            val title = name.substringBeforeLast('.', name).ifBlank { "Untitled" }
+            check(ImportJournal.matches(dest, pending)) { "Saved copy failed integrity verification" }
             dao.add(Book(id = id, title = title, author = "Unknown author"),
                 BookFile(UUID.randomUUID().toString(), id, format, id, size, hash))
+            ImportJournal.path(root, id).delete() // journal only; never the user's original
             "Imported: $name"
         } catch (e: Exception) {
             // An interrupted database commit may have succeeded: never delete a published copy here.
             // An orphan can be reconciled later; the source selected by the user is never touched.
             if (e is CancellationException) throw e
-            val retained = publishedId?.let { " A private copy was retained (ID: $it); recovery is not yet implemented." }.orEmpty()
+            val retained = publishedId?.let { " A private copy was retained (ID: $it); recovery will retry on next launch." }.orEmpty()
             "Could not import $name: ${e.message ?: "unknown error"}.$retained"
-        } finally { stage.delete() }
-    }
+        } // Incomplete stages are retained for review, never silently discarded.
+    } }
+
+    /** Full byte verification; reports damage without deleting any originals. */
+    suspend fun auditFiles(): Set<String> = withContext(Dispatchers.IO) { ImportLock.mutex.withLock {
+        dao.allFiles().filter { record ->
+            runCatching {
+                val expected = PendingImport(record.bookId, "", record.format, record.bytes, record.sha256)
+                val file = File(root, record.relativePath)
+                !ImportJournal.matches(file, expected)
+            }.getOrDefault(true)
+        }.map { it.bookId }.toSet()
+    } }
+
+    /** Runs before the shelf opens. Recover only fully copied, hashed, journaled files. */
+    suspend fun recover(): List<String> = withContext(Dispatchers.IO) { ImportLock.mutex.withLock {
+        root.mkdirs()
+        val issues = mutableListOf<String>()
+        val journals = root.listFiles()?.filter { it.name.endsWith(".pending") }.orEmpty()
+        for (journal in journals) {
+            try {
+                val p = ImportJournal.read(journal)
+                val stage = File(root, ".${p.id}.partial")
+                val dest = File(root, p.id)
+                val candidate = if (dest.exists()) dest else stage
+                if (!ImportJournal.matches(candidate, p)) {
+                    issues += "Retained incomplete or changed import ${p.id}; reselect the original."
+                    continue
+                }
+                val existing = dao.fileByHash(p.sha256)
+                if (existing != null) {
+                    if (existing.bookId == p.id && existing.relativePath == p.id) journal.delete()
+                    else issues += "Retained a duplicate import ${p.id}; manual review required."
+                    continue
+                }
+                if (!dest.exists() && !stage.renameTo(dest)) {
+                    issues += "Could not publish retained import ${p.id}."; continue
+                }
+                dao.add(Book(id = p.id, title = p.title, author = "Unknown author"),
+                    BookFile(UUID.randomUUID().toString(), p.id, p.format, p.id, p.size, p.sha256))
+                journal.delete()
+            } catch (e: CancellationException) { throw e }
+              catch (e: Exception) { issues += "Retained an import journal for manual review: ${journal.name}" }
+        }
+        val pendingIds = journals.mapNotNull { runCatching { ImportJournal.read(it).id }.getOrNull() }.toSet()
+        val incomplete = root.listFiles()?.count { f -> f.name.endsWith(".partial") && f.name.removePrefix(".").removeSuffix(".partial") !in pendingIds } ?: 0
+        if (incomplete > 0) issues += "$incomplete incomplete private copy/copies retained; reselect the original to retry."
+        val knownPaths = dao.allFiles().map { it.relativePath }.toSet()
+        val orphaned = root.listFiles()?.count { f ->
+            f.isFile && f.name.matches(Regex("[0-9a-fA-F-]{36}")) && f.name !in knownPaths && f.name !in pendingIds
+        } ?: 0
+        if (orphaned > 0) issues += "$orphaned unindexed private copy/copies retained for manual recovery; no data was deleted."
+        issues
+    } }
 
 }

@@ -23,4 +23,36 @@ class LibraryDatabaseTest {
         assertEquals(1, dao.countHash("same"))
         assertEquals(0, dao.countBook("b"))
     }
+    @Test fun stalePositionCannotOverwriteNewerRevision() = runBlocking {
+        val dao = db.library()
+        dao.add(Book("a", "One", "Unknown"), BookFile("f1", "a", "TXT", "a", 1, "hash"))
+        assertEquals(1, dao.savePosition("a", 77, 1, 2))
+        assertEquals(0, dao.savePosition("a", 5, 2, 1))
+        assertEquals(77, dao.getBook("a")!!.position)
+        assertEquals(2L, dao.getBook("a")!!.positionRevision)
+    }
+    @Test fun journaledCopyIsRecoveredAndCorruptionIsNotImported() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val testRoot = java.io.File(app.cacheDir, "recovery-" + java.util.UUID.randomUUID()).apply { mkdirs() }
+        val context = object : android.content.ContextWrapper(app) {
+            override fun getFilesDir(): java.io.File = testRoot
+        }
+        val root = java.io.File(testRoot, "originals").apply { mkdirs() }
+        val id = java.util.UUID.randomUUID().toString()
+        val p = PendingImport(id, "Recovered", "TXT", 3, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        java.io.File(root, ".$id.partial").writeText("abc")
+        ImportJournal.write(root, p)
+        val importer = LocalImporter(context, db.library())
+        assertEquals(emptyList<String>(), importer.recover())
+        assertEquals(1, db.library().countBook(id))
+        assertEquals("abc", java.io.File(root, id).readText())
+        assertEquals(emptyList<String>(), importer.recover())
+        val badId = java.util.UUID.randomUUID().toString()
+        val bad = p.copy(id = badId)
+        java.io.File(root, ".$badId.partial").writeText("abd")
+        ImportJournal.write(root, bad)
+        assertEquals(1, importer.recover().size)
+        assertEquals(0, db.library().countBook(badId))
+        assertEquals("abd", java.io.File(root, ".$badId.partial").readText())
+    }
 }

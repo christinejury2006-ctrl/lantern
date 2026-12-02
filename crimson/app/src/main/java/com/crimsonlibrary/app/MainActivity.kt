@@ -25,11 +25,16 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
 import org.jsoup.Jsoup
 import java.io.File
+
+private val checkpointScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,6 +51,18 @@ class MainActivity : ComponentActivity() {
                 var reading by remember { mutableStateOf<ShelfItem?>(null) }
                 var importing by remember { mutableStateOf(false) }
                 var message by remember { mutableStateOf("") }
+                var recoveryComplete by remember { mutableStateOf(false) }
+                var damaged by remember { mutableStateOf<Set<String>>(emptySet()) }
+                LaunchedEffect(Unit) {
+                    try {
+                        val issues = importer.recover()
+                        damaged = importer.auditFiles()
+                        message = (issues + if (damaged.isNotEmpty()) listOf("${damaged.size} book file(s) are missing or changed; originals were not deleted.") else emptyList()).joinToString("\n")
+                        recoveryComplete = true
+                    } catch (e: Exception) {
+                        message = "Library recovery failed; no files were removed. Restart to retry: ${e.message ?: "unknown error"}"
+                    }
+                }
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
                     if (uris.isNotEmpty()) scope.launch {
                         importing = true
@@ -55,6 +72,7 @@ class MainActivity : ComponentActivity() {
                                 message = "Importing ${index + 1} of ${uris.size}…"
                                 results += importer.importFile(uri)
                             }
+                            damaged = importer.auditFiles()
                             message = results.joinToString("\n")
                         } finally { importing = false }
                     }
@@ -63,9 +81,10 @@ class MainActivity : ComponentActivity() {
                     val current = reading
                     if (current != null) {
                         Reader(current, File(filesDir, "originals/${current.relativePath}"),
-                            onPosition = { position -> scope.launch(Dispatchers.IO) {
-                                dao.savePosition(current.id, position, System.currentTimeMillis())
-                            } }, onBack = { reading = null })
+                            onPosition = { position ->
+                                val revision = PositionClock.next(current.positionRevision)
+                                checkpointScope.launch { dao.savePosition(current.id, position, System.currentTimeMillis(), revision) }
+                            }, onBack = { reading = null })
                     } else {
                         Column(Modifier.fillMaxSize().padding(20.dp)) {
                             Text("CRIMSON", style = MaterialTheme.typography.headlineMedium, fontFamily = FontFamily.Serif)
@@ -74,13 +93,13 @@ class MainActivity : ComponentActivity() {
                             Text("Your reading shelf", style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif)
                             OutlinedTextField(query, { query = it }, label = { Text("Search titles or authors") },
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), singleLine = true)
-                            Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream")) }, enabled = !importing) {
+                            Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream")) }, enabled = !importing && recoveryComplete) {
                                 Text(if (importing) "Importing…" else "Import books")
                             }
                             if (message.isNotBlank()) Text(message, modifier = Modifier.padding(vertical = 10.dp), style = MaterialTheme.typography.bodySmall)
                             val shelf = books
                             when {
-                                shelf == null -> Text("Loading library…", modifier = Modifier.padding(top = 20.dp))
+                                !recoveryComplete || shelf == null -> Text("Checking library and retained imports…", modifier = Modifier.padding(top = 20.dp))
                                 shelf.isEmpty() -> Text("Your shelf is empty. Import books from your device to begin.", modifier = Modifier.padding(top = 20.dp))
                                 else -> {
                                     val visible = shelf.filter { it.title.contains(query, true) || it.author.contains(query, true) }
@@ -90,6 +109,7 @@ class MainActivity : ComponentActivity() {
                                         items(visible, key = { it.id }) { book ->
                                             Card(Modifier.fillMaxWidth().clickable { selected = book }) {
                                                 Column(Modifier.padding(14.dp)) {
+                                                    if (book.id in damaged) Text("FILE MISSING OR CHANGED", color = Color(0xFFFFA5A5), style = MaterialTheme.typography.labelSmall)
                                                     Text(book.format, color = Color(0xFFDB9AA6), style = MaterialTheme.typography.labelSmall)
                                                     Spacer(Modifier.height(36.dp))
                                                     Text(book.title, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Serif)
@@ -106,7 +126,7 @@ class MainActivity : ComponentActivity() {
                 selected?.let { book ->
                     AlertDialog(onDismissRequest = { selected = null }, title = { Text(book.title) },
                         text = { Text("${book.author}\n${book.format} · ${book.bytes} bytes\n\n${book.description}") },
-                        confirmButton = { TextButton(onClick = { selected = null; reading = book }) { Text("Read") } },
+                        confirmButton = { TextButton(onClick = { selected = null; reading = book }, enabled = book.id !in damaged) { Text(if (book.id in damaged) "File unavailable" else "Read") } },
                         dismissButton = { TextButton(onClick = { selected = null }) { Text("Close") } })
                 }
             }
@@ -184,9 +204,12 @@ private fun Reader(book: ShelfItem, file: File, onPosition: (Int) -> Unit, onBac
         }
     }
     // Checkpoint scrolling while reading instead of relying solely on the back button.
-    LaunchedEffect(book.id, scroll) {
-        if (book.format == "TXT" || book.format == "HTML") snapshotFlow { scroll.value }.collect { value ->
-            onPosition(value)
+    LaunchedEffect(book.id, content) {
+        if ((book.format == "TXT" || book.format == "HTML") && content != null) {
+            // Wait for the text layout before restoring; do not persist the initial zero position.
+            withFrameNanos { }
+            scroll.scrollTo(book.position.coerceAtLeast(0))
+            snapshotFlow { scroll.value }.drop(1).collect { value -> onPosition(value) }
         }
     }
 }

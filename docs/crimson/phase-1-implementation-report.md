@@ -44,3 +44,6 @@ The independent [05B recovery report](assignment-05b-independent-verification.md
 
 ## Assignment 05C integrity and acknowledgement update
 The [05C report](assignment-05c-integrity-report.md) supersedes earlier historical statements in this report about missing recovery and acknowledgements. Advisory import states, independent source reread and verification, verified-journal recovery, and committed/superseded/failed position results have been added. [CI 47001931174](https://github.com/christinejury2006-ctrl/lantern/actions/runs/47001931174) passed at `990c648fad7aeb2c4df96d37f9acb847b4a2de0f`; the report records intervening failed runs and limitations. This is not a complete import recovery UI or proof of genuine process-death position restoration. **Overall offline acceptance remains FAIL.**
+
+## Assignment 07 functional library work
+See the [Assignment 07 report](assignment-07-library-report.md) for implemented shelf, metadata/cover and import changes, exact CI failures, and remaining work. Grid/list, sorting/filtering and EPUB/PDF thumbnail extraction are written, but the emulator journey has not passed: a search assertion failed and the latest retry was blocked by Maven HTTP 429. No usable implementation screenshot was captured. Offline acceptance remains **FAIL**; EPUB reading is not implemented.

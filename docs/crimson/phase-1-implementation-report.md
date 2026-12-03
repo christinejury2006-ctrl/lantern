@@ -53,3 +53,6 @@ See the [07B verification report](assignment-07b-verification.md). The stale sea
 
 ## Assignment 08 — EPUB reading foundation
 The [EPUB reader report](assignment-08-epub-reader-report.md) records the implemented offline subset, concept-derived optional parchment border, bookmark schema, emulator/force-stop results and known limitations. [CI 47199854739](https://github.com/christinejury2006-ctrl/lantern/actions/runs/47199854739) passed on `b1d9c9a3cab4faf0cbf4205027318eac71677bad`. This is not complete EPUB rendering or exact visual-line restoration: **Assignment 08 acceptance and the overall offline milestone remain FAIL**.
+
+## Assignment 08B — partial position improvement
+See [08B report](assignment-08b-position-report.md): persisted reading settings and a revision-guarded within-section scroll offset were added, and [CI 47216675466](https://github.com/christinejury2006-ctrl/lantern/actions/runs/47216675466) passed a same-layout force-stop offset test at `62a39c6e5ded9d02af4331d4157e512f7929729a`. The reader still uses fixed sections rather than layout-aware pagination or full continuous reading; pixel offsets are not stable text locators. **08B EPUB acceptance and overall offline acceptance remain FAIL.**

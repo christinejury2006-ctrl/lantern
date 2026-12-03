@@ -86,7 +86,7 @@ fun EpubReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?
             else if (current == null) Text("Opening EPUB…", color = ink, modifier = Modifier.padding(12.dp))
             else {
                 Text(current.chapters[chapter].title, color = ink, style = MaterialTheme.typography.labelLarge, maxLines = 2, modifier = Modifier.testTag("epub-chapter"))
-                HorizontalDivider(color = ink.copy(alpha = 0.35f), modifier = Modifier.padding(vertical = 8.dp))
+                Divider(color = ink.copy(alpha = 0.35f), modifier = Modifier.padding(vertical = 8.dp))
                 val content = current.chapters[chapter].pages[page]
                 val scroll = key(chapter, page) { rememberScrollState() }
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).clickable { controls = !controls }.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {

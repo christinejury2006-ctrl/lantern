@@ -42,6 +42,11 @@ class EpubRestartTest {
                     nodes.isNotEmpty() && kotlin.math.abs(nodes.first().config[SemanticsProperties.VerticalScrollAxisRange].value() - book.epubScrollOffset) < 2f
                 }
                 compose.onNodeWithTag("epub-scroll").assertExists()
+                compose.onNodeWithText("Aa").performClick()
+                compose.onNodeWithText("Font size: 22").assertExists()
+                compose.onNodeWithText("Line spacing: 1.6").assertExists()
+                compose.onNodeWithText("Theme: Sepia").assertExists()
+                compose.onNodeWithText("Close").performClick()
                 compose.onNodeWithText("Bookmarks").performClick()
                 compose.onNodeWithText("First Chapter · 2").assertExists()
                 compose.onNodeWithText("Close").performClick()

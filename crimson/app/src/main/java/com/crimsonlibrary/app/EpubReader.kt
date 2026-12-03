@@ -125,7 +125,7 @@ fun EpubReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?
                         lineHeight = (fontSize * spacing).sp, modifier = Modifier.fillMaxWidth().testTag("epub-content"))
                 }
                 val percent = current.progress(chapter, page)
-                Text("$percent% · ${chapter + 1}/${current.chapters.size} chapters · section ${page + 1}/${current.chapters[chapter].pages.size}", color = ink, style = MaterialTheme.typography.labelSmall, modifier = Modifier.testTag("epub-progress"))
+                Text("~$percent% · ${chapter + 1}/${current.chapters.size} chapters · section ${page + 1}/${current.chapters[chapter].pages.size}", color = ink, style = MaterialTheme.typography.labelSmall, modifier = Modifier.testTag("epub-progress"))
                 if (restorationWarning != null) Text(restorationWarning.orEmpty(), color = ink, style = MaterialTheme.typography.labelSmall)
                 if (saveStatus != null) Text(saveStatus, color = ink, style = MaterialTheme.typography.labelSmall, modifier = Modifier.testTag("epub-save-status"))
                 if (bookmarkMessage.isNotEmpty()) Text(bookmarkMessage, color = ink, style = MaterialTheme.typography.labelSmall)

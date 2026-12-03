@@ -99,8 +99,8 @@ class LibraryDatabaseTest {
             val dao = first.library()
             dao.add(Book("book", "Filename", "Unknown author"), BookFile("file", "book", "TXT", "book", 3, "hash"))
             assertEquals(1, dao.savePosition("book", 42, 1, 5))
-            assertEquals(1, dao.updateMetadata("book", "A title", "An author"))
-            assertEquals(0, dao.updateMetadata("missing", "Title", "Author"))
+            assertEquals(1, dao.updateMetadata("book", "A title", "An author", "Description"))
+            assertEquals(0, dao.updateMetadata("missing", "Title", "Author", ""))
         } finally { first.close() }
         val second = Room.databaseBuilder(app, LibraryDatabase::class.java, name).build()
         try {

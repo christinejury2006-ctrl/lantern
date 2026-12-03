@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontFamily
@@ -51,6 +52,7 @@ class MainActivity : ComponentActivity() {
                 var reading by remember { mutableStateOf<ShelfItem?>(null) }
                 var editing by remember { mutableStateOf<ShelfItem?>(null) }
                 var importing by remember { mutableStateOf(false) }
+                var importStage by remember { mutableStateOf("") }
                 var message by remember { mutableStateOf("") }
                 var saveError by remember { mutableStateOf<String?>(null) }
                 var latestRequested by remember { mutableLongStateOf(0L) }
@@ -74,11 +76,13 @@ class MainActivity : ComponentActivity() {
                         try {
                             uris.forEachIndexed { index, uri ->
                                 message = "Importing ${index + 1} of ${uris.size}…"
-                                results += importer.importFile(uri)
+                                results += importer.importFile(uri) { stage ->
+                                    withContext(Dispatchers.Main) { importStage = "${index + 1} of ${uris.size} · $stage" }
+                                }
                             }
                             damaged = importer.auditFiles()
                             message = results.joinToString("\n")
-                        } finally { importing = false }
+                        } finally { importing = false; importStage = "" }
                     }
                 }
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -107,41 +111,38 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.height(20.dp))
                             Text("Your reading shelf", style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif)
                             OutlinedTextField(query, { query = it }, label = { Text("Search titles or authors") },
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp), singleLine = true)
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("shelf-search"), singleLine = true)
                             Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream")) }, enabled = !importing && recoveryComplete) {
                                 Text(if (importing) "Importing…" else "Import books")
                             }
-                            if (message.isNotBlank()) Text(message, modifier = Modifier.padding(vertical = 10.dp), style = MaterialTheme.typography.bodySmall)
-                            val shelf = books
-                            when {
-                                !recoveryComplete || shelf == null -> Text("Checking library and retained imports…", modifier = Modifier.padding(top = 20.dp))
-                                shelf.isEmpty() -> Text("Your shelf is empty. Import books from your device to begin.", modifier = Modifier.padding(top = 20.dp))
-                                else -> {
-                                    val visible = shelf.filter { it.title.contains(query, true) || it.author.contains(query, true) }
-                                    if (visible.isEmpty()) Text("No books match your search.", modifier = Modifier.padding(top = 20.dp))
-                                    else LazyVerticalGrid(columns = GridCells.Fixed(2), contentPadding = PaddingValues(top = 16.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        items(visible, key = { it.id }) { book ->
-                                            Card(Modifier.fillMaxWidth().clickable { selected = book }) {
-                                                Column(Modifier.padding(14.dp)) {
-                                                    if (book.id in damaged) Text("FILE MISSING OR CHANGED", color = Color(0xFFFFA5A5), style = MaterialTheme.typography.labelSmall)
-                                                    Text(book.format, color = Color(0xFFDB9AA6), style = MaterialTheme.typography.labelSmall)
-                                                    Spacer(Modifier.height(36.dp))
-                                                    Text(book.title, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Serif)
-                                                    Text(book.author, style = MaterialTheme.typography.bodySmall)
-                                                }
-                                            }
-                                        }
+                            if (importing) {
+                                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                                Text(importStage.ifBlank { "Preparing import…" }, style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (message.isNotBlank() && !importing) {
+                                Column(Modifier.fillMaxWidth().heightIn(max = 110.dp).verticalScroll(rememberScrollState())) {
+                                    Text(message, modifier = Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall)
+                                    Row {
+                                        TextButton(onClick = { message = "" }) { Text("Dismiss") }
+                                        TextButton(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream")) }, enabled = recoveryComplete) { Text("Retry: select files") }
                                     }
                                 }
                             }
+                            val shelf = books
+                            if (!recoveryComplete || shelf == null) Text("Checking library and retained imports…", modifier = Modifier.padding(top = 20.dp))
+                            else LibraryShelf(shelf, query, damaged, filesDir) { selected = it }
                         }
                     }
                 }
                 selected?.let { book ->
                     AlertDialog(onDismissRequest = { selected = null }, title = { Text(book.title) },
-                        text = { Text("${book.author}\n${book.format} · ${book.bytes} bytes\n\n${book.description}") },
-                        confirmButton = { TextButton(onClick = { selected = null; reading = book }, enabled = book.id !in damaged) { Text(if (book.id in damaged) "File unavailable" else "Read") } },
+                        text = { Column {
+                            Cover(book, filesDir, Modifier.width(120.dp).height(160.dp))
+                            Spacer(Modifier.height(8.dp))
+                            Text("${book.author}\n${book.format} · ${book.bytes} bytes\n\n${book.description}")
+                            if (book.format == "EPUB") Text("EPUB reading is not available yet; your original is stored.", style = MaterialTheme.typography.bodySmall)
+                        } },
+                        confirmButton = { TextButton(onClick = { selected = null; reading = book }, enabled = book.id !in damaged && book.format != "EPUB") { Text(if (book.id in damaged) "File unavailable" else if (book.format == "EPUB") "Reader unavailable" else "Read") } },
                         dismissButton = { Row {
                             TextButton(onClick = { selected = null; editing = book }) { Text("Edit details") }
                             TextButton(onClick = { selected = null }) { Text("Close") }
@@ -150,14 +151,16 @@ class MainActivity : ComponentActivity() {
                 editing?.let { book ->
                     var title by remember(book.id) { mutableStateOf(book.title) }
                     var author by remember(book.id) { mutableStateOf(book.author) }
+                    var description by remember(book.id) { mutableStateOf(book.description) }
                     var saving by remember(book.id) { mutableStateOf(false) }
                     var editError by remember(book.id) { mutableStateOf<String?>(null) }
                     AlertDialog(
                         onDismissRequest = { if (!saving) editing = null },
                         title = { Text("Edit book details") },
                         text = { Column {
-                            OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, isError = title.isBlank())
-                            OutlinedTextField(author, { author = it }, label = { Text("Author") }, singleLine = true)
+                            OutlinedTextField(title, { title = it }, label = { Text("Title") }, modifier = Modifier.testTag("edit-title"), singleLine = true, isError = title.isBlank())
+                            OutlinedTextField(author, { author = it }, label = { Text("Author") }, modifier = Modifier.testTag("edit-author"), singleLine = true)
+                            OutlinedTextField(description, { description = it }, label = { Text("Description") }, maxLines = 3)
                             if (editError != null) Text(editError.orEmpty(), color = MaterialTheme.colorScheme.error)
                         } },
                         confirmButton = { TextButton(enabled = !saving && title.isNotBlank(), onClick = {
@@ -166,7 +169,7 @@ class MainActivity : ComponentActivity() {
                             val cleanAuthor = author.trim().ifBlank { "Unknown author" }
                             scope.launch {
                                 try {
-                                    if (dao.updateMetadata(book.id, cleanTitle, cleanAuthor) == 1) {
+                                    if (dao.updateMetadata(book.id, cleanTitle, cleanAuthor, description.trim()) == 1) {
                                         editing = null
                                         message = "Book details saved."
                                     } else editError = "Book no longer exists."

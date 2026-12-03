@@ -63,8 +63,8 @@ abstract class LibraryDao {
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertBook(book: Book)
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertFile(file: BookFile)
     @Transaction open suspend fun add(book: Book, file: BookFile) { insertBook(book); insertFile(file) }
-    @Query("UPDATE books SET title = :title, author = :author WHERE id = :id")
-    abstract suspend fun updateMetadata(id: String, title: String, author: String): Int
+    @Query("UPDATE books SET title = :title, author = :author, description = :description WHERE id = :id")
+    abstract suspend fun updateMetadata(id: String, title: String, author: String, description: String): Int
     @Query("UPDATE books SET position = :position, lastOpened = :opened, positionRevision = :revision, status = 'READING' WHERE id = :id AND positionRevision < :revision")
     abstract suspend fun savePosition(id: String, position: Int, opened: Long, revision: Long): Int
 }
@@ -98,7 +98,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             if (index < 0 || cursor.isNull(index)) null else cursor.getLong(index).takeIf { it >= 0 }
         }
     }
-    suspend fun importFile(uri: Uri): String = withContext(Dispatchers.IO) { ImportLock.mutex.withLock {
+    suspend fun importFile(uri: Uri, onProgress: suspend (String) -> Unit = {}): String = withContext(Dispatchers.IO) { ImportLock.mutex.withLock {
         root.mkdirs()
         val metadata = runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
@@ -119,6 +119,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
         try {
             ImportStateLog.write(root, id, ImportState.PENDING)
             ImportStateLog.write(root, id, ImportState.COPYING)
+            onProgress("Copying original")
             val stream = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected file")
             val copied = stream.use { input -> stage.outputStream().use { output ->
                 val result = ImportBytes.copy(input, output, 512L * 1024 * 1024)
@@ -128,6 +129,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             val size = copied.size
             val hash = copied.sha256
             ImportStateLog.write(root, id, ImportState.VERIFYING)
+            onProgress("Verifying source")
             val sizeAfter = sourceSize(uri)
             val secondSource = context.contentResolver.openInputStream(uri) ?: error("Cannot reread source for verification")
             SourceVerification.verify(expectedSize, sizeAfter, copied, secondSource, 512L * 1024 * 1024)
@@ -137,14 +139,18 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
                 return@withLock "Already in your library: $name; the new private copy was retained."
             }
             val format = FileInspector.detect(stage, name)
-            val title = name.substringBeforeLast('.', name).ifBlank { "Untitled" }
+            onProgress("Inspecting book and cover")
+            val extracted = BookMetadata.extract(stage, format, context.filesDir, id)
+            val title = extracted.title ?: name.substringBeforeLast('.', name).ifBlank { "Untitled" }
             val pending = PendingImport(id, title, format, size, hash, sourceVerified = true)
             ImportJournal.write(root, pending)
             val dest = File(root, id)
             check(stage.renameTo(dest)) { "Could not safely save the local copy" }
             publishedId = id
             check(ImportJournal.matches(dest, pending)) { "Saved copy failed integrity verification" }
-            dao.add(Book(id = id, title = title, author = "Unknown author"),
+            onProgress("Saving to library")
+            dao.add(Book(id = id, title = title, author = extracted.author ?: "Unknown author",
+                description = extracted.description.orEmpty(), coverPath = extracted.coverPath),
                 BookFile(UUID.randomUUID().toString(), id, format, id, size, hash))
             runCatching { ImportStateLog.write(root, id, ImportState.COMMITTED) }
             ImportJournal.path(root, id).delete() // journal only; never the user's original
@@ -198,7 +204,9 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
                 if (!dest.exists() && !stage.renameTo(dest)) {
                     issues += "Could not publish retained import ${p.id}."; continue
                 }
-                dao.add(Book(id = p.id, title = p.title, author = "Unknown author"),
+                val metadata = BookMetadata.extract(dest, p.format, context.filesDir, p.id)
+                dao.add(Book(id = p.id, title = metadata.title ?: p.title, author = metadata.author ?: "Unknown author",
+                    description = metadata.description.orEmpty(), coverPath = metadata.coverPath),
                     BookFile(UUID.randomUUID().toString(), p.id, p.format, p.id, p.size, p.sha256))
                 runCatching { ImportStateLog.write(root, p.id, ImportState.COMMITTED, recovery = true) }
                 journal.delete()

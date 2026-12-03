@@ -92,6 +92,9 @@ jobs:
             adb shell svc data disable
             ./gradlew -p crimson :app:connectedDebugAndroidTest --no-daemon || { echo '::error::Crimson connected Android instrumentation tests failed'; exit 1; }
             echo '::notice::Connected Android instrumentation tests completed successfully'
+            mkdir -p crimson/screenshots
+            adb exec-out run-as com.crimsonlibrary.app cat files/assignment07-shelf.png > crimson/screenshots/assignment07-shelf.png
+            test -s crimson/screenshots/assignment07-shelf.png
             # Separate smoke checks: empty-library launch after force-stop, connectivity changes,
             # and reboot. They do not verify imported-book recovery or reader positions.
             echo '::notice::Starting empty-library force-stop / network / reboot smoke checks'
@@ -127,7 +130,8 @@ jobs:
                       'auditReportsMissingAndModifiedFilesWithoutDeletingEitherRecord',
                       'rapidOutOfOrderWritesRetainHighestCommittedRevision',
                       'legacyUnverifiedJournalIsRetainedAndNeverImported',
-                      'editedMetadataPersistsWithoutChangingOriginalOrPosition'}
+                      'editedMetadataPersistsWithoutChangingOriginalOrPosition',
+                      'importsBooksEditsSearchesAndRestoresCovers'}
           print(f'Instrumentation results: tests={tests}, failed={failures}, errors={errors}, skipped={skipped}; required={len(required & executed)}/{len(required)}')
           assert tests > skipped and failures == 0 and errors == 0, 'No executed tests or test failures'
           assert required <= executed, f'Required stress tests not executed: {sorted(required - executed)}'
@@ -139,4 +143,10 @@ jobs:
           path: |
             crimson/app/build/reports/androidTests/connected/
             crimson/app/build/outputs/androidTest-results/connected/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crimson-library-screenshot
+          path: crimson/screenshots/assignment07-shelf.png
           if-no-files-found: warn

@@ -135,6 +135,7 @@ fun EpubReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?
                     Row { TextButton(onClick = { fontSize = (fontSize - 2).coerceAtLeast(14) }) { Text("A−") }; TextButton(onClick = { fontSize = (fontSize + 2).coerceAtMost(32) }) { Text("A+") } }
                     Text("Line spacing: ${"%.1f".format(spacing)}")
                     Row { TextButton(onClick = { spacing = (spacing - 0.1f).coerceAtLeast(1.2f) }) { Text("Tighter") }; TextButton(onClick = { spacing = (spacing + 0.1f).coerceAtMost(2.0f) }) { Text("Wider") } }
+                    Text("Theme: $theme")
                     Row { listOf("Light", "Dark", "Sepia").forEach { name -> TextButton(onClick = { theme = name }) { Text(name) } } }
                     TextButton(onClick = { border = !border }) { Text(if (border) "Hide blossom border" else "Show blossom border") }
                 }

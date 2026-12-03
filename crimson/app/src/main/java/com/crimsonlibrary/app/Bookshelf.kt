@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -39,9 +40,9 @@ private fun Choice(label: String, selected: String, options: List<String>, onSel
 
 @Composable
 fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, filesDir: File, onSelect: (ShelfItem) -> Unit) {
-    var listMode by remember { mutableStateOf(false) }
-    var sorting by remember { mutableStateOf("Recent") }
-    var filter by remember { mutableStateOf("All") }
+    var listMode by rememberSaveable { mutableStateOf(false) }
+    var sorting by rememberSaveable { mutableStateOf("Recent") }
+    var filter by rememberSaveable { mutableStateOf("All") }
     val visible = books.filter { (it.title.contains(query.trim(), true) || it.author.contains(query.trim(), true)) &&
         (filter == "All" || (filter == "Reading" && it.status == "READING") || it.format == filter) }
         .let { filtered -> when (sorting) {

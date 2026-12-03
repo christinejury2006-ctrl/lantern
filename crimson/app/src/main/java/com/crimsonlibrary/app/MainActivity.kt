@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalFocusManager
@@ -53,6 +54,7 @@ class MainActivity : ComponentActivity() {
                 val books by dao.shelf().collectAsState(initial = null)
                 var query by remember { mutableStateOf("") }
                 val focusManager = LocalFocusManager.current
+                val shelfState = rememberSaveableStateHolder()
                 var selected by remember { mutableStateOf<ShelfItem?>(null) }
                 var reading by remember { mutableStateOf<ShelfItem?>(null) }
                 var editing by remember { mutableStateOf<ShelfItem?>(null) }
@@ -93,7 +95,25 @@ class MainActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val current = reading
                     if (current != null) {
-                        Reader(current, File(filesDir, "originals/${current.relativePath}"), saveError,
+                        if (current.format == "EPUB") {
+                            EpubReader(current, File(filesDir, "originals/${current.relativePath}"), dao, saveError,
+                                onPosition = { position, percent ->
+                                    val revision = PositionClock.next(current.positionRevision)
+                                    latestRequested = revision
+                                    saveError = "Saving position…"
+                                    checkpointScope.launch {
+                                        val result = PositionSaver { id, pos, opened, rev -> dao.saveEpubPosition(id, pos, percent, opened, rev) }
+                                            .save(current.id, position, System.currentTimeMillis(), revision)
+                                        withContext(Dispatchers.Main) {
+                                            if (revision == latestRequested) saveError = when (result) {
+                                                is PositionSaveResult.Committed -> "Position saved"
+                                                is PositionSaveResult.Superseded -> "Position was not saved; a newer checkpoint exists."
+                                                is PositionSaveResult.Failed -> "Could not save position. Your last saved position may be older."
+                                            }
+                                        }
+                                    }
+                                }, onBack = { reading = null })
+                        } else Reader(current, File(filesDir, "originals/${current.relativePath}"), saveError,
                             onPosition = { position ->
                                 val revision = PositionClock.next(current.positionRevision)
                                 latestRequested = revision
@@ -110,6 +130,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }, onBack = { reading = null })
                     } else {
+                        shelfState.SaveableStateProvider("shelf") {
                         Column(Modifier.fillMaxSize().padding(20.dp)) {
                             Text("CRIMSON", style = MaterialTheme.typography.headlineMedium, fontFamily = FontFamily.Serif)
                             Text("YOUR PRIVATE LIBRARY", style = MaterialTheme.typography.labelSmall, color = Color(0xFFDA9AA3))
@@ -139,6 +160,7 @@ class MainActivity : ComponentActivity() {
                             if (!recoveryComplete || shelf == null) Text("Checking library and retained imports…", modifier = Modifier.padding(top = 20.dp))
                             else LibraryShelf(shelf, query, damaged, filesDir) { selected = it }
                         }
+                        }
                     }
                 }
                 selected?.let { book ->
@@ -147,9 +169,9 @@ class MainActivity : ComponentActivity() {
                             Cover(book, filesDir, Modifier.width(120.dp).height(160.dp))
                             Spacer(Modifier.height(8.dp))
                             Text("${book.author}\n${book.format} · ${book.bytes} bytes\n\n${book.description}")
-                            if (book.format == "EPUB") Text("EPUB reading is not available yet; your original is stored.", style = MaterialTheme.typography.bodySmall)
+                            if (book.format == "EPUB") Text("Reading progress: ${book.progressPercent}%", style = MaterialTheme.typography.bodySmall)
                         } },
-                        confirmButton = { TextButton(onClick = { selected = null; reading = book }, enabled = book.id !in damaged && book.format != "EPUB") { Text(if (book.id in damaged) "File unavailable" else if (book.format == "EPUB") "Reader unavailable" else "Read") } },
+                        confirmButton = { TextButton(onClick = { selected = null; saveError = null; reading = book }, enabled = book.id !in damaged) { Text(if (book.id in damaged) "File unavailable" else "Read") } },
                         dismissButton = { Row {
                             TextButton(onClick = { selected = null; editing = book }) { Text("Edit details") }
                             TextButton(onClick = { selected = null }) { Text("Close") }

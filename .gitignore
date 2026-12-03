@@ -32,6 +32,8 @@ material-missing.md
 __pycache__/
 *.py[cod]
 tools/ToonCrafter/
+tools/AniSora/
+models/
 teal_clip/assets/
 teal_clip/keyframes/
 teal_clip/cutouts/
@@ -41,3 +43,10 @@ teal_clip/*.mp4
 teal_clip/*.wav
 teal_clip/*.png
 teal_clip/*.jpg
+teal_clip/production/images/
+teal_clip/production/outputs/
+teal_clip/production/preview/
+teal_clip/production/audio/
+teal_clip/production/**/*.mp4
+teal_clip/production/**/*.wav
+teal_clip/production/prompts/*.txt

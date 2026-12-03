@@ -12,6 +12,19 @@ cannot produce the painterly line work, facial detail, cloth deformation, or
 nuanced acting of a finished 2D shot. The generated MP4s and images are
 intentionally excluded from Git.
 
+## Current production package
+
+`production/` contains the locked character rules, 18 key poses, the exact
+half-second timing map, three-take prompt set and an AniSora arbitrary-keyframe
+notebook. Start with `production/README.md` and
+`production/PRODUCTION_GUIDE.md`. The generated model sheet, key images and
+video outputs are deliberately excluded from Git; `asset_manifest.json` records
+their hashes for transfer to a GPU machine.
+
+The extra in-between keys guide the ribbon pull, full spin and walk at
+half-second intervals. They are constraints for a temporal model, not a
+slideshow. No AI-generated footage has been accepted yet.
+
 ## Production route
 
 For final-quality motion, use a temporal animation model rather than a chain

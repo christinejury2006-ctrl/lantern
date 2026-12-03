@@ -10,6 +10,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -21,6 +23,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontFamily
@@ -48,6 +52,7 @@ class MainActivity : ComponentActivity() {
                 val scope = rememberCoroutineScope()
                 val books by dao.shelf().collectAsState(initial = null)
                 var query by remember { mutableStateOf("") }
+                val focusManager = LocalFocusManager.current
                 var selected by remember { mutableStateOf<ShelfItem?>(null) }
                 var reading by remember { mutableStateOf<ShelfItem?>(null) }
                 var editing by remember { mutableStateOf<ShelfItem?>(null) }
@@ -111,7 +116,9 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.height(20.dp))
                             Text("Your reading shelf", style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif)
                             OutlinedTextField(query, { query = it }, label = { Text("Search titles or authors") },
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("shelf-search"), singleLine = true)
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("shelf-search"), singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }))
                             Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream")) }, enabled = !importing && recoveryComplete) {
                                 Text(if (importing) "Importing…" else "Import books")
                             }

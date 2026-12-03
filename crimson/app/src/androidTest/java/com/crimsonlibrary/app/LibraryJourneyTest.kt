@@ -82,6 +82,7 @@ class LibraryJourneyTest {
                 compose.onNodeWithText("Save").performClick()
                 compose.waitUntil(10000) { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-search").performTextInput("New Author")
+                compose.onNodeWithTag("shelf-search").performImeAction()
                 try { compose.waitUntil(10000) { compose.onAllNodesWithText("sample").fetchSemanticsNodes().isEmpty() } }
                 catch (e: Throwable) { throw AssertionError("Search did not hide PDF: " + compose.onAllNodesWithText("sample").fetchSemanticsNodes().joinToString { it.config.toString().replace("\n", " | ") }, e) }
                 compose.onNodeWithText("Petal Library").assertExists()

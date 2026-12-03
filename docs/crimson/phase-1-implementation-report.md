@@ -47,3 +47,6 @@ The [05C report](assignment-05c-integrity-report.md) supersedes earlier historic
 
 ## Assignment 07 functional library work
 See the [Assignment 07 report](assignment-07-library-report.md) for implemented shelf, metadata/cover and import changes, exact CI failures, and remaining work. Grid/list, sorting/filtering and EPUB/PDF thumbnail extraction are written, but the emulator journey has not passed: a search assertion failed and the latest retry was blocked by Maven HTTP 429. No usable implementation screenshot was captured. Offline acceptance remains **FAIL**; EPUB reading is not implemented.
+
+## Assignment 07B — fixture-based shelf verification
+See the [07B verification report](assignment-07b-verification.md). The stale search grid was repaired, and [CI 47067834428](https://github.com/christinejury2006-ctrl/lantern/actions/runs/47067834428) passed the fixture-based shelf interaction suite and a separate metadata/cover force-stop check at `3ea3e9c19cd860dea07d0b17dc9d1f1876fd9117`. Actual emulator screenshots are linked there. This is a scoped shelf pass, not a production/offline milestone pass: real provider, interrupted import and acknowledged reader-position durability remain open.

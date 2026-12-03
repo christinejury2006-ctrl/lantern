@@ -30,7 +30,7 @@ class RecoveryStressTest {
         importer = LocalImporter(wrapped, db.library())
     }
     @After fun close() { db.close() }
-    private fun pending() = PendingImport(UUID.randomUUID().toString(), "Test", "TXT", 3, hash)
+    private fun pending() = PendingImport(UUID.randomUUID().toString(), "Test", "TXT", 3, hash, sourceVerified = true)
 
     @Test fun unjournaledPartialIsReportedAndPreservedAcrossRecoveryRuns() = runBlocking {
         val p = pending()

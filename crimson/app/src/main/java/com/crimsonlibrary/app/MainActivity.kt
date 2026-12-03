@@ -52,6 +52,8 @@ class MainActivity : ComponentActivity() {
                 var importing by remember { mutableStateOf(false) }
                 var message by remember { mutableStateOf("") }
                 var saveError by remember { mutableStateOf<String?>(null) }
+                var latestRequested by remember { mutableLongStateOf(0L) }
+                val positionSaver = remember(dao) { PositionSaver { id, pos, opened, rev -> dao.savePosition(id, pos, opened, rev) } }
                 var recoveryComplete by remember { mutableStateOf(false) }
                 var damaged by remember { mutableStateOf<Set<String>>(emptySet()) }
                 LaunchedEffect(Unit) {
@@ -84,12 +86,17 @@ class MainActivity : ComponentActivity() {
                         Reader(current, File(filesDir, "originals/${current.relativePath}"), saveError,
                             onPosition = { position ->
                                 val revision = PositionClock.next(current.positionRevision)
+                                latestRequested = revision
+                                saveError = "Saving position…"
                                 checkpointScope.launch {
-                                    try { dao.savePosition(current.id, position, System.currentTimeMillis(), revision) }
-                                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                                    catch (e: Exception) { withContext(Dispatchers.Main) {
-                                        saveError = "Could not save reading position. Your last saved position may be older."
-                                    } }
+                                    val result = positionSaver.save(current.id, position, System.currentTimeMillis(), revision)
+                                    withContext(Dispatchers.Main) {
+                                        if (revision == latestRequested) saveError = when (result) {
+                                            is PositionSaveResult.Committed -> "Position saved"
+                                            is PositionSaveResult.Superseded -> "Position was not saved; a newer checkpoint exists."
+                                            is PositionSaveResult.Failed -> "Could not save position. Your last saved position may be older."
+                                        }
+                                    }
                                 }
                             }, onBack = { reading = null })
                     } else {

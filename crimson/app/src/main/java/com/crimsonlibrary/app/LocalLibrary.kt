@@ -88,6 +88,14 @@ private object ImportLock { val mutex = Mutex() }
 /** Copies only selected documents, never moves/deletes provider originals. No network or cloud code. */
 class LocalImporter(private val context: Context, private val dao: LibraryDao) {
     private val root = File(context.filesDir, "originals")
+    private fun sourceSize(uri: Uri): Long? = context.contentResolver.query(
+        uri, arrayOf(OpenableColumns.SIZE), null, null, null
+    )?.use { cursor ->
+        if (!cursor.moveToFirst()) null else {
+            val index = cursor.getColumnIndex(OpenableColumns.SIZE)
+            if (index < 0 || cursor.isNull(index)) null else cursor.getLong(index).takeIf { it >= 0 }
+        }
+    }
     suspend fun importFile(uri: Uri): String = withContext(Dispatchers.IO) { ImportLock.mutex.withLock {
         root.mkdirs()
         val metadata = runCatching {
@@ -107,6 +115,8 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
         val stage = File(root, ".$id.partial")
         var publishedId: String? = null
         try {
+            ImportStateLog.write(root, id, ImportState.PENDING)
+            ImportStateLog.write(root, id, ImportState.COPYING)
             val stream = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected file")
             val copied = stream.use { input -> stage.outputStream().use { output ->
                 val result = ImportBytes.copy(input, output, 512L * 1024 * 1024)
@@ -115,11 +125,15 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             } }
             val size = copied.size
             val hash = copied.sha256
-            require(expectedSize == null || size == expectedSize) { "Selected file was incomplete (expected $expectedSize bytes, read $size)" }
+            ImportStateLog.write(root, id, ImportState.VERIFYING)
+            val sizeAfter = sourceSize(uri)
+            val secondSource = context.contentResolver.openInputStream(uri) ?: error("Cannot reread source for verification")
+            SourceVerification.verify(expectedSize, sizeAfter, copied, secondSource, 512L * 1024 * 1024)
+            require(sourceSize(uri) == expectedSize) { "Source size changed during verification" }
             if (dao.countHash(hash) > 0) return@withLock "Already in your library: $name"
             val format = FileInspector.detect(stage, name)
             val title = name.substringBeforeLast('.', name).ifBlank { "Untitled" }
-            val pending = PendingImport(id, title, format, size, hash)
+            val pending = PendingImport(id, title, format, size, hash, sourceVerified = true)
             ImportJournal.write(root, pending)
             val dest = File(root, id)
             check(stage.renameTo(dest)) { "Could not safely save the local copy" }
@@ -127,11 +141,13 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             check(ImportJournal.matches(dest, pending)) { "Saved copy failed integrity verification" }
             dao.add(Book(id = id, title = title, author = "Unknown author"),
                 BookFile(UUID.randomUUID().toString(), id, format, id, size, hash))
+            runCatching { ImportStateLog.write(root, id, ImportState.COMMITTED) }
             ImportJournal.path(root, id).delete() // journal only; never the user's original
             "Imported: $name"
         } catch (e: Exception) {
             // An interrupted database commit may have succeeded: never delete a published copy here.
             // An orphan can be reconciled later; the source selected by the user is never touched.
+            runCatching { ImportStateLog.write(root, id, if (ImportJournal.path(root, id).exists()) ImportState.RECOVERABLE else ImportState.FAILED) }
             if (e is CancellationException) throw e
             val retained = publishedId?.let { " A private copy was retained (ID: $it); recovery will retry on next launch." }.orEmpty()
             "Could not import $name: ${e.message ?: "unknown error"}.$retained"
@@ -157,6 +173,10 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
         for (journal in journals) {
             try {
                 val p = ImportJournal.read(journal)
+                if (!p.sourceVerified) {
+                    issues += "Retained unverified legacy import ${p.id}; reselect the original."
+                    continue
+                }
                 val stage = File(root, ".${p.id}.partial")
                 val dest = File(root, p.id)
                 val candidate = if (dest.exists()) dest else stage
@@ -175,6 +195,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
                 }
                 dao.add(Book(id = p.id, title = p.title, author = "Unknown author"),
                     BookFile(UUID.randomUUID().toString(), p.id, p.format, p.id, p.size, p.sha256))
+                runCatching { ImportStateLog.write(root, p.id, ImportState.COMMITTED) }
                 journal.delete()
             } catch (e: CancellationException) { throw e }
               catch (e: Exception) { issues += "Retained an import journal for manual review: ${journal.name}" }

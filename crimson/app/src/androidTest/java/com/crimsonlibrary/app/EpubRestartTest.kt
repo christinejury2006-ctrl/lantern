@@ -2,6 +2,7 @@ package com.crimsonlibrary.app
 
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.*
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -36,6 +37,10 @@ class EpubRestartTest {
                 compose.waitUntil(15000) { compose.onAllNodesWithTag("epub-chapter").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("epub-chapter").assertTextEquals("Second Chapter")
                 compose.waitUntil(10000) { compose.onAllNodesWithText("The second chapter begins here.", substring = true).fetchSemanticsNodes().isNotEmpty() }
+                compose.waitUntil(10000) {
+                    val nodes = compose.onAllNodesWithTag("epub-scroll").fetchSemanticsNodes()
+                    nodes.isNotEmpty() && kotlin.math.abs(nodes.first().config[SemanticsProperties.VerticalScrollAxisRange].value() - book.epubScrollOffset) < 2f
+                }
                 compose.onNodeWithTag("epub-scroll").assertExists()
                 compose.onNodeWithText("Bookmarks").performClick()
                 compose.onNodeWithText("First Chapter · 2").assertExists()

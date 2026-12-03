@@ -38,7 +38,7 @@ class EpubReaderJourneyTest {
             xml("OEBPS/book.opf", """<package xmlns="http://www.idpf.org/2007/opf" xmlns:dc="http://purl.org/dc/elements/1.1/" version="3.0" unique-identifier="id"><metadata><dc:identifier id="id">urn:uuid:ab9b9e8e-7777-4444-aaaa-000000000001</dc:identifier><dc:title>$title</dc:title><dc:language>en</dc:language>${if (author) "<dc:creator>Reader Author</dc:creator>" else ""}<meta property="dcterms:modified">2025-01-01T00:00:00Z</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="one" href="one.xhtml" media-type="application/xhtml+xml"/><item id="two" href="two.xhtml" media-type="application/xhtml+xml"/>${if (image) "<item id=\"art\" href=\"art.png\" media-type=\"image/png\"/>" else ""}</manifest><spine><itemref idref="one"/><itemref idref="two"/></spine></package>""")
             xml("OEBPS/nav.xhtml", """<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head><body><nav epub:type="toc"><ol><li><a href="one.xhtml">First Chapter</a></li><li><a href="two.xhtml">Second Chapter</a></li></ol></nav></body></html>""")
             xml("OEBPS/one.xhtml", """<html xmlns="http://www.w3.org/1999/xhtml"><head><title>First</title></head><body><h1>First Chapter</h1><p>The first story opens beneath the blossoms.</p>${if (image) "<img src=\"art.png\" alt=\"Illustration\"/>" else ""}<p>A second passage follows the illustration.</p></body></html>""")
-            xml("OEBPS/two.xhtml", """<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Second</title></head><body><h1>Second Chapter</h1><p>The second chapter begins here.</p><p>Another paragraph closes the book.</p></body></html>""")
+            xml("OEBPS/two.xhtml", """<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Second</title></head><body><h1>Second Chapter</h1><p>The second chapter begins here. ${"A longer passage of quiet reading under the trees. ".repeat(18)}</p><p>Another paragraph closes the book.</p></body></html>""")
             if (image) {
                 val bitmap = Bitmap.createBitmap(100, 140, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(180, 50, 70)) }
                 val data = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
@@ -108,6 +108,9 @@ class EpubReaderJourneyTest {
                 compose.onNodeWithTag("epub-chapter").assertTextEquals("First Chapter")
                 compose.onNodeWithText("Contents").performClick()
                 compose.onNodeWithText("2. Second Chapter").performClick()
+                compose.onNodeWithText("Next").performClick()
+                compose.onNodeWithTag("epub-scroll").performTouchInput { swipeUp() }
+                compose.waitUntil(10000) { runBlocking { (dao.getBook(first.id)?.epubScrollOffset ?: 0) > 0 } }
                 compose.waitUntil(10000) { compose.onAllNodesWithText("Position saved").fetchSemanticsNodes().isNotEmpty() }
                 scenario.moveToState(Lifecycle.State.CREATED)
                 scenario.moveToState(Lifecycle.State.RESUMED)
@@ -129,7 +132,8 @@ class EpubReaderJourneyTest {
                 compose.onNodeWithTag("epub-chapter").assertTextEquals("Second Chapter")
             }
             runBlocking {
-                assertEquals(10000, dao.getBook(first.id)!!.position)
+                assertEquals(10001, dao.getBook(first.id)!!.position)
+                assertTrue(dao.getBook(first.id)!!.epubScrollOffset > 0)
                 assertTrue(dao.getBook(first.id)!!.progressPercent > 0)
                 assertEquals(0, dao.getBook(second.id)!!.position)
                 assertEquals(1, dao.bookmarks(first.id).first().size)

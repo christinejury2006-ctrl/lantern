@@ -25,7 +25,8 @@ class EpubRestartTest {
         val books = runBlocking { db.library().shelf().first() }.filter { it.title in listOf("Reader Journey", "Second Reader") }
         val book = books.first { it.title == "Reader Journey" }
         try {
-            assertEquals(10000, book.position)
+            assertEquals(10001, book.position)
+            assertTrue(book.epubScrollOffset > 0)
             assertEquals(1, runBlocking { db.library().bookmarks(book.id).first().size })
             ActivityScenario.launch(MainActivity::class.java).use {
                 compose.waitUntil(15000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
@@ -34,6 +35,8 @@ class EpubRestartTest {
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(15000) { compose.onAllNodesWithTag("epub-chapter").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("epub-chapter").assertTextEquals("Second Chapter")
+                compose.waitUntil(10000) { compose.onAllNodesWithText("The second chapter begins here.", substring = true).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("epub-scroll").assertExists()
                 compose.onNodeWithText("Bookmarks").performClick()
                 compose.onNodeWithText("First Chapter · 2").assertExists()
                 compose.onNodeWithText("Close").performClick()

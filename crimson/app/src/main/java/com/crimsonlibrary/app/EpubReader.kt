@@ -118,7 +118,7 @@ fun EpubReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?
                         onPosition(current.position(chapter, page), current.progress(chapter, page), offset)
                     }
                 }
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).testTag("epub-scroll").padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (content.imagePath != null) EpubImage(file, content.imagePath)
                     else Text(content.text, color = ink, fontFamily = FontFamily.Serif,
                         fontSize = (if (content.heading) fontSize + 5 else fontSize).sp,

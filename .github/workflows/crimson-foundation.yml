@@ -32,8 +32,19 @@ jobs:
           sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0'
       - name: Check foundation isolation
         run: python3 -m unittest discover -s crimson/tests -p 'check_*.py' -v
-      - name: Test and build independent debug APK
-        run: ./gradlew -p crimson :app:testDebugUnitTest :app:assembleDebug --no-daemon
+      - name: Run Crimson JVM tests
+        run: ./gradlew -p crimson :app:testDebugUnitTest --no-daemon
+      - name: Build independent debug APK
+        run: ./gradlew -p crimson :app:assembleDebug --no-daemon
+      - name: Upload JVM test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crimson-jvm-results
+          path: |
+            crimson/app/build/reports/tests/testDebugUnitTest/
+            crimson/app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
       - name: Compile instrumentation test APK (device tests not run)
         run: ./gradlew -p crimson :app:assembleDebugAndroidTest --no-daemon
       - name: Inspect application ID

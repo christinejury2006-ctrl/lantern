@@ -123,7 +123,8 @@ class LibraryJourneyTest {
                 compose.onAllNodesWithText("sample").assertCountEquals(0)
                 compose.onNodeWithTag("shelf-search").performTextClearance()
                 scenario.recreate()
-                compose.waitUntil(15000) { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitUntil(15000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Petal Library"))
                 try { compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of Petal Library").fetchSemanticsNodes().isNotEmpty() && compose.onAllNodesWithContentDescription("Cover of sample").fetchSemanticsNodes().isNotEmpty() } }
                 catch (e: Throwable) { throw AssertionError("Both covers not visible after recreation", e) }
                 compose.onNodeWithContentDescription("Cover of Petal Library").assertExists()
@@ -155,7 +156,8 @@ class LibraryJourneyTest {
                 compose.onNodeWithText("← Library").performClick()
             }
             ActivityScenario.launch(MainActivity::class.java).use {
-                compose.waitUntil(15000) { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitUntil(15000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Petal Library"))
                 try { compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of Petal Library").fetchSemanticsNodes().isNotEmpty() } }
                 catch (e: Throwable) { throw AssertionError("EPUB cover not visible after relaunch", e) }
                 compose.onNodeWithContentDescription("Cover of Petal Library").assertExists()

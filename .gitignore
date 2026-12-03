@@ -25,3 +25,19 @@ material-compile.log
 material-failure.md
 material-report.txt
 material-missing.md
+
+# AI animation workspace — generated media and local tool installs
+.venv/
+.venv-*/
+__pycache__/
+*.py[cod]
+tools/ToonCrafter/
+teal_clip/assets/
+teal_clip/keyframes/
+teal_clip/cutouts/
+teal_clip/preview/
+teal_clip/preview_rigged/
+teal_clip/*.mp4
+teal_clip/*.wav
+teal_clip/*.png
+teal_clip/*.jpg

@@ -32,11 +32,27 @@ class LibraryJourneyTest {
         ZipOutputStream(File(dir, "sample.epub").outputStream()).use { zip ->
             fun add(name: String, bytes: ByteArray) { zip.putNextEntry(ZipEntry(name)); zip.write(bytes); zip.closeEntry() }
             fun xml(name: String, value: String) = add(name, value.toByteArray())
-            xml("mimetype", "application/epub+zip")
-            xml("META-INF/container.xml", """<?xml version="1.0"?><container><rootfiles><rootfile full-path="OEBPS/book.opf"/></rootfiles></container>""")
-            xml("OEBPS/book.opf", """<?xml version="1.0"?><package xmlns:dc="http://purl.org/dc/elements/1.1/"><metadata><dc:title>Blossom Stories</dc:title><dc:creator>Crimson Author</dc:creator><dc:description>A test collection.</dc:description></metadata><manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/><item id="cover" href="cover.png" media-type="image/png" properties="cover-image"/></manifest><spine><itemref idref="chapter"/></spine></package>""")
-            xml("OEBPS/chapter.xhtml", "<html><body><p>A real EPUB chapter.</p></body></html>")
+            val mime = "application/epub+zip".toByteArray()
+            val crc = java.util.zip.CRC32().apply { update(mime) }
+            zip.putNextEntry(ZipEntry("mimetype").apply { method = ZipEntry.STORED; size = mime.size.toLong(); compressedSize = size; this.crc = crc.value })
+            zip.write(mime); zip.closeEntry()
+            xml("META-INF/container.xml", """<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles><rootfile full-path="OEBPS/book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>""")
+            xml("OEBPS/book.opf", """<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" xmlns:dc="http://purl.org/dc/elements/1.1/" version="3.0" unique-identifier="book-id"><metadata><dc:identifier id="book-id">urn:uuid:34b94bbc-8b8e-430d-aa70-00d238680001</dc:identifier><dc:language>en</dc:language><meta property="dcterms:modified">2025-01-01T00:00:00Z</meta><dc:title>Blossom Stories</dc:title><dc:creator>Crimson Author</dc:creator><dc:description>A test collection.</dc:description></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/><item id="cover" href="cover.png" media-type="image/png" properties="cover-image"/></manifest><spine><itemref idref="chapter"/></spine></package>""")
+            xml("OEBPS/nav.xhtml", """<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head><body><nav epub:type="toc"><ol><li><a href="chapter.xhtml">Chapter</a></li></ol></nav></body></html>""")
+            xml("OEBPS/chapter.xhtml", """<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Chapter</title></head><body><p>A real EPUB chapter.</p></body></html>""")
             add("OEBPS/cover.png", cover)
+        }
+        // A separate valid EPUB without a creator or cover, to exercise fallback behavior.
+        ZipOutputStream(File(dir, "plain.epub").outputStream()).use { zip ->
+            fun add(name: String, text: String) { zip.putNextEntry(ZipEntry(name)); zip.write(text.toByteArray()); zip.closeEntry() }
+            val mime = "application/epub+zip".toByteArray()
+            val crc = java.util.zip.CRC32().apply { update(mime) }
+            zip.putNextEntry(ZipEntry("mimetype").apply { method = ZipEntry.STORED; size = mime.size.toLong(); compressedSize = size; this.crc = crc.value })
+            zip.write(mime); zip.closeEntry()
+            add("META-INF/container.xml", """<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>""")
+            add("book.opf", """<package xmlns="http://www.idpf.org/2007/opf" xmlns:dc="http://purl.org/dc/elements/1.1/" version="3.0" unique-identifier="id"><metadata><dc:identifier id="id">urn:uuid:34b94bbc-8b8e-430d-aa70-00d238680002</dc:identifier><dc:language>en</dc:language><dc:title>Quiet Book</dc:title><meta property="dcterms:modified">2025-01-01T00:00:00Z</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="body" href="body.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="body"/></spine></package>""")
+            add("nav.xhtml", """<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head><body><nav epub:type="toc"><ol><li><a href="body.xhtml">Chapter</a></li></ol></nav></body></html>""")
+            add("body.xhtml", """<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Chapter</title></head><body><p>No cover.</p></body></html>""")
         }
         val pdf = PdfDocument()
         try {
@@ -64,9 +80,14 @@ class LibraryJourneyTest {
                 assertTrue(importer.importFile(uri("sample.pdf")).startsWith("Imported:"))
                 assertTrue(importer.importFile(uri("sample.epub")).startsWith("Already in your library:"))
                 assertTrue(importer.importFile(uri("broken.epub")).startsWith("Could not import"))
-                inserted += dao.shelf().first().filter { it.title == "Blossom Stories" || it.title == "sample" }
+                File(app.cacheDir, "plain.epub").copyTo(File(app.cacheDir, "broken.epub"), overwrite = true)
+                assertTrue(importer.importFile(uri("broken.epub")).startsWith("Imported:"))
+                inserted += dao.shelf().first().filter { it.title in listOf("Blossom Stories", "sample", "Quiet Book") }
             }
-            assertEquals(2, inserted.size)
+            assertEquals(3, inserted.size)
+            val plain = inserted.first { it.title == "Quiet Book" }
+            assertEquals("Unknown author", plain.author)
+            assertNull(plain.coverPath)
             val epub = inserted.first { it.format == "EPUB" }
             val pdf = inserted.first { it.format == "PDF" }
             assertEquals("Crimson Author", epub.author)
@@ -79,13 +100,21 @@ class LibraryJourneyTest {
                 instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-detail.png").close()
                 compose.onNodeWithText("Edit details").performClick()
                 compose.onNodeWithTag("edit-title").performTextReplacement("Petal Library")
-                compose.onNodeWithTag("edit-author").performTextReplacement("New Author")
+                compose.onNodeWithTag("edit-author").performTextReplacement("Zeta Author")
                 compose.onNodeWithText("Save").performClick()
                 compose.waitUntil(10000) { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() }
                 compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of Petal Library").fetchSemanticsNodes().isNotEmpty() }
                 compose.waitForIdle()
                 instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-shelf.png").close()
-                compose.onNodeWithTag("shelf-search").performTextInput("New Author")
+                compose.onNodeWithTag("shelf-search").performTextInput("Blossom Stories")
+                compose.onNodeWithTag("shelf-search").performImeAction()
+                compose.waitUntil(10000) { compose.onAllNodesWithText("No books match these filters.").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("shelf-search").performTextClearance()
+                compose.onNodeWithTag("shelf-search").performTextInput("Petal")
+                compose.onNodeWithTag("shelf-search").performImeAction()
+                compose.waitUntil(10000) { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() && compose.onAllNodesWithText("sample").fetchSemanticsNodes().isEmpty() }
+                compose.onNodeWithTag("shelf-search").performTextClearance()
+                compose.onNodeWithTag("shelf-search").performTextInput("Zeta Author")
                 compose.onNodeWithTag("shelf-search").performImeAction()
                 try { compose.waitUntil(10000) { compose.onAllNodesWithText("sample").fetchSemanticsNodes().isEmpty() } }
                 catch (e: Throwable) { throw AssertionError("Search state: count=" + compose.onNodeWithTag("shelf-count").fetchSemanticsNode().config + "; sample=" + compose.onAllNodesWithText("sample").fetchSemanticsNodes().joinToString { "bounds=" + it.boundsInRoot + " " + it.config }, e) }
@@ -100,6 +129,21 @@ class LibraryJourneyTest {
                 compose.onNodeWithContentDescription("Cover of sample").assertExists()
                 compose.onNodeWithText("List").performClick()
                 compose.onNodeWithText("Grid").assertExists()
+                compose.onNodeWithText("Filter: All ▾").performClick()
+                compose.onNodeWithText("EPUB", useUnmergedTree = true).performClick()
+                compose.onNodeWithText("Sort: Recent ▾").performClick()
+                compose.onNodeWithText("Title", useUnmergedTree = true).performClick()
+                compose.waitUntil(10000) { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() && compose.onAllNodesWithText("Quiet Book").fetchSemanticsNodes().isNotEmpty() }
+                assertTrue(compose.onNodeWithText("Petal Library").fetchSemanticsNode().boundsInRoot.top < compose.onNodeWithText("Quiet Book").fetchSemanticsNode().boundsInRoot.top)
+                compose.onNodeWithText("Sort: Title ▾").performClick()
+                compose.onNodeWithText("Author", useUnmergedTree = true).performClick()
+                compose.waitUntil(10000) { compose.onNodeWithText("Quiet Book").fetchSemanticsNode().boundsInRoot.top < compose.onNodeWithText("Petal Library").fetchSemanticsNode().boundsInRoot.top }
+                compose.onNodeWithText("Filter: EPUB ▾").performClick()
+                compose.onNodeWithText("PDF", useUnmergedTree = true).performClick()
+                compose.waitUntil(10000) { compose.onAllNodesWithText("sample").fetchSemanticsNodes().isNotEmpty() && compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isEmpty() }
+                compose.onNodeWithText("Filter: PDF ▾").performClick()
+                compose.onNodeWithText("All", useUnmergedTree = true).performClick()
+                compose.waitUntil(10000) { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("Grid").performClick()
                 compose.waitForIdle()
                 instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-shelf.png").close()
@@ -118,7 +162,7 @@ class LibraryJourneyTest {
             runBlocking {
                 val saved = dao.getBook(epub.id)!!
                 assertEquals("Petal Library", saved.title)
-                assertEquals("New Author", saved.author)
+                assertEquals("Zeta Author", saved.author)
                 assertEquals(epub.coverPath, saved.coverPath)
             }
         } finally {

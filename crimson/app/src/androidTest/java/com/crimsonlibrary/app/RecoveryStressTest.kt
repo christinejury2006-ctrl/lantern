@@ -81,4 +81,15 @@ class RecoveryStressTest {
         assertEquals(100, dao.getBook(p.id)!!.position)
         assertEquals(100L, dao.getBook(p.id)!!.positionRevision)
     }
+    @Test fun legacyUnverifiedJournalIsRetainedAndNeverImported() = runBlocking {
+        val p = pending().copy(sourceVerified = false)
+        val file = File(root, p.id).apply { writeText("abc") }
+        ImportJournal.write(root, p)
+        repeat(2) {
+            assertTrue(importer.recover().any { it.contains("unverified legacy") })
+            assertEquals(0, db.library().countBook(p.id))
+            assertEquals("abc", file.readText())
+            assertTrue(ImportJournal.path(root, p.id).exists())
+        }
+    }
 }

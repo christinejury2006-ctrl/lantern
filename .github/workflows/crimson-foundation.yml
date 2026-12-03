@@ -79,9 +79,14 @@ jobs:
           script: |
             adb shell svc wifi disable
             adb shell svc data disable
-            ./gradlew -p crimson :app:connectedDebugAndroidTest --no-daemon
+            if ! ./gradlew -p crimson :app:connectedDebugAndroidTest --no-daemon; then
+              echo '::error::Crimson connected Android instrumentation tests failed'
+              exit 1
+            fi
+            echo '::notice::Connected Android instrumentation tests completed successfully'
             # Separate smoke checks: empty-library launch after force-stop, connectivity changes,
             # and reboot. They do not verify imported-book recovery or reader positions.
+            echo '::notice::Starting empty-library force-stop / network / reboot smoke checks'
             adb install -r crimson/app/build/outputs/apk/debug/app-debug.apk
             adb shell am force-stop com.crimsonlibrary.app
             adb shell am start -W -n com.crimsonlibrary.app/.MainActivity
@@ -112,7 +117,8 @@ jobs:
                       'staleJournalAfterCommittedInsertIsFinalizedWithoutRemovingFile',
                       'duplicateJournalIsRetainedAndDoesNotAddAnotherBook',
                       'auditReportsMissingAndModifiedFilesWithoutDeletingEitherRecord',
-                      'rapidOutOfOrderWritesRetainHighestCommittedRevision'}
+                      'rapidOutOfOrderWritesRetainHighestCommittedRevision',
+                      'legacyUnverifiedJournalIsRetainedAndNeverImported'}
           print(f'Instrumentation results: tests={tests}, failed={failures}, errors={errors}, skipped={skipped}; required={len(required & executed)}/{len(required)}')
           assert tests > skipped and failures == 0 and errors == 0, 'No executed tests or test failures'
           assert required <= executed, f'Required stress tests not executed: {sorted(required - executed)}'

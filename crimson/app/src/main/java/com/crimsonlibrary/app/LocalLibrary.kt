@@ -130,7 +130,10 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             val secondSource = context.contentResolver.openInputStream(uri) ?: error("Cannot reread source for verification")
             SourceVerification.verify(expectedSize, sizeAfter, copied, secondSource, 512L * 1024 * 1024)
             require(sourceSize(uri) == expectedSize) { "Source size changed during verification" }
-            if (dao.countHash(hash) > 0) return@withLock "Already in your library: $name"
+            if (dao.countHash(hash) > 0) {
+                ImportStateLog.write(root, id, ImportState.FAILED)
+                return@withLock "Already in your library: $name; the new private copy was retained."
+            }
             val format = FileInspector.detect(stage, name)
             val title = name.substringBeforeLast('.', name).ifBlank { "Untitled" }
             val pending = PendingImport(id, title, format, size, hash, sourceVerified = true)
@@ -195,7 +198,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
                 }
                 dao.add(Book(id = p.id, title = p.title, author = "Unknown author"),
                     BookFile(UUID.randomUUID().toString(), p.id, p.format, p.id, p.size, p.sha256))
-                runCatching { ImportStateLog.write(root, p.id, ImportState.COMMITTED) }
+                runCatching { ImportStateLog.write(root, p.id, ImportState.COMMITTED, recovery = true) }
                 journal.delete()
             } catch (e: CancellationException) { throw e }
               catch (e: Exception) { issues += "Retained an import journal for manual review: ${journal.name}" }

@@ -15,10 +15,18 @@ object ImportStateLog {
         ImportState.FAILED -> to == ImportState.RECOVERABLE
         ImportState.COMMITTED -> false
     }
-    fun write(root: File, id: String, state: ImportState) {
+    fun write(root: File, id: String, state: ImportState, recovery: Boolean = false) {
         ImportJournal.path(root, id) // checks path component
         val temp = File(root, ".$id.state-tmp")
         val target = File(root, ".$id.state")
+        val previous = if (target.exists()) java.io.FileInputStream(target).use { input ->
+            val properties = Properties().apply { load(input) }
+            ImportState.valueOf(requireNotNull(properties.getProperty("state")))
+        } else null
+        require(if (previous == null) state == ImportState.PENDING || recovery else
+            previous == state || valid(previous, state) || (recovery && state == ImportState.COMMITTED && previous != ImportState.COMMITTED)) {
+            "Invalid import state transition: $previous -> $state"
+        }
         FileOutputStream(temp).use { out ->
             Properties().apply { setProperty("state", state.name) }.store(out, "Crimson import state v1")
             out.fd.sync()

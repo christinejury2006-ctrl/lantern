@@ -165,7 +165,8 @@ jobs:
                       'importsBooksEditsSearchesAndRestoresCovers',
                       'opensNavigatesBookmarksAndRestoresImportedEpub',
                       'versionTwoMigrationRetainsBooksAndAddsBookmarks',
-                      'epubScrollCheckpointIsRevisionGuardedAndPersistsOnReopen'}
+                      'epubScrollCheckpointIsRevisionGuardedAndPersistsOnReopen',
+                      'readiumOpensLocalFixtureAndRoundTripsLocator'}
           print(f'Instrumentation results: tests={tests}, failed={failures}, errors={errors}, skipped={skipped}; required={len(required & executed)}/{len(required)}')
           assert tests > skipped and failures == 0 and errors == 0, 'No executed tests or test failures'
           assert required <= executed, f'Required stress tests not executed: {sorted(required - executed)}'

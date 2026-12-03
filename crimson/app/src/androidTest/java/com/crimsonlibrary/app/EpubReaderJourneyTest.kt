@@ -26,7 +26,7 @@ import java.util.zip.ZipOutputStream
 class EpubReaderJourneyTest {
     @get:Rule val compose = createEmptyComposeRule()
     private fun uri(name: String) = Uri.parse("content://com.crimsonlibrary.app.test.fixtures/$name")
-    private fun fixture(file: File, title: String, author: Boolean, image: Boolean) {
+    fun fixture(file: File, title: String, author: Boolean, image: Boolean) {
         ZipOutputStream(file.outputStream()).use { zip ->
             fun add(name: String, data: ByteArray) { zip.putNextEntry(ZipEntry(name)); zip.write(data); zip.closeEntry() }
             fun xml(name: String, content: String) = add(name, content.toByteArray())

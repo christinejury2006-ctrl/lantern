@@ -111,7 +111,6 @@ object EpubLoader {
                     }
                 }
             }
-            if (pages.isEmpty()) body.text().trim().takeIf { it.isNotEmpty() }?.let { pages += EpubPage(it.take(1100)) }
             require(pages.isNotEmpty()) { "Chapter ${index + 1} has no readable text or images" }
             EpubChapter(title, pages)
         }

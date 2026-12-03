@@ -171,7 +171,7 @@ class MainActivity : ComponentActivity() {
                             Text("${book.author}\n${book.format} · ${book.bytes} bytes\n\n${book.description}")
                             if (book.format == "EPUB") Text("Reading progress: ${book.progressPercent}%", style = MaterialTheme.typography.bodySmall)
                         } },
-                        confirmButton = { TextButton(onClick = { selected = null; saveError = null; reading = book }, enabled = book.id !in damaged) { Text(if (book.id in damaged) "File unavailable" else "Read") } },
+                        confirmButton = { TextButton(onClick = { selected = null; latestRequested = 0L; saveError = null; reading = book }, enabled = book.id !in damaged) { Text(if (book.id in damaged) "File unavailable" else "Read") } },
                         dismissButton = { Row {
                             TextButton(onClick = { selected = null; editing = book }) { Text("Edit details") }
                             TextButton(onClick = { selected = null }) { Text("Close") }

@@ -74,6 +74,7 @@ class LibraryJourneyTest {
         val dao = db.library()
         val importer = LocalImporter(app, dao)
         val inserted = mutableListOf<ShelfItem>()
+        var completed = false
         try {
             runBlocking {
                 assertTrue(importer.importFile(uri("sample.epub")).startsWith("Imported:"))
@@ -169,9 +170,10 @@ class LibraryJourneyTest {
                 assertEquals("Zeta Author", saved.author)
                 assertEquals(epub.coverPath, saved.coverPath)
             }
+            completed = true
         } finally {
             // Only remove the rows and private files created by this isolated test.
-            inserted.forEach { book ->
+            if (!completed || instrumentation.arguments.getString("retainFixtureForRestart") != "true") inserted.forEach { book ->
                 db.openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(book.id))
                 File(app.filesDir, "originals/${book.relativePath}").delete()
                 book.coverPath?.let { File(app.filesDir, it).delete() }

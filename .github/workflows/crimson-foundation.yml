@@ -103,27 +103,28 @@ jobs:
           script: |
             adb shell svc wifi disable
             adb shell svc data disable
-            crimson/ci/gradle-retry.sh :app:connectedDebugAndroidTest > /tmp/crimson-android.log 2>&1 || { mkdir -p crimson/screenshots; adb pull /sdcard/assignment07-shelf.png crimson/screenshots/assignment07-shelf.png || true; adb pull /sdcard/assignment07-detail.png crimson/screenshots/assignment07-detail.png || true; python3 -c 'import glob,xml.etree.ElementTree as E; files=glob.glob("crimson/app/build/outputs/androidTest-results/connected/**/TEST-*.xml",recursive=True); failures=[x.text or "" for f in files for x in E.parse(f).getroot().iter("failure")]; print("::error::"+("\n".join(failures))[:12000].replace("%","%25").replace("\n","%0A"))'; tail -80 /tmp/crimson-android.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::/'; exit 1; }
+            crimson/ci/gradle-retry.sh :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.retainFixtureForRestart=true > /tmp/crimson-android.log 2>&1 || { mkdir -p crimson/screenshots; adb pull /sdcard/assignment07-shelf.png crimson/screenshots/assignment07-shelf.png || true; adb pull /sdcard/assignment07-detail.png crimson/screenshots/assignment07-detail.png || true; python3 -c 'import glob,xml.etree.ElementTree as E; files=glob.glob("crimson/app/build/outputs/androidTest-results/connected/**/TEST-*.xml",recursive=True); failures=[x.text or "" for f in files for x in E.parse(f).getroot().iter("failure")]; print("::error::"+("\n".join(failures))[:12000].replace("%","%25").replace("\n","%0A"))'; tail -80 /tmp/crimson-android.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::/'; exit 1; }
             echo '::notice::Connected Android instrumentation tests completed successfully'
             mkdir -p crimson/screenshots
             adb pull /sdcard/assignment07-shelf.png crimson/screenshots/assignment07-shelf.png
             adb pull /sdcard/assignment07-detail.png crimson/screenshots/assignment07-detail.png
             test -s crimson/screenshots/assignment07-shelf.png
             test -s crimson/screenshots/assignment07-detail.png
-            # Separate smoke checks: empty-library launch after force-stop, connectivity changes,
-            # and reboot. They do not verify imported-book recovery or reader positions.
-            echo '::notice::Starting empty-library force-stop / network / reboot smoke checks'
-            adb install -r crimson/app/build/outputs/apk/debug/app-debug.apk
+            # Verify the exact fixture rows in a new app process after a genuine force-stop.
+            echo '::notice::Force-stopping the app before metadata and cover verification'
             adb shell am force-stop com.crimsonlibrary.app
-            adb shell am start -W -n com.crimsonlibrary.app/.MainActivity
-            adb shell pidof com.crimsonlibrary.app
+            adb shell am instrument -w -r -e verifyAfterForceStop true -e class com.crimsonlibrary.app.RestartVerificationTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/crimson-restart.log
+            grep -q 'OK (1 test)' /tmp/crimson-restart.log || { echo '::error::Post-force-stop verification failed'; cat /tmp/crimson-restart.log; exit 1; }
+            adb pull /sdcard/assignment07-restart-detail.png crimson/screenshots/assignment07-restart-detail.png
+            test -s crimson/screenshots/assignment07-restart-detail.png
+            echo '::notice::Post-force-stop metadata and cover verification passed'
+            # Empty-library network/reboot smoke remains separate from imported-book verification.
             adb shell svc wifi enable
-            adb shell pidof com.crimsonlibrary.app
             adb reboot
             adb wait-for-device
             adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
             adb shell am start -W -n com.crimsonlibrary.app/.MainActivity
-            adb shell pidof com.crimsonlibrary.app
+            adb shell pidof com.crimsonlibrary.app || { echo '::error::Empty-library reboot smoke failed'; exit 1; }
       - name: Verify instrumentation results are nonempty and passing
         run: |
           python3 - <<'PYTEST'

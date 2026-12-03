@@ -81,6 +81,12 @@ class LibraryJourneyTest {
                 compose.onNodeWithTag("edit-author").performTextReplacement("New Author")
                 compose.onNodeWithText("Save").performClick()
                 compose.waitUntil(10000) { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of Petal Library").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitForIdle()
+                instrumentation.uiAutomation.takeScreenshot().let { image ->
+                    File(app.filesDir, "assignment07-shelf.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    image.recycle()
+                }
                 compose.onNodeWithTag("shelf-search").performTextInput("New Author")
                 compose.onNodeWithTag("shelf-search").performImeAction()
                 try { compose.waitUntil(10000) { compose.onAllNodesWithText("sample").fetchSemanticsNodes().isEmpty() } }

@@ -1,0 +1,6 @@
+aggdraw>=1.4
+imageio-ffmpeg>=0.5
+numpy>=1.26
+opencv-python-headless>=4.8
+pillow>=10.0
+scipy>=1.11

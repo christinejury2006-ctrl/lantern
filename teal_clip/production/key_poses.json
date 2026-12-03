@@ -1,0 +1,191 @@
+{
+  "project": "Lantern - teal transformation",
+  "status": "key art and prompts ready; AI footage not yet generated",
+  "delivery": {
+    "duration_seconds": 10,
+    "aspect_ratio": "9:16",
+    "final_size": "1080x1920",
+    "final_fps": 30,
+    "camera": "one continuous slow push-in; no cuts",
+    "dialogue": false,
+    "on_screen_text": false
+  },
+  "generation": {
+    "model": "AniSora V3.1 arbitrary-frame inference",
+    "clip_duration_seconds": 5,
+    "frames_per_clip": 81,
+    "source_fps": 16,
+    "working_size": "480x832 class portrait; keyframe aspect ratio is preserved by the model",
+    "motion_strength": "medium (motion score 3.0; do not use high settings that warp faces)",
+    "takes_per_clip": 3,
+    "seeds": [4096, 5103, 6121],
+    "required_prompt_phrase": "consistent character design, same outfits across shots",
+    "conditional_fabric_fix": "fabric flowing in an unseen breeze"
+  },
+  "model_sheet": "images/00_character_model_sheet.png",
+  "keys": [
+    {
+      "id": "01",
+      "file": "images/01_ribbon_reach.png",
+      "time": 0.0,
+      "kind": "primary",
+      "description": "Full-body opening pose; princess reaches toward the ivory corset ribbon."
+    },
+    {
+      "id": "01b",
+      "file": "images/01b_ribbon_reach_mid.png",
+      "time": 0.5,
+      "kind": "intermediate",
+      "description": "Fingers close around the ribbon; elbow bends and weight settles over the left foot."
+    },
+    {
+      "id": "02",
+      "file": "images/02_ribbon_pull.png",
+      "time": 1.0,
+      "kind": "primary",
+      "description": "Ribbon pull with articulated hand, torso counter-rotation and skirt reaction."
+    },
+    {
+      "id": "02b",
+      "file": "images/02b_ribbon_pull_through.png",
+      "time": 1.5,
+      "kind": "intermediate",
+      "description": "Ribbon slides through the eyelets; right arm opens and the right foot prepares to step."
+    },
+    {
+      "id": "03",
+      "file": "images/03_skirt_release.png",
+      "time": 2.0,
+      "kind": "primary",
+      "description": "Skirt release and the beginning of the turning action."
+    },
+    {
+      "id": "03b",
+      "file": "images/03b_spin_entry.png",
+      "time": 2.5,
+      "kind": "intermediate",
+      "description": "Push-off into the spin; arms open, skirt flares and the lavender overskirt starts to separate."
+    },
+    {
+      "id": "04a",
+      "file": "images/04a_spin_quarter.png",
+      "time": 3.0,
+      "kind": "intermediate",
+      "description": "Quarter-turn profile; teal underlayer and forming cape become visible."
+    },
+    {
+      "id": "04",
+      "file": "images/04_spin_cape.png",
+      "time": 3.5,
+      "kind": "primary",
+      "description": "Main thief-outfit and hooded-cape reveal during the spin."
+    },
+    {
+      "id": "04b",
+      "file": "images/04b_spin_back.png",
+      "time": 4.0,
+      "kind": "intermediate",
+      "description": "Rear three-quarter view; crossing feet, spinal twist and cape follow-through."
+    },
+    {
+      "id": "04c",
+      "file": "images/04c_spin_three_quarter.png",
+      "time": 4.5,
+      "kind": "intermediate",
+      "description": "Three-quarter completion; face returns to camera and the landing foot reaches forward."
+    },
+    {
+      "id": "04d",
+      "file": "images/04d_spin_complete.png",
+      "time": 5.0,
+      "kind": "join",
+      "description": "Stable landed thief pose; reused as the exact last frame of clip A and first frame of clip B."
+    },
+    {
+      "id": "05",
+      "file": "images/05_tiara_fold.png",
+      "time": 5.5,
+      "kind": "primary",
+      "description": "Hands lift the tiara and begin folding its gold arms into a lockpick."
+    },
+    {
+      "id": "06",
+      "file": "images/06_lockpick_glow.png",
+      "time": 6.5,
+      "kind": "primary",
+      "description": "Glowing teal lockpick reveal with facial reaction and hand articulation."
+    },
+    {
+      "id": "07",
+      "file": "images/07_hood_up.png",
+      "time": 7.5,
+      "kind": "primary",
+      "description": "Hood raised, lockpick in hand and sly expression."
+    },
+    {
+      "id": "07b",
+      "file": "images/07b_hood_glance_step.png",
+      "time": 8.5,
+      "kind": "intermediate",
+      "description": "Sly sideways glance and first walking step to the right; hands leave the hood."
+    },
+    {
+      "id": "08",
+      "file": "images/08_walk_exit.png",
+      "time": 9.0,
+      "kind": "primary",
+      "description": "Walking exit with articulated arms, cape movement and a clear traveling step."
+    },
+    {
+      "id": "08b",
+      "file": "images/08b_walk_passing.png",
+      "time": 9.5,
+      "kind": "intermediate",
+      "description": "Walk-cycle passing pose; planted foot, swinging leg, counter-rotated hips and shoulders."
+    },
+    {
+      "id": "09",
+      "file": "images/09_exit_edge.png",
+      "time": 10.0,
+      "kind": "primary",
+      "description": "End buffer: thief leaves the right edge; trailing hand, cape and hair remain visible."
+    }
+  ],
+  "clips": [
+    {
+      "id": "A",
+      "start": 0.0,
+      "end": 5.0,
+      "prompt": "Single continuous slow push-in, full-body portrait composition in a moonlit tower room with a large arched window. The same young adult princess with long wavy auburn hair, violet eyes, fair skin and a small gold tiara begins in a lavender off-shoulder ballgown with an ivory corset ribbon. She reaches across her waist and grasps the ribbon, pulls it loose with articulated fingers, releases the skirt, then takes several real walking steps into a complete full-body spin. During the spin the lavender overskirt flows away and reveals the fitted teal high-collared thief outfit and short hooded cape. Natural weight shifts, planted and pushing feet, coordinated arms and hands, facial acting, blinking and eye movement, hair and fabric follow-through. Keep her face, body proportions, hairstyle and outfit details stable. consistent character design, same outfits across shots. No dialogue, no cuts, no on-screen text.",
+      "keyframes": [
+        {"file": "images/01_ribbon_reach.png", "position": 0.0},
+        {"file": "images/01b_ribbon_reach_mid.png", "position": 0.1},
+        {"file": "images/02_ribbon_pull.png", "position": 0.2},
+        {"file": "images/02b_ribbon_pull_through.png", "position": 0.3},
+        {"file": "images/03_skirt_release.png", "position": 0.4},
+        {"file": "images/03b_spin_entry.png", "position": 0.5},
+        {"file": "images/04a_spin_quarter.png", "position": 0.6},
+        {"file": "images/04_spin_cape.png", "position": 0.7},
+        {"file": "images/04b_spin_back.png", "position": 0.8},
+        {"file": "images/04c_spin_three_quarter.png", "position": 0.9},
+        {"file": "images/04d_spin_complete.png", "position": 1.0}
+      ]
+    },
+    {
+      "id": "B",
+      "start": 5.0,
+      "end": 10.0,
+      "prompt": "Continue the exact same single continuous slow push-in in the moonlit tower room, beginning on the same landed pose and the same fitted teal high-collared thief outfit and short hooded cape. The young adult woman with long wavy auburn hair and violet eyes lifts her small gold tiara with both hands. Between six and eight seconds the tiara folds and transforms into a glowing teal lockpick, with clearly articulated fingers and a delighted, sly facial reaction. She then raises the hood, glances sideways toward the viewer and walks out through the right edge of frame with real heel-and-toe steps, natural arm swing, weight shifts, blinking and eye movement. Cape, hood and hair respond with flowing follow-through. Preserve her face, body proportions and outfit across the join. consistent character design, same outfits across shots. No dialogue, no cuts, no on-screen text.",
+      "keyframes": [
+        {"file": "images/04d_spin_complete.png", "position": 0.0},
+        {"file": "images/05_tiara_fold.png", "position": 0.1},
+        {"file": "images/06_lockpick_glow.png", "position": 0.3},
+        {"file": "images/07_hood_up.png", "position": 0.5},
+        {"file": "images/07b_hood_glance_step.png", "position": 0.7},
+        {"file": "images/08_walk_exit.png", "position": 0.8},
+        {"file": "images/08b_walk_passing.png", "position": 0.9},
+        {"file": "images/09_exit_edge.png", "position": 1.0}
+      ]
+    }
+  ]
+}

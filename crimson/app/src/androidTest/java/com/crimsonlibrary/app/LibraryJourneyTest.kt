@@ -53,7 +53,7 @@ class LibraryJourneyTest {
     @Test fun importsBooksEditsSearchesAndRestoresCovers() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext
-        fixtures(instrumentation.context.cacheDir)
+        fixtures(app.cacheDir)
         val db = LibraryDatabase.get(app)
         val dao = db.library()
         val importer = LocalImporter(app, dao)

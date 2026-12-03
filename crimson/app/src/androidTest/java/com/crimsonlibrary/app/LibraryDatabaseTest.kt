@@ -91,4 +91,26 @@ class LibraryDatabaseTest {
         assertEquals(1, issues.size)
         assertTrue(ImportJournal.path(root, missingId).exists())
     }
+    @Test fun editedMetadataPersistsWithoutChangingOriginalOrPosition() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val name = "metadata-test-" + java.util.UUID.randomUUID() + ".db"
+        val first = Room.databaseBuilder(app, LibraryDatabase::class.java, name).build()
+        try {
+            val dao = first.library()
+            dao.add(Book("book", "Filename", "Unknown author"), BookFile("file", "book", "TXT", "book", 3, "hash"))
+            assertEquals(1, dao.savePosition("book", 42, 1, 5))
+            assertEquals(1, dao.updateMetadata("book", "A title", "An author"))
+            assertEquals(0, dao.updateMetadata("missing", "Title", "Author"))
+        } finally { first.close() }
+        val second = Room.databaseBuilder(app, LibraryDatabase::class.java, name).build()
+        try {
+            val dao = second.library()
+            val book = dao.getBook("book")!!
+            assertEquals("A title", book.title)
+            assertEquals("An author", book.author)
+            assertEquals(42, book.position)
+            assertEquals(5L, book.positionRevision)
+            assertEquals("hash", dao.fileByHash("hash")!!.sha256)
+        } finally { second.close(); app.deleteDatabase(name) }
+    }
 }

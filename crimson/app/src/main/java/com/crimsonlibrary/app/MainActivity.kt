@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
                 var query by remember { mutableStateOf("") }
                 var selected by remember { mutableStateOf<ShelfItem?>(null) }
                 var reading by remember { mutableStateOf<ShelfItem?>(null) }
+                var editing by remember { mutableStateOf<ShelfItem?>(null) }
                 var importing by remember { mutableStateOf(false) }
                 var message by remember { mutableStateOf("") }
                 var saveError by remember { mutableStateOf<String?>(null) }
@@ -141,7 +142,41 @@ class MainActivity : ComponentActivity() {
                     AlertDialog(onDismissRequest = { selected = null }, title = { Text(book.title) },
                         text = { Text("${book.author}\n${book.format} · ${book.bytes} bytes\n\n${book.description}") },
                         confirmButton = { TextButton(onClick = { selected = null; reading = book }, enabled = book.id !in damaged) { Text(if (book.id in damaged) "File unavailable" else "Read") } },
-                        dismissButton = { TextButton(onClick = { selected = null }) { Text("Close") } })
+                        dismissButton = { Row {
+                            TextButton(onClick = { selected = null; editing = book }) { Text("Edit details") }
+                            TextButton(onClick = { selected = null }) { Text("Close") }
+                        } })
+                }
+                editing?.let { book ->
+                    var title by remember(book.id) { mutableStateOf(book.title) }
+                    var author by remember(book.id) { mutableStateOf(book.author) }
+                    var saving by remember(book.id) { mutableStateOf(false) }
+                    var editError by remember(book.id) { mutableStateOf<String?>(null) }
+                    AlertDialog(
+                        onDismissRequest = { if (!saving) editing = null },
+                        title = { Text("Edit book details") },
+                        text = { Column {
+                            OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true, isError = title.isBlank())
+                            OutlinedTextField(author, { author = it }, label = { Text("Author") }, singleLine = true)
+                            if (editError != null) Text(editError.orEmpty(), color = MaterialTheme.colorScheme.error)
+                        } },
+                        confirmButton = { TextButton(enabled = !saving && title.isNotBlank(), onClick = {
+                            saving = true
+                            val cleanTitle = title.trim()
+                            val cleanAuthor = author.trim().ifBlank { "Unknown author" }
+                            scope.launch {
+                                try {
+                                    if (dao.updateMetadata(book.id, cleanTitle, cleanAuthor) == 1) {
+                                        editing = null
+                                        message = "Book details saved."
+                                    } else editError = "Book no longer exists."
+                                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                                  catch (e: Exception) { editError = "Could not save details. Please try again." }
+                                finally { saving = false }
+                            }
+                        }) { Text(if (saving) "Saving…" else "Save") } },
+                        dismissButton = { TextButton(enabled = !saving, onClick = { editing = null }) { Text("Cancel") } }
+                    )
                 }
             }
         }

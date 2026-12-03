@@ -97,12 +97,12 @@ class MainActivity : ComponentActivity() {
                     if (current != null) {
                         if (current.format == "EPUB") {
                             EpubReader(current, File(filesDir, "originals/${current.relativePath}"), dao, saveError,
-                                onPosition = { position, percent ->
+                                onPosition = { position, percent, scrollOffset ->
                                     val revision = PositionClock.next(current.positionRevision)
                                     latestRequested = revision
                                     saveError = "Saving position…"
                                     checkpointScope.launch {
-                                        val result = PositionSaver { id, pos, opened, rev -> dao.saveEpubPosition(id, pos, percent, opened, rev) }
+                                        val result = PositionSaver { id, pos, opened, rev -> dao.saveEpubPosition(id, pos, percent, scrollOffset, opened, rev) }
                                             .save(current.id, position, System.currentTimeMillis(), revision)
                                         withContext(Dispatchers.Main) {
                                             if (revision == latestRequested) saveError = when (result) {

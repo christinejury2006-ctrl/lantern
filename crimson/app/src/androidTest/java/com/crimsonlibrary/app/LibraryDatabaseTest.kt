@@ -127,7 +127,7 @@ class LibraryDatabaseTest {
             raw.execSQL("INSERT INTO book_files VALUES ('f','b','TXT','b',3,'hash')")
             raw.version = 2
         } finally { raw.close() }
-        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_2_3).build()
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4).build()
         try {
             val dao = migrated.library()
             assertEquals(12, dao.getBook("b")!!.position)
@@ -135,5 +135,24 @@ class LibraryDatabaseTest {
             dao.addBookmark(Bookmark("mark", "b", 12, "Saved", 1))
             assertEquals("Saved", dao.bookmarks("b").first().single().label)
         } finally { migrated.close(); app.deleteDatabase(name) }
+    }
+    @Test fun epubScrollCheckpointIsRevisionGuardedAndPersistsOnReopen() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val name = "epub-offset-" + java.util.UUID.randomUUID() + ".db"
+        val first = Room.databaseBuilder(app, LibraryDatabase::class.java, name).build()
+        try {
+            val dao = first.library()
+            dao.add(Book("b", "Book", "Author"), BookFile("f", "b", "EPUB", "b", 3, "hash"))
+            assertEquals(1, dao.saveEpubPosition("b", 10003, 47, 218, 3, 5))
+            assertEquals(0, dao.saveEpubPosition("b", 0, 1, 0, 4, 4))
+        } finally { first.close() }
+        val second = Room.databaseBuilder(app, LibraryDatabase::class.java, name).build()
+        try {
+            val saved = second.library().getBook("b")!!
+            assertEquals(10003, saved.position)
+            assertEquals(218, saved.epubScrollOffset)
+            assertEquals(47, saved.progressPercent)
+            assertEquals(5L, saved.positionRevision)
+        } finally { second.close(); app.deleteDatabase(name) }
     }
 }

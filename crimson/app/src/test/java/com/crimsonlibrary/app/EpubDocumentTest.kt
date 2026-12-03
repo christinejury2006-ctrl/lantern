@@ -32,4 +32,21 @@ class EpubDocumentTest {
         try { file.writeText("broken"); assertTrue(runCatching { EpubLoader.load(file) }.isFailure) }
         finally { file.delete() }
     }
+    @Test fun epub2UnicodeAndMissingSpineResourceAreHandled() {
+        val file = File.createTempFile("crimson-epub2", ".epub")
+        try {
+            fun make(missing: Boolean) = ZipOutputStream(file.outputStream()).use { zip ->
+                fun put(name: String, text: String) { zip.putNextEntry(ZipEntry(name)); zip.write(text.toByteArray(Charsets.UTF_8)); zip.closeEntry() }
+                put("META-INF/container.xml", "<container><rootfile full-path='OPS/book.opf'/></container>")
+                put("OPS/book.opf", "<package version='2.0'><manifest><item id='a' href='a.xhtml' media-type='application/xhtml+xml'/></manifest><spine><itemref idref='a'/></spine></package>")
+                if (!missing) put("OPS/a.xhtml", "<html><body><h1>第一章</h1><p>سلام 世界 🌸 café</p></body></html>")
+            }
+            make(false)
+            val doc = EpubLoader.load(file)
+            assertEquals("第一章", doc.chapters.single().title)
+            assertTrue(doc.chapters.single().pages.any { it.text.contains("سلام 世界 🌸 café") })
+            make(true)
+            assertTrue(runCatching { EpubLoader.load(file) }.isFailure)
+        } finally { file.delete() }
+    }
 }

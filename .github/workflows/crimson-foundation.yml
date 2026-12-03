@@ -18,6 +18,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
@@ -71,6 +72,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
@@ -97,11 +99,13 @@ jobs:
           script: |
             adb shell svc wifi disable
             adb shell svc data disable
-            ./gradlew -p crimson :app:connectedDebugAndroidTest --no-daemon > /tmp/crimson-android.log 2>&1 || { mkdir -p crimson/screenshots; adb pull /sdcard/assignment07-shelf.png crimson/screenshots/assignment07-shelf.png || true; tail -80 /tmp/crimson-android.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::/'; exit 1; }
+            ./gradlew -p crimson :app:connectedDebugAndroidTest --no-daemon > /tmp/crimson-android.log 2>&1 || { mkdir -p crimson/screenshots; adb pull /sdcard/assignment07-shelf.png crimson/screenshots/assignment07-shelf.png || true; adb pull /sdcard/assignment07-detail.png crimson/screenshots/assignment07-detail.png || true; tail -80 /tmp/crimson-android.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::/'; exit 1; }
             echo '::notice::Connected Android instrumentation tests completed successfully'
             mkdir -p crimson/screenshots
             adb pull /sdcard/assignment07-shelf.png crimson/screenshots/assignment07-shelf.png
+            adb pull /sdcard/assignment07-detail.png crimson/screenshots/assignment07-detail.png
             test -s crimson/screenshots/assignment07-shelf.png
+            test -s crimson/screenshots/assignment07-detail.png
             # Separate smoke checks: empty-library launch after force-stop, connectivity changes,
             # and reboot. They do not verify imported-book recovery or reader positions.
             echo '::notice::Starting empty-library force-stop / network / reboot smoke checks'
@@ -155,5 +159,5 @@ jobs:
         if: always()
         with:
           name: crimson-library-screenshot
-          path: crimson/screenshots/assignment07-shelf.png
+          path: crimson/screenshots/*.png
           if-no-files-found: warn

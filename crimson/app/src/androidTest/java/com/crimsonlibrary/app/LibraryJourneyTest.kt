@@ -76,6 +76,7 @@ class LibraryJourneyTest {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 compose.waitUntil(15000) { compose.onAllNodesWithText("Blossom Stories").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("Blossom Stories").performClick()
+                instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-detail.png").close()
                 compose.onNodeWithText("Edit details").performClick()
                 compose.onNodeWithTag("edit-title").performTextReplacement("Petal Library")
                 compose.onNodeWithTag("edit-author").performTextReplacement("New Author")
@@ -86,9 +87,9 @@ class LibraryJourneyTest {
                 instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-shelf.png").close()
                 compose.onNodeWithTag("shelf-search").performTextInput("New Author")
                 compose.onNodeWithTag("shelf-search").performImeAction()
-                compose.waitUntil(10000) { compose.onAllNodesWithText("sample").filter(isDisplayed()).fetchSemanticsNodes().isEmpty() }
+                compose.waitUntil(10000) { compose.onAllNodesWithText("sample").fetchSemanticsNodes().isEmpty() }
                 compose.onNodeWithText("Petal Library").assertIsDisplayed()
-                compose.onAllNodesWithText("sample").filter(isDisplayed()).assertCountEquals(0)
+                compose.onAllNodesWithText("sample").assertCountEquals(0)
                 compose.onNodeWithTag("shelf-search").performTextClearance()
                 scenario.recreate()
                 compose.waitUntil(15000) { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() }

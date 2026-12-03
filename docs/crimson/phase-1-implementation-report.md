@@ -50,3 +50,6 @@ See the [Assignment 07 report](assignment-07-library-report.md) for implemented 
 
 ## Assignment 07B — fixture-based shelf verification
 See the [07B verification report](assignment-07b-verification.md). The stale search grid was repaired, and [CI 47067834428](https://github.com/christinejury2006-ctrl/lantern/actions/runs/47067834428) passed the fixture-based shelf interaction suite and a separate metadata/cover force-stop check at `3ea3e9c19cd860dea07d0b17dc9d1f1876fd9117`. Actual emulator screenshots are linked there. This is a scoped shelf pass, not a production/offline milestone pass: real provider, interrupted import and acknowledged reader-position durability remain open.
+
+## Assignment 08 — EPUB reading foundation
+The [EPUB reader report](assignment-08-epub-reader-report.md) records the implemented offline subset, concept-derived optional parchment border, bookmark schema, emulator/force-stop results and known limitations. [CI 47199854739](https://github.com/christinejury2006-ctrl/lantern/actions/runs/47199854739) passed on `b1d9c9a3cab4faf0cbf4205027318eac71677bad`. This is not complete EPUB rendering or exact visual-line restoration: **Assignment 08 acceptance and the overall offline milestone remain FAIL**.

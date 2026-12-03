@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
-        <provider android:name="com.crimsonlibrary.app.FixtureProvider" android:authorities="com.crimsonlibrary.app.test.fixtures" android:exported="true" />
+        <provider android:name="com.crimsonlibrary.app.FixtureProvider" android:authorities="com.crimsonlibrary.app.test.fixtures" android:exported="false" />
     </application>
 </manifest>

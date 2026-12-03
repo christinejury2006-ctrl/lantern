@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -53,7 +54,7 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
         Choice("Filter", filter, listOf("All", "Reading", "EPUB", "PDF", "TXT", "HTML")) { filter = it }
         TextButton(onClick = { listMode = !listMode }) { Text(if (listMode) "Grid" else "List") }
     }
-    Text("${visible.size} ${if (visible.size == 1) "book" else "books"}", color = rose, style = MaterialTheme.typography.labelSmall)
+    Text("${visible.size} ${if (visible.size == 1) "book" else "books"}", modifier = Modifier.testTag("shelf-count"), color = rose, style = MaterialTheme.typography.labelSmall)
     if (visible.isEmpty()) {
         Text(if (books.isEmpty()) "Your shelf is empty. Import books from your device to begin." else "No books match these filters.", Modifier.padding(top = 20.dp))
     } else {

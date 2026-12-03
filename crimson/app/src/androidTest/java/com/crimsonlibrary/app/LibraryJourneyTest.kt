@@ -87,7 +87,8 @@ class LibraryJourneyTest {
                 instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-shelf.png").close()
                 compose.onNodeWithTag("shelf-search").performTextInput("New Author")
                 compose.onNodeWithTag("shelf-search").performImeAction()
-                compose.waitUntil(10000) { compose.onAllNodesWithText("sample").fetchSemanticsNodes().isEmpty() }
+                try { compose.waitUntil(10000) { compose.onAllNodesWithText("sample").fetchSemanticsNodes().isEmpty() } }
+                catch (e: Throwable) { throw AssertionError("Search state: count=" + compose.onNodeWithTag("shelf-count").fetchSemanticsNode().config + "; sample=" + compose.onAllNodesWithText("sample").fetchSemanticsNodes().joinToString { "bounds=" + it.boundsInRoot + " " + it.config }, e) }
                 compose.onNodeWithText("Petal Library").assertIsDisplayed()
                 compose.onAllNodesWithText("sample").assertCountEquals(0)
                 compose.onNodeWithTag("shelf-search").performTextClearance()

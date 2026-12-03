@@ -135,6 +135,7 @@ jobs:
             # Empty-library network/reboot smoke remains separate from imported-book verification.
             adb shell svc wifi enable
             adb reboot
+            adb wait-for-disconnect
             adb wait-for-device
             adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
             adb shell am start -W -n com.crimsonlibrary.app/.MainActivity > /tmp/crimson-reboot-start.log

@@ -104,7 +104,10 @@ class LibraryJourneyTest {
                 // Re-select a duplicate through the actual retry button; the system picker result
                 // is supplied by an ActivityMonitor, not by a real DocumentsUI interaction.
                 compose.waitUntil(10000) { compose.onAllNodesWithText("Retry: select files").fetchSemanticsNodes().isNotEmpty() }
-                val monitor = instrumentation.addMonitor(IntentFilter(Intent.ACTION_OPEN_DOCUMENT),
+                val monitor = instrumentation.addMonitor(IntentFilter(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    addDataType("*/*")
+                },
                     Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(uri("sample.pdf"))), true)
                 try {
                     compose.onNodeWithText("Retry: select files").performClick()

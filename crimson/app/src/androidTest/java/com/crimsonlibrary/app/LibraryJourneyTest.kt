@@ -95,7 +95,8 @@ class LibraryJourneyTest {
             assertTrue(File(app.filesDir, epub.coverPath!!).isFile)
             assertTrue(File(app.filesDir, pdf.coverPath!!).isFile)
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                compose.waitUntil(15000) { compose.onAllNodesWithText("Blossom Stories").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitUntil(15000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Blossom Stories"))
                 compose.onNodeWithText("Blossom Stories").performClick()
                 instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-detail.png").close()
                 compose.onNodeWithText("Edit details").performClick()

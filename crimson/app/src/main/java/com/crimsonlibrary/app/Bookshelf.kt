@@ -61,7 +61,7 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
         // Recreate the lazy layout when the result set changes. Without this, a previously
         // composed card can remain in the semantics/layout even after the count is updated.
         key(query, filter, sorting, listMode) {
-        LazyVerticalGrid(columns = GridCells.Fixed(if (listMode) 1 else 2), contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+        LazyVerticalGrid(columns = GridCells.Fixed(if (listMode) 1 else 2), modifier = Modifier.testTag("shelf-grid"), contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(visible, key = { it.id }) { book ->
                 Card(Modifier.fillMaxWidth().clickable { onSelect(book) }, shape = RoundedCornerShape(12.dp),

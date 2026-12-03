@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -112,5 +113,27 @@ class LibraryDatabaseTest {
             assertEquals(5L, book.positionRevision)
             assertEquals("hash", dao.fileByHash("hash")!!.sha256)
         } finally { second.close(); app.deleteDatabase(name) }
+    }
+    @Test fun versionTwoMigrationRetainsBooksAndAddsBookmarks() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val name = "migration-" + java.util.UUID.randomUUID() + ".db"
+        val raw = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(app.getDatabasePath(name).also { it.parentFile?.mkdirs() }, null)
+        try {
+            raw.execSQL("CREATE TABLE books (id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, author TEXT NOT NULL, description TEXT NOT NULL, coverPath TEXT, status TEXT NOT NULL, position INTEGER NOT NULL, lastOpened INTEGER NOT NULL, positionRevision INTEGER NOT NULL DEFAULT 0, importedAt INTEGER NOT NULL)")
+            raw.execSQL("CREATE TABLE book_files (id TEXT NOT NULL PRIMARY KEY, bookId TEXT NOT NULL, format TEXT NOT NULL, relativePath TEXT NOT NULL, bytes INTEGER NOT NULL, sha256 TEXT NOT NULL, FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+            raw.execSQL("CREATE INDEX index_book_files_bookId ON book_files(bookId)")
+            raw.execSQL("CREATE UNIQUE INDEX index_book_files_sha256 ON book_files(sha256)")
+            raw.execSQL("INSERT INTO books VALUES ('b','Existing','Author','',NULL,'READING',12,1,3,1)")
+            raw.execSQL("INSERT INTO book_files VALUES ('f','b','TXT','b',3,'hash')")
+            raw.version = 2
+        } finally { raw.close() }
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_2_3).build()
+        try {
+            val dao = migrated.library()
+            assertEquals(12, dao.getBook("b")!!.position)
+            assertEquals(0, dao.getBook("b")!!.progressPercent)
+            dao.addBookmark(Bookmark("mark", "b", 12, "Saved", 1))
+            assertEquals("Saved", dao.bookmarks("b").first().single().label)
+        } finally { migrated.close(); app.deleteDatabase(name) }
     }
 }

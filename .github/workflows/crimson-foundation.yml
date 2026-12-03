@@ -79,10 +79,7 @@ jobs:
           script: |
             adb shell svc wifi disable
             adb shell svc data disable
-            if ! ./gradlew -p crimson :app:connectedDebugAndroidTest --no-daemon; then
-              echo '::error::Crimson connected Android instrumentation tests failed'
-              exit 1
-            fi
+            ./gradlew -p crimson :app:connectedDebugAndroidTest --no-daemon || { echo '::error::Crimson connected Android instrumentation tests failed'; exit 1; }
             echo '::notice::Connected Android instrumentation tests completed successfully'
             # Separate smoke checks: empty-library launch after force-stop, connectivity changes,
             # and reboot. They do not verify imported-book recovery or reader positions.

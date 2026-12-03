@@ -145,7 +145,8 @@ class LibraryJourneyTest {
                 compose.waitUntil(10000) { compose.onAllNodesWithText("sample").fetchSemanticsNodes().isNotEmpty() && compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isEmpty() }
                 compose.onNodeWithText("Filter: PDF ▾").performClick()
                 compose.onNodeWithText("All", useUnmergedTree = true).performClick()
-                compose.waitUntil(10000) { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Petal Library"))
+                compose.onNodeWithText("Petal Library").assertExists()
                 compose.onNodeWithText("Grid").performClick()
                 compose.waitForIdle()
                 instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-shelf.png").close()

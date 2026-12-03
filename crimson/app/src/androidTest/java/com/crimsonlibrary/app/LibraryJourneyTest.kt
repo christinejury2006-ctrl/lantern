@@ -82,6 +82,7 @@ class LibraryJourneyTest {
                 compose.onNodeWithText("Save").performClick()
                 compose.waitUntil(10000) { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-search").performTextInput("New Author")
+                compose.waitUntil(10000) { compose.onAllNodesWithText("sample").fetchSemanticsNodes().isEmpty() }
                 compose.onNodeWithText("Petal Library").assertExists()
                 compose.onAllNodesWithText("sample").assertCountEquals(0)
                 compose.onNodeWithTag("shelf-search").performTextClearance()

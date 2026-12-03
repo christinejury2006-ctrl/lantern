@@ -20,7 +20,7 @@ class RestartVerificationTest {
     @get:Rule val compose = createEmptyComposeRule()
     @Test fun verifyEditedBooksAndCoversAfterForceStop() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        if (instrumentation.arguments.getString("verifyAfterForceStop") != "true") return
+        if (InstrumentationRegistry.getArguments().getString("verifyAfterForceStop") != "true") return
         val app = instrumentation.targetContext
         val db = LibraryDatabase.get(app)
         val books = runBlocking { db.library().shelf().first() }

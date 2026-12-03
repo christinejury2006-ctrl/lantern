@@ -173,7 +173,7 @@ class LibraryJourneyTest {
             completed = true
         } finally {
             // Only remove the rows and private files created by this isolated test.
-            if (!completed || instrumentation.arguments.getString("retainFixtureForRestart") != "true") inserted.forEach { book ->
+            if (!completed || InstrumentationRegistry.getArguments().getString("retainFixtureForRestart") != "true") inserted.forEach { book ->
                 db.openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(book.id))
                 File(app.filesDir, "originals/${book.relativePath}").delete()
                 book.coverPath?.let { File(app.filesDir, it).delete() }

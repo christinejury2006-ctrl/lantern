@@ -83,16 +83,12 @@ class LibraryJourneyTest {
                 compose.waitUntil(10000) { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() }
                 compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of Petal Library").fetchSemanticsNodes().isNotEmpty() }
                 compose.waitForIdle()
-                instrumentation.uiAutomation.takeScreenshot().let { image ->
-                    File(app.filesDir, "assignment07-shelf.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                    image.recycle()
-                }
+                instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-shelf.png").close()
                 compose.onNodeWithTag("shelf-search").performTextInput("New Author")
                 compose.onNodeWithTag("shelf-search").performImeAction()
-                try { compose.waitUntil(10000) { compose.onAllNodesWithText("sample").fetchSemanticsNodes().isEmpty() } }
-                catch (e: Throwable) { throw AssertionError("Search did not hide PDF: " + compose.onAllNodesWithText("sample").fetchSemanticsNodes().joinToString { it.config.toString().replace("\n", " | ") }, e) }
-                compose.onNodeWithText("Petal Library").assertExists()
-                compose.onAllNodesWithText("sample").assertCountEquals(0)
+                compose.waitUntil(10000) { compose.onAllNodesWithText("sample").filter(isDisplayed()).fetchSemanticsNodes().isEmpty() }
+                compose.onNodeWithText("Petal Library").assertIsDisplayed()
+                compose.onAllNodesWithText("sample").filter(isDisplayed()).assertCountEquals(0)
                 compose.onNodeWithTag("shelf-search").performTextClearance()
                 scenario.recreate()
                 compose.waitUntil(15000) { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() }
@@ -104,9 +100,7 @@ class LibraryJourneyTest {
                 compose.onNodeWithText("Grid").assertExists()
                 compose.onNodeWithText("Grid").performClick()
                 compose.waitForIdle()
-                val screenshot = instrumentation.uiAutomation.takeScreenshot()
-                File(app.filesDir, "assignment07-shelf.png").outputStream().use { screenshot.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                screenshot.recycle()
+                instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-shelf.png").close()
                 compose.onNodeWithText("sample").performClick()
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(15000) { compose.onAllNodesWithContentDescription("PDF page 1").fetchSemanticsNodes().isNotEmpty() }

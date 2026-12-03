@@ -112,7 +112,14 @@ object EpubLoader {
                 }
             }
             require(pages.isNotEmpty()) { "Chapter ${index + 1} has no readable text or images" }
-            EpubChapter(title, pages)
+            val combined = mutableListOf<EpubPage>()
+            pages.forEach { part ->
+                val previous = combined.lastOrNull()
+                if (!part.heading && part.imagePath == null && previous != null && !previous.heading && previous.imagePath == null && previous.text.length + part.text.length + 2 <= 1100) {
+                    combined[combined.lastIndex] = previous.copy(text = previous.text + "\n\n" + part.text)
+                } else combined += part
+            }
+            EpubChapter(title, combined)
         }
         EpubDocument(chapters)
     }

@@ -88,7 +88,7 @@ class LibraryJourneyTest {
             val plain = inserted.first { it.title == "Quiet Book" }
             assertEquals("Unknown author", plain.author)
             assertNull(plain.coverPath)
-            val epub = inserted.first { it.format == "EPUB" }
+            val epub = inserted.first { it.title == "Blossom Stories" }
             val pdf = inserted.first { it.format == "PDF" }
             assertEquals("Crimson Author", epub.author)
             assertEquals("A test collection.", epub.description)

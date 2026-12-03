@@ -82,13 +82,15 @@ class LibraryJourneyTest {
                 compose.onNodeWithText("Save").performClick()
                 compose.waitUntil(10000) { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-search").performTextInput("New Author")
-                compose.waitUntil(10000) { compose.onAllNodesWithText("sample").fetchSemanticsNodes().isEmpty() }
+                try { compose.waitUntil(10000) { compose.onAllNodesWithText("sample").fetchSemanticsNodes().isEmpty() } }
+                catch (e: Throwable) { throw AssertionError("Search did not hide PDF", e) }
                 compose.onNodeWithText("Petal Library").assertExists()
                 compose.onAllNodesWithText("sample").assertCountEquals(0)
                 compose.onNodeWithTag("shelf-search").performTextClearance()
                 scenario.recreate()
                 compose.waitUntil(15000) { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() }
-                compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of Petal Library").fetchSemanticsNodes().isNotEmpty() && compose.onAllNodesWithContentDescription("Cover of sample").fetchSemanticsNodes().isNotEmpty() }
+                try { compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of Petal Library").fetchSemanticsNodes().isNotEmpty() && compose.onAllNodesWithContentDescription("Cover of sample").fetchSemanticsNodes().isNotEmpty() } }
+                catch (e: Throwable) { throw AssertionError("Both covers not visible after recreation", e) }
                 compose.onNodeWithContentDescription("Cover of Petal Library").assertExists()
                 compose.onNodeWithContentDescription("Cover of sample").assertExists()
                 compose.onNodeWithText("List").performClick()
@@ -101,7 +103,8 @@ class LibraryJourneyTest {
             }
             ActivityScenario.launch(MainActivity::class.java).use {
                 compose.waitUntil(15000) { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() }
-                compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of Petal Library").fetchSemanticsNodes().isNotEmpty() }
+                try { compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of Petal Library").fetchSemanticsNodes().isNotEmpty() } }
+                catch (e: Throwable) { throw AssertionError("EPUB cover not visible after relaunch", e) }
                 compose.onNodeWithContentDescription("Cover of Petal Library").assertExists()
             }
             runBlocking {

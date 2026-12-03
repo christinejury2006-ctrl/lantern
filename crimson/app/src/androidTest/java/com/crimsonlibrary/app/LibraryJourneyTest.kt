@@ -38,13 +38,14 @@ class LibraryJourneyTest {
             xml("OEBPS/chapter.xhtml", "<html><body><p>A real EPUB chapter.</p></body></html>")
             add("OEBPS/cover.png", cover)
         }
-        PdfDocument().use { pdf ->
+        val pdf = PdfDocument()
+        try {
             val page = pdf.startPage(PdfDocument.PageInfo.Builder(300, 400, 1).create())
             page.canvas.drawColor(Color.WHITE)
             page.canvas.drawText("Crimson PDF fixture", 20f, 80f, Paint().apply { color = Color.BLACK; textSize = 22f })
             pdf.finishPage(page)
             File(dir, "sample.pdf").outputStream().use { pdf.writeTo(it) }
-        }
+        } finally { pdf.close() }
         ZipOutputStream(File(dir, "broken.epub").outputStream()).use { zip ->
             zip.putNextEntry(ZipEntry("META-INF/container.xml")); zip.write("<container/>".toByteArray()); zip.closeEntry()
         }

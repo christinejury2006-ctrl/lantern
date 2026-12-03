@@ -97,7 +97,7 @@ jobs:
           script: |
             adb shell svc wifi disable
             adb shell svc data disable
-            ./gradlew -p crimson :app:connectedDebugAndroidTest --no-daemon || { echo '::error::Crimson connected Android instrumentation tests failed'; exit 1; }
+            ./gradlew -p crimson :app:connectedDebugAndroidTest --no-daemon > /tmp/crimson-android.log 2>&1 || { tail -80 /tmp/crimson-android.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::/'; exit 1; }
             echo '::notice::Connected Android instrumentation tests completed successfully'
             mkdir -p crimson/screenshots
             adb exec-out run-as com.crimsonlibrary.app cat files/assignment07-shelf.png > crimson/screenshots/assignment07-shelf.png

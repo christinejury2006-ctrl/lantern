@@ -91,8 +91,8 @@ object BookMetadata {
             val opf = resolve("", packagePath)
             val doc = Jsoup.parse(bytes(zip, opf, XML_LIMIT).toString(Charsets.UTF_8), "", Parser.xmlParser())
             fun text(local: String): String? = doc.allElements.firstOrNull { it.tagName().substringAfter(':') == local }?.text()?.trim()?.take(5000)?.takeIf { it.isNotBlank() }
-            val items = doc.allElements.filter { it.tagName().substringAfter(':') == "item" }.associateBy { it.attr("id") }
-            val spine = doc.allElements.filter { it.tagName().substringAfter(':') == "itemref" }
+            val items = doc.allElements.asSequence().filter { it.tagName().substringAfter(':') == "item" }.associateBy { it.attr("id") }
+            val spine = doc.allElements.asSequence().filter { it.tagName().substringAfter(':') == "itemref" }.toList()
             require(spine.isNotEmpty()) { "EPUB has no reading spine" }
             spine.forEach { ref ->
                 val item = items[ref.attr("idref")] ?: error("EPUB spine references a missing item")

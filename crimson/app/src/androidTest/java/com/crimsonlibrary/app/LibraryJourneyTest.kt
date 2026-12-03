@@ -1,5 +1,9 @@
 package com.crimsonlibrary.app
 
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Paint
@@ -97,6 +101,17 @@ class LibraryJourneyTest {
             assertTrue(File(app.filesDir, pdf.coverPath!!).isFile)
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 compose.waitUntil(15000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
+                // Re-select a duplicate through the actual retry button; the system picker result
+                // is supplied by an ActivityMonitor, not by a real DocumentsUI interaction.
+                compose.waitUntil(10000) { compose.onAllNodesWithText("Retry: select files").fetchSemanticsNodes().isNotEmpty() }
+                val monitor = instrumentation.addMonitor(IntentFilter(Intent.ACTION_OPEN_DOCUMENT),
+                    Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(uri("sample.pdf"))), true)
+                try {
+                    compose.onNodeWithText("Retry: select files").performClick()
+                    compose.waitUntil(15000) { compose.onAllNodesWithText("Already in your library:", substring = true).fetchSemanticsNodes().isNotEmpty() }
+                    assertEquals(1, monitor.hits)
+                    compose.onNodeWithText("Dismiss").performClick()
+                } finally { instrumentation.removeMonitor(monitor) }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Blossom Stories"))
                 compose.onNodeWithText("Blossom Stories").performClick()
                 instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-detail.png").close()

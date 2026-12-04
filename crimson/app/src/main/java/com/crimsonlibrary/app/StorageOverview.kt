@@ -92,7 +92,7 @@ fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: S
                             Text(if (driveAuthorized) "Refresh Google Drive permission" else "Authorize Google Drive")
                         }
                         Text("You can back up individual books from their details. Crimson verifies the remote copy before recording it. Restore and safe local-copy removal are still being built; local originals remain on this device.", style = MaterialTheme.typography.bodySmall)
-                        Text("Your imported originals currently exist only in this app's private storage on this device. Storage Overview measures usage; it does not back up books or free device space.", style = MaterialTheme.typography.bodySmall)
+                        Text("Imported originals remain in private app storage until you explicitly remove a verified local copy. Backups start from book details; Crimson never removes the local original automatically.", style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(16.dp))
                         StorageLine("Verified Google Drive copies", verifiedCloudBytes, "Remote storage, not counted against phone storage")
                         StorageLine("Imported originals", snapshot.originalsBytes, snapshot.originalCount.toString() + " files")

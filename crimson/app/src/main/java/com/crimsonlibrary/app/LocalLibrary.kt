@@ -68,8 +68,20 @@ data class ShelfItem(val id: String, val title: String, val author: String, val 
 
 @Dao
 abstract class LibraryDao {
-    @Query("SELECT books.*, book_files.format, book_files.relativePath, book_files.bytes, book_files.sha256 FROM books JOIN book_files ON books.id = book_files.bookId ORDER BY books.importedAt DESC")
+    @Query("SELECT books.*, book_files.format, book_files.relativePath, book_files.bytes, book_files.sha256 FROM books JOIN book_files ON books.id = book_files.bookId WHERE books.libraryState = 'ACTIVE' ORDER BY books.importedAt DESC")
     abstract fun shelf(): Flow<List<ShelfItem>>
+    @Query("SELECT books.*, book_files.format, book_files.relativePath, book_files.bytes, book_files.sha256 FROM books JOIN book_files ON books.id = book_files.bookId WHERE books.libraryState = 'ARCHIVED' ORDER BY books.archivedAt DESC, books.importedAt DESC")
+    abstract fun archivedShelf(): Flow<List<ShelfItem>>
+    @Query("SELECT books.*, book_files.format, book_files.relativePath, book_files.bytes, book_files.sha256 FROM books JOIN book_files ON books.id = book_files.bookId WHERE books.libraryState = 'TRASHED' ORDER BY books.trashedAt DESC, books.importedAt DESC")
+    abstract fun trashShelf(): Flow<List<ShelfItem>>
+    @Query("UPDATE books SET libraryState = 'ARCHIVED', archivedAt = :now WHERE id = :id AND libraryState = 'ACTIVE'")
+    abstract suspend fun archiveBook(id: String, now: Long = System.currentTimeMillis()): Int
+    @Query("UPDATE books SET libraryState = 'ACTIVE', archivedAt = NULL WHERE id = :id AND libraryState = 'ARCHIVED'")
+    abstract suspend fun restoreArchivedBook(id: String): Int
+    @Query("UPDATE books SET libraryState = 'TRASHED', trashedAt = :now WHERE id = :id AND libraryState IN ('ACTIVE', 'ARCHIVED')")
+    abstract suspend fun moveBookToTrash(id: String, now: Long = System.currentTimeMillis()): Int
+    @Query("UPDATE books SET libraryState = CASE WHEN archivedAt IS NULL THEN 'ACTIVE' ELSE 'ARCHIVED' END, trashedAt = NULL WHERE id = :id AND libraryState = 'TRASHED'")
+    abstract suspend fun restoreTrashedBook(id: String): Int
     @Query("SELECT * FROM books WHERE id = :id LIMIT 1")
     abstract suspend fun getBook(id: String): Book?
     @Query("SELECT COUNT(*) FROM books WHERE id = :id")

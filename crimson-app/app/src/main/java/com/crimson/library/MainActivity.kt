@@ -7,6 +7,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -682,7 +691,15 @@ private fun CrimsonHome(
             }
         } else {
             Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth().height(176.dp)) {
+                    CrimsonBlossomScene(Modifier.fillMaxSize())
+                    Column(Modifier.align(Alignment.BottomStart).padding(bottom = 17.dp)) {
+                        Text("CRIMSON", color = Paper, fontSize = 11.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold)
+                        Text("A quiet place for stories.", color = Paper.copy(alpha = .82f), fontSize = 22.sp, fontFamily = FontFamily.Serif)
+                        Text("YOUR PRIVATE LIBRARY", color = Rose, fontSize = 9.sp, letterSpacing = 1.8.sp)
+                    }
+                }
                 Text("THE READING ROOM", color = Rose, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
                 Text("A library that travels with you.", color = Paper, fontSize = 27.sp, fontFamily = FontFamily.Serif)
                 Spacer(Modifier.height(18.dp))
@@ -773,6 +790,51 @@ private fun CrimsonHome(
     }
 }
 
+@Composable
+private fun CrimsonBlossomScene(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "crimson-blossom-fall")
+    val falling = (0 until 18).map { index ->
+        transition.animateFloat(
+            initialValue = 0f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 6800 + (index % 6) * 900, delayMillis = index * 370, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "falling-petal-$index"
+        ).value
+    }
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val trunk = Path().apply { moveTo(w * .78f, h * 1.08f); cubicTo(w * .72f, h * .82f, w * .79f, h * .54f, w * .75f, h * .22f) }
+        drawPath(trunk, Color(0xFF713047), style = Stroke(width = 9.dp.toPx()))
+        val branches = listOf(
+            Path().apply { moveTo(w * .76f, h * .60f); cubicTo(w * .63f, h * .48f, w * .58f, h * .38f, w * .53f, h * .27f) },
+            Path().apply { moveTo(w * .77f, h * .48f); cubicTo(w * .88f, h * .37f, w * .91f, h * .27f, w * .94f, h * .17f) },
+            Path().apply { moveTo(w * .75f, h * .34f); cubicTo(w * .69f, h * .24f, w * .68f, h * .15f, w * .67f, h * .08f) },
+            Path().apply { moveTo(w * .76f, h * .70f); cubicTo(w * .87f, h * .61f, w * .91f, h * .56f, w * .97f, h * .48f) }
+        )
+        branches.forEach { drawPath(it, Color(0xFF713047), style = Stroke(width = 4.dp.toPx())) }
+        val clusters = listOf(Offset(.53f, .25f), Offset(.60f, .17f), Offset(.68f, .10f), Offset(.75f, .18f), Offset(.83f, .11f), Offset(.91f, .16f), Offset(.96f, .30f), Offset(.87f, .34f), Offset(.68f, .31f), Offset(.57f, .39f), Offset(.91f, .48f), Offset(.99f, .47f))
+        clusters.forEachIndexed { index, point ->
+            val cx = w * point.x; val cy = h * point.y
+            val radius = (8 + (index % 4) * 2).dp.toPx()
+            drawCircle(Color(0xFF8E2947).copy(alpha = .92f), radius, Offset(cx, cy))
+            drawCircle(Color(0xFFC34D69).copy(alpha = .88f), radius * .66f, Offset(cx - radius * .48f, cy - radius * .25f))
+            drawCircle(Color(0xFFD98A9C).copy(alpha = .82f), radius * .36f, Offset(cx + radius * .38f, cy + radius * .32f))
+            drawCircle(Color(0xFFF0C5C9).copy(alpha = .9f), radius * .13f, Offset(cx, cy))
+        }
+        falling.forEachIndexed { index, progress ->
+            val seedX = ((index * 37) % 100) / 100f
+            val seedY = ((index * 23) % 100) / 100f
+            val x = w * ((seedX + progress * .22f) % 1f)
+            val y = h * ((seedY + progress) % 1f)
+            val alpha = (.45f + .45f * kotlin.math.sin(progress * Math.PI).toFloat()).coerceIn(.25f, .9f)
+            drawOval(color = if (index % 3 == 0) Color(0xFFE8A0AD).copy(alpha = alpha) else Color(0xFFB83D5C).copy(alpha = alpha), topLeft = Offset(x, y), size = Size((4 + index % 3).dp.toPx(), (7 + index % 4).dp.toPx()))
+        }
+        drawLine(Color(0xFF9B3A55).copy(alpha = .45f), Offset(w * .08f, h * .91f), Offset(w * .92f, h * .91f), strokeWidth = 1.dp.toPx())
+    }
+}
 @Composable
 private fun CrimsonBookCover(title: String, author: String?, modifier: Modifier = Modifier, compact: Boolean = false) {
     Box(modifier = modifier.background(Wine, RoundedCornerShape(topStart = 4.dp, topEnd = 11.dp, bottomEnd = 11.dp, bottomStart = 4.dp))) {

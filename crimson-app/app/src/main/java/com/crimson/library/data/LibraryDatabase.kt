@@ -96,6 +96,7 @@ data class LibraryRow(
     val originalFilename: String,
     val importedAt: Long,
     val readingProgress: Float?,
+    val hasBookmarks: Boolean,
     val collectionIds: String?,
     val author: String?,
     val publisher: String?
@@ -135,6 +136,7 @@ interface LibraryDao {
                file_assets.originalFilename AS originalFilename,
                file_assets.importedAt AS importedAt,
                reading_positions.progress AS readingProgress,
+               EXISTS(SELECT 1 FROM bookmarks WHERE bookmarks.editionId = editions.id) AS hasBookmarks,
                (SELECT GROUP_CONCAT(collectionId, ',') FROM collection_books WHERE workId = works.id) AS collectionIds
         FROM works
         INNER JOIN editions ON editions.workId = works.id

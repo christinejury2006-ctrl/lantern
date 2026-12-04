@@ -125,7 +125,9 @@ object DocxDocument {
             parent.children().forEach { child -> when (local(child)) {
                 "p" -> indexByElement[child]?.let { blocks.add(Block.Text(it)) }
                 "tbl" -> children(child, "tr").forEach { row ->
-                    val cells = children(row, "tc").map { cell -> descendants(cell, "p").mapNotNull { indexByElement[it] } }
+                    val cellElements = children(row, "tc")
+                    require(cellElements.size <= 40) { "DOCX table has too many columns" }
+                    val cells = cellElements.map { cell -> descendants(cell, "p").mapNotNull { indexByElement[it] } }
                     val first = cells.flatten().minOrNull()
                     if (first != null) blocks.add(Block.TableRow(first, cells))
                 }
@@ -133,6 +135,7 @@ object DocxDocument {
             } }
         }
         collect(body, 0)
+        require(blocks.size <= 50000) { "DOCX has too many document blocks" }
         val images = mutableMapOf<String, ByteArray>()
         var imageTotal = 0L
         paragraphs.flatMap { it.images }.distinct().take(512).forEach { id ->

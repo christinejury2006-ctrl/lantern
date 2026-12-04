@@ -123,6 +123,7 @@ fun DocxReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?
             TextButton(onClick = { marksOpen = true }, enabled = content != null) { Text("Marks", color = Color(0xFFE1A0AA)) }
         }
         saveStatus?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = Color(0xFF753E48), style = MaterialTheme.typography.bodySmall) }
+        if (book.format == "DOCX" && content != null) Text("Complex formatting and some document objects may not be shown.", Modifier.padding(horizontal = 16.dp), color = Color(0xFF753E48), style = MaterialTheme.typography.labelSmall)
         if (info.isNotEmpty()) Text(info, Modifier.padding(horizontal = 16.dp), color = Color(0xFF753E48), style = MaterialTheme.typography.bodySmall)
         when {
             error != null -> Text(error.orEmpty(), Modifier.padding(20.dp), color = Color(0xFF6A2334))

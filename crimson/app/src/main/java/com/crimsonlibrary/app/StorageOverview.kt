@@ -44,13 +44,16 @@ suspend fun inspectCrimsonStorage(filesDir: File, cacheDir: File, databaseFile: 
     val originalsDir = File(filesDir, "originals")
     val originals = originalsDir.measureFiles { !it.name.startsWith(".") }
     val recovery = originalsDir.measureFiles { it.name.startsWith(".") }
-    val covers = File(filesDir, "covers").measureFiles()
+    val coversDir = File(filesDir, "covers")
+    val covers = coversDir.measureFiles { !it.name.startsWith(".") }
+    val coverRecovery = coversDir.measureFiles { it.name.startsWith(".") }
     val database = databaseFile.measureFiles() +
         File(databaseFile.path + "-wal").measureFiles() +
         File(databaseFile.path + "-shm").measureFiles()
     val cache = cacheDir.measureFiles()
-    StorageSnapshot(originals.bytes, covers.bytes, database.bytes, cache.bytes, recovery.bytes,
-        originals.count, covers.count, recovery.count)
+    val allRecovery = recovery + coverRecovery
+    StorageSnapshot(originals.bytes, covers.bytes, database.bytes, cache.bytes, allRecovery.bytes,
+        originals.count, covers.count, allRecovery.count)
 }
 
 private fun Long.asStorageSize(): String {

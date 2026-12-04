@@ -85,7 +85,8 @@ class MainActivity : ComponentActivity() {
                             driveStatus = "Preparing verified upload for " + book.title
                             try {
                                 val localFile = File(filesDir, "originals/" + book.relativePath)
-                                val gateway = GoogleDriveV3Gateway(applicationContext) { driveAccessToken ?: error("Reconnect Google Drive and retry.") }
+                                val authorizedToken = driveAccessToken ?: error("Reconnect Google Drive and retry.")
+                                val gateway = GoogleDriveV3Gateway(applicationContext) { authorizedToken }
                                 val provider = GoogleDriveStorageProvider(gateway)
                                 val checksum = gateway.sha256(localFile)
                                 val mime = when (book.format.uppercase()) {
@@ -101,10 +102,8 @@ class MainActivity : ComponentActivity() {
                                     driveStatus = "Uploading " + book.title + ": " + ((sent * 100L) / total.coerceAtLeast(1L)) + "%"
                                 }
                                 getSharedPreferences("crimson_drive", MODE_PRIVATE).edit().putString("remote_" + book.id, remote.objectId).putString("remote_sha256_" + book.id, checksum).putLong("remote_size_" + book.id, remote.sizeBytes).apply()
-                                driveStatus = "Verified backup stored in Google Drive: " + book.title
                                 driveStatus = "Verified backup stored in Google Drive: " + book.title + ". Local original retained."
                             } catch (failure: Exception) {
-                                driveStatus = failure.message ?: "Google Drive upload failed. Your local original has been retained."
                                 driveStatus = failure.message ?: "Google Drive upload failed. Local original retained."
                             } finally { driveUploadBusy = false }
                         }

@@ -331,6 +331,7 @@ private fun CrimsonTheme(content: @Composable () -> Unit) {
 @Composable
 private fun CrimsonHome(rows: List<LibraryRow>, onImport: (Uri) -> Unit, onImportAudio: (Uri) -> Unit, onOpen: (LibraryRow) -> Unit, onPlayAudio: (LibraryRow) -> Unit) {
     var selectedTab by remember { mutableIntStateOf(0) }
+    val textRows = rows.filter { it.format == "TXT" }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImport(uri)
     }
@@ -427,10 +428,10 @@ private fun CrimsonHome(rows: List<LibraryRow>, onImport: (Uri) -> Unit, onImpor
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Your collection", color = Paper, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
-                    Text("${rows.size} editions", color = Muted, fontSize = 12.sp)
+                    Text("${textRows.size} books", color = Muted, fontSize = 12.sp)
                 }
                 Spacer(Modifier.height(12.dp))
-                if (rows.isEmpty()) {
+                if (textRows.isEmpty()) {
                     Card(colors = CardDefaults.cardColors(containerColor = Plum), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Your shelves are waiting.", color = Paper, fontSize = 21.sp, fontFamily = FontFamily.Serif)
@@ -440,7 +441,7 @@ private fun CrimsonHome(rows: List<LibraryRow>, onImport: (Uri) -> Unit, onImpor
                     }
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(rows, key = { it.assetId }) { row ->
+                        items(textRows, key = { it.assetId }) { row ->
                             Card(
                                 colors = CardDefaults.cardColors(containerColor = Plum),
                                 shape = RoundedCornerShape(18.dp),

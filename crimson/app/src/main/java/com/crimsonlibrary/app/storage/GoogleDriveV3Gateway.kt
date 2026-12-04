@@ -1,0 +1,319 @@
+package com.crimsonlibrary.app.storage
+
+import android.content.Context
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.io.OutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
+/**
+ * Drive v3 implementation using the narrow drive.file scope.
+ * Resumable upload sessions are chunked and queried after interrupted chunks.
+ * Access tokens are supplied by the activity and are never persisted here.
+ */
+class GoogleDriveV3Gateway(
+    context: Context,
+    private val accessToken: () -> String
+) : GoogleDriveGateway {
+    private val preferences = context.applicationContext.getSharedPreferences("crimson_drive", Context.MODE_PRIVATE)
+
+    override suspend fun upload(
+        file: File,
+        objectKey: String,
+        displayName: String,
+        mimeType: String,
+        expectedSha256: String,
+        onProgress: (bytesSent: Long, totalBytes: Long) -> Unit
+    ): RemoteObject = withContext(Dispatchers.IO) {
+        require(file.isFile && file.length() > 0L)
+        val actual = sha256(file)
+        require(actual.equals(expectedSha256, ignoreCase = true)) { "The local file changed before upload." }
+        val folderId = ensureFolder()
+        val metadata = JSONObject().apply {
+            put("name", displayName)
+            put("mimeType", mimeType.ifBlank { "application/octet-stream" })
+            put("parents", org.json.JSONArray().put(folderId))
+            put("appProperties", JSONObject().apply {
+                put("crimsonObjectKey", objectKey)
+                put("crimsonSha256", actual)
+                put("crimsonFormat", "original")
+            })
+        }
+        val session = beginResumableUpload(metadata, file.length(), mimeType.ifBlank { "application/octet-stream" })
+        var offset = 0L
+        var remoteId: String? = null
+        FileInputStreamCompat(file).use { input ->
+            val buffer = ByteArray(CHUNK_BYTES)
+            while (offset < file.length()) {
+                val wanted = minOf(buffer.size.toLong(), file.length() - offset).toInt()
+                var read = 0
+                while (read < wanted) {
+                    val n = input.read(buffer, read, wanted - read)
+                    if (n < 0) break
+                    read += n
+                }
+                check(read == wanted) { "The local file ended during upload." }
+                val next = sendChunk(session, buffer, read, offset, file.length())
+                offset = next.first
+                remoteId = next.second ?: remoteId
+                onProgress(offset, file.length())
+            }
+        }
+        val id = remoteId ?: queryUploadSession(session, file.length()).second
+            ?: error("Google Drive did not confirm the completed upload.")
+        val remote = fetchMetadata(id) ?: error("Uploaded file could not be found in Google Drive.")
+        check(remote.sizeBytes == file.length()) { "Google Drive stored a different file size." }
+        val verificationFile = File.createTempFile("crimson-drive-check-", ".tmp", file.parentFile)
+        try {
+            downloadBytes(id, verificationFile, null)
+            check(sha256(verificationFile).equals(actual, ignoreCase = true)) {
+                "The uploaded copy failed SHA-256 verification. The local original has been retained."
+            }
+        } finally {
+            verificationFile.delete()
+        }
+        remote.copy(sha256 = actual, verified = true)
+    }
+
+    override suspend fun download(
+        objectId: String,
+        destination: File,
+        onProgress: (bytesReceived: Long, totalBytes: Long?) -> Unit
+    ): RemoteObject = withContext(Dispatchers.IO) {
+        val remote = fetchMetadata(objectId) ?: error("This Google Drive book no longer exists.")
+        destination.parentFile?.mkdirs()
+        downloadBytes(objectId, destination, onProgress)
+        remote
+    }
+
+    override suspend fun inspect(objectId: String): RemoteObject? = withContext(Dispatchers.IO) {
+        fetchMetadata(objectId)
+    }
+
+    override suspend fun delete(objectId: String) = withContext(Dispatchers.IO) {
+        request("DELETE", API + "/files/" + encode(objectId), null, null).use { connection ->
+            val code = connection.responseCode
+            if (code !in 200..299 && code != 404) throw driveError(connection, code)
+        }
+    }
+
+    override suspend fun stream(objectId: String, sink: OutputStream) = withContext(Dispatchers.IO) {
+        val connection = open("GET", API + "/files/" + encode(objectId) + "?alt=media")
+        try {
+            requireSuccess(connection)
+            connection.inputStream.use { source -> source.copyTo(sink) }
+            sink.flush()
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    override suspend fun sha256(file: File): String = withContext(Dispatchers.IO) {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun ensureFolder(): String {
+        preferences.getString("folder_id", null)?.let { cached ->
+            if (fetchMetadata(cached) != null) return cached
+        }
+        val query = "name='Crimson Library' and mimeType='application/vnd.google-apps.folder' and trashed=false"
+        val search = request("GET", API + "/files?q=" + encode(query) + "&spaces=drive&fields=files(id,name)", null, null)
+        val existing = search.use { connection ->
+            requireSuccess(connection)
+            JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                .optJSONArray("files")?.optJSONObject(0)?.optString("id")
+        }?.takeIf { it.isNotBlank() }
+        if (existing != null) {
+            preferences.edit().putString("folder_id", existing).apply()
+            return existing
+        }
+        val body = JSONObject().put("name", "Crimson Library")
+            .put("mimeType", "application/vnd.google-apps.folder")
+        val created = request("POST", API + "/files?fields=id", body.toString().toByteArray(), "application/json")
+        val id = created.use { connection ->
+            requireSuccess(connection)
+            JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).getString("id")
+        }
+        preferences.edit().putString("folder_id", id).apply()
+        return id
+    }
+
+    private fun beginResumableUpload(metadata: JSONObject, size: Long, mimeType: String): String {
+        val connection = open("POST", UPLOAD + "/files?uploadType=resumable&fields=id,name,mimeType,size,createdTime,appProperties", true)
+        try {
+            connection.setRequestProperty("X-Upload-Content-Type", mimeType)
+            connection.setRequestProperty("X-Upload-Content-Length", size.toString())
+            connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            connection.doOutput = true
+            connection.outputStream.use { it.write(metadata.toString().toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            if (code !in 200..299) throw driveError(connection, code)
+            return connection.getHeaderField("Location") ?: error("Google Drive did not return an upload session.")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun sendChunk(session: String, bytes: ByteArray, count: Int, offset: Long, total: Long): Pair<Long, String?> {
+        val connection = open("PUT", session, true)
+        try {
+            connection.setRequestProperty("Content-Type", "application/octet-stream")
+            connection.setRequestProperty("Content-Length", count.toString())
+            connection.setRequestProperty("Content-Range", "bytes " + offset + "-" + (offset + count - 1) + "/" + total)
+            connection.doOutput = true
+            connection.setFixedLengthStreamingMode(count)
+            connection.outputStream.use { it.write(bytes, 0, count) }
+            val code = connection.responseCode
+            if (code == 308) {
+                val range = connection.getHeaderField("Range")
+                val acknowledged = range?.substringAfter("-")?.toLongOrNull()?.plus(1) ?: (offset + count)
+                return acknowledged to null
+            }
+            if (code in 200..299) {
+                val id = JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).optString("id")
+                return total to id
+            }
+            throw driveError(connection, code)
+        } catch (failure: Exception) {
+            val status = queryUploadSession(session, total)
+            if (status.first >= offset + count) return status
+            throw failure
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun queryUploadSession(session: String, total: Long): Pair<Long, String?> {
+        val connection = open("PUT", session, true)
+        try {
+            connection.setRequestProperty("Content-Range", "bytes */" + total)
+            connection.doOutput = true
+            connection.setFixedLengthStreamingMode(0)
+            connection.outputStream.close()
+            val code = connection.responseCode
+            if (code == 308) {
+                val range = connection.getHeaderField("Range")
+                return ((range?.substringAfter("-")?.toLongOrNull()?.plus(1)) ?: 0L) to null
+            }
+            if (code in 200..299) {
+                val id = JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).optString("id")
+                return total to id
+            }
+            throw driveError(connection, code)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun fetchMetadata(id: String): RemoteObject? {
+        val connection = open("GET", API + "/files/" + encode(id) + "?fields=id,name,mimeType,size,createdTime,appProperties")
+        try {
+            if (connection.responseCode == 404) return null
+            requireSuccess(connection)
+            val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            val properties = json.optJSONObject("appProperties")
+            return RemoteObject(
+                providerId = GoogleDriveStorageProvider.PROVIDER_ID,
+                objectId = json.getString("id"),
+                objectKey = properties?.optString("crimsonObjectKey").orEmpty(),
+                displayName = json.optString("name"),
+                mimeType = json.optString("mimeType", "application/octet-stream"),
+                sizeBytes = json.optString("size").toLongOrNull() ?: 0L,
+                sha256 = properties?.optString("crimsonSha256")?.takeIf { it.isNotBlank() },
+                verified = false,
+                createdAtEpochMillis = json.optString("createdTime").takeIf { it.isNotBlank() }?.let {
+                    runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
+                }
+            )
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun downloadBytes(id: String, destination: File, progress: ((Long, Long?) -> Unit)?) {
+        val connection = open("GET", API + "/files/" + encode(id) + "?alt=media")
+        try {
+            requireSuccess(connection)
+            val total = connection.getHeaderField("Content-Length")?.toLongOrNull()
+            var received = 0L
+            connection.inputStream.use { input ->
+                FileOutputStream(destination).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        received += count
+                        progress?.invoke(received, total)
+                    }
+                    output.fd.sync()
+                }
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun request(method: String, url: String, body: ByteArray?, contentType: String?): HttpURLConnection {
+        val connection = open(method, url, body != null)
+        if (contentType != null) connection.setRequestProperty("Content-Type", contentType)
+        if (body != null) connection.outputStream.use { it.write(body) }
+        return connection
+    }
+
+    private fun open(method: String, url: String, output: Boolean = false): HttpURLConnection {
+        val token = accessToken().takeIf { it.isNotBlank() } ?: error("Reconnect Google Drive to continue.")
+        return (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 20_000
+            readTimeout = 60_000
+            doOutput = output
+            setRequestProperty("Authorization", "Bearer " + token)
+            setRequestProperty("Accept", "application/json")
+        }
+    }
+
+    private fun requireSuccess(connection: HttpURLConnection) {
+        val code = connection.responseCode
+        if (code !in 200..299) throw driveError(connection, code)
+    }
+
+    private fun driveError(connection: HttpURLConnection, code: Int): IllegalStateException {
+        val detail = runCatching { connection.errorStream?.bufferedReader()?.use { it.readText() } }.getOrNull()
+        return IllegalStateException(
+            when (code) {
+                401 -> "Google Drive authorization expired. Reconnect Drive and retry."
+                403 -> "Google Drive denied access or the account has insufficient quota."
+                404 -> "The Google Drive item could not be found."
+                429 -> "Google Drive rate limit reached. Try again shortly."
+                else -> "Google Drive request failed (HTTP " + code + "). " + detail.orEmpty().take(240)
+            }
+        )
+    }
+
+    private fun encode(value: String): String = Uri.encode(value)
+
+    companion object {
+        private const val API = "https://www.googleapis.com/drive/v3"
+        private const val UPLOAD = "https://www.googleapis.com/upload/drive/v3"
+        private const val CHUNK_BYTES = 8 * 1024 * 1024
+    }
+}
+
+/** Buffered stream wrapper kept separate to make upload chunk boundaries explicit. */
+private class FileInputStreamCompat(file: File) : java.io.BufferedInputStream(file.inputStream())

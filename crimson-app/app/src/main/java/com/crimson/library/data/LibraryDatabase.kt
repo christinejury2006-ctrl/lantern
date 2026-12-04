@@ -41,7 +41,8 @@ data class FileAssetEntity(
     val mimeType: String?,
     val sizeBytes: Long,
     val sha256: String,
-    val importedAt: Long
+    val importedAt: Long,
+    val readingProgress: Float?
 )
 
 @Entity(
@@ -104,10 +105,12 @@ interface LibraryDao {
                editions.id AS editionId, editions.format AS format,
                file_assets.id AS assetId, file_assets.internalPath AS internalPath,
                file_assets.originalFilename AS originalFilename,
-               file_assets.importedAt AS importedAt
+               file_assets.importedAt AS importedAt,
+               reading_positions.progress AS readingProgress
         FROM works
         INNER JOIN editions ON editions.workId = works.id
         INNER JOIN file_assets ON file_assets.editionId = editions.id
+        LEFT JOIN reading_positions ON reading_positions.editionId = editions.id
         ORDER BY file_assets.importedAt DESC
     """)
     fun observeLibrary(): Flow<List<LibraryRow>>

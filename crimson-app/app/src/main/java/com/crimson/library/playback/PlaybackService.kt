@@ -5,6 +5,15 @@ import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.room.Room
+import com.crimson.library.data.LibraryDatabase
+import com.crimson.library.data.ListeningPositionEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.lifecycle.lifecycleScope
 
 /**
  * Owns the audiobook player independently of the Activity so playback can
@@ -12,6 +21,11 @@ import androidx.media3.session.MediaSessionService
  */
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
+    private val database by lazy {
+        Room.databaseBuilder(applicationContext, LibraryDatabase::class.java, "crimson-library.db")
+            .addMigrations(LibraryDatabase.MIGRATION_1_2)
+            .build()
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -25,7 +39,45 @@ class PlaybackService : MediaSessionService() {
             )
             .setHandleAudioBecomingNoisy(true)
             .build()
+        player.addListener(object : androidx.media3.common.Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (!isPlaying) persistPosition(player)
+            }
+
+            override fun onPositionDiscontinuity(
+                oldPosition: androidx.media3.common.Player.PositionInfo,
+                newPosition: androidx.media3.common.Player.PositionInfo,
+                reason: Int
+            ) {
+                persistPosition(player)
+            }
+        })
         mediaSession = MediaSession.Builder(this, player).build()
+        lifecycleScope.launch {
+            while (isActive) {
+                delay(5_000)
+                if (player.isPlaying) persistPosition(player)
+            }
+        }
+    }
+
+    private fun persistPosition(player: ExoPlayer) {
+        val item = player.currentMediaItem ?: return
+        val editionId = item.mediaId.takeIf { it.isNotBlank() } ?: return
+        val position = player.currentPosition.coerceAtLeast(0L)
+        val duration = player.duration.takeIf { it >= 0L } ?: 0L
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching {
+                database.libraryDao().saveListeningPosition(
+                    ListeningPositionEntity(
+                        editionId = editionId,
+                        positionMs = position,
+                        durationMs = duration,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+            }
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
@@ -37,6 +89,7 @@ class PlaybackService : MediaSessionService() {
             release()
         }
         mediaSession = null
+        database.close()
         super.onDestroy()
     }
 }

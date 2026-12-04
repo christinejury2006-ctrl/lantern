@@ -98,6 +98,7 @@ class MainActivity : ComponentActivity() {
                 var shelfView by remember { mutableStateOf("Library") }
                 var lifecycleConfirmation by remember { mutableStateOf<Pair<ShelfItem, String>?>(null) }
                 val collections by dao.collections().collectAsState(initial = emptyList())
+                val allBookTitles by dao.allBookTitles().collectAsState(initial = emptyList())
                 val memberships by dao.collectionMemberships().collectAsState(initial = emptyList())
                 var query by remember { mutableStateOf("") }
                 val focusManager = LocalFocusManager.current
@@ -342,7 +343,7 @@ class MainActivity : ComponentActivity() {
                         } })
                 }
                 if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook) { showCollections = false; collectionBook = null }
-                if (showDiscovery) GoogleBooksDiscoveryDialog { showDiscovery = false }
+                if (showDiscovery) GoogleBooksDiscoveryDialog(allBookTitles) { showDiscovery = false }
                 if (showStorage) StorageOverviewDialog(storageSnapshot, storageLoading, storageError, driveStatus, !driveAccessToken.isNullOrBlank(), requestDriveAuthorization) { showStorage = false }
                 lifecycleConfirmation?.let { (book, action) ->
                     val movingToTrash = action == "TRASH"

@@ -86,6 +86,8 @@ data class ListeningPositionEntity(
 data class LibraryRow(
     val workId: String,
     val title: String,
+    val subtitle: String?,
+    val description: String?,
     val editionId: String,
     val format: String,
     val assetId: String,
@@ -98,6 +100,7 @@ data class LibraryRow(
 interface LibraryDao {
     @Query("""
         SELECT works.id AS workId, works.title AS title,
+               works.subtitle AS subtitle, works.description AS description,
                editions.id AS editionId, editions.format AS format,
                file_assets.id AS assetId, file_assets.internalPath AS internalPath,
                file_assets.originalFilename AS originalFilename,
@@ -111,6 +114,9 @@ interface LibraryDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertWork(work: WorkEntity)
+
+    @Query("UPDATE works SET title = :title, subtitle = :subtitle, description = :description WHERE id = :workId")
+    suspend fun updateWorkMetadata(workId: String, title: String, subtitle: String?, description: String?)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertEdition(edition: EditionEntity)

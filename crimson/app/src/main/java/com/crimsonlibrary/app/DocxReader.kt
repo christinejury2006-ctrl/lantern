@@ -89,7 +89,7 @@ private fun DocxParagraph(paragraph: DocxDocument.Paragraph, images: Map<String,
 
 /** Paragraph-index bookmarks remain compatible with previously stored DOCX positions. */
 @Composable
-fun DocxReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?, onPosition: (Int) -> Unit, onBack: () -> Unit) {
+fun DocxReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?, onPosition: (Int, Int) -> Unit, onBack: () -> Unit) {
     var document by remember(book.id) { mutableStateOf<DocxDocument.Document?>(null) }
     var error by remember(book.id) { mutableStateOf<String?>(null) }
     var link by remember { mutableStateOf<String?>(null) }
@@ -108,7 +108,12 @@ fun DocxReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?
     fun blockFor(position: Int): Int = content?.blocks?.indexOfLast { it.start <= position }?.coerceAtLeast(0) ?: 0
     val list = remember(book.id, content) { LazyListState(firstVisibleItemIndex = blockFor(book.position)) }
     fun currentPosition() = content?.blocks?.getOrNull(list.firstVisibleItemIndex)?.start ?: book.position.coerceAtLeast(0)
-    val close = { if (content != null) onPosition(currentPosition()); onBack() }
+    fun checkpoint(position: Int) {
+        val total = content?.paragraphs?.size ?: 0
+        val percent = if (total <= 1) 0 else ((position.toLong() * 100) / (total - 1)).toInt().coerceIn(0, 100)
+        onPosition(position, percent)
+    }
+    val close = { if (content != null) checkpoint(currentPosition()); onBack() }
     BackHandler(onBack = close)
     Column(Modifier.fillMaxSize().background(Color(0xFFF5EBDC))) {
         Row(Modifier.fillMaxWidth().background(Color(0xFF2B1A2A)).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -153,7 +158,7 @@ fun DocxReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?
             withFrameNanos { }
             snapshotFlow { list.firstVisibleItemIndex }.drop(1).collect { index ->
                 delay(300)
-                content.blocks.getOrNull(index)?.let { onPosition(it.start) }
+                content.blocks.getOrNull(index)?.let { checkpoint(it.start) }
             }
         }
     }

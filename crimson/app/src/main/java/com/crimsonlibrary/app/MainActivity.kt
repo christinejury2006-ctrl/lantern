@@ -155,12 +155,12 @@ class MainActivity : ComponentActivity() {
                                 }
                             }, onBack = { reading = null })
                         else if (current.format in listOf("DOCX", "MOBI")) DocxReader(current, File(filesDir, "originals/${current.relativePath}"), dao, saveError,
-                            onPosition = { position ->
+                            onPosition = { position, percent ->
                                 val revision = PositionClock.next(current.positionRevision)
                                 latestRequested = revision
                                 saveError = "Saving position…"
                                 checkpointScope.launch {
-                                    val result = positionSaver.save(current.id, position, System.currentTimeMillis(), revision)
+                                    val result = PositionSaver { id, pos, opened, rev -> dao.savePdfPosition(id, pos, percent, opened, rev) }.save(current.id, position, System.currentTimeMillis(), revision)
                                     withContext(Dispatchers.Main) {
                                         if (revision == latestRequested) saveError = when (result) {
                                             is PositionSaveResult.Committed -> "Position saved"
@@ -249,7 +249,7 @@ class MainActivity : ComponentActivity() {
                             if (book.series.isNotBlank()) Text("Series: ${book.series}" + (book.seriesNumber?.let { " · #$it" } ?: ""))
                             val names = collections.filter { collection -> memberships.any { it.collectionId == collection.id && it.bookId == book.id } }.joinToString { it.name }
                             if (names.isNotBlank()) Text("Collections: $names", style = MaterialTheme.typography.bodySmall)
-                            if (book.format == "EPUB" || book.format == "PDF") Text("Reading progress: ${book.progressPercent}%", style = MaterialTheme.typography.bodySmall)
+                            if (book.format in listOf("EPUB", "PDF", "DOCX", "MOBI")) Text("Reading progress: ${book.progressPercent}%", style = MaterialTheme.typography.bodySmall)
                         } },
                         confirmButton = { TextButton(onClick = { selected = null; latestRequested = 0L; saveError = null; if (book.format == "EPUB") startActivity(android.content.Intent(this@MainActivity, ReadiumReaderActivity::class.java).putExtra("bookId", book.id)) else if (book.format == "AUDIO") {
                             if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)

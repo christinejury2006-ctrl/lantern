@@ -118,6 +118,20 @@ object MobiDocument {
         require(paragraphs.isNotEmpty()) { "MOBI has no readable content" }
         val titleOffset = number(h,84,h.size); val titleLength = number(h,88,5000)
         val title = if (titleOffset.toLong()+titleLength <= h.size) String(h,titleOffset,titleLength,encoding).trim().take(500).takeIf { it.isNotEmpty() } else null
-        return DocxDocument.Document(paragraphs,title,null,images=images)
+        var author: String? = null
+        val exth = 16 + hlen
+        if ((u32(h,128) and 0x40L) != 0L) {
+            require(exth + 12 <= h.size && String(h,exth,4,Charsets.US_ASCII) == "EXTH") { "Invalid MOBI metadata" }
+            val length = number(h,exth+4,h.size-exth); require(length >= 12) { "Invalid MOBI metadata length" }
+            val end = exth + length; val fields = number(h,exth+8,4096); var cursor = exth+12
+            repeat(fields) {
+                require(cursor + 8 <= end) { "Truncated MOBI metadata" }
+                val type = u32(h,cursor); val size = number(h,cursor+4,end-cursor)
+                require(size >= 8 && cursor + size <= end) { "Invalid MOBI metadata field" }
+                if (type == 100L && author == null) author = String(h,cursor+8,size-8,encoding).trim().take(500).takeIf { it.isNotEmpty() }
+                cursor += size
+            }
+        }
+        return DocxDocument.Document(paragraphs,title,author,images=images)
     }
 }

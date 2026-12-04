@@ -26,7 +26,7 @@ class MobiJourneyTest {
         assertTrue(result,result.startsWith("Imported:"))
         val book = runBlocking { dao.shelf().first().first { it.title == "Libmobi test sample" } }
         try {
-            assertEquals("MOBI",book.format); assertTrue(source.delete())
+            assertEquals("MOBI",book.format); assertEquals("Bartek Fabiszewski",book.author); assertTrue(source.delete())
             ActivityScenario.launch(MainActivity::class.java).use {
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Libmobi test sample")); compose.onNodeWithText("Libmobi test sample").performClick(); compose.onNodeWithText("Read").performClick()
@@ -35,7 +35,7 @@ class MobiJourneyTest {
                 compose.onNodeWithText("Bookmark").performClick()
                 compose.waitUntil(20000) { compose.onAllNodesWithText("Bookmark saved").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("← Library").performClick()
-                compose.waitUntil(20000) { runBlocking { dao.getBook(book.id)!!.position > 0 } }
+                compose.waitUntil(20000) { runBlocking { val saved = dao.getBook(book.id)!!; saved.position > 0 && saved.progressPercent > 0 } }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Libmobi test sample")); compose.onNodeWithText("Libmobi test sample").performClick(); compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithTag("docx-content").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("Marks").performClick(); compose.onNodeWithText("Remove").assertExists(); compose.onNodeWithText("Close").performClick()

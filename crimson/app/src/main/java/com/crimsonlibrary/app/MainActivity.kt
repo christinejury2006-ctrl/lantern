@@ -56,6 +56,10 @@ class MainActivity : ComponentActivity() {
                 DisposableEffect(audioClient) { onDispose { audioClient.close() } }
                 val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
                 val books by dao.shelf().collectAsState(initial = null)
+                val archivedBooks by dao.archivedShelf().collectAsState(initial = null)
+                val trashedBooks by dao.trashShelf().collectAsState(initial = null)
+                var shelfView by remember { mutableStateOf("Library") }
+                var lifecycleConfirmation by remember { mutableStateOf<Pair<ShelfItem, String>?>(null) }
                 val collections by dao.collections().collectAsState(initial = emptyList())
                 val memberships by dao.collectionMemberships().collectAsState(initial = emptyList())
                 var query by remember { mutableStateOf("") }
@@ -239,6 +243,11 @@ class MainActivity : ComponentActivity() {
                                 TextButton(onClick = { collectionBook = null; showCollections = true }, modifier = Modifier.testTag("manage-collections")) { Text("✿  Collections") }
                                 TextButton(onClick = { showStorage = true }, modifier = Modifier.testTag("manage-storage")) { Text("Storage") }
                             }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("Library", "Archive", "Trash").forEach { destination ->
+                                    FilterChip(selected = shelfView == destination, onClick = { shelfView = destination; query = "" }, label = { Text(destination) }, modifier = Modifier.testTag("shelf-view-" + destination.lowercase()))
+                                }
+                            }
                             if (importing) {
                                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                                 Text(importStage.ifBlank { "Preparing import…" }, style = MaterialTheme.typography.bodySmall)
@@ -252,7 +261,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                            val shelf = books
+                            val shelf = when (shelfView) { "Archive" -> archivedBooks; "Trash" -> trashedBooks; else -> books }
                             if (!recoveryComplete || shelf == null) Text("Checking library and retained imports…", modifier = Modifier.padding(top = 20.dp))
                             else LibraryShelf(shelf, query, damaged, filesDir, collections, memberships) { selected = it }
                         }
@@ -277,11 +286,51 @@ class MainActivity : ComponentActivity() {
                         dismissButton = { Row {
                             TextButton(onClick = { selected = null; collectionBook = book; showCollections = true }) { Text("Collections") }
                             TextButton(onClick = { selected = null; editing = book }) { Text("Edit details") }
+                            if (shelfView == "Library") {
+                                TextButton(onClick = { lifecycleConfirmation = book to "ARCHIVE"; selected = null }) { Text("Archive") }
+                                TextButton(onClick = { lifecycleConfirmation = book to "TRASH"; selected = null }) { Text("Move to Trash") }
+                            } else if (shelfView == "Archive") {
+                                TextButton(onClick = { lifecycleConfirmation = book to "RESTORE_ARCHIVE"; selected = null }) { Text("Restore") }
+                                TextButton(onClick = { lifecycleConfirmation = book to "TRASH"; selected = null }) { Text("Move to Trash") }
+                            } else {
+                                TextButton(onClick = { lifecycleConfirmation = book to "RESTORE_TRASH"; selected = null }) { Text("Restore") }
+                            }
                             TextButton(onClick = { selected = null }) { Text("Close") }
                         } })
                 }
                 if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook) { showCollections = false; collectionBook = null }
                 if (showStorage) StorageOverviewDialog(storageSnapshot, storageLoading, storageError) { showStorage = false }
+                lifecycleConfirmation?.let { (book, action) ->
+                    val movingToTrash = action == "TRASH"
+                    val heading = when (action) { "ARCHIVE" -> "Archive this book?"; "TRASH" -> "Move this book to Trash?"; else -> "Restore this book?" }
+                    AlertDialog(
+                        onDismissRequest = { lifecycleConfirmation = null },
+                        title = { Text(heading) },
+                        text = { Text(when (action) {
+                            "ARCHIVE" -> "The book will leave your main shelf. Its file, reading progress, bookmarks and collection links will be retained. You can restore it later."
+                            "TRASH" -> "The book will leave your shelf and move to Trash. Its private file and reading data will remain untouched. Permanent deletion is not available yet."
+                            "RESTORE_ARCHIVE" -> "The book will return to your main shelf with its existing reading data."
+                            else -> "The book will be restored to its previous shelf. Its private file and reading data have been retained."
+                        }) },
+                        confirmButton = { TextButton(onClick = {
+                            lifecycleConfirmation = null
+                            scope.launch {
+                                val changed = when (action) {
+                                    "ARCHIVE" -> dao.archiveBook(book.id)
+                                    "TRASH" -> dao.moveBookToTrash(book.id)
+                                    "RESTORE_ARCHIVE" -> dao.restoreArchivedBook(book.id)
+                                    else -> dao.restoreTrashedBook(book.id)
+                                }
+                                message = if (changed == 1) when (action) {
+                                    "ARCHIVE" -> "Moved to Archive."
+                                    "TRASH" -> "Moved to Trash. Your original file is still retained."
+                                    else -> "Book restored."
+                                } else "The book could not be updated. Refresh and try again."
+                            }
+                        }) { Text(if (movingToTrash) "Move to Trash" else if (action.startsWith("RESTORE")) "Restore" else "Archive") } },
+                        dismissButton = { TextButton(onClick = { lifecycleConfirmation = null }) { Text("Cancel") } }
+                    )
+                }
                 editing?.let { book ->
                     var title by remember(book.id) { mutableStateOf(book.title) }
                     var author by remember(book.id) { mutableStateOf(book.author) }

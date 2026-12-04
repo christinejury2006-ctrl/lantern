@@ -7,6 +7,10 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.app.AlertDialog
+import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.room.Room
@@ -17,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
@@ -113,7 +118,60 @@ class HtmlReaderActivity : ComponentActivity() {
         }
         view.loadUrl(android.net.Uri.fromFile(file).toString())
 
-        setContentView(view)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(39, 23, 42))
+        }
+        val toolbar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(12, 8, 12, 8)
+            setBackgroundColor(Color.rgb(23, 19, 35))
+        }
+        fun action(label: String, onClick: () -> Unit) {
+            toolbar.addView(TextView(this).apply {
+                text = label
+                textSize = 11f
+                setTextColor(Color.rgb(214, 154, 168))
+                setPadding(10, 12, 10, 12)
+                setOnClickListener { onClick() }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        action("LIBRARY") { finish() }
+        action("＋ MARK") {
+            val y = lastScrollY
+            val percent = (lastProgress * 100).toInt()
+            lifecycleScope.launch(Dispatchers.IO) {
+                database.libraryDao().insertBookmark(
+                    BookmarkEntity(UUID.randomUUID().toString(), editionId, "html:$y", "Position $percent%", System.currentTimeMillis())
+                )
+            }
+            android.widget.Toast.makeText(this, "Bookmark saved", android.widget.Toast.LENGTH_SHORT).show()
+        }
+        action("MARKS") {
+            lifecycleScope.launch {
+                val marks = withContext(Dispatchers.IO) {
+                    database.libraryDao().observeBookmarks(editionId).let { flow ->
+                        flow.first()
+                    }
+                }
+                if (marks.isEmpty()) {
+                    AlertDialog.Builder(this@HtmlReaderActivity).setTitle("Your bookmarks")
+                        .setMessage("No bookmarks in this edition yet.")
+                        .setPositiveButton("Close", null).show()
+                } else {
+                    AlertDialog.Builder(this@HtmlReaderActivity)
+                        .setTitle("Your bookmarks")
+                        .setItems(marks.map { it.label }.toTypedArray()) { _, which ->
+                            val y = marks[which].locator.removePrefix("html:").toIntOrNull() ?: 0
+                            view.post { view.scrollTo(0, y.coerceAtLeast(0)) }
+                        }.setNegativeButton("Close", null).show()
+                }
+            }
+        }
+        root.addView(toolbar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        root.addView(view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(root)
         this.title = title
     }
 

@@ -89,10 +89,11 @@ The first Google Drive transport increment is now present in Crimson's developme
 - Uploads use 8 MiB resumable chunks. The upload-session URI is retained in app-private preferences so an interrupted transfer can query the server's acknowledged byte range after the app restarts.
 - Upload completion is not accepted on size alone. Crimson streams the remote object back through SHA-256 verification before marking the provider result verified.
 - Repeated uploads look up the stable object key; an existing remote copy is reused only after its bytes are rechecked. A changed copy is replaced only after the new upload verifies.
-- The book-details screen exposes an individual **Back up to Drive** action and records the verified Drive object ID/checksum locally.
+- Room schema v9 stores verified cloud-copy metadata against the book record, including provider, remote object ID, object key, size and SHA-256. The book-details screen exposes an individual **Back up to Drive** action and displays the verified remote copy state.
+- Storage Overview separates the size of verified remote copies known to the device from the phone's local footprint.
 - Failed or unverified downloads are removed from their destination rather than left looking complete.
 
-Still not implemented: automatic cloud-first import from the document picker, persistent transfer queue UI, restore-to-reader flow, remote-only book opening/streaming integration, device budget enforcement across all import/cache paths, and user-confirmed removal of a verified local copy. No local original is automatically removed. The 200 MiB and 1 GiB policies remain targets/helpers until enforcement is connected throughout the app.
+Still not implemented: automatic cloud-first import from the document picker, persistent transfer queue UI, cloud-library discovery on a new device, restore-to-reader flow, remote-only book opening/streaming integration, device budget enforcement across all import/cache paths, and user-confirmed removal of a verified local copy. No local original is automatically removed. The 200 MiB and 1 GiB policies remain targets/helpers until enforcement is connected throughout the app.
 
 Verification note: the gateway and UI changes have been committed, but no successful Android build or live Google Drive upload has yet been recorded for this increment. The Drive transport must be build-verified and exercised with a real authorized account before it is considered production-ready.
 

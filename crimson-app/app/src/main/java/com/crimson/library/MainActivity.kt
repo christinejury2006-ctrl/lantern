@@ -61,7 +61,6 @@ private val Paper = Color(0xFFF5EDE7)
 private val Muted = Color(0xFFBDA9B0)
 
 class MainActivity : ComponentActivity() {
-    private var mediaController: MediaController? = null
     private var mediaControllerFuture: ListenableFuture<MediaController>? = null
     private val database by lazy {
         Room.databaseBuilder(applicationContext, LibraryDatabase::class.java, "crimson-library.db").addMigrations(LibraryDatabase.MIGRATION_1_2).build()
@@ -210,7 +209,6 @@ class MainActivity : ComponentActivity() {
         future.addListener({
             runCatching {
                 val controller = future.get()
-                mediaController = controller
                 val metadata = MediaMetadata.Builder().setTitle(row.title).build()
                 val item = MediaItem.Builder()
                     .setMediaId(row.editionId)
@@ -235,8 +233,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        mediaController?.release()
-        mediaController = null
         mediaControllerFuture?.let { MediaController.releaseFuture(it) }
         mediaControllerFuture = null
         super.onDestroy()

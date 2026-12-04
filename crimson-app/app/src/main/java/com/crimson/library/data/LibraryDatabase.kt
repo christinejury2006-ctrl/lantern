@@ -82,7 +82,7 @@ data class ListeningPositionEntity(
     val positionMs: Long,
     val durationMs: Long,
     val updatedAt: Long,
-    val playbackSpeed: Float = 1.0f
+    @ColumnInfo(defaultValue = "1.0") val playbackSpeed: Float = 1.0f
 )
 
 data class LibraryRow(

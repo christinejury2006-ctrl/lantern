@@ -40,7 +40,7 @@ class LegacyMigrationRestartTest {
             } finally { db.close() }
             return@runBlocking
         }
-        val db = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_4_5).build()
+        val db = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6).build()
         try {
             val dao = db.library()
             val book = dao.getBook("legacy")!!

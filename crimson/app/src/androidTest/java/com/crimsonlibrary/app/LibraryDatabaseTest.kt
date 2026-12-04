@@ -127,7 +127,7 @@ class LibraryDatabaseTest {
             raw.execSQL("INSERT INTO book_files VALUES ('f','b','TXT','b',3,'hash')")
             raw.version = 2
         } finally { raw.close() }
-        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5).build()
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6).build()
         try {
             val dao = migrated.library()
             assertEquals(12, dao.getBook("b")!!.position)
@@ -152,7 +152,7 @@ class LibraryDatabaseTest {
             raw.execSQL("INSERT INTO bookmarks VALUES ('m','b',10003,'Old mark',1)")
             raw.version = 4
         } finally { raw.close() }
-        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_4_5).build()
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6).build()
         try {
             val dao = migrated.library()
             val old = dao.getBook("b")!!
@@ -197,4 +197,64 @@ class LibraryDatabaseTest {
             assertEquals(5L, saved.positionRevision)
         } finally { second.close(); app.deleteDatabase(name) }
     }
+    @Test fun collectionsAndSeriesSurviveReopenWithoutChangingBooks() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val name = "catalogue-" + java.util.UUID.randomUUID() + ".db"
+        val first = Room.databaseBuilder(app, LibraryDatabase::class.java, name).build()
+        try {
+            val dao = first.library()
+            dao.add(Book("a", "A", "Author"), BookFile("fa", "a", "EPUB", "a", 1, "hash-a"))
+            dao.add(Book("b", "B", "Author"), BookFile("fb", "b", "PDF", "b", 1, "hash-b"))
+            dao.saveEpubLocator("a", "saved-locator", 42, 1, 3)
+            assertTrue(dao.createCollection("  Favourites  "))
+            assertEquals(false, dao.createCollection("favourites"))
+            val collection = dao.collections().first().single()
+            dao.addToCollection(CollectionBook(collection.id, "a"))
+            dao.addToCollection(CollectionBook(collection.id, "a"))
+            assertEquals(1, dao.updateCatalogueMetadata("a", "A", "Author", "Description", "Moon Cycle", 2))
+            assertEquals(1, dao.collectionMemberships().first().size)
+        } finally { first.close() }
+        val reopened = Room.databaseBuilder(app, LibraryDatabase::class.java, name).build()
+        try {
+            val dao = reopened.library()
+            val collection = dao.collections().first().single()
+            assertEquals("Favourites", collection.name)
+            assertEquals("a", dao.collectionMemberships().first().single().bookId)
+            assertEquals("Moon Cycle", dao.getBook("a")!!.series)
+            assertEquals(2, dao.getBook("a")!!.seriesNumber?.toInt())
+            assertEquals("saved-locator", dao.getBook("a")!!.epubLocator)
+            assertEquals("hash-a", dao.fileByHash("hash-a")!!.sha256)
+            dao.deleteCollection(collection.id)
+            assertTrue(dao.collectionMemberships().first().isEmpty())
+            assertEquals(1, dao.countBook("a")); assertEquals(1, dao.countBook("b"))
+        } finally { reopened.close(); app.deleteDatabase(name) }
+    }
+    @Test fun versionFiveMigrationPreservesCatalogueAndInitializesCollections() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val name = "migration5-" + java.util.UUID.randomUUID() + ".db"
+        val raw = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(app.getDatabasePath(name).also { it.parentFile?.mkdirs() }, null)
+        try {
+            raw.execSQL("CREATE TABLE books (id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, author TEXT NOT NULL, description TEXT NOT NULL, coverPath TEXT, status TEXT NOT NULL, position INTEGER NOT NULL, lastOpened INTEGER NOT NULL, positionRevision INTEGER NOT NULL DEFAULT 0, importedAt INTEGER NOT NULL, progressPercent INTEGER NOT NULL DEFAULT 0, epubScrollOffset INTEGER NOT NULL DEFAULT 0, epubLocator TEXT)")
+            raw.execSQL("CREATE TABLE book_files (id TEXT NOT NULL PRIMARY KEY, bookId TEXT NOT NULL, format TEXT NOT NULL, relativePath TEXT NOT NULL, bytes INTEGER NOT NULL, sha256 TEXT NOT NULL, FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+            raw.execSQL("CREATE INDEX index_book_files_bookId ON book_files(bookId)")
+            raw.execSQL("CREATE UNIQUE INDEX index_book_files_sha256 ON book_files(sha256)")
+            raw.execSQL("CREATE TABLE bookmarks (id TEXT NOT NULL PRIMARY KEY, bookId TEXT NOT NULL, position INTEGER NOT NULL, label TEXT NOT NULL, createdAt INTEGER NOT NULL, locator TEXT, FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+            raw.execSQL("CREATE INDEX index_bookmarks_bookId ON bookmarks(bookId)")
+            raw.execSQL("INSERT INTO books VALUES ('b','Existing','Author','Description','covers/old.png','READING',7,1,3,1,42,21,'locator')")
+            raw.execSQL("INSERT INTO book_files VALUES ('f','b','EPUB','original',3,'hash')")
+            raw.execSQL("INSERT INTO bookmarks VALUES ('m','b',7,'Mark',1,'bookmark-locator')")
+            raw.version = 5
+        } finally { raw.close() }
+        val db = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_5_6).build()
+        try {
+            val dao = db.library(); val book = dao.getBook("b")!!
+            assertEquals("Existing", book.title); assertEquals("covers/old.png", book.coverPath)
+            assertEquals("locator", book.epubLocator); assertEquals(42, book.progressPercent)
+            assertEquals("", book.series); assertEquals(null, book.seriesNumber)
+            assertEquals("bookmark-locator", dao.bookmarks("b").first().single().locator)
+            assertEquals("hash", dao.fileByHash("hash")!!.sha256)
+            assertTrue(dao.collections().first().isEmpty())
+        } finally { db.close(); app.deleteDatabase(name) }
+    }
+
 }

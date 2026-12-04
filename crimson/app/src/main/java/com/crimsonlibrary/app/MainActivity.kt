@@ -52,12 +52,16 @@ class MainActivity : ComponentActivity() {
                 background = Color(0xFF0E101D), surface = Color(0xFF211925))) {
                 val scope = rememberCoroutineScope()
                 val books by dao.shelf().collectAsState(initial = null)
+                val collections by dao.collections().collectAsState(initial = emptyList())
+                val memberships by dao.collectionMemberships().collectAsState(initial = emptyList())
                 var query by remember { mutableStateOf("") }
                 val focusManager = LocalFocusManager.current
                 val shelfState = rememberSaveableStateHolder()
                 var selected by remember { mutableStateOf<ShelfItem?>(null) }
                 var reading by remember { mutableStateOf<ShelfItem?>(null) }
                 var editing by remember { mutableStateOf<ShelfItem?>(null) }
+                var collectionBook by remember { mutableStateOf<ShelfItem?>(null) }
+                var showCollections by remember { mutableStateOf(false) }
                 var importing by remember { mutableStateOf(false) }
                 var importStage by remember { mutableStateOf("") }
                 var message by remember { mutableStateOf("") }
@@ -144,6 +148,7 @@ class MainActivity : ComponentActivity() {
                             Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream")) }, enabled = !importing && recoveryComplete) {
                                 Text(if (importing) "Importing…" else "Import books")
                             }
+                            TextButton(onClick = { collectionBook = null; showCollections = true }, modifier = Modifier.testTag("manage-collections")) { Text("✿  Collections") }
                             if (importing) {
                                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                                 Text(importStage.ifBlank { "Preparing import…" }, style = MaterialTheme.typography.bodySmall)
@@ -159,7 +164,7 @@ class MainActivity : ComponentActivity() {
                             }
                             val shelf = books
                             if (!recoveryComplete || shelf == null) Text("Checking library and retained imports…", modifier = Modifier.padding(top = 20.dp))
-                            else LibraryShelf(shelf, query, damaged, filesDir) { selected = it }
+                            else LibraryShelf(shelf, query, damaged, filesDir, collections, memberships) { selected = it }
                         }
                         }
                     }
@@ -170,36 +175,47 @@ class MainActivity : ComponentActivity() {
                             Cover(book, filesDir, Modifier.width(120.dp).height(160.dp))
                             Spacer(Modifier.height(8.dp))
                             Text("${book.author}\n${book.format} · ${book.bytes} bytes\n\n${book.description}")
+                            if (book.series.isNotBlank()) Text("Series: ${book.series}" + (book.seriesNumber?.let { " · #$it" } ?: ""))
+                            val names = collections.filter { collection -> memberships.any { it.collectionId == collection.id && it.bookId == book.id } }.joinToString { it.name }
+                            if (names.isNotBlank()) Text("Collections: $names", style = MaterialTheme.typography.bodySmall)
                             if (book.format == "EPUB" || book.format == "PDF") Text("Reading progress: ${book.progressPercent}%", style = MaterialTheme.typography.bodySmall)
                         } },
                         confirmButton = { TextButton(onClick = { selected = null; latestRequested = 0L; saveError = null; if (book.format == "EPUB") startActivity(android.content.Intent(this@MainActivity, ReadiumReaderActivity::class.java).putExtra("bookId", book.id)) else reading = book }, enabled = book.id !in damaged) { Text(if (book.id in damaged) "File unavailable" else "Read") } },
                         dismissButton = { Row {
+                            TextButton(onClick = { selected = null; collectionBook = book; showCollections = true }) { Text("Collections") }
                             TextButton(onClick = { selected = null; editing = book }) { Text("Edit details") }
                             TextButton(onClick = { selected = null }) { Text("Close") }
                         } })
                 }
+                if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook) { showCollections = false; collectionBook = null }
                 editing?.let { book ->
                     var title by remember(book.id) { mutableStateOf(book.title) }
                     var author by remember(book.id) { mutableStateOf(book.author) }
                     var description by remember(book.id) { mutableStateOf(book.description) }
+                    var series by remember(book.id) { mutableStateOf(book.series) }
+                    var seriesNumber by remember(book.id) { mutableStateOf(book.seriesNumber?.toString() ?: "") }
+                    val numberValid = seriesNumber.isBlank() || (series.isNotBlank() && (seriesNumber.toIntOrNull() ?: 0) > 0)
                     var saving by remember(book.id) { mutableStateOf(false) }
                     var editError by remember(book.id) { mutableStateOf<String?>(null) }
                     AlertDialog(
                         onDismissRequest = { if (!saving) editing = null },
                         title = { Text("Edit book details") },
-                        text = { Column {
+                        text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                             OutlinedTextField(title, { title = it }, label = { Text("Title") }, modifier = Modifier.testTag("edit-title"), singleLine = true, isError = title.isBlank())
                             OutlinedTextField(author, { author = it }, label = { Text("Author") }, modifier = Modifier.testTag("edit-author"), singleLine = true)
                             OutlinedTextField(description, { description = it }, label = { Text("Description") }, maxLines = 3)
+                            OutlinedTextField(series, { series = it }, label = { Text("Series (optional)") }, modifier = Modifier.testTag("edit-series"), singleLine = true)
+                            OutlinedTextField(seriesNumber, { seriesNumber = it }, label = { Text("Series number (optional)") }, modifier = Modifier.testTag("edit-series-number"), singleLine = true, isError = !numberValid, keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+                            if (!numberValid) Text("Enter a positive number and series name.", color = MaterialTheme.colorScheme.error)
                             if (editError != null) Text(editError.orEmpty(), color = MaterialTheme.colorScheme.error)
                         } },
-                        confirmButton = { TextButton(enabled = !saving && title.isNotBlank(), onClick = {
+                        confirmButton = { TextButton(enabled = !saving && title.isNotBlank() && numberValid, onClick = {
                             saving = true
                             val cleanTitle = title.trim()
                             val cleanAuthor = author.trim().ifBlank { "Unknown author" }
                             scope.launch {
                                 try {
-                                    if (dao.updateMetadata(book.id, cleanTitle, cleanAuthor, description.trim()) == 1) {
+                                    if (dao.updateCatalogueMetadata(book.id, cleanTitle, cleanAuthor, description.trim(), series.trim(), seriesNumber.toIntOrNull()) == 1) {
                                         editing = null
                                         message = "Book details saved."
                                     } else editError = "Book no longer exists."

@@ -31,7 +31,8 @@ data class Book(
     @PrimaryKey val id: String, val title: String, val author: String,
     val description: String = "", val coverPath: String? = null,
     val status: String = "UNREAD", val position: Int = 0, val lastOpened: Long = 0, @androidx.room.ColumnInfo(defaultValue = "0") val positionRevision: Long = 0,
-    val importedAt: Long = System.currentTimeMillis(), @androidx.room.ColumnInfo(defaultValue = "0") val progressPercent: Int = 0, @androidx.room.ColumnInfo(defaultValue = "0") val epubScrollOffset: Int = 0, val epubLocator: String? = null
+    val importedAt: Long = System.currentTimeMillis(), @androidx.room.ColumnInfo(defaultValue = "0") val progressPercent: Int = 0, @androidx.room.ColumnInfo(defaultValue = "0") val epubScrollOffset: Int = 0, val epubLocator: String? = null,
+    @androidx.room.ColumnInfo(defaultValue = "''") val series: String = "", val seriesNumber: Int? = null
 )
 
 @Entity(tableName = "book_files", foreignKeys = [ForeignKey(entity = Book::class,
@@ -47,9 +48,18 @@ data class BookFile(
     indices = [Index("bookId")])
 data class Bookmark(@PrimaryKey val id: String, val bookId: String, val position: Int, val label: String, val createdAt: Long = System.currentTimeMillis(), val locator: String? = null)
 
+@Entity(tableName = "collections", indices = [Index(value = ["name"], unique = true)])
+data class LibraryCollection(@PrimaryKey val id: String, val name: String)
+
+@Entity(tableName = "collection_books", primaryKeys = ["collectionId", "bookId"],
+    foreignKeys = [ForeignKey(entity = LibraryCollection::class, parentColumns = ["id"], childColumns = ["collectionId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = Book::class, parentColumns = ["id"], childColumns = ["bookId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("bookId")])
+data class CollectionBook(val collectionId: String, val bookId: String)
+
 data class ShelfItem(val id: String, val title: String, val author: String, val description: String,
     val coverPath: String?, val status: String, val position: Int, val lastOpened: Long, val positionRevision: Long,
-    val importedAt: Long, val progressPercent: Int, val epubScrollOffset: Int, val epubLocator: String?, val format: String, val relativePath: String, val bytes: Long, val sha256: String)
+    val importedAt: Long, val progressPercent: Int, val epubScrollOffset: Int, val epubLocator: String?, val series: String, val seriesNumber: Int?, val format: String, val relativePath: String, val bytes: Long, val sha256: String)
 
 @Dao
 abstract class LibraryDao {
@@ -70,6 +80,21 @@ abstract class LibraryDao {
     @Transaction open suspend fun add(book: Book, file: BookFile) { insertBook(book); insertFile(file) }
     @Query("UPDATE books SET title = :title, author = :author, description = :description WHERE id = :id")
     abstract suspend fun updateMetadata(id: String, title: String, author: String, description: String): Int
+    @Query("UPDATE books SET title = :title, author = :author, description = :description, series = :series, seriesNumber = :number WHERE id = :id")
+    abstract suspend fun updateCatalogueMetadata(id: String, title: String, author: String, description: String, series: String, number: Int?): Int
+    @Query("SELECT * FROM collections ORDER BY name COLLATE NOCASE") abstract fun collections(): Flow<List<LibraryCollection>>
+    @Query("SELECT * FROM collection_books") abstract fun collectionMemberships(): Flow<List<CollectionBook>>
+    @Query("SELECT COUNT(*) FROM collections WHERE name = :name COLLATE NOCASE") abstract suspend fun collectionNameCount(name: String): Int
+    @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertCollection(collection: LibraryCollection)
+    @Transaction open suspend fun createCollection(name: String): Boolean {
+        val clean = name.trim()
+        if (clean.isEmpty() || clean.length > 80 || collectionNameCount(clean) != 0) return false
+        insertCollection(LibraryCollection(UUID.randomUUID().toString(), clean))
+        return true
+    }
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun addToCollection(member: CollectionBook): Long
+    @Query("DELETE FROM collection_books WHERE collectionId = :collectionId AND bookId = :bookId") abstract suspend fun removeFromCollection(collectionId: String, bookId: String): Int
+    @Query("DELETE FROM collections WHERE id = :id") abstract suspend fun deleteCollection(id: String): Int
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun addBookmark(bookmark: Bookmark)
     @Query("SELECT * FROM bookmarks WHERE bookId = :bookId ORDER BY createdAt DESC") abstract fun bookmarks(bookId: String): Flow<List<Bookmark>>
     @Query("DELETE FROM bookmarks WHERE id = :id AND bookId = :bookId") abstract suspend fun removeBookmark(id: String, bookId: String): Int
@@ -83,7 +108,7 @@ abstract class LibraryDao {
     abstract suspend fun savePosition(id: String, position: Int, opened: Long, revision: Long): Int
 }
 
-@Database(entities = [Book::class, BookFile::class, Bookmark::class], version = 5, exportSchema = false)
+@Database(entities = [Book::class, BookFile::class, Bookmark::class, LibraryCollection::class, CollectionBook::class], version = 6, exportSchema = false)
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
     companion object {
@@ -106,13 +131,23 @@ abstract class LibraryDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE bookmarks ADD COLUMN locator TEXT")
             }
         }
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE books ADD COLUMN series TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE books ADD COLUMN seriesNumber INTEGER")
+                db.execSQL("CREATE TABLE IF NOT EXISTS collections (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_collections_name ON collections(name)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS collection_books (collectionId TEXT NOT NULL, bookId TEXT NOT NULL, PRIMARY KEY(collectionId, bookId), FOREIGN KEY(collectionId) REFERENCES collections(id) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_collection_books_bookId ON collection_books(bookId)")
+            }
+        }
         fun get(context: Context): LibraryDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, "crimson-library.db")
                 .addMigrations(object : Migration(1, 2) {
                     override fun migrate(db: SupportSQLiteDatabase) {
                         db.execSQL("ALTER TABLE books ADD COLUMN positionRevision INTEGER NOT NULL DEFAULT 0")
                     }
-                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { INSTANCE = it }
+                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { INSTANCE = it }
         }
     }
 }

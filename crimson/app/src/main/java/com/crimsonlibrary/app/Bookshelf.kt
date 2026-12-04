@@ -39,21 +39,36 @@ private fun Choice(label: String, selected: String, options: List<String>, onSel
 }
 
 @Composable
-fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, filesDir: File, onSelect: (ShelfItem) -> Unit) {
+fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, filesDir: File,
+    collections: List<LibraryCollection>, memberships: List<CollectionBook>, onSelect: (ShelfItem) -> Unit) {
     var listMode by rememberSaveable { mutableStateOf(false) }
     var sorting by rememberSaveable { mutableStateOf("Recent") }
     var filter by rememberSaveable { mutableStateOf("All") }
-    val visible = books.filter { (it.title.contains(query.trim(), true) || it.author.contains(query.trim(), true)) &&
+    var collectionId by rememberSaveable { mutableStateOf("") }
+    val selectedCollection = collections.firstOrNull { it.id == collectionId }
+    val visible = books.filter { (it.title.contains(query.trim(), true) || it.author.contains(query.trim(), true) || it.series.contains(query.trim(), true)) &&
+        (selectedCollection == null || memberships.any { member -> member.bookId == it.id && member.collectionId == selectedCollection.id }) &&
         (filter == "All" || (filter == "Reading" && it.status == "READING") || it.format == filter) }
         .let { filtered -> when (sorting) {
             "Title" -> filtered.sortedBy { it.title.lowercase() }
             "Author" -> filtered.sortedBy { it.author.lowercase() }
+            "Series" -> filtered.sortedWith(compareBy<ShelfItem> { it.series.ifBlank { "\uffff" }.lowercase() }.thenBy { it.seriesNumber ?: Int.MAX_VALUE }.thenBy { it.title.lowercase() })
             else -> filtered.sortedByDescending { it.importedAt }
         } }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Choice("Sort", sorting, listOf("Recent", "Title", "Author")) { sorting = it }
+        Choice("Sort", sorting, listOf("Recent", "Title", "Author", "Series")) { sorting = it }
         Choice("Filter", filter, listOf("All", "Reading", "EPUB", "PDF", "TXT", "HTML")) { filter = it }
         TextButton(onClick = { listMode = !listMode }) { Text(if (listMode) "Grid" else "List") }
+    }
+    if (collections.isNotEmpty()) {
+        var open by remember { mutableStateOf(false) }
+        Box {
+            TextButton(onClick = { open = true }, modifier = Modifier.testTag("collection-filter")) { Text("Collection: ${selectedCollection?.name ?: "All"} ▾") }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                DropdownMenuItem(text = { Text("All collections") }, onClick = { collectionId = ""; open = false })
+                collections.forEach { collection -> DropdownMenuItem(text = { Text(collection.name) }, onClick = { collectionId = collection.id; open = false }) }
+            }
+        }
     }
     Text("${visible.size} ${if (visible.size == 1) "book" else "books"}", modifier = Modifier.testTag("shelf-count"), color = rose, style = MaterialTheme.typography.labelSmall)
     if (visible.isEmpty()) {
@@ -61,7 +76,7 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
     } else {
         // Recreate the lazy layout when the result set changes. Without this, a previously
         // composed card can remain in the semantics/layout even after the count is updated.
-        key(query, filter, sorting, listMode) {
+        key(query, filter, sorting, listMode, collectionId, memberships) {
         LazyVerticalGrid(columns = GridCells.Fixed(if (listMode) 1 else 2), modifier = Modifier.testTag("shelf-grid"), contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(visible, key = { it.id }) { book ->
@@ -89,6 +104,7 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
 @Composable
 private fun BookText(book: ShelfItem, damaged: Boolean) {
     Text(book.title, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Serif, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    if (book.series.isNotBlank()) Text(book.series + (book.seriesNumber?.let { " · #$it" } ?: ""), color = rose, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     Text(book.author, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Text(if (damaged) "FILE MISSING OR CHANGED" else "${book.format} · ${if (book.status == "READING") "Reading" else "Unread"}", color = rose, style = MaterialTheme.typography.labelSmall)
 }

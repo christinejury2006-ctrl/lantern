@@ -91,8 +91,24 @@ interface LibraryDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAsset(asset: FileAssetEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun savePosition(position: ReadingPositionEntity)
+    @Query("""
+        INSERT INTO reading_positions(id, editionId, locator, progress, updatedAt, revision)
+        VALUES(:id, :editionId, :locator, :progress, :updatedAt, :revision)
+        ON CONFLICT(editionId) DO UPDATE SET
+            locator = excluded.locator,
+            progress = excluded.progress,
+            updatedAt = excluded.updatedAt,
+            revision = MAX(reading_positions.revision + 1, excluded.revision),
+            id = reading_positions.id
+    """)
+    suspend fun savePosition(
+        id: String,
+        editionId: String,
+        locator: String,
+        progress: Float,
+        updatedAt: Long,
+        revision: Long
+    )
 
     @Query("SELECT * FROM reading_positions WHERE editionId = :editionId LIMIT 1")
     suspend fun getPosition(editionId: String): ReadingPositionEntity?

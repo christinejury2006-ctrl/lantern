@@ -81,7 +81,8 @@ class GoogleBooksClient(
                 for (index in 0 until items.length()) {
                     val item = items.optJSONObject(index) ?: continue
                     val volume = item.optJSONObject("volumeInfo") ?: continue
-                    val id = item.optString("id").trim().ifEmpty { continue }
+                    val id = item.optString("id").trim()
+                    if (id.isEmpty()) continue
                     val title = volume.optString("title").trim().ifEmpty { "Untitled" }
                     val authors = volume.optJSONArray("authors")?.let { array ->
                         (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }

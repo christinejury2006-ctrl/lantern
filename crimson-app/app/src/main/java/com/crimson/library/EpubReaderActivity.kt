@@ -2,6 +2,7 @@ package com.crimson.library
 
 import android.app.AlertDialog
 import android.os.Bundle
+import android.content.Intent
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
@@ -58,6 +59,7 @@ class EpubReaderActivity : FragmentActivity() {
     private var status: TextView? = null
     private var latestLocator: Locator? = null
     private var checkpointRevision = 0L
+    private var documentTitle = "EPUB"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(null)
@@ -81,6 +83,7 @@ class EpubReaderActivity : FragmentActivity() {
         action("Contents") { showContents() }
         action("Bookmark") { addBookmark() }
         action("Marks") { showBookmarks() }
+        action("Journal") { openJournal() }
         action("Aa") { showSettings() }
         action("Previous") { navigator?.goBackward() }
         action("Next") { navigator?.goForward() }
@@ -100,6 +103,7 @@ class EpubReaderActivity : FragmentActivity() {
 
         val filePath = intent.getStringExtra(EXTRA_FILE_PATH) ?: run { finish(); return }
         editionId = intent.getStringExtra(EXTRA_EDITION_ID) ?: run { finish(); return }
+        documentTitle = intent.getStringExtra(EXTRA_TITLE) ?: "EPUB"
         lifecycleScope.launch {
             try {
                 val file = File(filePath)
@@ -145,6 +149,20 @@ class EpubReaderActivity : FragmentActivity() {
                 status?.text = "Unable to open EPUB: ${error.message ?: "unknown error"}"
             }
         }
+    }
+
+
+    private fun openJournal() {
+        val id = editionId ?: return
+        val locator = latestLocator ?: navigator?.currentLocator?.value
+        val raw = locator?.toJSON()?.toString() ?: "start"
+        val progress = ((locator?.locations?.totalProgression ?: 0.0) * 100).toInt().coerceIn(0, 100)
+        startActivity(Intent(this, ReadingJournalActivity::class.java).apply {
+            putExtra(ReadingJournalActivity.EXTRA_EDITION_ID, id)
+            putExtra(ReadingJournalActivity.EXTRA_TITLE, documentTitle)
+            putExtra(ReadingJournalActivity.EXTRA_LOCATOR, raw)
+            putExtra(ReadingJournalActivity.EXTRA_LOCATION_LABEL, locator?.title ?: "Around $progress%")
+        })
     }
 
     private fun saveLocator(locator: Locator, progress: Int) {
@@ -275,6 +293,7 @@ class EpubReaderActivity : FragmentActivity() {
     companion object {
         const val EXTRA_EDITION_ID = "crimson.epub.edition_id"
         const val EXTRA_FILE_PATH = "crimson.epub.file_path"
+        const val EXTRA_TITLE = "crimson.epub.title"
         private const val TAG_NAVIGATOR = "crimson.epub.navigator"
     }
 }

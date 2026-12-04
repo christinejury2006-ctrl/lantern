@@ -473,6 +473,7 @@ class MainActivity : ComponentActivity() {
                 Intent(this, EpubReaderActivity::class.java)
                     .putExtra(EpubReaderActivity.EXTRA_EDITION_ID, row.editionId)
                     .putExtra(EpubReaderActivity.EXTRA_FILE_PATH, row.internalPath)
+                    .putExtra(EpubReaderActivity.EXTRA_TITLE, row.title)
             )
             return
         }
@@ -523,6 +524,7 @@ class MainActivity : ComponentActivity() {
                     val bookmarks by database.libraryDao().observeBookmarks(row.editionId).collectAsState(initial = emptyList())
                     TextReaderScreen(
                         title = row.title,
+                        editionId = row.editionId,
                         content = content,
                         bookmarks = bookmarks,
                         onAddBookmark = { line, offset ->
@@ -1192,6 +1194,7 @@ private fun labelsForTab(index: Int) = listOf("Library", "Listen", "Journal", "P
 @Composable
 private fun TextReaderScreen(
     title: String,
+    editionId: String,
     content: String,
     bookmarks: List<BookmarkEntity>,
     onAddBookmark: (line: Int, offset: Int) -> Unit,
@@ -1311,7 +1314,7 @@ private fun TextReaderScreen(
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            listOf("Chapters", "Navigate", "Appearance", "Settings", "Bookmarks").forEach { label -> Text(label.uppercase(), color = Wine, fontSize = 8.sp, letterSpacing = .4.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { when (label) { "Chapters" -> showChapters = true; "Navigate" -> { navigateLine = listState.firstVisibleItemIndex.toFloat(); showNavigate = true }; "Appearance" -> showAppearance = true; "Settings" -> showSettings = true; "Bookmarks" -> showBookmarks = true } }.padding(vertical = 8.dp)) }
+            listOf("Chapters", "Navigate", "Appearance", "Settings", "Bookmarks", "Journal").forEach { label -> Text(label.uppercase(), color = Wine, fontSize = 8.sp, letterSpacing = .4.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { when (label) { "Chapters" -> showChapters = true; "Navigate" -> { navigateLine = listState.firstVisibleItemIndex.toFloat(); showNavigate = true }; "Appearance" -> showAppearance = true; "Settings" -> showSettings = true; "Bookmarks" -> showBookmarks = true; "Journal" -> context.startActivity(android.content.Intent(context, ReadingJournalActivity::class.java).apply { putExtra(ReadingJournalActivity.EXTRA_EDITION_ID, editionId); putExtra(ReadingJournalActivity.EXTRA_TITLE, title); putExtra(ReadingJournalActivity.EXTRA_LOCATOR, "${listState.firstVisibleItemIndex}:${listState.firstVisibleItemScrollOffset}"); putExtra(ReadingJournalActivity.EXTRA_LOCATION_LABEL, "Line ${listState.firstVisibleItemIndex + 1}") }) } }.padding(vertical = 8.dp)) }
         }
     }
 }

@@ -443,6 +443,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openText(row: LibraryRow) {
+        if (row.format == "PDF") {
+            startActivity(
+                Intent(this, PdfReaderActivity::class.java)
+                    .putExtra(PdfReaderActivity.EXTRA_EDITION_ID, row.editionId)
+                    .putExtra(PdfReaderActivity.EXTRA_FILE_PATH, row.internalPath)
+                    .putExtra(PdfReaderActivity.EXTRA_TITLE, row.title)
+            )
+            return
+        }
         if (row.format == "EPUB") {
             startActivity(
                 Intent(this, EpubReaderActivity::class.java)
@@ -727,7 +736,7 @@ private fun CrimsonHome(
             },
             confirmButton = {
                 val isAudio = detail.format in setOf("MP3", "M4A", "M4B", "AAC", "FLAC", "OGG", "WAV")
-                val readerAvailable = detail.format in setOf("TXT", "EPUB")
+                val readerAvailable = detail.format in setOf("TXT", "EPUB", "PDF")
                 TextButton(
                     onClick = { detailRow = null; if (isAudio) onPlayAudio(detail) else onOpen(detail) },
                     enabled = isAudio || readerAvailable

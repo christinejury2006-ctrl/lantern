@@ -53,15 +53,20 @@ class GoogleDriveStorageProvider(
     ): RemoteObject {
         require(objectId.isNotBlank())
         destination.parentFile?.mkdirs()
-        val downloaded = gateway.download(objectId, destination, onProgress)
-        check(destination.isFile && destination.length() == downloaded.sizeBytes) {
-            "The downloaded file size does not match the remote object."
+        try {
+            val downloaded = gateway.download(objectId, destination, onProgress)
+            check(destination.isFile && destination.length() == downloaded.sizeBytes) {
+                "The downloaded file size does not match the remote object."
+            }
+            val actualSha256 = gateway.sha256(destination)
+            check(downloaded.sha256.equals(actualSha256, ignoreCase = true)) {
+                "The downloaded file failed its SHA-256 integrity check."
+            }
+            return downloaded.copy(providerId = PROVIDER_ID, verified = true)
+        } catch (failure: Exception) {
+            destination.delete()
+            throw failure
         }
-        val actualSha256 = gateway.sha256(destination)
-        check(downloaded.sha256.equals(actualSha256, ignoreCase = true)) {
-            "The downloaded file failed its SHA-256 integrity check."
-        }
-        return downloaded.copy(providerId = PROVIDER_ID, verified = true)
     }
 
     override suspend fun inspect(objectId: String): RemoteObject? =

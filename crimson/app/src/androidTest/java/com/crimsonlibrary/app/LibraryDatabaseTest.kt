@@ -257,4 +257,33 @@ class LibraryDatabaseTest {
         } finally { db.close(); app.deleteDatabase(name) }
     }
 
+    @Test fun listeningProgressIsIndependentAndRevisionGuarded() = runBlocking {
+        val dao = db.library()
+        dao.add(Book("ebook", "Story", "Author"), BookFile("epub", "ebook", "EPUB", "e", 1, "h1"))
+        dao.add(Book("audio", "Story audio", "Author"), BookFile("wav", "audio", "AUDIO", "a", 2, "h2"))
+        dao.saveEpubLocator("ebook", "passage", 33, 10, 5)
+        assertTrue(dao.saveListeningPosition(ListeningPosition("wav", 15000, 45000, 1.25f, 20, false, 10)))
+        assertEquals(false, dao.saveListeningPosition(ListeningPosition("wav", 0, 45000, 1f, 21, false, 9)))
+        assertEquals(15000L, dao.listeningPosition("wav")!!.positionMs)
+        assertEquals("passage", dao.getBook("ebook")!!.epubLocator)
+        assertEquals(0, dao.getBook("audio")!!.position)
+    }
+    @Test fun versionSixMigrationAddsListeningStateWithoutTouchingBooks() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val name = "audio-migration-" + java.util.UUID.randomUUID() + ".db"
+        val first = Room.databaseBuilder(app, LibraryDatabase::class.java, name).build()
+        try {
+            first.library().add(Book("b", "Book", "Author"), BookFile("f", "b", "EPUB", "b", 1, "hash"))
+            first.library().saveEpubLocator("b", "old-passage", 45, 1, 2)
+        } finally { first.close() }
+        val raw = android.database.sqlite.SQLiteDatabase.openDatabase(app.getDatabasePath(name).path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE)
+        try { raw.execSQL("DROP TABLE listening_positions"); raw.execSQL("DROP TABLE IF EXISTS room_master_table"); raw.version = 6 } finally { raw.close() }
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_6_7).build()
+        try {
+            assertEquals("old-passage", migrated.library().getBook("b")!!.epubLocator)
+            assertEquals(45, migrated.library().getBook("b")!!.progressPercent)
+            assertEquals(null, migrated.library().listeningPosition("f"))
+        } finally { migrated.close(); app.deleteDatabase(name) }
+    }
+
 }

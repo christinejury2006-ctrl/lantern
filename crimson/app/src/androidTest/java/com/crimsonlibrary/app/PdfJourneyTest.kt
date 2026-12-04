@@ -88,6 +88,14 @@ class PdfJourneyTest {
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("1 / 4").fetchSemanticsNodes().isNotEmpty() }
                 visiblePage(1, "assignment08g-pdf-first.png")
+                compose.onNodeWithText("Zoom +").performClick()
+                compose.onNodeWithTag("pdf-zoom").assertTextEquals("150%")
+                visiblePage(1, "assignment-pdf-zoom.png")
+                compose.onNodeWithTag("pdf-viewport").performTouchInput { swipeUp() }
+                compose.onNodeWithTag("pdf-viewport").performTouchInput { swipeLeft() }
+                compose.onNodeWithText("Zoom −").performClick()
+                compose.onNodeWithTag("pdf-zoom").assertTextEquals("100%")
+                visiblePage(1)
                 compose.onNodeWithText("Next").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("2 / 4").fetchSemanticsNodes().isNotEmpty() }
                 visiblePage(2)

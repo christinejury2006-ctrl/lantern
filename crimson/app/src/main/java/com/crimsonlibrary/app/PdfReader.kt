@@ -7,10 +7,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
@@ -42,6 +45,10 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
     var marks by remember(book.id) { mutableStateOf(false) }
     var pageInput by remember(book.id) { mutableStateOf("") }
     var markBusy by remember(book.id) { mutableStateOf(false) }
+    var zoom by remember(book.id) { mutableFloatStateOf(1f) }
+    val horizontal = rememberScrollState()
+    val vertical = rememberScrollState()
+    LaunchedEffect(book.id, page) { horizontal.scrollTo(0); vertical.scrollTo(0) }
     fun checkpoint(p: Int, total: Int) {
         val revision = PositionClock.next(book.positionRevision)
         lastRequest = revision
@@ -68,8 +75,8 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
                         require(pdf.pageCount > 0) { "PDF has no pages" }
                         val actual = page.coerceIn(0, pdf.pageCount - 1)
                         pdf.openPage(actual).use { p ->
-                            val height = (1000f * p.height / p.width).toInt().coerceIn(1, 2000)
-                            val image = Bitmap.createBitmap(1000, height, Bitmap.Config.ARGB_8888)
+                            val (width, height) = PdfPageSizing.rasterSize(p.width, p.height)
+                            val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                             image.eraseColor(android.graphics.Color.WHITE)
                             p.render(image, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                             Triple(image, pdf.pageCount, actual)
@@ -98,7 +105,22 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
         when {
             error != null -> Text(error.orEmpty(), Modifier.padding(20.dp))
             bitmap != null && renderedPage == page -> {
-                Image(bitmap!!.asImageBitmap(), contentDescription = "PDF page ${page + 1}", modifier = Modifier.weight(1f).fillMaxWidth())
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds().testTag("pdf-viewport")) {
+                    val current = bitmap!!
+                    val factor = minOf(maxWidth.value / current.width, maxHeight.value / current.height)
+                    val imageWidth = (current.width * factor * zoom).dp
+                    val imageHeight = (current.height * factor * zoom).dp
+                    Box(Modifier.fillMaxSize().horizontalScroll(horizontal).verticalScroll(vertical)) {
+                        Box(Modifier.size(maxOf(maxWidth, imageWidth), maxOf(maxHeight, imageHeight)), contentAlignment = Alignment.Center) {
+                            Image(current.asImageBitmap(), contentDescription = "PDF page ${page + 1}", modifier = Modifier.size(imageWidth, imageHeight))
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { zoom = (zoom - 0.5f).coerceAtLeast(1f) }, enabled = zoom > 1f) { Text("Zoom −") }
+                    Text("${(zoom * 100).toInt()}%", modifier = Modifier.testTag("pdf-zoom"))
+                    TextButton(onClick = { zoom = (zoom + 0.5f).coerceAtMost(3f) }, enabled = zoom < 3f) { Text("Zoom +") }
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     TextButton(onClick = { page-- }, enabled = page > 0) { Text("Previous") }
                     TextButton(onClick = { pageInput = (page + 1).toString(); jump = true }) { Text("${page + 1} / $count") }

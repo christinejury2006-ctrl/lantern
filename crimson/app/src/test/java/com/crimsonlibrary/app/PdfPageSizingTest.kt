@@ -1,0 +1,16 @@
+package com.crimsonlibrary.app
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class PdfPageSizingTest {
+    @Test fun boundsKeepTallAndWidePagesProportional() {
+        assertEquals(1000 to 1333, PdfPageSizing.rasterSize(300, 400))
+        assertEquals(200 to 2000, PdfPageSizing.rasterSize(100, 1000))
+        assertEquals(1000 to 200, PdfPageSizing.rasterSize(1000, 200))
+    }
+    @Test fun invalidPageDimensionsFailSafely() {
+        assertThrows(IllegalArgumentException::class.java) { PdfPageSizing.rasterSize(0, 10) }
+        assertThrows(IllegalArgumentException::class.java) { PdfPageSizing.rasterSize(10, -1) }
+    }
+}

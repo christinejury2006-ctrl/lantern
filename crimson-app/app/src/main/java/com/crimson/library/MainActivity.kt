@@ -87,7 +87,11 @@ class MainActivity : ComponentActivity() {
     private var mediaController: MediaController? = null
     private var mediaControllerFuture: ListenableFuture<MediaController>? = null
     private var nowPlayingTitle by mutableStateOf<String?>(null)
+    private var nowPlayingAuthor by mutableStateOf<String?>(null)
     private var audioIsPlaying by mutableStateOf(false)
+    private var playbackPositionMs by mutableStateOf(0L)
+    private var playbackDurationMs by mutableStateOf(0L)
+    private var positionTickerJob: Job? = null
     private var sleepTimerJob: Job? = null
     private val database by lazy {
         Room.databaseBuilder(applicationContext, LibraryDatabase::class.java, "crimson-library.db").addMigrations(LibraryDatabase.MIGRATION_1_2, LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6).build()
@@ -112,10 +116,14 @@ class MainActivity : ComponentActivity() {
                     onOpen = ::openText,
                     onPlayAudio = ::playAudiobook,
                     nowPlayingTitle = nowPlayingTitle,
+                    nowPlayingAuthor = nowPlayingAuthor,
+                    playbackPositionMs = playbackPositionMs,
+                    playbackDurationMs = playbackDurationMs,
                     audioIsPlaying = audioIsPlaying,
                     onTogglePlayback = ::togglePlayback,
                     onSeekBack = { mediaController?.seekBack() },
                     onSeekForward = { mediaController?.seekForward() },
+                    onSeekTo = { position -> mediaController?.seekTo(position.coerceAtLeast(0L)) },
                     onSetPlaybackSpeed = { speed -> mediaController?.setPlaybackSpeed(speed) },
                     onSetSleepTimer = ::setSleepTimer
                 )
@@ -291,6 +299,23 @@ class MainActivity : ComponentActivity() {
                 controller.addListener(object : Player.Listener {
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
                         audioIsPlaying = isPlaying
+                        if (isPlaying) {
+                            positionTickerJob?.cancel()
+                            positionTickerJob = lifecycleScope.launch {
+                                while (mediaController === controller && controller.isPlaying) {
+                                    playbackPositionMs = controller.currentPosition.coerceAtLeast(0L)
+                                    playbackDurationMs = controller.duration.takeIf { it >= 0L } ?: 0L
+                                    delay(500L)
+                                }
+                            }
+                        } else {
+                            positionTickerJob?.cancel()
+                            playbackPositionMs = controller.currentPosition.coerceAtLeast(0L)
+                            playbackDurationMs = controller.duration.takeIf { it >= 0L } ?: 0L
+                        }
+                    }
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        playbackDurationMs = controller.duration.takeIf { it >= 0L } ?: 0L
                     }
 
                     override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -301,7 +326,7 @@ class MainActivity : ComponentActivity() {
                         ).show()
                     }
                 })
-                val metadata = MediaMetadata.Builder().setTitle(row.title).build()
+                val metadata = MediaMetadata.Builder().setTitle(row.title).setArtist(row.author).build()
                 val item = MediaItem.Builder()
                     .setMediaId(row.editionId)
                     .setUri(Uri.fromFile(File(row.internalPath)))
@@ -316,6 +341,9 @@ class MainActivity : ComponentActivity() {
                         controller.setPlaybackSpeed((saved?.playbackSpeed ?: 1.0f).coerceIn(0.5f, 3.0f))
                         controller.seekTo((saved?.positionMs ?: 0L).coerceAtLeast(0L))
                         nowPlayingTitle = row.title
+                        nowPlayingAuthor = row.author
+                        playbackPositionMs = (saved?.positionMs ?: 0L).coerceAtLeast(0L)
+                        playbackDurationMs = saved?.durationMs?.coerceAtLeast(0L) ?: 0L
                         controller.prepare()
                         controller.play()
                     }
@@ -349,6 +377,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        positionTickerJob?.cancel()
+        sleepTimerJob?.cancel()
         mediaControllerFuture?.let { MediaController.releaseFuture(it) }
         mediaControllerFuture = null
         mediaController = null
@@ -475,10 +505,14 @@ private fun CrimsonHome(
     onOpen: (LibraryRow) -> Unit,
     onPlayAudio: (LibraryRow) -> Unit,
     nowPlayingTitle: String?,
+    nowPlayingAuthor: String?,
+    playbackPositionMs: Long,
+    playbackDurationMs: Long,
     audioIsPlaying: Boolean,
     onTogglePlayback: () -> Unit,
     onSeekBack: () -> Unit,
     onSeekForward: () -> Unit,
+    onSeekTo: (Long) -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit,
     onSetSleepTimer: (Int?) -> Unit
 ) {
@@ -671,6 +705,14 @@ private fun CrimsonHome(
                             Column(Modifier.weight(1f)) {
                                 Text("NOW PLAYING", color = Paper.copy(alpha = 0.72f), fontSize = 9.sp, letterSpacing = 1.5.sp)
                                 Text(nowPlayingTitle, color = Paper, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text(nowPlayingAuthor?.takeIf { it.isNotBlank() } ?: "Personal audiobook", color = Muted, fontSize = 11.sp, maxLines = 1)
+                                val safeDuration = playbackDurationMs.coerceAtLeast(0L)
+                                val progress = if (safeDuration > 0L) (playbackPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f) else 0f
+                                Slider(value = progress, onValueChange = { fraction -> if (safeDuration > 0L) onSeekTo((safeDuration * fraction).toLong()) }, enabled = safeDuration > 0L, modifier = Modifier.fillMaxWidth(), colors = SliderDefaults.colors(thumbColor = Paper, activeTrackColor = Rose, inactiveTrackColor = Paper.copy(alpha = 0.25f)))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(formatPlaybackTime(playbackPositionMs), color = Muted, fontSize = 9.sp)
+                                    Text("-${formatPlaybackTime((safeDuration - playbackPositionMs).coerceAtLeast(0L))}", color = Muted, fontSize = 9.sp)
+                                }
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { speed ->
                                         TextButton(onClick = { onSetPlaybackSpeed(speed) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
@@ -920,6 +962,14 @@ private fun CrimsonBookCover(title: String, author: String?, modifier: Modifier 
         }
     }
 }
+private fun formatPlaybackTime(milliseconds: Long): String {
+    val seconds = milliseconds.coerceAtLeast(0L) / 1000L
+    val hours = seconds / 3600L
+    val minutes = (seconds % 3600L) / 60L
+    val remainder = seconds % 60L
+    return if (hours > 0L) "%d:%02d:%02d".format(hours, minutes, remainder) else "%d:%02d".format(minutes, remainder)
+}
+
 private fun labelsForTab(index: Int) = listOf("Library", "Listen", "Journal", "Profile").getOrElse(index) { "Library" }
 
 @OptIn(FlowPreview::class)

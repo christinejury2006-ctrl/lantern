@@ -1,6 +1,7 @@
 package com.crimson.library
 
 import android.net.Uri
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -408,6 +409,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openText(row: LibraryRow) {
+        if (row.format == "EPUB") {
+            startActivity(
+                Intent(this, EpubReaderActivity::class.java)
+                    .putExtra(EpubReaderActivity.EXTRA_EDITION_ID, row.editionId)
+                    .putExtra(EpubReaderActivity.EXTRA_FILE_PATH, row.internalPath)
+            )
+            return
+        }
+        if (row.format != "TXT") {
+            android.widget.Toast.makeText(this, "This format does not have a reader yet.", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 val file = File(row.internalPath)

@@ -217,10 +217,12 @@ class MainActivity : ComponentActivity() {
                     .setUri(Uri.fromFile(File(row.internalPath)))
                     .setMediaMetadata(metadata)
                     .build()
-                controller.setMediaItem(item)
                 lifecycleScope.launch(Dispatchers.IO) {
+                    // Read the saved locator before changing the service's current item.
+                    // setMediaItem emits a position discontinuity that may checkpoint zero.
                     val saved = database.libraryDao().getListeningPosition(row.editionId)
                     withContext(Dispatchers.Main) {
+                        controller.setMediaItem(item)
                         controller.seekTo((saved?.positionMs ?: 0L).coerceAtLeast(0L))
                         controller.prepare()
                         controller.play()

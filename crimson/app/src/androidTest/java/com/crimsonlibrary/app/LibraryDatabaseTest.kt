@@ -164,6 +164,20 @@ class LibraryDatabaseTest {
             assertEquals(10003, dao.getBook("b")!!.position)
         } finally { migrated.close(); app.deleteDatabase(name) }
     }
+    @Test fun readiumLocatorsAndBookmarksRemainIndependentPerBook() = runBlocking {
+        val dao = db.library()
+        dao.add(Book("a", "A", "Author A"), BookFile("fa", "a", "EPUB", "a", 1, "hash-a"))
+        dao.add(Book("b", "B", "Author B"), BookFile("fb", "b", "EPUB", "b", 1, "hash-b"))
+        assertEquals(1, dao.saveEpubLocator("a", "locator-a", 10, 1, 5))
+        assertEquals(1, dao.saveEpubLocator("b", "locator-b", 70, 2, 6))
+        assertEquals(0, dao.saveEpubLocator("a", "old", 0, 3, 4))
+        dao.addBookmark(Bookmark("ma", "a", 0, "A passage", locator = "mark-a"))
+        dao.addBookmark(Bookmark("mb", "b", 0, "B passage", locator = "mark-b"))
+        assertEquals("locator-a", dao.getBook("a")!!.epubLocator)
+        assertEquals("locator-b", dao.getBook("b")!!.epubLocator)
+        assertEquals("mark-a", dao.bookmarks("a").first().single().locator)
+        assertEquals("mark-b", dao.bookmarks("b").first().single().locator)
+    }
     @Test fun epubScrollCheckpointIsRevisionGuardedAndPersistsOnReopen() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<android.content.Context>()
         val name = "epub-offset-" + java.util.UUID.randomUUID() + ".db"

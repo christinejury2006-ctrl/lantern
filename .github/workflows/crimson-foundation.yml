@@ -203,6 +203,7 @@ jobs:
                       'opensNavigatesBookmarksAndRestoresImportedEpub',
                       'versionTwoMigrationRetainsBooksAndAddsBookmarks',
                       'versionFourMigrationPreservesLegacyBookmarksAndLocations',
+                      'readiumLocatorsAndBookmarksRemainIndependentPerBook',
                       'epubScrollCheckpointIsRevisionGuardedAndPersistsOnReopen',
                       'readiumOpensLocalFixtureAndRoundTripsLocator'}
           print(f'Instrumentation results: tests={tests}, failed={failures}, errors={errors}, skipped={skipped}; required={len(required & executed)}/{len(required)}')

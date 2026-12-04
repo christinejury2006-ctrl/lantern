@@ -21,8 +21,8 @@ The standalone project has its own settings and dependencies. It does not join o
 
 ## Current scope and limitations
 
-The first vertical slice imports a TXT file into Crimson-managed private storage, computes SHA-256 while copying, re-reads the managed copy to verify the checksum, commits the Work/Edition/FileAsset records transactionally, and displays the imported text.
+The first vertical slice imports a TXT file into Crimson-managed private storage, computes SHA-256 while copying, re-reads the managed copy to verify the checksum, commits the Work/Edition/FileAsset records transactionally, and displays the imported text. The TXT reader recognises UTF-8/UTF-16 byte-order marks, stores a line-and-scroll-offset locator per edition, restores that position when reopened, and rejects stale out-of-order progress writes.
 
-EPUB, PDF, MOBI, AZW3, HTML, DOCX and audiobook import/playback are not implemented in this foundation yet. Listen, Journal and Profile are navigation placeholders. Reading-position persistence is represented in the schema but is not yet wired into the reader UI.
+EPUB, PDF, MOBI, AZW3, HTML, DOCX and audiobook import/playback are not implemented in this foundation yet. Listen, Journal and Profile are navigation placeholders. Reading-position persistence is wired into the TXT reader. It is currently line/scroll-offset based and should not be represented as a reflow-stable locator for other formats.
 
 This is an implementation foundation, not a release-ready library. Runtime and CI verification must pass before the milestone is accepted.

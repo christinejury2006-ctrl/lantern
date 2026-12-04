@@ -51,8 +51,8 @@ jobs:
           set -o pipefail
           crimson/ci/gradle-retry.sh -I ci/license-audit.init.gradle :app:auditRuntimeLicenses 2>&1 | tee /tmp/crimson-license-inventory.log || { message=$(tail -60 /tmp/crimson-license-inventory.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g'); echo "::error::$message"; exit 1; }
           python3 - <<'PYLICENSE'
-          import base64, pathlib
-          data = base64.b64encode(pathlib.Path('crimson/app/build/reports/runtime-license-inventory.json').read_bytes()).decode()
+          import base64, gzip, pathlib
+          data = base64.b64encode(gzip.compress(pathlib.Path('crimson/app/build/reports/runtime-license-inventory.json').read_bytes())).decode()
           chunks = [data[i:i+3500] for i in range(0, len(data), 3500)]
           for i, chunk in enumerate(chunks): print(f'::notice title=License inventory {i+1}/{len(chunks)}::{chunk}')
           PYLICENSE

@@ -70,6 +70,12 @@ class AudioJourneyTest {
                 finally { device.wakeUp(); device.pressMenu() }
                 assertTrue(device.openNotification())
                 assertTrue("Media notification missing", device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("audiobook")), 10000))
+                val pause = device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.descContains("Pause")), 10000)
+                assertNotNull("Notification pause control missing", pause)
+                pause.click()
+                val play = device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.descContains("Play")), 10000)
+                assertNotNull("Notification play control missing", play)
+                play.click()
                 device.pressHome()
             }
             completed = true

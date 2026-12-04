@@ -5,14 +5,16 @@ Last updated: Assignment 08H. This is a working register, not an acceptance decl
 ## Defects
 
 - EPUB text locator capture has failed intermittently on an emulator (08G run 47357764192). The visible-node selector and guarded checkpoint changes now avoid silently overwriting an exact locator when text capture fails. ID-less generated content and three force-stop cycles pass in 08H CI, but stress coverage and root-cause confirmation are incomplete.
+- One audio force-stop restoration check failed on displayed time in 08I run 47387276783; later runs passed. Media-item transition and error paths were guarded against overwriting saved position, but the exact cause and sustained reliability need further investigation.
 - Emulator reboot smoke intermittently resolved to the launcher or reported Error type 3 in earlier runs; app versus emulator versus harness cause is not established.
 
 ## Known limitations
 
 - EPUB image-only content has approximate progression/bookmark fallback, explicitly labelled; exact legacy chapter/offset mapping is unavailable. No promise is made for all complex text layouts or changed EPUB contents.
 - Collections are local named groups, and series metadata is manually entered per book. No sync, collection rename/reorder, automated series discovery or fractional series numbering yet. Removing a collection does not delete books.
-- Audiobook playback and MOBI/AZW3/DOCX support are not implemented; catalogue format labels are not a claim of reader support. PDF zoom, text selection and annotations remain unimplemented.
-- Readium runtime license declarations and notices require pinned provenance, shipping/NOTICE review and legal sign-off before release; see assignment 08E.
+- Local audiobook playback exists; only generated PCM WAV has been verified end-to-end on the API 29 emulator. MP3/M4A/M4B/AAC/FLAC/OGG are candidates, not proven supported codecs. Imports remain limited to 512 MiB. Embedded chapters and sleep timer are not implemented. Multi-file audiobooks, real-world codec/container diversity and API 33+ notification permission behavior remain unverified.
+- MOBI/AZW3/DOCX support is not implemented; catalogue format labels are not a claim of reader support. PDF zoom, text selection and annotations remain unimplemented.
+- Readium runtime license declarations and notices require pinned provenance, shipping/NOTICE review and legal sign-off before release; see assignment 08E. Media3 adds transitive dependencies; refresh the runtime inventory and distribution notices before release.
 
 ## Unverified behaviour / acceptance gates
 

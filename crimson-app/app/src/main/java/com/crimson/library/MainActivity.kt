@@ -454,7 +454,7 @@ private fun CrimsonHome(
     var editAuthor by remember { mutableStateOf("") }
     var editPublisher by remember { mutableStateOf("") }
     var shelfSearch by remember { mutableStateOf("") }
-    var shelfFilter by remember { mutableStateOf("All") }
+    var shelfFilter by remember { mutableStateOf("All Books") }
     var collectionName by remember { mutableStateOf("") }
     var showCreateCollection by remember { mutableStateOf(false) }
     var assigningRow by remember { mutableStateOf<LibraryRow?>(null) }
@@ -470,11 +470,10 @@ private fun CrimsonHome(
         val progress = row.readingProgress ?: 0f
         val matchesFilter = when (shelfFilter) {
             "Reading" -> progress > 0f && progress < 1f
-            "Finished" -> progress >= 1f
-            "Not started" -> progress <= 0f
+            "Saved" -> row.hasBookmarks
             else -> true
         }
-        val matchesCollection = shelfFilter in setOf("All", "Reading", "Finished", "Not started") || row.collectionIds.orEmpty().split(",").contains(shelfFilter)
+        val matchesCollection = shelfFilter in setOf("All Books", "Reading", "Saved") || row.collectionIds.orEmpty().split(",").contains(shelfFilter)
         matchesSearch && matchesFilter && matchesCollection
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -502,7 +501,7 @@ private fun CrimsonHome(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(collection.name, color = Paper, modifier = Modifier.weight(1f))
                             TextButton(onClick = { renamedCollection = collection.name; renamingCollection = collection; showManageCollections = false }) { Text("Rename", color = Rose) }
-                            TextButton(onClick = { onDeleteCollection(collection.id); if (shelfFilter == collection.id) shelfFilter = "All" }) { Text("Delete", color = Rose) }
+                            TextButton(onClick = { onDeleteCollection(collection.id); if (shelfFilter == collection.id) shelfFilter = "All Books" }) { Text("Delete", color = Rose) }
                         }
                     }
                 }
@@ -745,7 +744,7 @@ private fun CrimsonHome(
                 )
                 Spacer(Modifier.height(10.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(listOf("All", "Reading", "Finished", "Not started") + collections.map { it.id }) { filter ->
+                    items(listOf("All Books", "Reading", "Saved") + collections.map { it.id }) { filter ->
                         val label = collections.firstOrNull { it.id == filter }?.name ?: filter
                         FilterChip(selected = shelfFilter == filter, onClick = { shelfFilter = filter }, label = { Text(label) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Wine, selectedLabelColor = Paper, labelColor = Muted))
                     }

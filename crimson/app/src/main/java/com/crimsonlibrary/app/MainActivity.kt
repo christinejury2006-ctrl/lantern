@@ -231,7 +231,7 @@ class MainActivity : ComponentActivity() {
                             AudioNowPlaying(audioClient, audioExpanded, onExpand = { audioExpanded = true }, onClose = { audioExpanded = false })
                             Text("YOUR PRIVATE LIBRARY", style = MaterialTheme.typography.labelSmall, color = Color(0xFFDA9AA3))
                             Spacer(Modifier.height(20.dp))
-                            Text("Your reading shelf", style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif)
+                            Text(when (shelfView) { "Archive" -> "Your Archive"; "Trash" -> "Your Trash"; else -> "Your reading shelf" }, style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif)
                             OutlinedTextField(query, { query = it }, label = { Text("Search titles or authors") },
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("shelf-search"), singleLine = true,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -263,7 +263,7 @@ class MainActivity : ComponentActivity() {
                             }
                             val shelf = when (shelfView) { "Archive" -> archivedBooks; "Trash" -> trashedBooks; else -> books }
                             if (!recoveryComplete || shelf == null) Text("Checking library and retained imports…", modifier = Modifier.padding(top = 20.dp))
-                            else LibraryShelf(shelf, query, damaged, filesDir, collections, memberships) { selected = it }
+                            else LibraryShelf(shelf, query, damaged, filesDir, collections, memberships, onSelect = { selected = it }, emptyMessage = when (shelfView) { "Archive" -> "Your Archive is empty."; "Trash" -> "Your Trash is empty."; else -> "Your shelf is empty. Import books from your device to begin." })
                         }
                         }
                     }

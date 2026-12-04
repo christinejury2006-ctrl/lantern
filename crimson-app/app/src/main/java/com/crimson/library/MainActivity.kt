@@ -433,13 +433,27 @@ private fun CrimsonHome(
             "Not started" -> progress <= 0f
             else -> true
         }
-        matchesSearch && matchesFilter
+        val matchesCollection = shelfFilter in setOf("All", "Reading", "Finished", "Not started") || row.collectionIds.orEmpty().split(",").contains(shelfFilter)
+        matchesSearch && matchesFilter && matchesCollection
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImport(uri)
     }
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImportAudio(uri)
+    }
+    if (showCreateCollection) {
+        AlertDialog(onDismissRequest = { showCreateCollection = false }, containerColor = Plum,
+            title = { Text("Create a collection", color = Paper, fontFamily = FontFamily.Serif) },
+            text = { OutlinedTextField(value = collectionName, onValueChange = { collectionName = it }, label = { Text("Collection name") }, singleLine = true) },
+            confirmButton = { TextButton(onClick = { if (collectionName.isNotBlank()) onCreateCollection(collectionName); collectionName = ""; showCreateCollection = false }) { Text("Create", color = Rose) } },
+            dismissButton = { TextButton(onClick = { showCreateCollection = false }) { Text("Cancel", color = Muted) } })
+    }
+    if (assigningRow != null) {
+        AlertDialog(onDismissRequest = { assigningRow = null }, containerColor = Plum,
+            title = { Text("Add to collection", color = Paper, fontFamily = FontFamily.Serif) },
+            text = { if (collections.isEmpty()) Text("Create a collection first.", color = Muted) else Column { collections.forEach { collection -> TextButton(onClick = { assigningRow?.let { onAddToCollection(it, collection.id) }; assigningRow = null }) { Text(collection.name, color = Paper) } } } },
+            confirmButton = { TextButton(onClick = { assigningRow = null }) { Text("Close", color = Rose) } })
     }
     if (editingRow != null) {
         AlertDialog(

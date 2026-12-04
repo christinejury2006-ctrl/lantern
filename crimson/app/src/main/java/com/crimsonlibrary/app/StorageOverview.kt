@@ -91,7 +91,7 @@ fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: S
                         Button(onClick = onConnectDrive, modifier = Modifier.fillMaxWidth()) {
                             Text(if (driveAuthorized) "Refresh Google Drive permission" else "Authorize Google Drive")
                         }
-                        Text("Authorization is only the first connection step. Upload, restore and local-copy removal are not available yet; imported originals remain on this device.", style = MaterialTheme.typography.bodySmall)
+                        Text("You can back up individual books from their details. Crimson verifies the remote copy before recording it. Restore and safe local-copy removal are still being built; local originals remain on this device.", style = MaterialTheme.typography.bodySmall)
                         Text("Your imported originals currently exist only in this app's private storage on this device. Storage Overview measures usage; it does not back up books or free device space.", style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(16.dp))
                         StorageLine("Imported originals", snapshot.originalsBytes, snapshot.originalCount.toString() + " files")

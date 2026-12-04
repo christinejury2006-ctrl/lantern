@@ -29,4 +29,17 @@ class DocxDocumentTest {
         assertThrows(IllegalArgumentException::class.java) { DocxDocument.read(makeDoc("<body/>", false)) }
         assertThrows(IllegalStateException::class.java) { DocxDocument.read(makeDoc("<document/>")) }
     }
+
+    @Test fun preservesInlineBoldItalicAndUnderline() {
+        val file = makeDoc("""<w:document xmlns:w="urn:w"><w:body><w:p>
+            <w:r><w:rPr><w:b/><w:i/><w:u w:val="single"/></w:rPr><w:t>Emphasized</w:t></w:r>
+            <w:r><w:t> plain</w:t></w:r>
+        </w:p></w:body></w:document>""")
+        val paragraph = DocxDocument.read(file).paragraphs.single()
+        assertEquals("Emphasized plain", paragraph.text)
+        assertTrue(paragraph.runs.first().bold)
+        assertTrue(paragraph.runs.first().italic)
+        assertTrue(paragraph.runs.first().underline)
+        assertFalse(paragraph.runs.last().bold)
+    }
 }

@@ -165,6 +165,9 @@ interface LibraryDao {
     @Query("DELETE FROM collections WHERE id = :collectionId")
     suspend fun deleteCollection(collectionId: String)
 
+    @Query("UPDATE collections SET name = :name WHERE id = :collectionId")
+    suspend fun renameCollection(collectionId: String, name: String)
+
     @Query("UPDATE works SET title = :title, subtitle = :subtitle, description = :description, author = :author WHERE id = :workId")
     suspend fun updateWorkFields(workId: String, title: String, subtitle: String?, description: String?, author: String?)
 

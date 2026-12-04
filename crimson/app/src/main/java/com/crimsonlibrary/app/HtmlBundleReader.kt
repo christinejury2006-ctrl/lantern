@@ -25,7 +25,6 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.util.UUID
 
-private const val ORIGIN = "https://crimson.local"
 private fun denied() = WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(ByteArray(0)))
 private fun mime(path: String): String = when (path.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT)) {
     "html", "htm" -> "text/html"; "css" -> "text/css"; "png" -> "image/png"; "jpg", "jpeg" -> "image/jpeg"
@@ -40,15 +39,14 @@ private class BundleClient(private val root: File, private val entryUrl: String,
     }
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
         val uri = request.url
-        if (request.method != "GET" || uri.scheme != "https" || uri.host != "crimson.local" || uri.port != -1 || uri.userInfo != null) return denied()
-        val parts = uri.pathSegments
-        if (parts.isEmpty() || parts.any { it.isEmpty() || it == "." || it == ".." || it.contains('/') || it.contains('\\') || it.contains('\u0000') }) return denied()
-        val file = File(root, parts.joinToString("/"))
+        if (request.method != "GET" || uri.scheme != "file" || uri.authority != null) return denied()
+        val path = uri.path ?: return denied()
+        val file = File(path)
         return try {
             if (!file.canonicalPath.startsWith(root.canonicalPath + File.separator) || !file.isFile) return denied()
             val type = mime(file.name)
             // No scripts, network, frames, forms, objects or embedded navigation; local styles, images and fonts only.
-            val headers = mapOf("Content-Security-Policy" to "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; script-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'", "X-Content-Type-Options" to "nosniff", "Cache-Control" to "no-store")
+            val headers = mapOf("Content-Security-Policy" to "default-src 'none'; style-src 'self' 'unsafe-inline' file:; img-src 'self' file: data:; font-src 'self' file: data:; script-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'", "X-Content-Type-Options" to "nosniff", "Cache-Control" to "no-store")
             WebResourceResponse(type, if (type.startsWith("text/")) "UTF-8" else null, 200, "OK", headers, file.inputStream())
         } catch (_: Exception) { denied() }
     }
@@ -100,14 +98,14 @@ fun HtmlBundleReader(book: ShelfItem, file: File, saveStatus: String?, onPositio
         when {
             error != null -> Text(error.orEmpty(), Modifier.padding(20.dp), color = Color(0xFF6A2334))
             data != null -> AndroidView(modifier = Modifier.weight(1f).fillMaxWidth().testTag("html-bundle-webview"), factory = { ctx ->
-                val url = ORIGIN + "/" + data.second.entry.split('/').joinToString("/") { Uri.encode(it) }
+                val url = Uri.fromFile(File(data.first, data.second.entry)).toString()
                 WebView(ctx).apply {
                     setBackgroundColor(AndroidColor.rgb(245, 235, 220))
                     settings.javaScriptEnabled = false
-                    settings.allowFileAccess = false; settings.allowContentAccess = false
-                    // Requests are intercepted synchronously and only this private origin is served.
-                    // blockNetworkLoads would also prevent WebView from loading the intercepted HTTPS origin.
-                    settings.blockNetworkLoads = false
+                    settings.allowFileAccess = true; settings.allowContentAccess = false
+                    settings.allowFileAccessFromFileURLs = false
+                    settings.allowUniversalAccessFromFileURLs = false
+                    settings.blockNetworkLoads = true
                     settings.domStorageEnabled = false
                     settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     webViewClient = BundleClient(data.first, url) { view ->

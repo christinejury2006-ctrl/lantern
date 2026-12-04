@@ -147,6 +147,7 @@ class MainActivity : ComponentActivity() {
                 var lifecycleConfirmation by remember { mutableStateOf<Pair<ShelfItem, String>?>(null) }
                 val collections by dao.collections().collectAsState(initial = emptyList())
                 val allBookTitles by dao.allBookTitles().collectAsState(initial = emptyList())
+                val cloudCopies by dao.cloudCopies().collectAsState(initial = emptyList())
                 val memberships by dao.collectionMemberships().collectAsState(initial = emptyList())
                 var query by remember { mutableStateOf("") }
                 val focusManager = LocalFocusManager.current

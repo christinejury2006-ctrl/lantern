@@ -9,6 +9,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.IntentSenderRequest
+import com.crimsonlibrary.app.storage.GoogleDriveAuthorization
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
@@ -55,6 +57,40 @@ class MainActivity : ComponentActivity() {
                 var audioExpanded by remember { mutableStateOf(false) }
                 DisposableEffect(audioClient) { onDispose { audioClient.close() } }
                 val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+                var driveAccessToken by remember { mutableStateOf<String?>(null) }
+                var driveStatus by remember { mutableStateOf("Not authorized") }
+                val driveAuthorizationClient = remember { GoogleDriveAuthorization.client(this@MainActivity) }
+                val driveAuthorizationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+                    if (result.resultCode == android.app.Activity.RESULT_OK && result.data != null) {
+                        runCatching { GoogleDriveAuthorization.accessToken(GoogleDriveAuthorization.resultFromIntent(this@MainActivity, result.data!!)) }
+                            .onSuccess { token ->
+                                driveAccessToken = token
+                                driveStatus = "Drive permission granted for this session. Transfers are not connected yet."
+                            }
+                            .onFailure { error -> driveStatus = "Google Drive authorization failed: " + (error.message ?: "unknown error") }
+                    } else {
+                        driveStatus = "Google Drive authorization was cancelled."
+                    }
+                }
+                val requestDriveAuthorization: () -> Unit = {
+                    driveStatus = "Requesting Google Drive access…"
+                    driveAuthorizationClient.authorize(GoogleDriveAuthorization.request())
+                        .addOnSuccessListener { authorization ->
+                            if (authorization.hasResolution()) {
+                                val pendingIntent = authorization.pendingIntent
+                                if (pendingIntent == null) driveStatus = "Google Drive authorization needs another attempt."
+                                else driveAuthorizationLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+                            } else {
+                                runCatching { GoogleDriveAuthorization.accessToken(authorization) }
+                                    .onSuccess { token ->
+                                        driveAccessToken = token
+                                        driveStatus = "Drive permission granted for this session. Transfers are not connected yet."
+                                    }
+                                    .onFailure { error -> driveStatus = "Google Drive authorization failed: " + (error.message ?: "unknown error") }
+                            }
+                        }
+                        .addOnFailureListener { error -> driveStatus = "Google Drive authorization failed: " + (error.message ?: "unknown error") }
+                }
                 val books by dao.shelf().collectAsState(initial = null)
                 val archivedBooks by dao.archivedShelf().collectAsState(initial = null)
                 val trashedBooks by dao.trashShelf().collectAsState(initial = null)
@@ -303,7 +339,7 @@ class MainActivity : ComponentActivity() {
                         } })
                 }
                 if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook) { showCollections = false; collectionBook = null }
-                if (showStorage) StorageOverviewDialog(storageSnapshot, storageLoading, storageError) { showStorage = false }
+                if (showStorage) StorageOverviewDialog(storageSnapshot, storageLoading, storageError, driveStatus, !driveAccessToken.isNullOrBlank(), requestDriveAuthorization) { showStorage = false }
                 lifecycleConfirmation?.let { (book, action) ->
                     val movingToTrash = action == "TRASH"
                     val heading = when (action) { "ARCHIVE" -> "Archive this book?"; "TRASH" -> "Move this book to Trash?"; else -> "Restore this book?" }

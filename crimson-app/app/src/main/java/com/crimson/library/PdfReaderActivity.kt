@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.lifecycle.lifecycleScope
@@ -62,7 +63,8 @@ class PdfReaderActivity : ComponentActivity() {
                 LibraryDatabase.MIGRATION_3_4,
                 LibraryDatabase.MIGRATION_4_5,
                 LibraryDatabase.MIGRATION_5_6,
-                LibraryDatabase.MIGRATION_6_7
+                LibraryDatabase.MIGRATION_6_7,
+                LibraryDatabase.MIGRATION_7_8
             )
             .build()
     }
@@ -115,6 +117,14 @@ class PdfReaderActivity : ComponentActivity() {
                                     )
                                 )
                             }
+                        },
+                        onOpenJournal = { page ->
+                            startActivity(Intent(this@PdfReaderActivity, ReadingJournalActivity::class.java).apply {
+                                putExtra(ReadingJournalActivity.EXTRA_EDITION_ID, editionId)
+                                putExtra(ReadingJournalActivity.EXTRA_TITLE, title)
+                                putExtra(ReadingJournalActivity.EXTRA_LOCATOR, "pdf:$page")
+                                putExtra(ReadingJournalActivity.EXTRA_LOCATION_LABEL, "Page ${page + 1}")
+                            })
                         },
                         onBookmark = { page ->
                             lifecycleScope.launch(Dispatchers.IO) {
@@ -214,6 +224,7 @@ private fun PdfReaderScreen(
     bookmarks: kotlinx.coroutines.flow.Flow<List<BookmarkEntity>>,
     onPageChanged: (Int) -> Unit,
     onBookmark: (Int) -> Unit,
+    onOpenJournal: (Int) -> Unit,
     onBack: () -> Unit
 ) {
     var page by remember(editionId) { mutableIntStateOf(initialPage) }
@@ -244,6 +255,7 @@ private fun PdfReaderScreen(
                 Text("PDF DOCUMENT", color = PdfMuted, fontSize = 8.sp, letterSpacing = 1.5.sp)
             }
             TextButton(onClick = { showAppearance = true }) { Text("Aa", color = PdfRose, fontSize = 12.sp) }
+            TextButton(onClick = { onOpenJournal(page) }) { Text("JOURNAL", color = PdfRose, fontSize = 10.sp) }
             TextButton(onClick = { showMarks = true }) { Text("MARKS", color = PdfRose, fontSize = 10.sp) }
         }
         Row(

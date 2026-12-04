@@ -44,7 +44,8 @@ class HtmlReaderActivity : ComponentActivity() {
                 LibraryDatabase.MIGRATION_3_4,
                 LibraryDatabase.MIGRATION_4_5,
                 LibraryDatabase.MIGRATION_5_6,
-                LibraryDatabase.MIGRATION_6_7
+                LibraryDatabase.MIGRATION_6_7,
+                LibraryDatabase.MIGRATION_7_8
             ).build()
     }
     private var webView: WebView? = null
@@ -151,6 +152,7 @@ class HtmlReaderActivity : ComponentActivity() {
         }
         action("LIBRARY") { finish() }
         action("Aa") { showAppearance(view) }
+        action("JOURNAL") { openJournal(lastScrollY) }
         action("＋ MARK") {
             val y = lastScrollY
             val percent = (lastProgress * 100).toInt()
@@ -188,6 +190,16 @@ class HtmlReaderActivity : ComponentActivity() {
         this.title = title
     }
 
+
+
+    private fun openJournal(scrollY: Int) {
+        startActivity(Intent(this, ReadingJournalActivity::class.java).apply {
+            putExtra(ReadingJournalActivity.EXTRA_EDITION_ID, editionId)
+            putExtra(ReadingJournalActivity.EXTRA_TITLE, title)
+            putExtra(ReadingJournalActivity.EXTRA_LOCATOR, "html:$scrollY")
+            putExtra(ReadingJournalActivity.EXTRA_LOCATION_LABEL, "Around ${(lastProgress * 100).toInt()}%")
+        })
+    }
 
     private fun loadStyledDocument(view: WebView, file: File) {
         lifecycleScope.launch {

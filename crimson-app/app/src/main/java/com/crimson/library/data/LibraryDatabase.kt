@@ -73,6 +73,23 @@ data class BookmarkEntity(
     val createdAt: Long
 )
 
+
+@Entity(
+    tableName = "reading_journal",
+    foreignKeys = [ForeignKey(entity = EditionEntity::class, parentColumns = ["id"], childColumns = ["editionId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("editionId"), Index("updatedAt")]
+)
+data class ReadingJournalEntryEntity(
+    @PrimaryKey val id: String,
+    val editionId: String,
+    val locator: String,
+    val kind: String,
+    val excerpt: String?,
+    val content: String,
+    val createdAt: Long,
+    val updatedAt: Long
+)
+
 @Entity(
     tableName = "listening_positions",
     foreignKeys = [ForeignKey(entity = EditionEntity::class, parentColumns = ["id"], childColumns = ["editionId"], onDelete = ForeignKey.CASCADE)],
@@ -197,6 +214,15 @@ interface LibraryDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertBookmark(bookmark: BookmarkEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertJournalEntry(entry: ReadingJournalEntryEntity)
+
+    @Query("SELECT * FROM reading_journal WHERE editionId = :editionId ORDER BY updatedAt DESC")
+    fun observeJournalEntries(editionId: String): Flow<List<ReadingJournalEntryEntity>>
+
+    @Query("DELETE FROM reading_journal WHERE id = :entryId")
+    suspend fun deleteJournalEntry(entryId: String)
+
     @Query("SELECT * FROM bookmarks WHERE editionId = :editionId ORDER BY createdAt DESC")
     fun observeBookmarks(editionId: String): Flow<List<BookmarkEntity>>
 
@@ -247,8 +273,8 @@ interface LibraryDao {
 }
 
 @Database(
-    entities = [WorkEntity::class, EditionEntity::class, FileAssetEntity::class, ReadingPositionEntity::class, BookmarkEntity::class, ListeningPositionEntity::class, CollectionEntity::class, CollectionBookEntity::class],
-    version = 7,
+    entities = [WorkEntity::class, EditionEntity::class, FileAssetEntity::class, ReadingPositionEntity::class, BookmarkEntity::class, ListeningPositionEntity::class, CollectionEntity::class, CollectionBookEntity::class, ReadingJournalEntryEntity::class],
+    version = 8,
     exportSchema = true
 )
 abstract class LibraryDatabase : RoomDatabase() {
@@ -310,6 +336,25 @@ abstract class LibraryDatabase : RoomDatabase() {
         val MIGRATION_6_7 = object : Migration(6, 7) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE works ADD COLUMN coverPath TEXT")
+            }
+        }
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS reading_journal (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        editionId TEXT NOT NULL,
+                        locator TEXT NOT NULL,
+                        kind TEXT NOT NULL,
+                        excerpt TEXT,
+                        content TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL,
+                        FOREIGN KEY(editionId) REFERENCES editions(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_reading_journal_editionId ON reading_journal(editionId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_reading_journal_updatedAt ON reading_journal(updatedAt)")
             }
         }
     }

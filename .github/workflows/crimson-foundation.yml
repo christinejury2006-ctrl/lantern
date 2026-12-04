@@ -35,6 +35,16 @@ jobs:
           sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0'
       - name: Check foundation isolation
         run: python3 -m unittest discover -s crimson/tests -p 'check_*.py' -v
+      - name: Diagnose Compose runtime alignment
+        shell: bash
+        run: |
+          for config in debugRuntimeClasspath debugAndroidTestRuntimeClasspath; do
+            for dependency in androidx.compose.ui:ui androidx.compose.foundation:foundation; do
+              crimson/ci/gradle-retry.sh :app:dependencyInsight --configuration "$config" --dependency "$dependency" > /tmp/insight.log 2>&1
+              message=$(head -75 /tmp/insight.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g')
+              echo "::notice title=$config $dependency::$message"
+            done
+          done
       - name: Run Crimson JVM tests
         shell: bash
         run: |

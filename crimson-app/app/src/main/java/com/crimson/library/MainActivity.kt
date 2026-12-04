@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -1202,9 +1203,11 @@ private fun TextReaderScreen(
     val lines = remember(content) { content.split('\n') }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    var fontSize by remember { mutableFloatStateOf(18f) }
-    var lineHeight by remember { mutableFloatStateOf(29f) }
-    var warmPage by remember { mutableStateOf(true) }
+    val context = LocalContext.current
+    val readerPrefs = remember { context.getSharedPreferences("crimson-reader-settings", android.content.Context.MODE_PRIVATE) }
+    var fontSize by remember { mutableFloatStateOf(readerPrefs.getInt("fontSize", 18).toFloat()) }
+    var lineHeight by remember { mutableFloatStateOf(fontSize * readerPrefs.getFloat("spacing", 1.65f)) }
+    var readerTheme by remember { mutableStateOf(readerPrefs.getString("theme", "Sepia") ?: "Sepia") }
     var showChapters by remember { mutableStateOf(false) }
     var showNavigate by remember { mutableStateOf(false) }
     var showAppearance by remember { mutableStateOf(false) }
@@ -1232,15 +1235,38 @@ private fun TextReaderScreen(
     }
     if (showChapters) AlertDialog(onDismissRequest = { showChapters = false }, containerColor = Plum, title = { Text("Chapters", color = Paper, fontFamily = FontFamily.Serif) }, text = { if (chapterStops.isEmpty()) Text("No chapter headings were detected in this text file.", color = Muted) else Column { chapterStops.forEach { (line, label) -> Text(label, color = Paper, modifier = Modifier.fillMaxWidth().clickable { scope.launch { listState.animateScrollToItem(line) }; showChapters = false }.padding(vertical = 9.dp)) } } }, confirmButton = { TextButton(onClick = { showChapters = false }) { Text("Close", color = Rose) } })
     if (showNavigate) AlertDialog(onDismissRequest = { showNavigate = false }, containerColor = Plum, title = { Text("Navigate", color = Paper, fontFamily = FontFamily.Serif) }, text = { Column { Text("Line ${navigateLine.toInt() + 1} of ${lines.size}", color = Paper); Slider(value = navigateLine.coerceIn(0f, (lines.size - 1).coerceAtLeast(0).toFloat()), onValueChange = { navigateLine = it }, valueRange = 0f..(lines.size - 1).coerceAtLeast(0).toFloat(), colors = SliderDefaults.colors(thumbColor = Rose, activeTrackColor = Rose)) } }, confirmButton = { TextButton(onClick = { scope.launch { listState.animateScrollToItem(navigateLine.toInt().coerceIn(0, lines.lastIndex.coerceAtLeast(0))) }; showNavigate = false }) { Text("Go", color = Rose) } }, dismissButton = { TextButton(onClick = { showNavigate = false }) { Text("Cancel", color = Muted) } })
-    if (showAppearance) AlertDialog(onDismissRequest = { showAppearance = false }, containerColor = Plum, title = { Text("Appearance", color = Paper, fontFamily = FontFamily.Serif) }, text = { Column { Text("Text size · ${fontSize.toInt()} sp", color = Paper); Slider(value = fontSize, onValueChange = { fontSize = it }, valueRange = 14f..28f, colors = SliderDefaults.colors(thumbColor = Rose, activeTrackColor = Rose)); Row(verticalAlignment = Alignment.CenterVertically) { Text("Warm parchment", color = Paper, modifier = Modifier.weight(1f)); Switch(checked = warmPage, onCheckedChange = { warmPage = it }, colors = SwitchDefaults.colors(checkedThumbColor = Paper, checkedTrackColor = Rose)) } } }, confirmButton = { TextButton(onClick = { showAppearance = false }) { Text("Done", color = Rose) } })
-    if (showSettings) AlertDialog(onDismissRequest = { showSettings = false }, containerColor = Plum, title = { Text("Reader settings", color = Paper, fontFamily = FontFamily.Serif) }, text = { Column { Text("Line spacing · ${lineHeight.toInt()} dp", color = Paper); Slider(value = lineHeight, onValueChange = { lineHeight = it }, valueRange = 23f..40f, colors = SliderDefaults.colors(thumbColor = Rose, activeTrackColor = Rose)); Text("Your reading position and bookmarks are saved to this book.", color = Muted, fontSize = 12.sp) } }, confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Done", color = Rose) } })
+    if (showAppearance) AlertDialog(
+        onDismissRequest = { showAppearance = false },
+        containerColor = Plum,
+        title = { Text("Appearance", color = Paper, fontFamily = FontFamily.Serif) },
+        text = {
+            Column {
+                Text("Text size · ${fontSize.toInt()} sp", color = Paper)
+                Slider(value = fontSize, onValueChange = {
+                    fontSize = it
+                    readerPrefs.edit().putInt("fontSize", it.toInt()).apply()
+                }, valueRange = 14f..28f, colors = SliderDefaults.colors(thumbColor = Rose, activeTrackColor = Rose))
+                Text("Page", color = Paper)
+                listOf("Sepia", "Light", "Dark").forEach { option ->
+                    TextButton(onClick = {
+                        readerTheme = option
+                        readerPrefs.edit().putString("theme", option).apply()
+                    }) { Text(if (readerTheme == option) "✓ $option" else option, color = Rose) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { showAppearance = false }) { Text("Done", color = Rose) } }
+    )
+    if (showSettings) AlertDialog(onDismissRequest = { showSettings = false }, containerColor = Plum, title = { Text("Reader settings", color = Paper, fontFamily = FontFamily.Serif) }, text = { Column { Text("Line spacing · ${lineHeight.toInt()} dp", color = Paper); Slider(value = lineHeight, onValueChange = { lineHeight = it; readerPrefs.edit().putFloat("spacing", it / fontSize.coerceAtLeast(14f)).apply() }, valueRange = 23f..40f, colors = SliderDefaults.colors(thumbColor = Rose, activeTrackColor = Rose)); Text("Your reading position and bookmarks are saved to this book.", color = Muted, fontSize = 12.sp) } }, confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Done", color = Rose) } })
     if (showBookmarks) AlertDialog(onDismissRequest = { showBookmarks = false }, containerColor = Plum, title = { Text("Bookmarks", color = Paper, fontFamily = FontFamily.Serif) }, text = { if (bookmarks.isEmpty()) Text("No bookmarks saved yet.", color = Muted) else Column { bookmarks.forEach { bookmark -> Text(bookmark.label, color = Paper, modifier = Modifier.fillMaxWidth().clickable { val line = bookmark.locator.substringBefore(':').toIntOrNull() ?: 0; val offset = bookmark.locator.substringAfter(':').toIntOrNull() ?: 0; scope.launch { listState.animateScrollToItem(line, offset) }; showBookmarks = false }.padding(vertical = 9.dp)) } } }, confirmButton = { TextButton(onClick = { showBookmarks = false }) { Text("Close", color = Rose) } })
-    val pageColor = if (warmPage) Color(0xFFF4EBDD) else Color(0xFFF8F5EF)
+    val pageColor = when (readerTheme) { "Dark" -> Ink; "Light" -> Color(0xFFFAF8F3); else -> Color(0xFFF4EBDD) }
+    val pageText = if (readerTheme == "Dark") Paper else Color(0xFF342C29)
+    val titleText = if (readerTheme == "Dark") Paper else Color(0xFF2D2020)
     Column(Modifier.fillMaxSize().background(pageColor).padding(horizontal = 22.dp)) {
         Spacer(Modifier.height(16.dp))
         Text("‹  LIBRARY", color = Wine, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = leaveReader))
         Spacer(Modifier.height(22.dp))
-        Text(title, color = Color(0xFF2D2020), fontFamily = FontFamily.Serif, fontSize = 27.sp)
+        Text(title, color = titleText, fontFamily = FontFamily.Serif, fontSize = 27.sp)
         Spacer(Modifier.height(14.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Button(
@@ -1281,7 +1307,7 @@ private fun TextReaderScreen(
                 listOf(Offset(edge + 7.dp.toPx(), 10.dp.toPx()), Offset(size.width - edge - 7.dp.toPx(), 10.dp.toPx()), Offset(edge + 7.dp.toPx(), size.height - 10.dp.toPx()), Offset(size.width - edge - 7.dp.toPx(), size.height - 10.dp.toPx())).forEach { point -> drawCircle(Color(0xFFB86A7C).copy(alpha = .48f), 3.dp.toPx(), point); drawCircle(Color(0xFFD79AA5).copy(alpha = .65f), 1.2.dp.toPx(), Offset(point.x + 4.dp.toPx(), point.y + 3.dp.toPx())) }
             }
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-                itemsIndexed(lines) { _, line -> Text(text = line.ifEmpty { " " }, color = Color(0xFF342C29), fontFamily = FontFamily.Serif, fontSize = fontSize.sp, lineHeight = lineHeight.sp, modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp)) }
+                itemsIndexed(lines) { _, line -> Text(text = line.ifEmpty { " " }, color = pageText, fontFamily = FontFamily.Serif, fontSize = fontSize.sp, lineHeight = lineHeight.sp, modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp)) }
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

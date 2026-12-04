@@ -102,6 +102,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun createCollection(name: String) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val clean = name.trim()
+            if (clean.isNotEmpty()) database.libraryDao().insertCollection(CollectionEntity(UUID.randomUUID().toString(), clean, System.currentTimeMillis()))
+        }
+    }
+
+    private fun addToCollection(row: LibraryRow, collectionId: String) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            database.libraryDao().addWorkToCollection(CollectionBookEntity(collectionId, row.workId, System.currentTimeMillis()))
+        }
+    }
+
     private fun editMetadata(row: LibraryRow, title: String, subtitle: String?, description: String?) {
         lifecycleScope.launch(Dispatchers.IO) {
             database.libraryDao().updateWorkMetadata(row.workId, title.trim().ifBlank { row.title }, subtitle?.trim()?.ifBlank { null }, description?.trim()?.ifBlank { null })

@@ -460,6 +460,15 @@ class MainActivity : ComponentActivity() {
             )
             return
         }
+        if (row.format == "HTML" || row.format == "HTM") {
+            startActivity(
+                Intent(this, HtmlReaderActivity::class.java)
+                    .putExtra(HtmlReaderActivity.EXTRA_EDITION_ID, row.editionId)
+                    .putExtra(HtmlReaderActivity.EXTRA_FILE_PATH, row.internalPath)
+                    .putExtra(HtmlReaderActivity.EXTRA_TITLE, row.title)
+            )
+            return
+        }
         if (row.format != "TXT") {
             android.widget.Toast.makeText(this, "This format does not have a reader yet.", android.widget.Toast.LENGTH_SHORT).show()
             return

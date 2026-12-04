@@ -169,13 +169,15 @@ class MainActivity : ComponentActivity() {
                     val displayName = resolver.query(uri, null, null, null, null)?.use { cursor ->
                         val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
                         if (cursor.moveToFirst() && index >= 0) cursor.getString(index) else null
-                    } ?: "Imported text.txt"
-                    require(displayName.substringAfterLast('.', "").equals("txt", true)) {
-                        "This first import milestone accepts TXT files only."
+                    } ?: "Imported book.txt"
+                    val extension = displayName.substringAfterLast('.', "").lowercase()
+                    require(extension == "txt" || extension == "epub") {
+                        "Crimson currently imports TXT and EPUB books in this shelf."
                     }
+                    val format = extension.uppercase()
                     val id = UUID.randomUUID().toString()
                     val directory = File(filesDir, "books").apply { mkdirs() }
-                    val destination = File(directory, "$id.txt")
+                    val destination = File(directory, "$id.$extension")
                     try {
                         val sourceDigest = MessageDigest.getInstance("SHA-256")
                         resolver.openInputStream(uri)?.use { input ->
@@ -201,7 +203,7 @@ class MainActivity : ComponentActivity() {
                         val now = System.currentTimeMillis()
                         val title = displayName.substringBeforeLast('.').ifBlank { "Untitled" }
                         val work = WorkEntity(id, title, createdAt = now)
-                        val edition = EditionEntity(UUID.randomUUID().toString(), id, "TXT", createdAt = now)
+                        val edition = EditionEntity(UUID.randomUUID().toString(), id, format, createdAt = now)
                         val asset = FileAssetEntity(
                             id = UUID.randomUUID().toString(),
                             editionId = edition.id,
@@ -685,13 +687,13 @@ private fun CrimsonHome(
             if (selectedTab == 0 || selectedTab == 1) {
                 ExtendedFloatingActionButton(
                     onClick = {
-                        if (selectedTab == 0) picker.launch(arrayOf("text/plain"))
+                        if (selectedTab == 0) picker.launch(arrayOf("text/plain", "application/epub+zip", "application/octet-stream"))
                         else audioPicker.launch(arrayOf("audio/*"))
                     },
                     containerColor = Rose,
                     contentColor = Ink,
                     icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                    text = { Text(if (selectedTab == 0) "Import TXT" else "Import audiobook") }
+                    text = { Text(if (selectedTab == 0) "Import book" else "Import audiobook") }
                 )
             }
         }

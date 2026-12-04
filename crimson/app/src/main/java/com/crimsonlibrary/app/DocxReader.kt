@@ -100,9 +100,9 @@ fun DocxReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?
     val scope = rememberCoroutineScope()
     val bookmarks by dao.bookmarks(book.id).collectAsState(initial = emptyList())
     LaunchedEffect(book.id) {
-        try { document = withContext(Dispatchers.IO) { DocxDocument.read(file) } }
+        try { document = withContext(Dispatchers.IO) { if (book.format == "MOBI") MobiDocument.read(file) else DocxDocument.read(file) } }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (e: Exception) { error = "Unable to open DOCX: ${e.message ?: "invalid document"}" }
+        catch (e: Exception) { error = "Unable to open ${book.format}: ${e.message ?: "invalid document"}" }
     }
     val content = document
     fun blockFor(position: Int): Int = content?.blocks?.indexOfLast { it.start <= position }?.coerceAtLeast(0) ?: 0

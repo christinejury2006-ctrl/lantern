@@ -21,6 +21,7 @@ class DocxJourneyTest {
     @get:Rule val compose = createEmptyComposeRule()
     @Test fun importsReadsAndRestoresStructuredDocumentWithoutSource() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext
+        assertNoInternetNetwork(app)
         val dao = LibraryDatabase.get(app).library()
         val source = File(app.cacheDir, "structured.docx")
         ZipOutputStream(source.outputStream()).use { zip ->

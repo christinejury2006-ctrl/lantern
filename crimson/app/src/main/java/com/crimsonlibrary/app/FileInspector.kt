@@ -17,6 +17,7 @@ object FileInspector {
             buffer.copyOf(total)
         }
         require(head.isNotEmpty()) { "File is empty" }
+        if (head.size >= 68 && head.copyOfRange(60,68).toString(Charsets.US_ASCII) == "BOOKMOBI") { MobiDocument.read(file); return "MOBI" }
         if (head.take(1024).toByteArray().toString(Charsets.ISO_8859_1).contains("%PDF-")) return "PDF"
         if (head.size >= 4 && head[0] == 0x50.toByte() && head[1] == 0x4b.toByte()) {
             return ZipFile(file).use { zip ->

@@ -13,7 +13,7 @@ import java.io.File
 class FixtureProvider : ContentProvider() {
     private fun file(uri: Uri): File {
         val name = requireNotNull(uri.lastPathSegment)
-        require(name in listOf("sample.epub", "sample.pdf", "broken.epub", "plain.epub", "reader.epub", "reader2.epub", "invalid-reader.epub", "gutenberg.epub", "multipage.pdf", "long.pdf", "audiobook.wav", "bad-audio.wav", "android-sample.pdf", "structured.docx", "html-bundle.zip"))
+        require(name in listOf("sample.epub", "sample.pdf", "broken.epub", "plain.epub", "reader.epub", "reader2.epub", "invalid-reader.epub", "gutenberg.epub", "multipage.pdf", "long.pdf", "audiobook.wav", "bad-audio.wav", "android-sample.pdf", "real-sample.mobi", "structured.docx", "html-bundle.zip"))
         return File(requireNotNull(context).cacheDir, name)
     }
     override fun onCreate() = true

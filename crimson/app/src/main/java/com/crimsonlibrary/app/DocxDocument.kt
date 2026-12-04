@@ -120,7 +120,8 @@ object DocxDocument {
             Paragraph(content.toString(), heading, level, label, runs, alignment, imageIds)
         }
         val blocks = mutableListOf<Block>()
-        fun collect(parent: Element) {
+        fun collect(parent: Element, depth: Int) {
+            require(depth <= 128) { "DOCX structure is too deeply nested" }
             parent.children().forEach { child -> when (local(child)) {
                 "p" -> indexByElement[child]?.let { blocks.add(Block.Text(it)) }
                 "tbl" -> children(child, "tr").forEach { row ->
@@ -128,10 +129,10 @@ object DocxDocument {
                     val first = cells.flatten().minOrNull()
                     if (first != null) blocks.add(Block.TableRow(first, cells))
                 }
-                else -> collect(child)
+                else -> collect(child, depth + 1)
             } }
         }
-        collect(body)
+        collect(body, 0)
         val images = mutableMapOf<String, ByteArray>()
         var imageTotal = 0L
         paragraphs.flatMap { it.images }.distinct().take(512).forEach { id ->

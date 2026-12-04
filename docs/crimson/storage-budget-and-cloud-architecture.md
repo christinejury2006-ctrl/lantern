@@ -80,6 +80,22 @@ Do not couple the catalogue or reader to one cloud vendor. Define a provider-neu
 
 **Google Drive is the approved first provider.** Implement it behind the provider-neutral contract, using a dedicated OAuth client/configuration for Crimson and the narrowest viable Drive scope. Do not reuse Lore's Firebase/Drive configuration or credentials. Use resumable uploads for large books and audiobooks, verify remote size and SHA-256 before marking an object available, and keep provider tokens out of Room and logs. Design the object metadata so a second provider can later be added for large files, secondary backup or migration without changing book identity or reader code. Evaluate the second provider separately for cost, free-tier limits, reliability, file-size constraints and exportability.
 
+## Implementation status (December 2026)
+
+The first Google Drive transport increment is now present in Crimson's development branch:
+
+- OAuth uses the `drive.file` scope and keeps the short-lived access token in activity memory.
+- A Drive v3 gateway creates a Crimson Library folder and stores object identity/checksum metadata in Drive `appProperties`.
+- Uploads use 8 MiB resumable chunks. The upload-session URI is retained in app-private preferences so an interrupted transfer can query the server's acknowledged byte range after the app restarts.
+- Upload completion is not accepted on size alone. Crimson streams the remote object back through SHA-256 verification before marking the provider result verified.
+- Repeated uploads look up the stable object key; an existing remote copy is reused only after its bytes are rechecked. A changed copy is replaced only after the new upload verifies.
+- The book-details screen exposes an individual **Back up to Drive** action and records the verified Drive object ID/checksum locally.
+- Failed or unverified downloads are removed from their destination rather than left looking complete.
+
+Still not implemented: automatic cloud-first import from the document picker, persistent transfer queue UI, restore-to-reader flow, remote-only book opening/streaming integration, device budget enforcement across all import/cache paths, and user-confirmed removal of a verified local copy. No local original is automatically removed. The 200 MiB and 1 GiB policies remain targets/helpers until enforcement is connected throughout the app.
+
+Verification note: the gateway and UI changes have been committed, but no successful Android build or live Google Drive upload has yet been recorded for this increment. The Drive transport must be build-verified and exercised with a real authorized account before it is considered production-ready.
+
 ## Migration from today's local-only implementation
 
 The current implementation copies imported originals to app-private internal storage and uses Room for metadata. It is local-only today. Until cloud upload, verified restore and local-copy removal are implemented, do not describe it as cloud-backed or space-saving.

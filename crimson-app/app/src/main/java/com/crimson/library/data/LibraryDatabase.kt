@@ -29,7 +29,7 @@ data class EditionEntity(
 @Entity(
     tableName = "file_assets",
     foreignKeys = [ForeignKey(entity = EditionEntity::class, parentColumns = ["id"], childColumns = ["editionId"], onDelete = ForeignKey.CASCADE)],
-    indices = [Index("editionId"), Index(value = ["sha256"], unique = true)]
+    indices = [Index("editionId"), Index("sha256")]
 )
 data class FileAssetEntity(
     @PrimaryKey val id: String,

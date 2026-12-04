@@ -224,7 +224,7 @@ class ReadiumReaderActivity : FragmentActivity() {
                         nav.go(anchor)
                         val visible = anchor.text.highlight?.let { quote ->
                             withTimeoutOrNull(3000) {
-                                while (!textQuoteVisible(nav, quote)) delay(50)
+                                while (!textQuoteVisible(nav, quote, anchor.locations.otherLocations["cssSelector"] as? String)) delay(50)
                                 true
                             } ?: false
                         } ?: true

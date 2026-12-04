@@ -29,7 +29,9 @@ class EpubRestartTest {
         val device = UiDevice.getInstance(instrumentation)
         try {
             assertTrue(book.epubLocator?.contains("two.xhtml") == true)
-            val quote = org.json.JSONObject(book.epubLocator!!).getJSONObject("text").getString("highlight")
+            val locator = org.json.JSONObject(book.epubLocator!!)
+            val quote = locator.getJSONObject("text").getString("highlight")
+            val selector = locator.getJSONObject("locations").getString("cssSelector")
             assertTrue("Saved locator lacks a passage quote", quote.isNotBlank())
             assertTrue(runBlocking { db.library().bookmarks(book.id).first().any { it.locator != null } })
             ActivityScenario.launch(MainActivity::class.java).use {
@@ -37,7 +39,11 @@ class EpubRestartTest {
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Reader Journey"))
                 compose.onNodeWithText("Reader Journey").performClick()
                 compose.onNodeWithText("Read").performClick()
-                assertTrue("The saved passage is not visible after force-stop", ReadiumTestProbe.waitForQuote(instrumentation, quote))
+                assertTrue("The saved passage is not visible after force-stop", ReadiumTestProbe.waitForQuote(instrumentation, quote, selector))
+                val passageNumber = selector.removePrefix("#passage-")
+                assertTrue("Restored passage is not exposed as visible reader content", device.wait(Until.hasObject(By.textContains("Passage number $passageNumber")), 30000))
+                instrumentation.waitForIdleSync()
+                android.os.SystemClock.sleep(1000) // Allow the WebView compositor to present the frame before capture.
                 ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment08-restored.png")).use { it.readBytes() }
             }
         } finally {

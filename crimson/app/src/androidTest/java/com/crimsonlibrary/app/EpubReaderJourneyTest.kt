@@ -91,23 +91,27 @@ class EpubReaderJourneyTest {
                 } } catch (e: Throwable) {
                     throw AssertionError("No expected passage quote after scrolling; saved=" + runBlocking { dao.getBook(book.id)?.epubLocator }, e)
                 }
-                val savedQuote = org.json.JSONObject(runBlocking { dao.getBook(book.id)!!.epubLocator!! }).getJSONObject("text").getString("highlight")
-                assertTrue("Position quote not visible", ReadiumTestProbe.waitForQuote(instrumentation, savedQuote))
+                val savedLocator = org.json.JSONObject(runBlocking { dao.getBook(book.id)!!.epubLocator!! })
+                val savedQuote = savedLocator.getJSONObject("text").getString("highlight")
+                val savedSelector = savedLocator.getJSONObject("locations").getString("cssSelector")
+                assertTrue("Position quote not visible", ReadiumTestProbe.waitForQuote(instrumentation, savedQuote, savedSelector))
                 click("Bookmark")
                 compose.waitUntil(15000) { runBlocking { dao.bookmarks(book.id).first().any { it.locator != null } } }
                 click("Aa"); click("A+")
                 compose.waitUntil(15000) { app.getSharedPreferences("epub-reader-settings", 0).getInt("fontSize", 20) > 20 }
-                assertTrue("Passage moved out of view after font change", ReadiumTestProbe.waitForQuote(instrumentation, savedQuote))
+                assertTrue("Passage moved out of view after font change", ReadiumTestProbe.waitForQuote(instrumentation, savedQuote, savedSelector))
                 click("Aa"); click("Wider margins")
-                assertTrue("Passage moved out of view after margin change", ReadiumTestProbe.waitForQuote(instrumentation, savedQuote))
+                assertTrue("Passage moved out of view after margin change", ReadiumTestProbe.waitForQuote(instrumentation, savedQuote, savedSelector))
                 click("Aa"); click("Dark")
-                assertTrue("Passage moved out of view after theme change", ReadiumTestProbe.waitForQuote(instrumentation, savedQuote))
+                assertTrue("Passage moved out of view after theme change", ReadiumTestProbe.waitForQuote(instrumentation, savedQuote, savedSelector))
                 click("Contents"); click("First Chapter")
                 click("Marks")
                 val mark = runBlocking { dao.bookmarks(book.id).first().first() }
                 click(mark.label)
-                val bookmarkQuote = org.json.JSONObject(mark.locator!!).getJSONObject("text").getString("highlight")
-                assertTrue("Bookmark did not return to its passage", ReadiumTestProbe.waitForQuote(instrumentation, bookmarkQuote))
+                val bookmarkLocator = org.json.JSONObject(mark.locator!!)
+                val bookmarkQuote = bookmarkLocator.getJSONObject("text").getString("highlight")
+                val bookmarkSelector = bookmarkLocator.getJSONObject("locations").getString("cssSelector")
+                assertTrue("Bookmark did not return to its passage", ReadiumTestProbe.waitForQuote(instrumentation, bookmarkQuote, bookmarkSelector))
                 compose.waitUntil(15000) { runBlocking { dao.getBook(book.id)?.epubLocator?.contains("two.xhtml") == true } }
                 compose.waitUntil(15000) { device.hasObject(androidx.test.uiautomator.By.textContains("Position saved")) }
             }

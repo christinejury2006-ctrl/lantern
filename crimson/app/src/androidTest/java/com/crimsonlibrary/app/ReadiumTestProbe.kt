@@ -12,11 +12,13 @@ import org.readium.r2.navigator.epub.EpubNavigatorFragment
 
 /** Observe the rendered WebView without scrolling it; a found but off-screen quote is a failure. */
 object ReadiumTestProbe {
-    fun waitForQuote(instrumentation: Instrumentation, quote: String): Boolean {
+    fun waitForQuote(instrumentation: Instrumentation, quote: String, selector: String): Boolean {
         val script = """
             (function() {
                 const quote = ${JSONObject.quote(quote)};
-                const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+                const scope = document.querySelector(${JSONObject.quote(selector)});
+                if (!scope) return false;
+                const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
                 let n;
                 while ((n = walker.nextNode())) {
                     let offset = n.data.indexOf(quote);

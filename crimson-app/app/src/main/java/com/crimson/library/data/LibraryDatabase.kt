@@ -99,7 +99,8 @@ data class LibraryRow(
     val hasBookmarks: Boolean,
     val collectionIds: String?,
     val author: String?,
-    val publisher: String?
+    val publisher: String?,
+    val listeningProgress: Float?
 )
 
 
@@ -136,6 +137,7 @@ interface LibraryDao {
                file_assets.originalFilename AS originalFilename,
                file_assets.importedAt AS importedAt,
                reading_positions.progress AS readingProgress,
+               CASE WHEN listening_positions.durationMs > 0 THEN CAST(listening_positions.positionMs AS REAL) / listening_positions.durationMs ELSE NULL END AS listeningProgress,
                EXISTS(SELECT 1 FROM bookmarks WHERE bookmarks.editionId = editions.id) AS hasBookmarks,
                (SELECT GROUP_CONCAT(collectionId, ',') FROM collection_books WHERE workId = works.id) AS collectionIds
         FROM works

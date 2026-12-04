@@ -182,6 +182,18 @@ abstract class LibraryDatabase : RoomDatabase() {
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS bookmarks (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        editionId TEXT NOT NULL,
+                        locator TEXT NOT NULL,
+                        label TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        FOREIGN KEY(editionId) REFERENCES editions(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_bookmarks_editionId ON bookmarks(editionId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_bookmarks_createdAt ON bookmarks(createdAt)")
+                db.execSQL("""
                     CREATE TABLE IF NOT EXISTS listening_positions (
                         editionId TEXT NOT NULL PRIMARY KEY,
                         positionMs INTEGER NOT NULL,

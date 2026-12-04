@@ -33,18 +33,11 @@ object MobiDocumentExtractor {
         try {
             book = MobiReader().readMobi(descriptor)
             val metadata = book.metadata
-            val output = ByteArrayOutputStream()
-            val input = book.getTextRecordInputStream()
-            val buffer = ByteArray(32 * 1024)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                require(output.size().toLong() + count <= MAX_TEXT_BYTES) {
-                    "This Kindle book expands beyond Crimson's safe reading limit."
-                }
-                output.write(buffer, 0, count)
+            var markup = extractStructuredText(book)
+            require(markup.toByteArray(book.charset).size <= MAX_TEXT_BYTES) {
+                "This Kindle book expands beyond Crimson's safe reading limit."
             }
-            var markup = String(output.toByteArray(), book.charset)
+            markup = markup.replace(Regex("(?is)</?(?:html|head|body)\\\\b[^>]*>"), "")
             require(markup.isNotBlank()) {
                 "Crimson could not extract readable text. This book may be DRM-protected or use an unsupported Kindle format."
             }
@@ -78,6 +71,44 @@ object MobiDocumentExtractor {
             )
         } finally {
             if (book != null) runCatching { book.close() } else runCatching { descriptor.close() }
+        }
+    }
+
+    private fun extractStructuredText(book: MobiBook): String {
+        val sections = when (book) {
+            is KF8Book -> book.sections
+            is KF6Book -> book.sections
+            else -> emptyList()
+        }
+        if (sections.isEmpty()) {
+            val output = ByteArrayOutputStream()
+            val input = book.getTextRecordInputStream()
+            val buffer = ByteArray(32 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                require(output.size().toLong() + count <= MAX_TEXT_BYTES) {
+                    "This Kindle book expands beyond Crimson's safe reading limit."
+                }
+                output.write(buffer, 0, count)
+            }
+            return String(output.toByteArray(), book.charset)
+        }
+        require(sections.size <= 20_000) { "This Kindle book contains too many sections." }
+        return buildString {
+            for (section in sections) {
+                val fragment = when (book) {
+                    is KF8Book -> book.getSectionText(section)
+                    is KF6Book -> book.getSectionText(section)
+                    else -> ""
+                }
+                if (fragment.isNotBlank()) {
+                    require((length + fragment.length).toLong() <= MAX_TEXT_BYTES) {
+                        "This Kindle book expands beyond Crimson's safe reading limit."
+                    }
+                    append(fragment).append('\\n')
+                }
+            }
         }
     }
 

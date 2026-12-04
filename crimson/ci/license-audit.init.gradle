@@ -1,5 +1,5 @@
 import groovy.json.JsonOutput
-import groovy.xml.XmlSlurper
+import groovy.util.XmlSlurper
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.maven.MavenModule
 import org.gradle.maven.MavenPomArtifact

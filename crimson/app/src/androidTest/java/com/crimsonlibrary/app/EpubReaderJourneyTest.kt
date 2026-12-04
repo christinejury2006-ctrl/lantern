@@ -74,9 +74,11 @@ class EpubReaderJourneyTest {
                 click("Second Chapter")
                 assertTrue("Second chapter did not render", device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("second chapter begins")), 30000))
                 repeat(4) { device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 25) }
-                compose.waitUntil(15000) {
+                try { compose.waitUntil(15000) {
                     val raw = runBlocking { dao.getBook(book.id)?.epubLocator }
                     raw != null && runCatching { org.json.JSONObject(raw).optJSONObject("text")?.optString("highlight")?.contains("Passage number") == true }.getOrDefault(false)
+                } } catch (e: Throwable) {
+                    throw AssertionError("No expected passage quote after scrolling; saved=" + runBlocking { dao.getBook(book.id)?.epubLocator }, e)
                 }
                 val savedQuote = org.json.JSONObject(runBlocking { dao.getBook(book.id)!!.epubLocator!! }).getJSONObject("text").getString("highlight")
                 assertTrue("Position quote not visible", ReadiumTestProbe.waitForQuote(instrumentation, savedQuote))

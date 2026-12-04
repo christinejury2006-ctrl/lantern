@@ -75,35 +75,42 @@ class MainActivity : ComponentActivity() {
                     val id = UUID.randomUUID().toString()
                     val directory = File(filesDir, "books").apply { mkdirs() }
                     val destination = File(directory, "$id.txt")
-                    val digest = MessageDigest.getInstance("SHA-256")
-                    resolver.openInputStream(uri)?.use { input ->
-                        FileOutputStream(destination).use { output ->
-                            val buffer = ByteArray(64 * 1024)
-                            while (true) {
-                                val count = input.read(buffer)
-                                if (count < 0) break
-                                digest.update(buffer, 0, count)
-                                output.write(buffer, 0, count)
-                            }
-                            output.fd.sync()
-                        }
-                    } ?: error("The selected document could not be opened.")
-                    val checksum = digest.digest().joinToString("") { "%02x".format(it) }
-                    val now = System.currentTimeMillis()
-                    val title = displayName.substringBeforeLast('.').ifBlank { "Untitled" }
-                    val work = WorkEntity(id, title, createdAt = now)
-                    val edition = EditionEntity(UUID.randomUUID().toString(), id, "TXT", createdAt = now)
-                    val asset = FileAssetEntity(
-                        id = UUID.randomUUID().toString(),
-                        editionId = edition.id,
-                        originalFilename = displayName,
-                        internalPath = destination.absolutePath,
-                        mimeType = resolver.getType(uri),
-                        sizeBytes = destination.length(),
-                        sha256 = checksum,
-                        importedAt = now
-                    )
                     try {
+                        val sourceDigest = MessageDigest.getInstance("SHA-256")
+                        resolver.openInputStream(uri)?.use { input ->
+                            FileOutputStream(destination).use { output ->
+                                val buffer = ByteArray(64 * 1024)
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    sourceDigest.update(buffer, 0, count)
+                                    output.write(buffer, 0, count)
+                                }
+                                output.fd.sync()
+                            }
+                        } ?: error("The selected document could not be opened.")
+                        require(destination.isFile && destination.length() > 0L) {
+                            "The selected document is empty or could not be copied."
+                        }
+                        val sourceHash = sourceDigest.digest().toHex()
+                        val destinationHash = sha256(destination)
+                        check(sourceHash == destinationHash) {
+                            "The private copy did not pass its integrity check."
+                        }
+                        val now = System.currentTimeMillis()
+                        val title = displayName.substringBeforeLast('.').ifBlank { "Untitled" }
+                        val work = WorkEntity(id, title, createdAt = now)
+                        val edition = EditionEntity(UUID.randomUUID().toString(), id, "TXT", createdAt = now)
+                        val asset = FileAssetEntity(
+                            id = UUID.randomUUID().toString(),
+                            editionId = edition.id,
+                            originalFilename = displayName,
+                            internalPath = destination.absolutePath,
+                            mimeType = resolver.getType(uri),
+                            sizeBytes = destination.length(),
+                            sha256 = destinationHash,
+                            importedAt = now
+                        )
                         database.libraryDao().insertImportedBook(work, edition, asset)
                     } catch (error: Throwable) {
                         destination.delete()
@@ -267,3 +274,19 @@ private fun TextReaderScreen(title: String, content: String, onBack: () -> Unit)
         }
     }
 }
+
+
+private fun sha256(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    return digest.digest().toHex()
+}
+
+private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }

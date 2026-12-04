@@ -65,6 +65,8 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.debounce
@@ -86,8 +88,9 @@ class MainActivity : ComponentActivity() {
     private var mediaControllerFuture: ListenableFuture<MediaController>? = null
     private var nowPlayingTitle by mutableStateOf<String?>(null)
     private var audioIsPlaying by mutableStateOf(false)
+    private var sleepTimerJob: Job? = null
     private val database by lazy {
-        Room.databaseBuilder(applicationContext, LibraryDatabase::class.java, "crimson-library.db").addMigrations(LibraryDatabase.MIGRATION_1_2, LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5).build()
+        Room.databaseBuilder(applicationContext, LibraryDatabase::class.java, "crimson-library.db").addMigrations(LibraryDatabase.MIGRATION_1_2, LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6).build()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -112,7 +115,9 @@ class MainActivity : ComponentActivity() {
                     audioIsPlaying = audioIsPlaying,
                     onTogglePlayback = ::togglePlayback,
                     onSeekBack = { mediaController?.seekBack() },
-                    onSeekForward = { mediaController?.seekForward() }
+                    onSeekForward = { mediaController?.seekForward() },
+                    onSetPlaybackSpeed = { speed -> mediaController?.setPlaybackSpeed(speed) },
+                    onSetSleepTimer = ::setSleepTimer
                 )
             }
         }
@@ -308,6 +313,7 @@ class MainActivity : ComponentActivity() {
                     val saved = database.libraryDao().getListeningPosition(row.editionId)
                     withContext(Dispatchers.Main) {
                         controller.setMediaItem(item)
+                        controller.setPlaybackSpeed((saved?.playbackSpeed ?: 1.0f).coerceIn(0.5f, 3.0f))
                         controller.seekTo((saved?.positionMs ?: 0L).coerceAtLeast(0L))
                         nowPlayingTitle = row.title
                         controller.prepare()
@@ -318,6 +324,23 @@ class MainActivity : ComponentActivity() {
                 android.widget.Toast.makeText(this, error.message ?: "Could not start audiobook", android.widget.Toast.LENGTH_LONG).show()
             }
         }, mainExecutor)
+    }
+
+    private fun setSleepTimer(minutes: Int?) {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        if (minutes == null) {
+            android.widget.Toast.makeText(this, "Sleep timer cancelled", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        require(minutes in setOf(5, 10, 15, 20, 30, 45, 60, 90))
+        sleepTimerJob = lifecycleScope.launch {
+            delay(minutes * 60_000L)
+            mediaController?.pause()
+            android.widget.Toast.makeText(this@MainActivity, "Sleep timer ended playback", android.widget.Toast.LENGTH_SHORT).show()
+            sleepTimerJob = null
+        }
+        android.widget.Toast.makeText(this, "Sleep timer set for $minutes minutes", android.widget.Toast.LENGTH_SHORT).show()
     }
 
     private fun togglePlayback() {
@@ -453,7 +476,9 @@ private fun CrimsonHome(
     audioIsPlaying: Boolean,
     onTogglePlayback: () -> Unit,
     onSeekBack: () -> Unit,
-    onSeekForward: () -> Unit
+    onSeekForward: () -> Unit,
+    onSetPlaybackSpeed: (Float) -> Unit,
+    onSetSleepTimer: (Int?) -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var editingRow by remember { mutableStateOf<LibraryRow?>(null) }
@@ -644,6 +669,24 @@ private fun CrimsonHome(
                             Column(Modifier.weight(1f)) {
                                 Text("NOW PLAYING", color = Paper.copy(alpha = 0.72f), fontSize = 9.sp, letterSpacing = 1.5.sp)
                                 Text(nowPlayingTitle, color = Paper, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { speed ->
+                                        TextButton(onClick = { onSetPlaybackSpeed(speed) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                                            Text("${speed}x", color = Paper, fontSize = 10.sp)
+                                        }
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text("SLEEP", color = Paper.copy(alpha = 0.7f), fontSize = 9.sp, modifier = Modifier.align(Alignment.CenterVertically))
+                                    listOf(15, 30, 45, 60).forEach { minutes ->
+                                        TextButton(onClick = { onSetSleepTimer(minutes) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                                            Text("${minutes}m", color = Rose, fontSize = 10.sp)
+                                        }
+                                    }
+                                    TextButton(onClick = { onSetSleepTimer(null) }, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)) {
+                                        Text("Off", color = Muted, fontSize = 10.sp)
+                                    }
+                                }
                             }
                             IconButton(onClick = onSeekBack) {
                                 Icon(Icons.Outlined.Replay10, contentDescription = "Back 10 seconds", tint = Paper)

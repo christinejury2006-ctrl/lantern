@@ -33,6 +33,7 @@ class HtmlReaderActivity : ComponentActivity() {
         const val EXTRA_EDITION_ID = "html_edition_id"
         const val EXTRA_FILE_PATH = "html_file_path"
         const val EXTRA_TITLE = "html_title"
+        private const val READER_PREFS = "crimson-reader-settings"
     }
 
     private val database by lazy {
@@ -51,6 +52,8 @@ class HtmlReaderActivity : ComponentActivity() {
     private var saveJob: Job? = null
     private var lastScrollY = 0
     private var lastProgress = 0f
+    private val readerSettings by lazy { getSharedPreferences(READER_PREFS, MODE_PRIVATE) }
+    private var sourceFile: File? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,6 +62,7 @@ class HtmlReaderActivity : ComponentActivity() {
         val path = intent.getStringExtra(EXTRA_FILE_PATH) ?: run { finish(); return }
         val title = intent.getStringExtra(EXTRA_TITLE) ?: "HTML document"
         val file = File(path)
+        sourceFile = file
         if (!file.isFile || file.length() <= 0L) {
             android.widget.Toast.makeText(this, "The imported HTML file is missing or empty.", android.widget.Toast.LENGTH_LONG).show()
             finish()
@@ -124,7 +128,7 @@ class HtmlReaderActivity : ComponentActivity() {
             lastScrollY = saved?.locator?.removePrefix("html:")?.toIntOrNull() ?: 0
             lastProgress = saved?.progress ?: 0f
         }
-        view.loadUrl(android.net.Uri.fromFile(file).toString())
+        loadStyledDocument(view, file)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -146,6 +150,7 @@ class HtmlReaderActivity : ComponentActivity() {
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         }
         action("LIBRARY") { finish() }
+        action("Aa") { showAppearance(view) }
         action("＋ MARK") {
             val y = lastScrollY
             val percent = (lastProgress * 100).toInt()
@@ -181,6 +186,65 @@ class HtmlReaderActivity : ComponentActivity() {
         root.addView(view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
         this.title = title
+    }
+
+
+    private fun loadStyledDocument(view: WebView, file: File) {
+        lifecycleScope.launch {
+            val source = withContext(Dispatchers.IO) {
+                require(file.length() <= 64L * 1024L * 1024L) { "This document is too large for the HTML reader." }
+                file.readText(Charsets.UTF_8)
+            }
+            val theme = readerSettings.getString("theme", "Sepia") ?: "Sepia"
+            val fontSize = readerSettings.getInt("fontSize", 18).coerceIn(14, 30)
+            val spacing = readerSettings.getFloat("spacing", 1.65f).coerceIn(1.2f, 2.2f)
+            val colors = when (theme) {
+                "Dark" -> Triple("#171323", "#F2E5CD", "#D69AA8")
+                "Light" -> Triple("#FAF8F3", "#29212B", "#64283F")
+                else -> Triple("#F2E5CD", "#29212B", "#64283F")
+            }
+            val css = """
+                <style id="crimson-reader-appearance">
+                html,body{background:${colors.first}!important;color:${colors.second}!important;
+                font-size:${fontSize}px!important;line-height:${spacing}!important}
+                body{padding:22px 20px 48px!important}
+                p,li,blockquote{line-height:${spacing}!important}
+                h1,h2,h3,h4,h5,h6,a{color:${colors.third}!important}
+                img,video{max-width:100%!important;height:auto}
+                </style>
+            """.trimIndent()
+            val closingHead = Regex("(?i)</head\\s*>")
+            val styled = if (closingHead.containsMatchIn(source)) {
+                source.replaceFirst(closingHead, "$css</head>")
+            } else {
+                "<!doctype html><html><head><meta charset=\"utf-8\">$css</head><body>$source</body></html>"
+            }
+            view.loadDataWithBaseURL(file.parentFile?.toURI()?.toString(), styled, "text/html", "UTF-8", null)
+        }
+    }
+
+    private fun showAppearance(view: WebView) {
+        val themes = arrayOf("Warm parchment", "Light", "Dark")
+        val current = readerSettings.getString("theme", "Sepia") ?: "Sepia"
+        val selected = when (current) { "Light" -> 1; "Dark" -> 2; else -> 0 }
+        AlertDialog.Builder(this)
+            .setTitle("Reading appearance")
+            .setSingleChoiceItems(themes, selected) { dialog, which ->
+                val theme = when (which) { 1 -> "Light"; 2 -> "Dark"; else -> "Sepia" }
+                readerSettings.edit().putString("theme", theme).apply()
+                dialog.dismiss()
+                sourceFile?.let { loadStyledDocument(view, it) }
+            }
+            .setNeutralButton("Smaller text") { _, _ ->
+                readerSettings.edit().putInt("fontSize", (readerSettings.getInt("fontSize", 18) - 2).coerceAtLeast(14)).apply()
+                sourceFile?.let { loadStyledDocument(view, it) }
+            }
+            .setPositiveButton("Larger text") { _, _ ->
+                readerSettings.edit().putInt("fontSize", (readerSettings.getInt("fontSize", 18) + 2).coerceAtMost(30)).apply()
+                sourceFile?.let { loadStyledDocument(view, it) }
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun isInsideAllowedRoot(path: String?, root: File): Boolean {

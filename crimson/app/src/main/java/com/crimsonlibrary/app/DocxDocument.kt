@@ -79,8 +79,8 @@ object DocxDocument {
                 val runText = StringBuilder()
                 run.allElements.forEach { element -> when (local(element)) {
                     "t" -> runText.append(element.wholeText())
-                    "tab" -> runText.append('\\t')
-                    "br", "cr" -> runText.append('\\n')
+                    "tab" -> runText.append('\t')
+                    "br", "cr" -> runText.append('\n')
                 } }
                 if (runText.isEmpty()) null else {
                     val properties = children(run, "rPr").firstOrNull()

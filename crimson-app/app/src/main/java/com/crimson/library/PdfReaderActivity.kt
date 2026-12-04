@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -80,7 +81,7 @@ class PdfReaderActivity : ComponentActivity() {
         val path = intent.getStringExtra(EXTRA_FILE_PATH) ?: run { finish(); return }
         title = intent.getStringExtra(EXTRA_TITLE) ?: "PDF"
         setContent {
-            CrimsonTheme {
+            MaterialTheme {
                 when {
                     loadError != null -> PdfMessage(loadError ?: "Unable to open this PDF", onBack = ::finish)
                     pageCount <= 0 -> PdfMessage("Opening your document…", onBack = ::finish)

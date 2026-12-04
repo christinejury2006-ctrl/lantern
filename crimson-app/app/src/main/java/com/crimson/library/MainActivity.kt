@@ -719,7 +719,29 @@ private fun CrimsonHome(
                                 Text(nowPlayingAuthor?.takeIf { it.isNotBlank() } ?: "Personal audiobook", color = Muted, fontSize = 11.sp, maxLines = 1)
                                 val safeDuration = playbackDurationMs.coerceAtLeast(0L)
                                 val progress = if (safeDuration > 0L) (playbackPositionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f) else 0f
-                                Slider(value = progress, onValueChange = { fraction -> if (safeDuration > 0L) onSeekTo((safeDuration * fraction).toLong()) }, enabled = safeDuration > 0L, modifier = Modifier.fillMaxWidth(), colors = SliderDefaults.colors(thumbColor = Paper, activeTrackColor = Rose, inactiveTrackColor = Paper.copy(alpha = 0.25f)))
+                                var scrubProgress by remember { mutableStateOf(progress) }
+                                var isScrubbing by remember { mutableStateOf(false) }
+                                LaunchedEffect(progress) {
+                                    if (!isScrubbing) scrubProgress = progress
+                                }
+                                Slider(
+                                    value = scrubProgress,
+                                    onValueChange = { fraction ->
+                                        isScrubbing = true
+                                        scrubProgress = fraction
+                                    },
+                                    onValueChangeFinished = {
+                                        if (safeDuration > 0L) onSeekTo((safeDuration * scrubProgress).toLong())
+                                        isScrubbing = false
+                                    },
+                                    enabled = safeDuration > 0L,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = Paper,
+                                        activeTrackColor = Rose,
+                                        inactiveTrackColor = Paper.copy(alpha = 0.25f)
+                                    )
+                                )
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(formatPlaybackTime(playbackPositionMs), color = Muted, fontSize = 9.sp)
                                     Text("-${formatPlaybackTime((safeDuration - playbackPositionMs).coerceAtLeast(0L))}", color = Muted, fontSize = 9.sp)

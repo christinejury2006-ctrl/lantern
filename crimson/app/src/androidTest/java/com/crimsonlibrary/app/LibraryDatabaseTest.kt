@@ -312,8 +312,6 @@ class LibraryDatabaseTest {
         )
         try {
             raw.execSQL("CREATE TABLE books (id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, author TEXT NOT NULL, description TEXT NOT NULL, coverPath TEXT, status TEXT NOT NULL, position INTEGER NOT NULL, lastOpened INTEGER NOT NULL, positionRevision INTEGER NOT NULL DEFAULT 0, importedAt INTEGER NOT NULL, progressPercent INTEGER NOT NULL DEFAULT 0, epubScrollOffset INTEGER NOT NULL DEFAULT 0, epubLocator TEXT, series TEXT NOT NULL DEFAULT '', seriesNumber INTEGER)")
-            raw.execSQL("CREATE INDEX index_books_libraryState ON books(libraryState)") // Deliberately absent in v7: created by the migration below.
-            raw.execSQL("DROP INDEX IF EXISTS index_books_libraryState")
             raw.execSQL("CREATE TABLE book_files (id TEXT NOT NULL PRIMARY KEY, bookId TEXT NOT NULL, format TEXT NOT NULL, relativePath TEXT NOT NULL, bytes INTEGER NOT NULL, sha256 TEXT NOT NULL, FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
             raw.execSQL("CREATE INDEX index_book_files_bookId ON book_files(bookId)")
             raw.execSQL("CREATE UNIQUE INDEX index_book_files_sha256 ON book_files(sha256)")

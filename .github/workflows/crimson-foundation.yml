@@ -227,7 +227,7 @@ jobs:
               path = pathlib.Path('crimson/screenshots') / name
               if not path.exists(): continue
               payload = base64.b64encode(path.read_bytes()).decode('ascii')
-              chunks = [payload[i:i+12000] for i in range(0, len(payload), 12000)]
+              chunks = [payload[i:i+3500] for i in range(0, len(payload), 3500)]
               for i, chunk in enumerate(chunks): print(f'::notice title=Screenshot {name} {i+1}/{len(chunks)}::{chunk}')
           PYIMAGE
       - uses: actions/upload-artifact@v4

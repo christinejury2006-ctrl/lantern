@@ -1,5 +1,6 @@
 package com.crimson.library.playback
 
+import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
@@ -16,6 +17,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 
 /**
  * Owns the audiobook player independently of the Activity so playback can
@@ -90,10 +92,34 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    private suspend fun persistPositionAndWait(player: ExoPlayer) {
+        val item = player.currentMediaItem ?: return
+        val editionId = item.mediaId.takeIf { it.isNotBlank() } ?: return
+        val checkpoint = ListeningPositionEntity(
+            editionId = editionId,
+            positionMs = player.currentPosition.coerceAtLeast(0L),
+            durationMs = player.duration.takeIf { it >= 0L } ?: 0L,
+            updatedAt = System.currentTimeMillis(),
+            playbackSpeed = player.playbackParameters.speed
+        )
+        withContext(Dispatchers.IO) {
+            database.libraryDao().saveListeningPosition(checkpoint)
+        }
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        mediaSession?.player?.let(::persistPosition)
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
         mediaSession
 
     override fun onDestroy() {
+        mediaSession?.player?.let { player ->
+            // Finish the final checkpoint before releasing the player and database.
+            runCatching { runBlocking { persistPositionAndWait(player) } }
+        }
         mediaSession?.run {
             player.release()
             release()

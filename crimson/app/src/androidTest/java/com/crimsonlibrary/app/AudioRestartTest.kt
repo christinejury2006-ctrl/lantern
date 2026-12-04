@@ -32,6 +32,9 @@ class AudioRestartTest {
                 compose.waitUntil(30000) { compose.onAllNodesWithText("✿  audiobook").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("✿  audiobook").performClick()
                 compose.waitUntil(20000) { compose.onAllNodesWithText("Speed 1.25×").fetchSemanticsNodes().isNotEmpty() }
+                val seconds = saved.positionMs / 1000
+                val expectedTime = "%d:%02d".format(seconds / 60, seconds % 60)
+                compose.waitUntil(20000) { compose.onAllNodes(hasTestTag("audio-position") and hasText(expectedTime)).fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("Play").performClick()
                 compose.waitUntil(15000) { compose.onAllNodesWithText("Pause").fetchSemanticsNodes().isNotEmpty() }
             }

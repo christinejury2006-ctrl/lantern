@@ -61,6 +61,10 @@ class AudioJourneyTest {
                 UiDevice.getInstance(inst).pressHome()
                 val before = runBlocking { dao.listeningPosition(file.id)?.positionMs ?: 0 }
                 compose.waitUntil(25000) { runBlocking { (dao.listeningPosition(file.id)?.positionMs ?: 0) > before + 2000 } }
+                val device = UiDevice.getInstance(inst)
+                assertTrue(device.openNotification())
+                assertTrue("Media notification missing", device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("audiobook")), 10000))
+                device.pressHome()
             }
             completed = true
         } finally {

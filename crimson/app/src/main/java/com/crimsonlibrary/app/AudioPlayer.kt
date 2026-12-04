@@ -3,6 +3,9 @@ package com.crimsonlibrary.app
 import android.content.ComponentName
 import android.content.Context
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,6 +26,7 @@ import java.io.File
 class AudioClient(private val context: Context) {
     var controller by mutableStateOf<MediaController?>(null); private set
     var title by mutableStateOf<String?>(null); private set
+    var artworkPath by mutableStateOf<String?>(null); private set
     var playing by mutableStateOf(false); private set
     var position by mutableLongStateOf(0L); private set
     var duration by mutableLongStateOf(0L); private set
@@ -43,6 +47,7 @@ class AudioClient(private val context: Context) {
     }
     private fun update(p: Player) {
         title = p.currentMediaItem?.mediaMetadata?.title?.toString()
+        artworkPath = p.currentMediaItem?.mediaMetadata?.artworkUri?.path
         playing = p.isPlaying; position = p.currentPosition.coerceAtLeast(0)
         duration = p.duration.takeIf { it > 0 } ?: 0; speed = p.playbackParameters.speed
     }
@@ -58,7 +63,8 @@ class AudioClient(private val context: Context) {
                 p.pause()
                 val saved = withContext(Dispatchers.IO) { dao.listeningPosition(file.id) }
                 p.setMediaItem(MediaItem.Builder().setMediaId(file.id).setUri(android.net.Uri.fromFile(local))
-                    .setMediaMetadata(MediaMetadata.Builder().setTitle(book.title).setArtist(book.author).build()).build())
+                    .setMediaMetadata(MediaMetadata.Builder().setTitle(book.title).setArtist(book.author)
+                        .setArtworkUri(book.coverPath?.let { android.net.Uri.fromFile(File(context.filesDir, it)) }).build()).build())
                 p.prepare(); p.seekTo(saved?.positionMs ?: 0); p.setPlaybackSpeed(saved?.speed ?: 1f)
             }
             p.play()
@@ -78,6 +84,10 @@ fun AudioNowPlaying(client: AudioClient, expanded: Boolean, onExpand: () -> Unit
     if (expanded) {
         AlertDialog(onDismissRequest = onClose, containerColor = Color(0xFF281C2D), title = { Text(client.title ?: "Audiobook", fontFamily = FontFamily.Serif) },
             text = { Column {
+                val cover by produceState<android.graphics.Bitmap?>(null, client.artworkPath) {
+                    value = withContext(Dispatchers.IO) { client.artworkPath?.let { path -> android.graphics.BitmapFactory.decodeFile(path) } }
+                }
+                cover?.let { Image(it.asImageBitmap(), contentDescription = "Audiobook cover", modifier = Modifier.height(150.dp).fillMaxWidth()) }
                 Text("✿  NOW LISTENING", color = Color(0xFFE1A0AA), style = MaterialTheme.typography.labelSmall)
                 client.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 var dragging by remember { mutableStateOf(false) }
@@ -85,7 +95,7 @@ fun AudioNowPlaying(client: AudioClient, expanded: Boolean, onExpand: () -> Unit
                 Slider(value = if (dragging) seekValue else client.position.toFloat().coerceAtMost(client.duration.toFloat().coerceAtLeast(1f)),
                     onValueChange = { dragging = true; seekValue = it }, onValueChangeFinished = { client.seek(seekValue.toLong()); dragging = false },
                     valueRange = 0f..client.duration.toFloat().coerceAtLeast(1f), enabled = client.duration > 0)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(clock(client.position)); Text(clock(client.duration)) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(clock(client.position), Modifier.testTag("audio-position")); Text(clock(client.duration)) }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     TextButton(onClick = { client.seek(client.position - 15_000) }) { Text("−15s") }
                     Button(onClick = client::toggle) { Text(if (client.playing) "Pause" else "Play") }

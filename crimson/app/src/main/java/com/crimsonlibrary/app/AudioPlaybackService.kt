@@ -48,7 +48,8 @@ class AudioPlaybackService : MediaSessionService() {
                 if (record?.format == "AUDIO" && book != null && local?.isFile == true && player.mediaItemCount == 0) {
                     restoring = true
                     player.setMediaItem(MediaItem.Builder().setMediaId(record.id).setUri(android.net.Uri.fromFile(local))
-                        .setMediaMetadata(MediaMetadata.Builder().setTitle(book.title).setArtist(book.author).build()).build())
+                        .setMediaMetadata(MediaMetadata.Builder().setTitle(book.title).setArtist(book.author)
+                            .setArtworkUri(book.coverPath?.let { android.net.Uri.fromFile(File(filesDir, it)) }).build()).build())
                     player.prepare()
                     player.seekTo(saved?.positionMs?.coerceAtLeast(0) ?: 0)
                     player.setPlaybackSpeed(saved?.speed?.coerceIn(0.5f, 3f) ?: 1f)

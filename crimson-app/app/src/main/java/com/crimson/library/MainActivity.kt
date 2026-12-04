@@ -221,8 +221,8 @@ class MainActivity : ComponentActivity() {
                         if (cursor.moveToFirst() && index >= 0) cursor.getString(index) else null
                     } ?: "Imported audio"
                     val extension = displayName.substringAfterLast('.', "").lowercase()
-                    require(extension in setOf("mp3", "m4a")) {
-                        "This audiobook milestone accepts MP3 and M4A files only."
+                    require(extension in setOf("mp3", "m4a", "m4b", "aac", "flac", "ogg", "wav")) {
+                        "Supported audiobook files are MP3, M4A, M4B, AAC, FLAC, OGG and WAV."
                     }
                     val id = UUID.randomUUID().toString()
                     val directory = File(filesDir, "audiobooks").apply { mkdirs() }
@@ -286,6 +286,14 @@ class MainActivity : ComponentActivity() {
                 controller.addListener(object : Player.Listener {
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
                         audioIsPlaying = isPlaying
+                    }
+
+                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                        android.widget.Toast.makeText(
+                            this@MainActivity,
+                            "Crimson couldn't decode this audio file: ${error.errorCodeName}",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
                     }
                 })
                 val metadata = MediaMetadata.Builder().setTitle(row.title).build()
@@ -606,7 +614,7 @@ private fun CrimsonHome(
                 ExtendedFloatingActionButton(
                     onClick = {
                         if (selectedTab == 0) picker.launch(arrayOf("text/plain"))
-                        else audioPicker.launch(arrayOf("audio/mpeg", "audio/mp4", "audio/aac", "audio/x-m4a"))
+                        else audioPicker.launch(arrayOf("audio/*"))
                     },
                     containerColor = Rose,
                     contentColor = Ink,

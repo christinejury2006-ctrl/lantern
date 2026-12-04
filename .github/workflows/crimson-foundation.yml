@@ -235,8 +235,10 @@ jobs:
           if path.exists():
               image = Image.open(path).convert('RGB')
               image.thumbnail((320, 640))
-              data = io.BytesIO(); image.save(data, format='JPEG', quality=40, optimize=True)
-              payload = base64.b64encode(data.getvalue()).decode('ascii')
+              for quality in (40, 25, 15, 8):
+                  data = io.BytesIO(); image.save(data, format='JPEG', quality=quality, optimize=True)
+                  payload = base64.b64encode(data.getvalue()).decode('ascii')
+                  if len(payload) <= 35000: break
               chunks = [payload[i:i+3500] for i in range(0, len(payload), 3500)]
               if len(chunks) > 10: raise RuntimeError('Screenshot exceeds annotation limit')
               for i, chunk in enumerate(chunks): print(f'::notice title=Screenshot reader.jpg {i+1}/{len(chunks)}::{chunk}')
@@ -252,8 +254,10 @@ jobs:
           if path.exists():
               image = Image.open(path).convert('RGB')
               image.thumbnail((320, 640))
-              data = io.BytesIO(); image.save(data, format='JPEG', quality=40, optimize=True)
-              payload = base64.b64encode(data.getvalue()).decode('ascii')
+              for quality in (40, 25, 15, 8):
+                  data = io.BytesIO(); image.save(data, format='JPEG', quality=quality, optimize=True)
+                  payload = base64.b64encode(data.getvalue()).decode('ascii')
+                  if len(payload) <= 35000: break
               chunks = [payload[i:i+3500] for i in range(0, len(payload), 3500)]
               if len(chunks) > 10: raise RuntimeError('Screenshot exceeds annotation limit')
               for i, chunk in enumerate(chunks): print(f'::notice title=Screenshot restored.jpg {i+1}/{len(chunks)}::{chunk}')

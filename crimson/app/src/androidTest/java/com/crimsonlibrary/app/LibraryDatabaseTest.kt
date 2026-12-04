@@ -317,6 +317,7 @@ class LibraryDatabaseTest {
         val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8).build()
         try {
             assertEquals("old-passage", migrated.library().getBook("b")!!.epubLocator)
+            assertEquals("ACTIVE", migrated.library().getBook("b")!!.libraryState)
             assertEquals(45, migrated.library().getBook("b")!!.progressPercent)
             assertEquals(null, migrated.library().listeningPosition("f"))
         } finally { migrated.close(); app.deleteDatabase(name) }

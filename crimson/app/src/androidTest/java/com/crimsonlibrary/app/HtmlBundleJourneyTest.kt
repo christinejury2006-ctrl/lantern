@@ -65,6 +65,10 @@ class HtmlBundleJourneyTest {
                     }; image.recycle() }; good = green > 200 && red > 200; if (!good) SystemClock.sleep(100)
                 }
                 if (!good) {
+                    scenario.onActivity { activity ->
+                        val v = find(activity.window.decorView)
+                        println("HTMLDEBUG view=${v?.width}x${v?.height} shown=${v?.isShown} url=${v?.url} progress=${v?.progress} contentHeight=${v?.contentHeight} root=${activity.window.decorView.width}x${activity.window.decorView.height}")
+                    }
                     android.os.ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand("screencap -p /sdcard/html-debug.png")).use { it.readBytes() }
                 }
                 assertTrue("CSS background and local image pixels must be visible", good)

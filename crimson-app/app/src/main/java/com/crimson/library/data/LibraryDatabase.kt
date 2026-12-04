@@ -41,8 +41,7 @@ data class FileAssetEntity(
     val mimeType: String?,
     val sizeBytes: Long,
     val sha256: String,
-    val importedAt: Long,
-    val readingProgress: Float?
+    val importedAt: Long
 )
 
 @Entity(
@@ -94,7 +93,8 @@ data class LibraryRow(
     val assetId: String,
     val internalPath: String,
     val originalFilename: String,
-    val importedAt: Long
+    val importedAt: Long,
+    val readingProgress: Float?
 )
 
 @Dao
@@ -175,7 +175,7 @@ interface LibraryDao {
 
 @Database(
     entities = [WorkEntity::class, EditionEntity::class, FileAssetEntity::class, ReadingPositionEntity::class, BookmarkEntity::class, ListeningPositionEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class LibraryDatabase : RoomDatabase() {
@@ -206,6 +206,14 @@ abstract class LibraryDatabase : RoomDatabase() {
                     )
                 """.trimIndent())
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_listening_positions_editionId ON listening_positions(editionId)")
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS bookmarks (id TEXT NOT NULL PRIMARY KEY, editionId TEXT NOT NULL, locator TEXT NOT NULL, label TEXT NOT NULL, createdAt INTEGER NOT NULL, FOREIGN KEY(editionId) REFERENCES editions(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_bookmarks_editionId ON bookmarks(editionId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_bookmarks_createdAt ON bookmarks(createdAt)")
             }
         }
     }

@@ -15,6 +15,7 @@ import com.crimson.library.data.LibraryDatabase
 import com.crimson.library.data.ReadingPositionEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -72,6 +73,7 @@ class EpubReaderActivity : FragmentActivity() {
         action("Library") { finish() }
         action("Contents") { showContents() }
         action("Bookmark") { addBookmark() }
+        action("Marks") { showBookmarks() }
         action("Previous") { navigator?.goBackward() }
         action("Next") { navigator?.goForward() }
         root.addView(toolbar)
@@ -179,6 +181,30 @@ class EpubReaderActivity : FragmentActivity() {
             .show()
     }
 
+    private fun showBookmarks() {
+        val id = editionId ?: return
+        lifecycleScope.launch {
+            val marks = withContext(Dispatchers.IO) {
+                database.libraryDao().observeBookmarks(id).first()
+            }
+            if (marks.isEmpty()) {
+                AlertDialog.Builder(this@EpubReaderActivity)
+                    .setMessage("No bookmarks in this book yet.")
+                    .setPositiveButton("Close", null)
+                    .show()
+                return@launch
+            }
+            AlertDialog.Builder(this@EpubReaderActivity)
+                .setTitle("Bookmarks")
+                .setItems(marks.map { it.label }.toTypedArray()) { _, index ->
+                    val target = runCatching { Locator.fromJSON(JSONObject(marks[index].locator)) }.getOrNull()
+                    if (target != null) navigator?.go(target)
+                    else status?.text = "That bookmark location is unavailable"
+                }
+                .setNegativeButton("Close", null)
+                .show()
+        }
+    }
     private fun addBookmark() {
         val id = editionId ?: return
         val locator = latestLocator ?: navigator?.currentLocator?.value ?: return

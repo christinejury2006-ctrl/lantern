@@ -66,6 +66,16 @@ class MainActivity : ComponentActivity() {
                 var editing by remember { mutableStateOf<ShelfItem?>(null) }
                 var collectionBook by remember { mutableStateOf<ShelfItem?>(null) }
                 var showCollections by remember { mutableStateOf(false) }
+                var showStorage by remember { mutableStateOf(false) }
+                var storageSnapshot by remember { mutableStateOf<StorageSnapshot?>(null) }
+                var storageLoading by remember { mutableStateOf(false) }
+                LaunchedEffect(showStorage) {
+                    if (showStorage) {
+                        storageLoading = true
+                        storageSnapshot = runCatching { inspectCrimsonStorage(filesDir, cacheDir) }.getOrNull()
+                        storageLoading = false
+                    }
+                }
                 var importing by remember { mutableStateOf(false) }
                 var importStage by remember { mutableStateOf("") }
                 var message by remember { mutableStateOf("") }
@@ -219,6 +229,7 @@ class MainActivity : ComponentActivity() {
                                     Text(if (importing) "Importing…" else "Import books")
                                 }
                                 TextButton(onClick = { collectionBook = null; showCollections = true }, modifier = Modifier.testTag("manage-collections")) { Text("✿  Collections") }
+                                TextButton(onClick = { showStorage = true }, modifier = Modifier.testTag("manage-storage")) { Text("Storage") }
                             }
                             if (importing) {
                                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
@@ -262,6 +273,7 @@ class MainActivity : ComponentActivity() {
                         } })
                 }
                 if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook) { showCollections = false; collectionBook = null }
+                if (showStorage) StorageOverviewDialog(storageSnapshot, storageLoading) { showStorage = false }
                 editing?.let { book ->
                     var title by remember(book.id) { mutableStateOf(book.title) }
                     var author by remember(book.id) { mutableStateOf(book.author) }

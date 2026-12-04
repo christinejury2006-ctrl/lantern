@@ -596,7 +596,15 @@ private fun CrimsonHome(
     var showManageCollections by remember { mutableStateOf(false) }
     var renamingCollection by remember { mutableStateOf<CollectionEntity?>(null) }
     var renamedCollection by remember { mutableStateOf("") }
-    val bookRows = rows.filter { it.format !in setOf("MP3", "M4A", "M4B", "AAC", "FLAC", "OGG", "WAV") }
+    val bookRows = rows
+        .filter { it.format !in setOf("MP3", "M4A", "M4B", "AAC", "FLAC", "OGG", "WAV") }
+        .groupBy { it.workId }
+        .values
+        .map { editions ->
+            editions.firstOrNull { (it.readingProgress ?: 0f) > 0f }
+                ?: editions.firstOrNull { it.format in setOf("EPUB", "TXT") }
+                ?: editions.first()
+        }
     val featuredRow = bookRows.firstOrNull { (it.readingProgress ?: 0f) > 0f } ?: bookRows.firstOrNull()
     val visibleTextRows = bookRows.filter { row ->
         val query = shelfSearch.trim()
@@ -796,7 +804,13 @@ private fun CrimsonHome(
         }
     ) { padding ->
         if (selectedTab == 1) {
-            val audioRows = rows.filter { it.format in setOf("MP3", "M4A", "M4B", "AAC", "FLAC", "OGG", "WAV") }
+            val audioRows = rows
+                .filter { it.format in setOf("MP3", "M4A", "M4B", "AAC", "FLAC", "OGG", "WAV") }
+                .groupBy { it.workId }
+                .values
+                .map { editions ->
+                    editions.firstOrNull { (it.listeningProgress ?: 0f) > 0f } ?: editions.first()
+                }
             Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)) {
                 Spacer(Modifier.height(18.dp))
                 Text("THE LISTENING ROOM", color = Rose, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
@@ -991,7 +1005,7 @@ private fun CrimsonHome(
                     Card(colors = CardDefaults.cardColors(containerColor = Plum), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Your shelves are waiting.", color = Paper, fontSize = 21.sp, fontFamily = FontFamily.Serif)
-                            Text("Start with a TXT book. Crimson copies it into private app storage and keeps its catalogue record on this device.", color = Muted)
+                            Text("Import an EPUB, PDF, TXT or another supported book file. Crimson keeps the file and its catalogue record in private app storage.", color = Muted)
                             Button(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Import your first book") }
                         }
                     }

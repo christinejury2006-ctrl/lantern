@@ -71,6 +71,9 @@ class PdfJourneyTest {
                 compose.onNodeWithText("multipage").performClick()
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("3 / 4").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithContentDescription("PDF page 3").assertIsDisplayed()
+                inst.waitForIdleSync()
+                android.os.SystemClock.sleep(1500) // Allow the rendered page to reach the compositor.
                 inst.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment08f-pdf.png").close()
             }
         } finally {

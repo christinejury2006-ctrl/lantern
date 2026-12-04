@@ -52,6 +52,10 @@ class AudioJourneyTest {
                 compose.onNodeWithText("Listen").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("Pause").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("+15s").performClick()
+                compose.waitUntil(15000) { runBlocking { (dao.listeningPosition(file.id)?.positionMs ?: 0) >= 14000 } }
+                compose.onNodeWithText("−15s").performClick()
+                compose.waitUntil(15000) { runBlocking { (dao.listeningPosition(file.id)?.positionMs ?: Long.MAX_VALUE) < 5000 } }
+                compose.onNodeWithText("+15s").performClick()
                 compose.onNodeWithText("Speed 1.0×").performClick()
                 compose.waitUntil(15000) { runBlocking { dao.listeningPosition(file.id)?.let { it.positionMs >= 14000 && it.speed > 1f } == true } }
                 compose.onNodeWithText("Pause").performClick()

@@ -343,5 +343,3 @@ class GoogleDriveV3Gateway(
     }
 }
 
-/** Buffered stream wrapper kept separate to make upload chunk boundaries explicit. */
-private class FileInputStreamCompat(file: File) : java.io.BufferedInputStream(file.inputStream())

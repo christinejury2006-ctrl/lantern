@@ -91,28 +91,19 @@ interface LibraryDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAsset(asset: FileAssetEntity)
 
-    @Query("""
-        INSERT INTO reading_positions(id, editionId, locator, progress, updatedAt, revision)
-        VALUES(:id, :editionId, :locator, :progress, :updatedAt, :revision)
-        ON CONFLICT(editionId) DO UPDATE SET
-            locator = excluded.locator,
-            progress = excluded.progress,
-            updatedAt = excluded.updatedAt,
-            revision = MAX(reading_positions.revision + 1, excluded.revision),
-            id = reading_positions.id
-        WHERE excluded.updatedAt >= reading_positions.updatedAt
-    """)
-    suspend fun savePosition(
-        id: String,
-        editionId: String,
-        locator: String,
-        progress: Float,
-        updatedAt: Long,
-        revision: Long
-    )
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun replacePosition(position: ReadingPositionEntity)
 
     @Query("SELECT * FROM reading_positions WHERE editionId = :editionId LIMIT 1")
     suspend fun getPosition(editionId: String): ReadingPositionEntity?
+
+    @Transaction
+    suspend fun savePosition(position: ReadingPositionEntity) {
+        val current = getPosition(position.editionId)
+        if (current == null || position.updatedAt >= current.updatedAt) {
+            replacePosition(position.copy(id = position.editionId))
+        }
+    }
 
     @Transaction
     suspend fun insertImportedBook(work: WorkEntity, edition: EditionEntity, asset: FileAssetEntity) {

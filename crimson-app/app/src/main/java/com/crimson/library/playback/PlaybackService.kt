@@ -70,8 +70,10 @@ class PlaybackService : MediaSessionService() {
     private fun persistPosition(player: ExoPlayer) {
         val item = player.currentMediaItem ?: return
         val editionId = item.mediaId.takeIf { it.isNotBlank() } ?: return
+        // Snapshot ExoPlayer state on its application thread before switching to IO.
         val position = player.currentPosition.coerceAtLeast(0L)
         val duration = player.duration.takeIf { it >= 0L } ?: 0L
+        val speed = player.playbackParameters.speed
         val eventTime = System.currentTimeMillis()
         serviceScope.launch(Dispatchers.IO) {
             runCatching {
@@ -81,7 +83,7 @@ class PlaybackService : MediaSessionService() {
                         positionMs = position,
                         durationMs = duration,
                         updatedAt = eventTime,
-                        playbackSpeed = player.playbackParameters.speed
+                        playbackSpeed = speed
                     )
                 )
             }

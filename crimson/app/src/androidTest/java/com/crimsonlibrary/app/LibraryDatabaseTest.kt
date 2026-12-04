@@ -127,7 +127,7 @@ class LibraryDatabaseTest {
             raw.execSQL("INSERT INTO book_files VALUES ('f','b','TXT','b',3,'hash')")
             raw.version = 2
         } finally { raw.close() }
-        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7).build()
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8).build()
         try {
             val dao = migrated.library()
             assertEquals(12, dao.getBook("b")!!.position)
@@ -255,6 +255,42 @@ class LibraryDatabaseTest {
             assertEquals("hash", dao.fileByHash("hash")!!.sha256)
             assertTrue(dao.collections().first().isEmpty())
         } finally { db.close(); app.deleteDatabase(name) }
+    }
+
+
+    @Test fun archiveAndTrashPreserveFilesAndRestorePreviousShelfState() = runBlocking {
+        val dao = db.library()
+        dao.add(Book("book", "Book", "Author"), BookFile("file", "book", "EPUB", "book", 3, "hash"))
+        assertEquals(1, dao.saveEpubLocator("book", "saved-locator", 42, 1, 5))
+        dao.addBookmark(Bookmark("mark", "book", 42, "A saved place"))
+        assertEquals(1, dao.archiveBook("book", 100))
+        assertTrue(dao.shelf().first().isEmpty())
+        assertEquals(1, dao.archivedShelf().first().size)
+
+        assertEquals(1, dao.moveBookToTrash("book", 200))
+        assertTrue(dao.archivedShelf().first().isEmpty())
+        assertEquals(1, dao.trashShelf().first().size)
+        assertEquals("TRASHED", dao.getBook("book")!!.libraryState)
+
+        assertEquals(1, dao.restoreTrashedBook("book"))
+        assertEquals(1, dao.archivedShelf().first().size)
+        assertEquals("ARCHIVED", dao.getBook("book")!!.libraryState)
+        assertEquals(1, dao.restoreArchivedBook("book"))
+        assertEquals(1, dao.shelf().first().size)
+
+        assertEquals("saved-locator", dao.getBook("book")!!.epubLocator)
+        assertEquals("A saved place", dao.bookmarks("book").first().single().label)
+        assertEquals("hash", dao.fileById("file")!!.sha256)
+    }
+
+    @Test fun trashRestoreReturnsAnActiveBookToTheMainShelf() = runBlocking {
+        val dao = db.library()
+        dao.add(Book("active", "Active", "Author"), BookFile("file-active", "active", "TXT", "active", 1, "active-hash"))
+        assertEquals(1, dao.moveBookToTrash("active", 300))
+        assertEquals(1, dao.restoreTrashedBook("active"))
+        assertEquals(1, dao.shelf().first().size)
+        assertTrue(dao.archivedShelf().first().isEmpty())
+        assertTrue(dao.trashShelf().first().isEmpty())
     }
 
     @Test fun listeningProgressIsIndependentAndRevisionGuarded() = runBlocking {

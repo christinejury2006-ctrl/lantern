@@ -12,8 +12,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import java.security.MessageDigest
 
 @RunWith(AndroidJUnit4::class)
@@ -25,9 +23,7 @@ class PdfRestartTest {
         val db = LibraryDatabase.get(app)
         val book = runBlocking { db.library().shelf().first().first { it.title == "multipage" } }
         try {
-            val connectivity = app.getSystemService(ConnectivityManager::class.java)
-            val active = connectivity.activeNetwork
-            assertFalse("Device still has an internet-capable active network", active != null && connectivity.getNetworkCapabilities(active)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true)
+            assertNoInternetNetwork(app)
             assertFalse("Provider source must be unavailable", File(app.cacheDir, "multipage.pdf").exists())
             val original = File(app.filesDir, "originals/${book.relativePath}")
             assertTrue(original.isFile)

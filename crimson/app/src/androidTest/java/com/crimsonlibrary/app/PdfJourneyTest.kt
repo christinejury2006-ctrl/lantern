@@ -72,6 +72,7 @@ class PdfJourneyTest {
         val inst = InstrumentationRegistry.getInstrumentation()
         val app = inst.targetContext
         val dao = LibraryDatabase.get(app).library()
+        if (InstrumentationRegistry.getArguments().getString("retainPdfForRestart") == "true") assertNoInternetNetwork(app)
         val source = File(app.cacheDir, "multipage.pdf")
         createPdf(source, 4, "PDF TEST")
         val result = runBlocking { LocalImporter(app, dao).importFile(Uri.parse("content://com.crimsonlibrary.app.test.fixtures/multipage.pdf")) }

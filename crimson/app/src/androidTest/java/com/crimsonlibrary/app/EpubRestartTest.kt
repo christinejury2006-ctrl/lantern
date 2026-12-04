@@ -24,6 +24,7 @@ class EpubRestartTest {
         if (InstrumentationRegistry.getArguments().getString("verifyReaderAfterStop") != "true") return
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext
+        assertNoInternetNetwork(app)
         val db = LibraryDatabase.get(app)
         val book = runBlocking { db.library().shelf().first().first { it.title == "Reader Journey" } }
         val device = UiDevice.getInstance(instrumentation)

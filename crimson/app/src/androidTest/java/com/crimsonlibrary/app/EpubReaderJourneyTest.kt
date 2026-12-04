@@ -49,6 +49,7 @@ class EpubReaderJourneyTest {
     @Test fun opensNavigatesBookmarksAndRestoresImportedEpub() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext
+        if (InstrumentationRegistry.getArguments().getString("retainReaderForRestart") == "true") assertNoInternetNetwork(app)
         File(app.filesDir, "assignment08g-epub-anchor.json").delete()
         val device = androidx.test.uiautomator.UiDevice.getInstance(instrumentation)
         fun click(text: String) {

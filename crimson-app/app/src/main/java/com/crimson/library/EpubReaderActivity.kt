@@ -20,6 +20,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.readium.r2.navigator.epub.EpubNavigatorFactory
+import org.readium.r2.navigator.epub.EpubPreferences
+import org.readium.r2.navigator.preferences.Theme
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Link
@@ -36,6 +38,7 @@ import java.util.UUID
 
 @OptIn(ExperimentalReadiumApi::class)
 class EpubReaderActivity : FragmentActivity() {
+    private val readerSettings by lazy { getSharedPreferences("crimson-epub-reader", MODE_PRIVATE) }
     private val database by lazy {
         Room.databaseBuilder(applicationContext, LibraryDatabase::class.java, "crimson-library.db")
             .addMigrations(
@@ -58,15 +61,17 @@ class EpubReaderActivity : FragmentActivity() {
         super.onCreate(null)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xfff2e5cd.toInt())
+            setBackgroundColor(0xff27172a.toInt())
         }
         val toolbar = LinearLayout(this)
         fun action(label: String, click: () -> Unit) {
             toolbar.addView(Button(this).apply {
                 text = label
                 isAllCaps = false
-                textSize = 12f
+                textSize = 11f
                 minWidth = 0
+                setTextColor(0xff171323.toInt())
+                backgroundTintList = android.content.res.ColorStateList.valueOf(0xffd69aa8.toInt())
                 setOnClickListener { click() }
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }
@@ -74,12 +79,13 @@ class EpubReaderActivity : FragmentActivity() {
         action("Contents") { showContents() }
         action("Bookmark") { addBookmark() }
         action("Marks") { showBookmarks() }
+        action("Aa") { showSettings() }
         action("Previous") { navigator?.goBackward() }
         action("Next") { navigator?.goForward() }
         root.addView(toolbar)
         status = TextView(this).apply {
             text = "Opening your book…"
-            setTextColor(0xff392d2b.toInt())
+            setTextColor(0xfff2e5cd.toInt())
             setPadding(14, 6, 14, 6)
         }
         root.addView(status)
@@ -116,7 +122,8 @@ class EpubReaderActivity : FragmentActivity() {
                 }
                 publication = opened
                 val factory = EpubNavigatorFactory(opened).createFragmentFactory(
-                    initialLocator = initialLocator
+                    initialLocator = initialLocator,
+                    initialPreferences = readerPreferences()
                 )
                 supportFragmentManager.fragmentFactory = factory
                 supportFragmentManager.beginTransaction()
@@ -161,6 +168,35 @@ class EpubReaderActivity : FragmentActivity() {
         }
     }
 
+    private fun readerPreferences() = EpubPreferences(
+        scroll = true,
+        fontSize = readerSettings.getInt("fontSize", 20).coerceIn(14, 32) / 20.0,
+        lineHeight = readerSettings.getFloat("spacing", 1.55f).toDouble(),
+        pageMargins = readerSettings.getFloat("margins", 1.0f).toDouble(),
+        theme = when (readerSettings.getString("theme", "Sepia")) {
+            "Dark" -> Theme.DARK
+            "Light" -> Theme.LIGHT
+            else -> Theme.SEPIA
+        }
+    )
+
+    private fun showSettings() {
+        val options = arrayOf("Smaller text", "Larger text", "Light page", "Dark page", "Warm parchment", "Tighter line spacing", "Looser line spacing")
+        AlertDialog.Builder(this).setTitle("Reading appearance").setItems(options) { _, index ->
+            val edit = readerSettings.edit()
+            when (index) {
+                0 -> edit.putInt("fontSize", (readerSettings.getInt("fontSize", 20) - 2).coerceAtLeast(14))
+                1 -> edit.putInt("fontSize", (readerSettings.getInt("fontSize", 20) + 2).coerceAtMost(32))
+                2 -> edit.putString("theme", "Light")
+                3 -> edit.putString("theme", "Dark")
+                4 -> edit.putString("theme", "Sepia")
+                5 -> edit.putFloat("spacing", (readerSettings.getFloat("spacing", 1.55f) - 0.1f).coerceAtLeast(1.2f))
+                6 -> edit.putFloat("spacing", (readerSettings.getFloat("spacing", 1.55f) + 0.1f).coerceAtMost(2.0f))
+            }
+            edit.apply()
+            navigator?.submitPreferences(readerPreferences())
+        }.setNegativeButton("Close", null).show()
+    }
     private fun showContents() {
         val pub = publication ?: return
         val entries = mutableListOf<Pair<String, Link>>()

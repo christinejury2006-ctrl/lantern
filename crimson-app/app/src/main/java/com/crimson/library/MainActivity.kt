@@ -179,6 +179,7 @@ class MainActivity : ComponentActivity() {
                     val id = UUID.randomUUID().toString()
                     val directory = File(filesDir, "books").apply { mkdirs() }
                     val destination = File(directory, "$id.$extension")
+                    var extractedCover: File? = null
                     try {
                         val sourceDigest = MessageDigest.getInstance("SHA-256")
                         resolver.openInputStream(uri)?.use { input ->
@@ -201,10 +202,31 @@ class MainActivity : ComponentActivity() {
                         check(sourceHash == destinationHash) {
                             "The private copy did not pass its integrity check."
                         }
+                        val epub = if (format == "EPUB") EpubMetadataExtractor.extract(destination) else null
+                        if (epub?.coverBytes != null && epub.coverExtension != null) {
+                            val coverDirectory = File(filesDir, "covers").apply { mkdirs() }
+                            extractedCover = File(coverDirectory, "$id.${epub.coverExtension}")
+                            extractedCover!!.writeBytes(epub.coverBytes)
+                        }
                         val now = System.currentTimeMillis()
-                        val title = displayName.substringBeforeLast('.').ifBlank { "Untitled" }
-                        val work = WorkEntity(id, title, createdAt = now)
-                        val edition = EditionEntity(UUID.randomUUID().toString(), id, format, createdAt = now)
+                        val fallbackTitle = displayName.substringBeforeLast('.').ifBlank { "Untitled" }
+                        val title = epub?.title?.takeIf { it.isNotBlank() } ?: fallbackTitle
+                        val work = WorkEntity(
+                            id = id,
+                            title = title,
+                            description = epub?.description,
+                            createdAt = now,
+                            author = epub?.author,
+                            coverPath = extractedCover?.absolutePath
+                        )
+                        val edition = EditionEntity(
+                            id = UUID.randomUUID().toString(),
+                            workId = id,
+                            format = format,
+                            language = epub?.language,
+                            publisher = epub?.publisher,
+                            createdAt = now
+                        )
                         val asset = FileAssetEntity(
                             id = UUID.randomUUID().toString(),
                             editionId = edition.id,
@@ -218,6 +240,7 @@ class MainActivity : ComponentActivity() {
                         database.libraryDao().insertImportedBook(work, edition, asset)
                     } catch (error: Throwable) {
                         destination.delete()
+                        extractedCover?.delete()
                         throw error
                     }
                 }

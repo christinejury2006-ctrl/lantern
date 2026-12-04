@@ -11,12 +11,14 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
+import coil.compose.AsyncImage
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -146,6 +148,9 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, onDismiss: () -> Un
                         items(visible, key = { it.id }) { book ->
                             ElevatedCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(16.dp)) {
+                                    book.thumbnailUrl?.let { cover ->
+                                        AsyncImage(model = cover.replace("http://", "https://"), contentDescription = "Cover of " + book.title, modifier = Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Fit)
+                                    }
                                     Text(book.title, style = MaterialTheme.typography.titleMedium)
                                     Text(book.authors.joinToString().ifBlank { "Author not listed" }, style = MaterialTheme.typography.bodySmall)
                                     book.categories.firstOrNull()?.let { Text(it, style = MaterialTheme.typography.labelSmall) }

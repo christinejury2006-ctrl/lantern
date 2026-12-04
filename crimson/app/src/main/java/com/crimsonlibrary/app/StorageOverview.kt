@@ -69,7 +69,7 @@ private fun Long.asStorageSize(): String {
 fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: String?, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Storage used by Crimson") },
+        title = { Text("Storage used on this device") },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 when {
@@ -85,6 +85,9 @@ fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: S
                     else -> {
                         Text(snapshot.appFootprintBytes.asStorageSize(), style = MaterialTheme.typography.headlineMedium)
                         Text("Estimated Crimson-managed files, database and cache.", style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(10.dp))
+                        Text("Cloud backup: Not connected", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleSmall)
+                        Text("Your imported originals currently exist only in this app's private storage on this device. Storage Overview measures usage; it does not back up books or free device space.", style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(16.dp))
                         StorageLine("Imported originals", snapshot.originalsBytes, snapshot.originalCount.toString() + " files")
                         StorageLine("Book covers", snapshot.coversBytes, snapshot.coverCount.toString() + " files")

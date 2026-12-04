@@ -116,12 +116,21 @@ class ReadiumReaderActivity : FragmentActivity() {
                 }
                 status.text = "Reading"
                 nav.currentLocator.collectLatest { location ->
-                    // A text quote inside the first visible block preserves within-block position.
-                    // Fall back to Readium progression when no visible text can be captured.
+                    // WebView layout and Readium's visible-element query can briefly disagree.
+                    // Retry while the same locator is current; collectLatest cancels on navigation.
                     if (reflowInProgress) return@collectLatest
-                    val anchor = visibleTextLocator(nav, location)
-                        ?: if (nav.firstVisibleElementLocator() != null) location else return@collectLatest
+                    var anchor = visibleTextLocator(nav, location)
+                    var attempts = 0
+                    while (anchor == null && attempts++ < 8 && !reflowInProgress) {
+                        delay(200)
+                        anchor = visibleTextLocator(nav, location)
+                    }
                     if (reflowInProgress) return@collectLatest
+                    // Image-only content may have no text anchor. Do not present that fallback as exact.
+                    if (anchor == null) {
+                        if (nav.firstVisibleElementLocator() == null) return@collectLatest
+                        anchor = location
+                    }
                     lastAnchor = anchor
                     val percent = ((location.locations.totalProgression ?: 0.0) * 100).toInt().coerceIn(0, 100)
                     checkpoint(anchor, percent)
@@ -140,13 +149,14 @@ class ReadiumReaderActivity : FragmentActivity() {
         val revision = PositionClock.next(current.positionRevision)
         checkpointSequence = revision
         val json = anchor.toJSON().toString()
+        val approximate = anchor.text.highlight.isNullOrBlank()
         status.text = "$percent% · Saving…"
         readerCheckpointScope.launch {
             val result = runCatching { dao.saveEpubLocator(current.id, json, percent, System.currentTimeMillis(), revision) }
             withContext(Dispatchers.Main) {
                 if (!closing && checkpointSequence == revision) status.text = when {
                     result.isFailure -> "$percent% · Could not save position"
-                    result.getOrNull() == 1 -> "$percent% · Position saved"
+                    result.getOrNull() == 1 -> if (approximate) "$percent% · Approximate position saved" else "$percent% · Position saved"
                     else -> "$percent% · Newer position exists"
                 }
             }

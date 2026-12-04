@@ -112,7 +112,10 @@ class EpubReaderJourneyTest {
                 val bookmarkQuote = bookmarkLocator.getJSONObject("text").getString("highlight")
                 val bookmarkSelector = bookmarkLocator.getJSONObject("locations").getString("cssSelector")
                 assertTrue("Bookmark did not return to its passage", ReadiumTestProbe.waitForQuote(instrumentation, bookmarkQuote, bookmarkSelector))
-                compose.waitUntil(15000) { runBlocking { dao.getBook(book.id)?.epubLocator?.contains("two.xhtml") == true } }
+                compose.waitUntil(15000) {
+                    val raw = runBlocking { dao.getBook(book.id)?.epubLocator }
+                    raw != null && runCatching { org.json.JSONObject(raw).getJSONObject("locations").getString("cssSelector") == bookmarkSelector }.getOrDefault(false)
+                }
                 compose.waitUntil(15000) { device.hasObject(androidx.test.uiautomator.By.textContains("Position saved")) }
             }
             completed = true

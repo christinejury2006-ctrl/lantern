@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.Replay10
 import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -396,7 +397,21 @@ private fun CrimsonHome(
     var editTitle by remember { mutableStateOf("") }
     var editSubtitle by remember { mutableStateOf("") }
     var editDescription by remember { mutableStateOf("") }
+    var shelfSearch by remember { mutableStateOf("") }
+    var shelfFilter by remember { mutableStateOf("All") }
     val textRows = rows.filter { it.format == "TXT" }
+    val visibleTextRows = textRows.filter { row ->
+        val query = shelfSearch.trim()
+        val matchesSearch = query.isBlank() || row.title.contains(query, true) || row.subtitle.orEmpty().contains(query, true) || row.description.orEmpty().contains(query, true) || row.originalFilename.contains(query, true)
+        val progress = row.readingProgress ?: 0f
+        val matchesFilter = when (shelfFilter) {
+            "Reading" -> progress > 0f && progress < 1f
+            "Finished" -> progress >= 1f
+            "Not started" -> progress <= 0f
+            else -> true
+        }
+        matchesSearch && matchesFilter
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImport(uri)
     }
@@ -556,6 +571,22 @@ private fun CrimsonHome(
                     Text("${textRows.size} books", color = Muted, fontSize = 12.sp)
                 }
                 Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = shelfSearch,
+                    onValueChange = { shelfSearch = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("Search titles, descriptions, files...", color = Muted) },
+                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = "Search library", tint = Rose) },
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Paper, unfocusedTextColor = Paper, focusedBorderColor = Rose, unfocusedBorderColor = Wine, cursorColor = Rose)
+                )
+                Spacer(Modifier.height(10.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf("All", "Reading", "Finished", "Not started")) { filter ->
+                        FilterChip(selected = shelfFilter == filter, onClick = { shelfFilter = filter }, label = { Text(filter) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Wine, selectedLabelColor = Paper, labelColor = Muted))
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
                 if (textRows.isEmpty()) {
                     Card(colors = CardDefaults.cardColors(containerColor = Plum), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -564,9 +595,11 @@ private fun CrimsonHome(
                             Button(onClick = { picker.launch(arrayOf("text/plain")) }) { Text("Import your first book") }
                         }
                     }
+                } else if (visibleTextRows.isEmpty()) {
+                    Text(if (shelfSearch.isNotBlank()) "No books match that search." else "Nothing on this shelf yet.", color = Muted, modifier = Modifier.padding(vertical = 20.dp))
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(textRows, key = { it.assetId }) { row ->
+                        items(visibleTextRows, key = { it.assetId }) { row ->
                             Card(
                                 colors = CardDefaults.cardColors(containerColor = Plum),
                                 shape = RoundedCornerShape(18.dp),
@@ -581,6 +614,7 @@ private fun CrimsonHome(
                                         if (!row.subtitle.isNullOrBlank()) Text(row.subtitle, color = Rose, fontSize = 12.sp)
                                         Text("${row.format} · ${row.originalFilename}", color = Muted, fontSize = 12.sp)
                                         if (!row.description.isNullOrBlank()) Text(row.description, color = Muted, fontSize = 12.sp, maxLines = 2)
+                                        LinearProgressIndicator(progress = (row.readingProgress ?: 0f).coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth().padding(top = 7.dp), color = Rose, trackColor = Wine)
                                     }
                                     IconButton(onClick = {
                                         editingRow = row

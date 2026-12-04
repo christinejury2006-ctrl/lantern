@@ -4,6 +4,10 @@ import android.content.ComponentName
 import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -83,27 +87,42 @@ private fun clock(ms: Long): String { val seconds = ms / 1000; return if (second
 fun AudioNowPlaying(client: AudioClient, expanded: Boolean, onExpand: () -> Unit, onClose: () -> Unit) {
     if (client.title == null && client.error == null) return
     if (expanded) {
-        AlertDialog(onDismissRequest = onClose, containerColor = Color(0xFF281C2D), title = { Text(client.title ?: "Audiobook", fontFamily = FontFamily.Serif) },
-            text = { Column {
-                val cover by produceState<android.graphics.Bitmap?>(null, client.artworkPath) {
-                    value = withContext(Dispatchers.IO) { client.artworkPath?.let { path -> android.graphics.BitmapFactory.decodeFile(path) } }
+        Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize(), color = Color(0xFF1A1221)) {
+                Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                        TextButton(onClick = onClose) { Text("← Library", color = Color(0xFFE1A0AA)) }
+                    }
+                    Spacer(Modifier.weight(0.4f))
+                    val cover by produceState<android.graphics.Bitmap?>(null, client.artworkPath) {
+                        value = withContext(Dispatchers.IO) { client.artworkPath?.let { path -> android.graphics.BitmapFactory.decodeFile(path) } }
+                    }
+                    Box(Modifier.size(width = 220.dp, height = 250.dp).background(Color(0xFF512C42), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                        val image = cover
+                        if (image != null) Image(image.asImageBitmap(), contentDescription = "Audiobook cover", modifier = Modifier.fillMaxSize())
+                        else Text("✿", color = Color(0xFFE1A0AA), style = MaterialTheme.typography.displayMedium)
+                    }
+                    Spacer(Modifier.height(20.dp))
+                    Text("✿  NOW LISTENING", color = Color(0xFFE1A0AA), style = MaterialTheme.typography.labelSmall)
+                    Text(client.title ?: "Audiobook", fontFamily = FontFamily.Serif, style = MaterialTheme.typography.headlineSmall, maxLines = 2)
+                    client.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    Spacer(Modifier.height(20.dp))
+                    var dragging by remember { mutableStateOf(false) }
+                    var seekValue by remember { mutableFloatStateOf(0f) }
+                    Slider(value = if (dragging) seekValue else client.position.toFloat().coerceAtMost(client.duration.toFloat().coerceAtLeast(1f)),
+                        onValueChange = { dragging = true; seekValue = it }, onValueChangeFinished = { client.seek(seekValue.toLong()); dragging = false },
+                        valueRange = 0f..client.duration.toFloat().coerceAtLeast(1f), enabled = client.duration > 0)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(clock(client.position), Modifier.testTag("audio-position")); Text(clock(client.duration)) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        TextButton(onClick = { client.seek(client.position - 15_000) }) { Text("−15s") }
+                        Button(onClick = client::toggle) { Text(if (client.playing) "Pause" else "Play") }
+                        TextButton(onClick = { client.seek(client.position + 15_000) }) { Text("+15s") }
+                    }
+                    TextButton(onClick = client::cycleSpeed) { Text("Speed ${client.speed}×") }
+                    Spacer(Modifier.weight(0.6f))
                 }
-                cover?.let { Image(it.asImageBitmap(), contentDescription = "Audiobook cover", modifier = Modifier.height(150.dp).fillMaxWidth()) }
-                Text("✿  NOW LISTENING", color = Color(0xFFE1A0AA), style = MaterialTheme.typography.labelSmall)
-                client.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                var dragging by remember { mutableStateOf(false) }
-                var seekValue by remember { mutableFloatStateOf(0f) }
-                Slider(value = if (dragging) seekValue else client.position.toFloat().coerceAtMost(client.duration.toFloat().coerceAtLeast(1f)),
-                    onValueChange = { dragging = true; seekValue = it }, onValueChangeFinished = { client.seek(seekValue.toLong()); dragging = false },
-                    valueRange = 0f..client.duration.toFloat().coerceAtLeast(1f), enabled = client.duration > 0)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(clock(client.position), Modifier.testTag("audio-position")); Text(clock(client.duration)) }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    TextButton(onClick = { client.seek(client.position - 15_000) }) { Text("−15s") }
-                    Button(onClick = client::toggle) { Text(if (client.playing) "Pause" else "Play") }
-                    TextButton(onClick = { client.seek(client.position + 15_000) }) { Text("+15s") }
-                }
-                TextButton(onClick = client::cycleSpeed) { Text("Speed ${client.speed}×") }
-            } }, confirmButton = { TextButton(onClick = onClose) { Text("Library") } })
+            }
+        }
     } else {
         Surface(color = Color(0xFF512C42), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {

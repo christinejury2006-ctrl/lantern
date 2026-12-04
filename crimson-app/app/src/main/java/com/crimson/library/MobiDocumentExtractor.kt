@@ -75,12 +75,12 @@ object MobiDocumentExtractor {
     }
 
     private fun extractStructuredText(book: MobiBook): String {
-        val sections = when (book) {
-            is KF8Book -> book.sections
-            is KF6Book -> book.sections
-            else -> emptyList()
+        val sectionCount = when (book) {
+            is KF8Book -> book.sections.size
+            is KF6Book -> book.sections.size
+            else -> 0
         }
-        if (sections.isEmpty()) {
+        if (sectionCount == 0) {
             val output = ByteArrayOutputStream()
             val input = book.getTextRecordInputStream()
             val buffer = ByteArray(32 * 1024)
@@ -94,16 +94,16 @@ object MobiDocumentExtractor {
             }
             return String(output.toByteArray(), book.charset)
         }
-        require(sections.size <= 20_000) { "This Kindle book contains too many sections." }
+        require(sectionCount <= 20_000) { "This Kindle book contains too many sections." }
         return buildString {
-            for (section in sections) {
+            repeat(sectionCount) { index ->
                 val fragment = when (book) {
-                    is KF8Book -> book.getSectionText(section)
-                    is KF6Book -> book.getSectionText(section)
+                    is KF8Book -> book.getSectionText(book.sections[index])
+                    is KF6Book -> book.getSectionText(book.sections[index])
                     else -> ""
                 }
                 if (fragment.isNotBlank()) {
-                    require((length + fragment.length).toLong() <= MAX_TEXT_BYTES) {
+                    require(length.toLong() + fragment.length <= MAX_TEXT_BYTES) {
                         "This Kindle book expands beyond Crimson's safe reading limit."
                     }
                     append(fragment).append('\\n')

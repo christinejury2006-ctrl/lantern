@@ -2,6 +2,8 @@ package com.crimson.library.data
 
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Entity(tableName = "works", indices = [Index("title")])
 data class WorkEntity(
@@ -69,6 +71,18 @@ data class BookmarkEntity(
     val createdAt: Long
 )
 
+@Entity(
+    tableName = "listening_positions",
+    foreignKeys = [ForeignKey(entity = EditionEntity::class, parentColumns = ["id"], childColumns = ["editionId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index(value = ["editionId"], unique = true)]
+)
+data class ListeningPositionEntity(
+    @PrimaryKey val editionId: String,
+    val positionMs: Long,
+    val durationMs: Long,
+    val updatedAt: Long
+)
+
 data class LibraryRow(
     val workId: String,
     val title: String,
@@ -127,6 +141,21 @@ interface LibraryDao {
         }
     }
 
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun replaceListeningPosition(position: ListeningPositionEntity)
+
+    @Query("SELECT * FROM listening_positions WHERE editionId = :editionId LIMIT 1")
+    suspend fun getListeningPosition(editionId: String): ListeningPositionEntity?
+
+    @Transaction
+    suspend fun saveListeningPosition(position: ListeningPositionEntity) {
+        val current = getListeningPosition(position.editionId)
+        if (current == null || position.updatedAt >= current.updatedAt) {
+            replaceListeningPosition(position)
+        }
+    }
+
     @Transaction
     suspend fun insertImportedBook(work: WorkEntity, edition: EditionEntity, asset: FileAssetEntity) {
         insertWork(work)
@@ -136,10 +165,27 @@ interface LibraryDao {
 }
 
 @Database(
-    entities = [WorkEntity::class, EditionEntity::class, FileAssetEntity::class, ReadingPositionEntity::class, BookmarkEntity::class],
-    version = 1,
+    entities = [WorkEntity::class, EditionEntity::class, FileAssetEntity::class, ReadingPositionEntity::class, BookmarkEntity::class, ListeningPositionEntity::class],
+    version = 2,
     exportSchema = true
 )
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun libraryDao(): LibraryDao
+
+    companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS listening_positions (
+                        editionId TEXT NOT NULL PRIMARY KEY,
+                        positionMs INTEGER NOT NULL,
+                        durationMs INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL,
+                        FOREIGN KEY(editionId) REFERENCES editions(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_listening_positions_editionId ON listening_positions(editionId)")
+            }
+        }
+    }
 }

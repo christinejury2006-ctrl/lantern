@@ -469,6 +469,15 @@ class MainActivity : ComponentActivity() {
             )
             return
         }
+        if (row.format == "DOCX") {
+            startActivity(
+                Intent(this, DocxReaderActivity::class.java)
+                    .putExtra(DocxReaderActivity.EXTRA_EDITION_ID, row.editionId)
+                    .putExtra(DocxReaderActivity.EXTRA_FILE_PATH, row.internalPath)
+                    .putExtra(DocxReaderActivity.EXTRA_TITLE, row.title)
+            )
+            return
+        }
         if (row.format != "TXT") {
             android.widget.Toast.makeText(this, "This format does not have a reader yet.", android.widget.Toast.LENGTH_SHORT).show()
             return

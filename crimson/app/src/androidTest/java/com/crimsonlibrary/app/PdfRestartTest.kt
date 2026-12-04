@@ -12,6 +12,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import java.security.MessageDigest
 
 @RunWith(AndroidJUnit4::class)
 class PdfRestartTest {
@@ -22,9 +25,14 @@ class PdfRestartTest {
         val db = LibraryDatabase.get(app)
         val book = runBlocking { db.library().shelf().first().first { it.title == "multipage" } }
         try {
+            val connectivity = app.getSystemService(ConnectivityManager::class.java)
+            val active = connectivity.activeNetwork
+            assertFalse("Device still has an internet-capable active network", active != null && connectivity.getNetworkCapabilities(active)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true)
             assertFalse("Provider source must be unavailable", File(app.cacheDir, "multipage.pdf").exists())
             val original = File(app.filesDir, "originals/${book.relativePath}")
             assertTrue(original.isFile)
+            val hash = MessageDigest.getInstance("SHA-256").digest(original.readBytes()).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            assertEquals("App-owned original changed", book.sha256, hash)
             assertEquals(2, book.position)
             assertEquals(75, book.progressPercent)
             assertEquals(2, runBlocking { db.library().bookmarks(book.id).first().single().position })

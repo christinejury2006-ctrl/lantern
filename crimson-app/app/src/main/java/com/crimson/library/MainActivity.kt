@@ -940,7 +940,7 @@ private fun CrimsonHome(
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                if (textRows.isEmpty()) {
+                if (bookRows.isEmpty()) {
                     Card(colors = CardDefaults.cardColors(containerColor = Plum), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Your shelves are waiting.", color = Paper, fontSize = 21.sp, fontFamily = FontFamily.Serif)

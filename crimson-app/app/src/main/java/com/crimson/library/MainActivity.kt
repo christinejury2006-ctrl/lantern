@@ -759,6 +759,8 @@ private fun CrimsonHome(
                                         editTitle = row.title
                                         editSubtitle = row.subtitle.orEmpty()
                                         editDescription = row.description.orEmpty()
+                                        editAuthor = row.author.orEmpty()
+                                        editPublisher = row.publisher.orEmpty()
                                     }) { Icon(Icons.Outlined.Edit, contentDescription = "Edit book details", tint = Rose) }
                                     Text("OPEN", color = Rose, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }

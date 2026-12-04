@@ -283,19 +283,23 @@ class MainActivity : ComponentActivity() {
                             if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                             audioClient.open(book); audioExpanded = true
                         } else reading = book }, enabled = book.id !in damaged) { Text(if (book.id in damaged) "File unavailable" else if (book.format == "AUDIO") "Listen" else "Read") } },
-                        dismissButton = { Row {
-                            TextButton(onClick = { selected = null; collectionBook = book; showCollections = true }) { Text("Collections") }
-                            TextButton(onClick = { selected = null; editing = book }) { Text("Edit details") }
-                            if (shelfView == "Library") {
-                                TextButton(onClick = { lifecycleConfirmation = book to "ARCHIVE"; selected = null }) { Text("Archive") }
-                                TextButton(onClick = { lifecycleConfirmation = book to "TRASH"; selected = null }) { Text("Move to Trash") }
-                            } else if (shelfView == "Archive") {
-                                TextButton(onClick = { lifecycleConfirmation = book to "RESTORE_ARCHIVE"; selected = null }) { Text("Restore") }
-                                TextButton(onClick = { lifecycleConfirmation = book to "TRASH"; selected = null }) { Text("Move to Trash") }
-                            } else {
-                                TextButton(onClick = { lifecycleConfirmation = book to "RESTORE_TRASH"; selected = null }) { Text("Restore") }
+                        dismissButton = { Column {
+                            Row(horizontalArrangement = Arrangement.End) {
+                                if (shelfView == "Library") {
+                                    TextButton(onClick = { lifecycleConfirmation = book to "ARCHIVE"; selected = null }) { Text("Archive") }
+                                    TextButton(onClick = { lifecycleConfirmation = book to "TRASH"; selected = null }) { Text("Move to Trash") }
+                                } else if (shelfView == "Archive") {
+                                    TextButton(onClick = { lifecycleConfirmation = book to "RESTORE_ARCHIVE"; selected = null }) { Text("Restore") }
+                                    TextButton(onClick = { lifecycleConfirmation = book to "TRASH"; selected = null }) { Text("Move to Trash") }
+                                } else {
+                                    TextButton(onClick = { lifecycleConfirmation = book to "RESTORE_TRASH"; selected = null }) { Text("Restore") }
+                                }
                             }
-                            TextButton(onClick = { selected = null }) { Text("Close") }
+                            Row(horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = { selected = null; collectionBook = book; showCollections = true }) { Text("Collections") }
+                                TextButton(onClick = { selected = null; editing = book }) { Text("Edit details") }
+                                TextButton(onClick = { selected = null }) { Text("Close") }
+                            }
                         } })
                 }
                 if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook) { showCollections = false; collectionBook = null }

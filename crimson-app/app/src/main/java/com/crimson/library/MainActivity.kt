@@ -867,6 +867,16 @@ private fun TextReaderScreen(
     val lines = remember(content) { content.split('\n') }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    var fontSize by remember { mutableFloatStateOf(18f) }
+    var lineHeight by remember { mutableFloatStateOf(29f) }
+    var warmPage by remember { mutableStateOf(true) }
+    var showChapters by remember { mutableStateOf(false) }
+    var showNavigate by remember { mutableStateOf(false) }
+    var showAppearance by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var showBookmarks by remember { mutableStateOf(false) }
+    var navigateLine by remember { mutableFloatStateOf(initialLine.toFloat()) }
+    val chapterStops = remember(lines) { lines.mapIndexedNotNull { index, line -> if (Regex("(?i)^(CHAPTER|PROLOGUE|EPILOGUE|PART)\\\\b.*$").matches(line.trim())) index to line.trim() else null } }
     LaunchedEffect(initialLine, initialOffset, lines.size) {
         val safeLine = initialLine.coerceIn(0, (lines.size - 1).coerceAtLeast(0))
         listState.scrollToItem(safeLine, initialOffset.coerceAtLeast(0))
@@ -878,7 +888,13 @@ private fun TextReaderScreen(
                 onProgress(line, offset, progress.coerceIn(0f, 1f))
             }
     }
-    Column(Modifier.fillMaxSize().background(Color(0xFFF4EBDD)).padding(horizontal = 22.dp)) {
+    if (showChapters) AlertDialog(onDismissRequest = { showChapters = false }, containerColor = Plum, title = { Text("Chapters", color = Paper, fontFamily = FontFamily.Serif) }, text = { if (chapterStops.isEmpty()) Text("No chapter headings were detected in this text file.", color = Muted) else Column { chapterStops.forEach { (line, label) -> Text(label, color = Paper, modifier = Modifier.fillMaxWidth().clickable { scope.launch { listState.animateScrollToItem(line) }; showChapters = false }.padding(vertical = 9.dp)) } } }, confirmButton = { TextButton(onClick = { showChapters = false }) { Text("Close", color = Rose) } })
+    if (showNavigate) AlertDialog(onDismissRequest = { showNavigate = false }, containerColor = Plum, title = { Text("Navigate", color = Paper, fontFamily = FontFamily.Serif) }, text = { Column { Text("Line ${navigateLine.toInt() + 1} of ${lines.size}", color = Paper); Slider(value = navigateLine.coerceIn(0f, (lines.size - 1).coerceAtLeast(0).toFloat()), onValueChange = { navigateLine = it }, valueRange = 0f..(lines.size - 1).coerceAtLeast(0).toFloat(), colors = SliderDefaults.colors(thumbColor = Rose, activeTrackColor = Rose)) } }, confirmButton = { TextButton(onClick = { scope.launch { listState.animateScrollToItem(navigateLine.toInt().coerceIn(0, lines.lastIndex.coerceAtLeast(0))) }; showNavigate = false }) { Text("Go", color = Rose) } }, dismissButton = { TextButton(onClick = { showNavigate = false }) { Text("Cancel", color = Muted) } })
+    if (showAppearance) AlertDialog(onDismissRequest = { showAppearance = false }, containerColor = Plum, title = { Text("Appearance", color = Paper, fontFamily = FontFamily.Serif) }, text = { Column { Text("Text size · ${fontSize.toInt()} sp", color = Paper); Slider(value = fontSize, onValueChange = { fontSize = it }, valueRange = 14f..28f, colors = SliderDefaults.colors(thumbColor = Rose, activeTrackColor = Rose)); Row(verticalAlignment = Alignment.CenterVertically) { Text("Warm parchment", color = Paper, modifier = Modifier.weight(1f)); Switch(checked = warmPage, onCheckedChange = { warmPage = it }, colors = SwitchDefaults.colors(checkedThumbColor = Paper, checkedTrackColor = Rose)) } } }, confirmButton = { TextButton(onClick = { showAppearance = false }) { Text("Done", color = Rose) } })
+    if (showSettings) AlertDialog(onDismissRequest = { showSettings = false }, containerColor = Plum, title = { Text("Reader settings", color = Paper, fontFamily = FontFamily.Serif) }, text = { Column { Text("Line spacing · ${lineHeight.toInt()} dp", color = Paper); Slider(value = lineHeight, onValueChange = { lineHeight = it }, valueRange = 23f..40f, colors = SliderDefaults.colors(thumbColor = Rose, activeTrackColor = Rose)); Text("Your reading position and bookmarks are saved to this book.", color = Muted, fontSize = 12.sp) } }, confirmButton = { TextButton(onClick = { showSettings = false }) { Text("Done", color = Rose) } })
+    if (showBookmarks) AlertDialog(onDismissRequest = { showBookmarks = false }, containerColor = Plum, title = { Text("Bookmarks", color = Paper, fontFamily = FontFamily.Serif) }, text = { if (bookmarks.isEmpty()) Text("No bookmarks saved yet.", color = Muted) else Column { bookmarks.forEach { bookmark -> Text(bookmark.label, color = Paper, modifier = Modifier.fillMaxWidth().clickable { val line = bookmark.locator.substringBefore(':').toIntOrNull() ?: 0; val offset = bookmark.locator.substringAfter(':').toIntOrNull() ?: 0; scope.launch { listState.animateScrollToItem(line, offset) }; showBookmarks = false }.padding(vertical = 9.dp)) } } }, confirmButton = { TextButton(onClick = { showBookmarks = false }) { Text("Close", color = Rose) } })
+    val pageColor = if (warmPage) Color(0xFFF4EBDD) else Color(0xFFF8F5EF)
+    Column(Modifier.fillMaxSize().background(pageColor).padding(horizontal = 22.dp)) {
         Spacer(Modifier.height(16.dp))
         Text("‹  LIBRARY", color = Wine, fontWeight = FontWeight.Bold, modifier = Modifier.clickable {
             val line = listState.firstVisibleItemIndex
@@ -920,17 +936,19 @@ private fun TextReaderScreen(
             trackColor = Color(0xFFE1D3C8)
         )
         Spacer(Modifier.height(18.dp))
-        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-            itemsIndexed(lines) { _, line ->
-                Text(
-                    text = line.ifEmpty { " " },
-                    color = Color(0xFF342C29),
-                    fontFamily = FontFamily.Serif,
-                    fontSize = 18.sp,
-                    lineHeight = 29.sp,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp)
-                )
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Canvas(Modifier.fillMaxSize()) {
+                val edge = 8.dp.toPx(); val border = Color(0xFFB86A7C).copy(alpha = .38f)
+                drawLine(border, Offset(edge, 0f), Offset(edge, size.height), 1.dp.toPx())
+                drawLine(border, Offset(size.width - edge, 0f), Offset(size.width - edge, size.height), 1.dp.toPx())
+                listOf(Offset(edge + 7.dp.toPx(), 10.dp.toPx()), Offset(size.width - edge - 7.dp.toPx(), 10.dp.toPx()), Offset(edge + 7.dp.toPx(), size.height - 10.dp.toPx()), Offset(size.width - edge - 7.dp.toPx(), size.height - 10.dp.toPx())).forEach { point -> drawCircle(Color(0xFFB86A7C).copy(alpha = .48f), 3.dp.toPx(), point); drawCircle(Color(0xFFD79AA5).copy(alpha = .65f), 1.2.dp.toPx(), Offset(point.x + 4.dp.toPx(), point.y + 3.dp.toPx())) }
             }
+            LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+                itemsIndexed(lines) { _, line -> Text(text = line.ifEmpty { " " }, color = Color(0xFF342C29), fontFamily = FontFamily.Serif, fontSize = fontSize.sp, lineHeight = lineHeight.sp, modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp)) }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            listOf("Chapters", "Navigate", "Appearance", "Settings", "Bookmarks").forEach { label -> Text(label.uppercase(), color = Wine, fontSize = 8.sp, letterSpacing = .4.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { when (label) { "Chapters" -> showChapters = true; "Navigate" -> { navigateLine = listState.firstVisibleItemIndex.toFloat(); showNavigate = true }; "Appearance" -> showAppearance = true; "Settings" -> showSettings = true; "Bookmarks" -> showBookmarks = true } }.padding(vertical = 8.dp)) }
         }
     }
 }

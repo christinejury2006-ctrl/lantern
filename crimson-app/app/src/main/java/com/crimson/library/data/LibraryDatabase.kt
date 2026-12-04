@@ -12,7 +12,8 @@ data class WorkEntity(
     val subtitle: String? = null,
     val description: String? = null,
     val createdAt: Long,
-    val author: String? = null
+    val author: String? = null,
+    val coverPath: String? = null
 )
 
 @Entity(
@@ -101,7 +102,8 @@ data class LibraryRow(
     val collectionIds: String?,
     val author: String?,
     val publisher: String?,
-    val listeningProgress: Float?
+    val listeningProgress: Float?,
+    val coverPath: String?
 )
 
 
@@ -132,7 +134,7 @@ interface LibraryDao {
     @Query("""
         SELECT works.id AS workId, works.title AS title,
                works.subtitle AS subtitle, works.description AS description,
-               works.author AS author, editions.publisher AS publisher,
+               works.author AS author, works.coverPath AS coverPath, editions.publisher AS publisher,
                editions.id AS editionId, editions.format AS format,
                file_assets.id AS assetId, file_assets.internalPath AS internalPath,
                file_assets.originalFilename AS originalFilename,
@@ -240,7 +242,7 @@ interface LibraryDao {
 
 @Database(
     entities = [WorkEntity::class, EditionEntity::class, FileAssetEntity::class, ReadingPositionEntity::class, BookmarkEntity::class, ListeningPositionEntity::class, CollectionEntity::class, CollectionBookEntity::class],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class LibraryDatabase : RoomDatabase() {
@@ -297,6 +299,11 @@ abstract class LibraryDatabase : RoomDatabase() {
         val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE listening_positions ADD COLUMN playbackSpeed REAL NOT NULL DEFAULT 1.0")
+            }
+        }
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE works ADD COLUMN coverPath TEXT")
             }
         }
     }

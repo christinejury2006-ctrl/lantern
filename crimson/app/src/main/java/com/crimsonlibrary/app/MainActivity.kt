@@ -398,7 +398,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook) { showCollections = false; collectionBook = null }
                 if (showDiscovery) GoogleBooksDiscoveryDialog(allBookTitles) { showDiscovery = false }
-                if (showStorage) StorageOverviewDialog(storageSnapshot, storageLoading, storageError, driveStatus, !driveAccessToken.isNullOrBlank(), requestDriveAuthorization) { showStorage = false }
+                if (showStorage) StorageOverviewDialog(storageSnapshot, storageLoading, storageError, driveStatus, !driveAccessToken.isNullOrBlank(), cloudCopies.filter { it.verified }.sumOf { it.sizeBytes }, requestDriveAuthorization) { showStorage = false }
                 lifecycleConfirmation?.let { (book, action) ->
                     val movingToTrash = action == "TRASH"
                     val heading = when (action) { "ARCHIVE" -> "Archive this book?"; "TRASH" -> "Move this book to Trash?"; else -> "Restore this book?" }

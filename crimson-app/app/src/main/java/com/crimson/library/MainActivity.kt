@@ -398,6 +398,9 @@ private fun CrimsonTheme(content: @Composable () -> Unit) {
 @Composable
 private fun CrimsonHome(
     rows: List<LibraryRow>,
+    collections: List<CollectionEntity>,
+    onCreateCollection: (String) -> Unit,
+    onAddToCollection: (LibraryRow, String) -> Unit,
     onEditMetadata: (LibraryRow, String, String?, String?) -> Unit,
     onImport: (Uri) -> Unit,
     onImportAudio: (Uri) -> Unit,
@@ -416,6 +419,9 @@ private fun CrimsonHome(
     var editDescription by remember { mutableStateOf("") }
     var shelfSearch by remember { mutableStateOf("") }
     var shelfFilter by remember { mutableStateOf("All") }
+    var collectionName by remember { mutableStateOf("") }
+    var showCreateCollection by remember { mutableStateOf(false) }
+    var assigningRow by remember { mutableStateOf<LibraryRow?>(null) }
     val textRows = rows.filter { it.format == "TXT" }
     val visibleTextRows = textRows.filter { row ->
         val query = shelfSearch.trim()

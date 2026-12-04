@@ -78,7 +78,7 @@ The user must be able to:
 
 Do not couple the catalogue or reader to one cloud vendor. Define a provider-neutral storage interface for listing, uploading, downloading/streaming, deleting remote objects, checking object metadata and verifying integrity. Provider credentials belong in secure platform storage; never store tokens in Room or logs.
 
-A first provider must be selected and approved before implementing its OAuth flow or provider-specific API. Do not reuse Lore's Firebase/Drive configuration or credentials. Provider selection must consider free-tier limits, user ownership, API reliability, file-size constraints, exportability and whether the service allows the intended personal-library use.
+**Google Drive is the approved first provider.** Implement it behind the provider-neutral contract, using a dedicated OAuth client/configuration for Crimson and the narrowest viable Drive scope. Do not reuse Lore's Firebase/Drive configuration or credentials. Use resumable uploads for large books and audiobooks, verify remote size and SHA-256 before marking an object available, and keep provider tokens out of Room and logs. Design the object metadata so a second provider can later be added for large files, secondary backup or migration without changing book identity or reader code. Evaluate the second provider separately for cost, free-tier limits, reliability, file-size constraints and exportability.
 
 ## Migration from today's local-only implementation
 

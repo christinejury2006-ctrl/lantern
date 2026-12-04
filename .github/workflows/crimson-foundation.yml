@@ -129,6 +129,8 @@ jobs:
           target: google_apis
           disable-animations: true
           script: |
+            adb root > /tmp/crimson-adb-root.log 2>&1 || { sed 's/^/::error::ADB root: /' /tmp/crimson-adb-root.log; exit 1; }
+            adb wait-for-device
             adb shell settings put global airplane_mode_on 1 > /tmp/crimson-airplane-setting.log 2>&1 || { sed 's/^/::error::Airplane setting: /' /tmp/crimson-airplane-setting.log; exit 1; }
             adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true > /tmp/crimson-airplane-broadcast.log 2>&1 || { sed 's/^/::error::Airplane broadcast: /' /tmp/crimson-airplane-broadcast.log; exit 1; }
             adb shell svc wifi disable

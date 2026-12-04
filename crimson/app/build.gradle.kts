@@ -35,10 +35,9 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test:runner:1.5.2")
-    // Isolated compatibility evaluation only; not included in the production APK.
-    androidTestImplementation("org.readium.kotlin-toolkit:readium-streamer:3.0.0")
-    androidTestImplementation("org.readium.kotlin-toolkit:readium-navigator:3.0.0")
-    androidTestImplementation("androidx.fragment:fragment-ktx:1.6.2")
+    implementation("org.readium.kotlin-toolkit:readium-streamer:3.0.0")
+    implementation("org.readium.kotlin-toolkit:readium-navigator:3.0.0")
+    implementation("androidx.fragment:fragment-ktx:1.6.2")
     androidTestImplementation(platform("androidx.compose:compose-bom:2023.10.01"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

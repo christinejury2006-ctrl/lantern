@@ -31,7 +31,7 @@ data class Book(
     @PrimaryKey val id: String, val title: String, val author: String,
     val description: String = "", val coverPath: String? = null,
     val status: String = "UNREAD", val position: Int = 0, val lastOpened: Long = 0, @androidx.room.ColumnInfo(defaultValue = "0") val positionRevision: Long = 0,
-    val importedAt: Long = System.currentTimeMillis(), @androidx.room.ColumnInfo(defaultValue = "0") val progressPercent: Int = 0, @androidx.room.ColumnInfo(defaultValue = "0") val epubScrollOffset: Int = 0
+    val importedAt: Long = System.currentTimeMillis(), @androidx.room.ColumnInfo(defaultValue = "0") val progressPercent: Int = 0, @androidx.room.ColumnInfo(defaultValue = "0") val epubScrollOffset: Int = 0, val epubLocator: String? = null
 )
 
 @Entity(tableName = "book_files", foreignKeys = [ForeignKey(entity = Book::class,
@@ -45,11 +45,11 @@ data class BookFile(
 @Entity(tableName = "bookmarks", foreignKeys = [ForeignKey(entity = Book::class,
     parentColumns = ["id"], childColumns = ["bookId"], onDelete = ForeignKey.CASCADE)],
     indices = [Index("bookId")])
-data class Bookmark(@PrimaryKey val id: String, val bookId: String, val position: Int, val label: String, val createdAt: Long = System.currentTimeMillis())
+data class Bookmark(@PrimaryKey val id: String, val bookId: String, val position: Int, val label: String, val createdAt: Long = System.currentTimeMillis(), val locator: String? = null)
 
 data class ShelfItem(val id: String, val title: String, val author: String, val description: String,
     val coverPath: String?, val status: String, val position: Int, val lastOpened: Long, val positionRevision: Long,
-    val importedAt: Long, val progressPercent: Int, val epubScrollOffset: Int, val format: String, val relativePath: String, val bytes: Long, val sha256: String)
+    val importedAt: Long, val progressPercent: Int, val epubScrollOffset: Int, val epubLocator: String?, val format: String, val relativePath: String, val bytes: Long, val sha256: String)
 
 @Dao
 abstract class LibraryDao {
@@ -75,11 +75,13 @@ abstract class LibraryDao {
     @Query("DELETE FROM bookmarks WHERE id = :id AND bookId = :bookId") abstract suspend fun removeBookmark(id: String, bookId: String): Int
     @Query("UPDATE books SET position = :position, progressPercent = :percent, epubScrollOffset = :scrollOffset, lastOpened = :opened, positionRevision = :revision, status = 'READING' WHERE id = :id AND positionRevision < :revision")
     abstract suspend fun saveEpubPosition(id: String, position: Int, percent: Int, scrollOffset: Int, opened: Long, revision: Long): Int
+    @Query("UPDATE books SET epubLocator = :locator, progressPercent = :percent, lastOpened = :opened, positionRevision = :revision, status = 'READING' WHERE id = :id AND positionRevision < :revision")
+    abstract suspend fun saveEpubLocator(id: String, locator: String, percent: Int, opened: Long, revision: Long): Int
     @Query("UPDATE books SET position = :position, lastOpened = :opened, positionRevision = :revision, status = 'READING' WHERE id = :id AND positionRevision < :revision")
     abstract suspend fun savePosition(id: String, position: Int, opened: Long, revision: Long): Int
 }
 
-@Database(entities = [Book::class, BookFile::class, Bookmark::class], version = 4, exportSchema = false)
+@Database(entities = [Book::class, BookFile::class, Bookmark::class], version = 5, exportSchema = false)
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
     companion object {
@@ -96,13 +98,19 @@ abstract class LibraryDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE books ADD COLUMN epubScrollOffset INTEGER NOT NULL DEFAULT 0")
             }
         }
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE books ADD COLUMN epubLocator TEXT")
+                db.execSQL("ALTER TABLE bookmarks ADD COLUMN locator TEXT")
+            }
+        }
         fun get(context: Context): LibraryDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, "crimson-library.db")
                 .addMigrations(object : Migration(1, 2) {
                     override fun migrate(db: SupportSQLiteDatabase) {
                         db.execSQL("ALTER TABLE books ADD COLUMN positionRevision INTEGER NOT NULL DEFAULT 0")
                     }
-                }, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
+                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { INSTANCE = it }
         }
     }
 }

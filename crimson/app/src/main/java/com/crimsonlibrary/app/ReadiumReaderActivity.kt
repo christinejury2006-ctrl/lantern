@@ -1,0 +1,205 @@
+package com.crimsonlibrary.app
+
+import android.os.Bundle
+import android.view.View
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.fragment.app.FragmentActivity
+import androidx.fragment.app.FragmentContainerView
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import org.readium.r2.navigator.epub.EpubNavigatorFactory
+import org.readium.r2.navigator.epub.EpubNavigatorFragment
+import org.readium.r2.navigator.epub.EpubPreferences
+import org.readium.r2.navigator.preferences.Theme
+import org.readium.r2.shared.ExperimentalReadiumApi
+import org.readium.r2.shared.publication.Link
+import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.publication.Publication
+import org.readium.r2.shared.util.asset.AssetRetriever
+import org.readium.r2.shared.util.getOrElse
+import org.readium.r2.shared.util.http.DefaultHttpClient
+import org.readium.r2.shared.util.toUrl
+import org.readium.r2.streamer.PublicationOpener
+import org.readium.r2.streamer.parser.epub.EpubParser
+import java.io.File
+import java.util.UUID
+
+// Checkpoints continue after the reader activity leaves; only a completed Room update is acknowledged.
+private val readerCheckpointScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+@OptIn(ExperimentalReadiumApi::class)
+class ReadiumReaderActivity : FragmentActivity() {
+    private val dao by lazy { LibraryDatabase.get(applicationContext).library() }
+    private val preferences by lazy { getSharedPreferences("epub-reader-settings", MODE_PRIVATE) }
+    private var publication: Publication? = null
+    private var navigator: EpubNavigatorFragment? = null
+    private var book: Book? = null
+    private lateinit var status: TextView
+    private var lastAnchor: Locator? = null
+    private var checkpointSequence = 0L
+    private var closing = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Fragment constructors require a live Publication. Reopen it from the durable book ID
+        // after process recreation instead of asking FragmentManager to restore a stale instance.
+        super.onCreate(null)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xfff5e9d1.toInt()) }
+        val toolbar = LinearLayout(this)
+        fun action(label: String, click: () -> Unit) {
+            toolbar.addView(Button(this).apply { text = label; setOnClickListener { click() } }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        action("Library") { finish() }
+        action("Contents") { showContents() }
+        action("Marks") { showBookmarks() }
+        action("Aa") { showSettings() }
+        root.addView(toolbar)
+        status = TextView(this).apply { text = "Opening EPUB…"; setTextColor(0xff392d2b.toInt()); setPadding(16, 4, 16, 4) }
+        root.addView(status)
+        val container = FragmentContainerView(this).apply { id = View.generateViewId(); contentDescription = "EPUB document" }
+        root.addView(container, LinearLayout.LayoutParams(-1, 0, 1f))
+        val footer = LinearLayout(this)
+        fun footerButton(label: String, click: () -> Unit) {
+            footer.addView(Button(this).apply { text = label; setOnClickListener { click() } }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        footerButton("Previous") { navigator?.goBackward() }
+        footerButton("Bookmark") { addBookmark() }
+        footerButton("Next") { navigator?.goForward() }
+        root.addView(footer)
+        setContentView(root)
+        val id = intent.getStringExtra("bookId") ?: run { finish(); return }
+        lifecycleScope.launch {
+            try {
+                val row = withContext(Dispatchers.IO) { dao.getBook(id) } ?: error("Book no longer exists")
+                val record = withContext(Dispatchers.IO) { dao.allFiles().firstOrNull { it.bookId == id && it.format == "EPUB" } } ?: error("EPUB file not found")
+                val file = File(filesDir, "originals/${record.relativePath}")
+                require(file.isFile) { "EPUB file is unavailable" }
+                val http = DefaultHttpClient()
+                val retriever = AssetRetriever(contentResolver, http)
+                val opened = withContext(Dispatchers.IO) {
+                    val asset = retriever.retrieve(file.toUrl()).getOrElse { error("Cannot open EPUB file: $it") }
+                    PublicationOpener(EpubParser()).open(asset, allowUserInteraction = false).getOrElse { error("Cannot parse EPUB: $it") }
+                }
+                publication = opened
+                require(opened.conformsTo(Publication.Profile.EPUB) && opened.readingOrder.isNotEmpty()) { "Unsupported EPUB" }
+                book = row
+                val saved = row.epubLocator?.let { parseLocator(it) }
+                val initial = saved ?: legacyLocator(opened, row.position)
+                lastAnchor = saved
+                val factory = EpubNavigatorFactory(opened).createFragmentFactory(initialLocator = initial, initialPreferences = readerPreferences())
+                supportFragmentManager.fragmentFactory = factory
+                supportFragmentManager.beginTransaction().add(container.id, EpubNavigatorFragment::class.java, null, "epub").commitNow()
+                val nav = supportFragmentManager.findFragmentByTag("epub") as EpubNavigatorFragment
+                navigator = nav
+                status.text = if (saved == null && row.position > 0) "Earlier location restored to chapter; section precision unavailable" else "Reading"
+                nav.currentLocator.collectLatest { location ->
+                    // Readium's currentLocator is resource progression; firstVisibleElementLocator
+                    // supplies the content CSS selector used as the authoritative anchor.
+                    val anchor = nav.firstVisibleElementLocator() ?: return@collectLatest
+                    lastAnchor = anchor
+                    val percent = ((location.locations.totalProgression ?: 0.0) * 100).toInt().coerceIn(0, 100)
+                    checkpoint(anchor, percent)
+                }
+            } catch (e: CancellationException) { throw e }
+              catch (e: Exception) { status.text = "Unable to open EPUB: ${e.message ?: "unknown error"}" }
+        }
+    }
+
+    private fun parseLocator(value: String): Locator? = runCatching { Locator.fromJSON(JSONObject(value)) }.getOrNull()
+    private fun legacyLocator(pub: Publication, oldPosition: Int): Locator? =
+        pub.readingOrder.getOrNull(oldPosition.coerceAtLeast(0) / 10000)?.let { pub.locatorFromLink(it) }
+
+    private fun checkpoint(anchor: Locator, percent: Int) {
+        val current = book ?: return
+        val revision = PositionClock.next(current.positionRevision)
+        checkpointSequence = revision
+        val json = anchor.toJSON().toString()
+        status.text = "$percent% · Saving…"
+        readerCheckpointScope.launch {
+            val result = runCatching { dao.saveEpubLocator(current.id, json, percent, System.currentTimeMillis(), revision) }
+            withContext(Dispatchers.Main) {
+                if (!closing && checkpointSequence == revision) status.text = when {
+                    result.isFailure -> "$percent% · Could not save position"
+                    result.getOrNull() == 1 -> "$percent% · Position saved"
+                    else -> "$percent% · Newer position exists"
+                }
+            }
+        }
+    }
+
+    private fun showContents() {
+        val pub = publication ?: return
+        val entries = mutableListOf<Pair<String, Link>>()
+        fun visit(links: List<Link>, depth: Int) { links.forEach { link -> entries += ("  ".repeat(depth) + (link.title ?: link.href.toString())) to link; visit(link.children, depth + 1) } }
+        visit(pub.tableOfContents.ifEmpty { pub.readingOrder }, 0)
+        AlertDialog.Builder(this).setTitle("Contents").setItems(entries.map { it.first }.toTypedArray()) { _, index -> navigator?.go(entries[index].second) }.setNegativeButton("Close", null).show()
+    }
+
+    private fun addBookmark() {
+        val nav = navigator ?: return
+        val current = book ?: return
+        lifecycleScope.launch {
+            val anchor = nav.firstVisibleElementLocator() ?: lastAnchor
+            if (anchor == null) { status.text = "Wait for the document to finish loading"; return@launch }
+            try {
+                withContext(Dispatchers.IO) { dao.addBookmark(Bookmark(UUID.randomUUID().toString(), current.id, 0, nav.currentLocator.value.title ?: "Bookmark", locator = anchor.toJSON().toString())) }
+                status.text = "Bookmark saved"
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { status.text = "Could not save bookmark" }
+        }
+    }
+
+    private fun showBookmarks() {
+        val current = book ?: return
+        val pub = publication ?: return
+        lifecycleScope.launch {
+            val marks = dao.bookmarks(current.id).first()
+            if (marks.isEmpty()) { AlertDialog.Builder(this@ReadiumReaderActivity).setMessage("No bookmarks yet.").setPositiveButton("Close", null).show(); return@launch }
+            AlertDialog.Builder(this@ReadiumReaderActivity).setTitle("Bookmarks").setItems(marks.map { it.label + if (it.locator == null) " (legacy chapter)" else "" }.toTypedArray()) { _, index ->
+                val mark = marks[index]
+                val target = mark.locator?.let(::parseLocator) ?: legacyLocator(pub, mark.position)
+                if (target != null) navigator?.go(target) else status.text = "Bookmark location unavailable"
+            }.setNegativeButton("Close", null).show()
+        }
+    }
+
+    private fun readerPreferences(): EpubPreferences = EpubPreferences(
+        scroll = true, fontSize = preferences.getInt("fontSize", 20).coerceIn(14, 32) / 20.0,
+        lineHeight = preferences.getFloat("spacing", 1.5f).toDouble(),
+        theme = when (preferences.getString("theme", "Sepia")) { "Dark" -> Theme.DARK; "Light" -> Theme.LIGHT; else -> Theme.SEPIA }
+    )
+    private fun showSettings() {
+        val labels = arrayOf("A−", "A+", "Light", "Dark", "Sepia")
+        AlertDialog.Builder(this).setTitle("Reading settings").setItems(labels) { _, which ->
+            val edit = preferences.edit()
+            when (which) {
+                0 -> edit.putInt("fontSize", (preferences.getInt("fontSize", 20) - 2).coerceAtLeast(14))
+                1 -> edit.putInt("fontSize", (preferences.getInt("fontSize", 20) + 2).coerceAtMost(32))
+                else -> edit.putString("theme", labels[which])
+            }
+            edit.apply()
+            val nav = navigator ?: return@setItems
+            lifecycleScope.launch {
+                val anchor = nav.firstVisibleElementLocator() ?: lastAnchor
+                nav.submitPreferences(readerPreferences())
+                if (anchor != null) nav.go(anchor)
+            }
+        }.setNegativeButton("Close", null).show()
+    }
+
+    override fun onDestroy() {
+        closing = true
+        super.onDestroy()
+        publication?.close()
+        publication = null
+    }
+}

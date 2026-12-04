@@ -26,3 +26,7 @@ Last updated: Assignment 08H. This is a working register, not an acceptance decl
 - PDF zoom is button-driven and scales a bounded raster; high magnification may be soft. Zoom/pan are not persisted, and pinch/tiling have not been implemented or proven.
 - DOCX is a bounded simplified text reader, tested with a generated fixture on API 29 only. Rich formatting, images, links, table layout, complex numbering, footnotes and tracked changes are not faithfully supported; save/restore is paragraph-level. Independently authored files, force-stop and reboot need testing. See `assignment-08j.md`.
 - This branch still has no grouped work/edition picker and its existing per-book position cannot be represented as independent progress for multiple editions of one work.
+
+### HTML bundle increment
+- ZIP bundle reader is tested with a generated HTML/CSS/PNG fixture on API 29; fonts, independently authored bundles, real-device behavior and actual process death during import are not proven. External content and scripts are blocked; other-document links are not supported. Position is approximate WebView pixel offset and can shift with layout.
+- There is no product UI for deleting books or their retained files; HTML bundle deletion integration is therefore not implemented. Reconstructible extraction caches are removed on normal reader close, but crash leftovers can remain until reopen or OS cache cleanup. See `html-bundle-increment.md`.

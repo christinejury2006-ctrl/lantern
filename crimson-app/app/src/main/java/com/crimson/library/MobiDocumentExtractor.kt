@@ -37,7 +37,7 @@ object MobiDocumentExtractor {
             require(markup.toByteArray(book.charset).size <= MAX_TEXT_BYTES) {
                 "This Kindle book expands beyond Crimson's safe reading limit."
             }
-            markup = markup.replace(Regex("(?is)</?(?:html|head|body)\\\\b[^>]*>"), "")
+            markup = markup.replace(Regex("(?is)</?(?:html|head|body)\\b[^>]*>"), "")
             require(markup.isNotBlank()) {
                 "Crimson could not extract readable text. This book may be DRM-protected or use an unsupported Kindle format."
             }

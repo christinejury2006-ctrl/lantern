@@ -55,9 +55,12 @@ class HtmlBundleJourneyTest {
                     compose.waitUntil(30000) { compose.onAllNodesWithTag("html-bundle-webview").fetchSemanticsNodes().isNotEmpty() }
                 }
                 open()
-                val deadline = SystemClock.uptimeMillis() + 30000; var good = false
+                val deadline = SystemClock.uptimeMillis() + 30000; var good = false; var snapshot = false; var diagnostic = ""
                 while (SystemClock.uptimeMillis() < deadline && !good) {
                     compose.waitForIdle()
+                    if (!snapshot && SystemClock.uptimeMillis() > deadline - 25000) {
+                        android.os.ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand("screencap -p /sdcard/html-debug.png")).use { it.readBytes() }; snapshot = true
+                    }
                     val image = inst.uiAutomation.takeScreenshot(); var green = 0; var red = 0
                     if (image != null) { for (y in 0 until image.height step 4) for (x in 0 until image.width step 4) {
                         val px = image.getPixel(x,y); if (kotlin.math.abs(Color.red(px)-23)<10 && kotlin.math.abs(Color.green(px)-145)<10 && kotlin.math.abs(Color.blue(px)-72)<10) green++
@@ -67,11 +70,10 @@ class HtmlBundleJourneyTest {
                 if (!good) {
                     scenario.onActivity { activity ->
                         val v = find(activity.window.decorView)
-                        println("HTMLDEBUG view=${v?.width}x${v?.height} shown=${v?.isShown} url=${v?.url} progress=${v?.progress} contentHeight=${v?.contentHeight} root=${activity.window.decorView.width}x${activity.window.decorView.height}")
+                        diagnostic = "view=${v?.width}x${v?.height} shown=${v?.isShown} url=${v?.url} progress=${v?.progress} contentHeight=${v?.contentHeight} root=${activity.window.decorView.width}x${activity.window.decorView.height}"
                     }
-                    android.os.ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand("screencap -p /sdcard/html-debug.png")).use { it.readBytes() }
                 }
-                assertTrue("CSS background and local image pixels must be visible", good)
+                assertTrue("CSS background and local image pixels must be visible: $diagnostic", good)
                 var web: WebView? = null; scenario.onActivity { web = find(it.window.decorView) }
                 assertNotNull(web)
                 SystemClock.sleep(800)

@@ -152,7 +152,7 @@ class LibraryDatabaseTest {
             raw.execSQL("INSERT INTO bookmarks VALUES ('m','b',10003,'Old mark',1)")
             raw.version = 4
         } finally { raw.close() }
-        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7).build()
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8).build()
         try {
             val dao = migrated.library()
             val old = dao.getBook("b")!!
@@ -245,7 +245,7 @@ class LibraryDatabaseTest {
             raw.execSQL("INSERT INTO bookmarks VALUES ('m','b',7,'Mark',1,'bookmark-locator')")
             raw.version = 5
         } finally { raw.close() }
-        val db = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7).build()
+        val db = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8).build()
         try {
             val dao = db.library(); val book = dao.getBook("b")!!
             assertEquals("Existing", book.title); assertEquals("covers/old.png", book.coverPath)
@@ -314,7 +314,7 @@ class LibraryDatabaseTest {
         } finally { first.close() }
         val raw = android.database.sqlite.SQLiteDatabase.openDatabase(app.getDatabasePath(name).path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE)
         try { raw.execSQL("DROP TABLE listening_positions"); raw.execSQL("DROP TABLE IF EXISTS room_master_table"); raw.version = 6 } finally { raw.close() }
-        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_6_7).build()
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8).build()
         try {
             assertEquals("old-passage", migrated.library().getBook("b")!!.epubLocator)
             assertEquals(45, migrated.library().getBook("b")!!.progressPercent)

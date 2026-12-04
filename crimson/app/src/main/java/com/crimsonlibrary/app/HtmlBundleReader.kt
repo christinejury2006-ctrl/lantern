@@ -39,7 +39,7 @@ private class BundleClient(private val root: File, private val entryUrl: String,
     }
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
         val uri = request.url
-        if (request.method != "GET" || uri.scheme != "file" || uri.authority != null) return denied()
+        if (request.method != "GET" || uri.scheme != "file" || !uri.authority.isNullOrEmpty()) return denied()
         val path = uri.path ?: return denied()
         val file = File(path)
         return try {

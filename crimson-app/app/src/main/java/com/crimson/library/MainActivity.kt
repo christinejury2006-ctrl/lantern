@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.Replay10
 import androidx.compose.material.icons.outlined.Forward10
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -81,6 +82,7 @@ class MainActivity : ComponentActivity() {
                 val rows by database.libraryDao().observeLibrary().collectAsState(initial = emptyList())
                 CrimsonHome(
                     rows = rows,
+                    onEditMetadata = ::editMetadata,
                     onImport = ::importTextFile,
                     onImportAudio = ::importAudioFile,
                     onOpen = ::openText,
@@ -92,6 +94,12 @@ class MainActivity : ComponentActivity() {
                     onSeekForward = { mediaController?.seekForward() }
                 )
             }
+        }
+    }
+
+    private fun editMetadata(row: LibraryRow, title: String, subtitle: String?, description: String?) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            database.libraryDao().updateWorkMetadata(row.workId, title.trim().ifBlank { row.title }, subtitle?.trim()?.ifBlank { null }, description?.trim()?.ifBlank { null })
         }
     }
 
@@ -335,6 +343,7 @@ class MainActivity : ComponentActivity() {
                                         val rows by database.libraryDao().observeLibrary().collectAsState(initial = emptyList())
                                         CrimsonHome(
                                             rows = rows,
+                                            onEditMetadata = ::editMetadata,
                                             onImport = ::importTextFile,
                                             onImportAudio = ::importAudioFile,
                                             onOpen = ::openText,
@@ -371,6 +380,7 @@ private fun CrimsonTheme(content: @Composable () -> Unit) {
 @Composable
 private fun CrimsonHome(
     rows: List<LibraryRow>,
+    onEditMetadata: (LibraryRow, String, String?, String?) -> Unit,
     onImport: (Uri) -> Unit,
     onImportAudio: (Uri) -> Unit,
     onOpen: (LibraryRow) -> Unit,
@@ -382,12 +392,37 @@ private fun CrimsonHome(
     onSeekForward: () -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
+    var editingRow by remember { mutableStateOf<LibraryRow?>(null) }
+    var editTitle by remember { mutableStateOf("") }
+    var editSubtitle by remember { mutableStateOf("") }
+    var editDescription by remember { mutableStateOf("") }
     val textRows = rows.filter { it.format == "TXT" }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImport(uri)
     }
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImportAudio(uri)
+    }
+    if (editingRow != null) {
+        AlertDialog(
+            onDismissRequest = { editingRow = null },
+            containerColor = Plum,
+            title = { Text("Edit book details", color = Paper, fontFamily = FontFamily.Serif) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = editTitle, onValueChange = { editTitle = it }, label = { Text("Title") }, singleLine = true)
+                    OutlinedTextField(value = editSubtitle, onValueChange = { editSubtitle = it }, label = { Text("Subtitle (optional)") }, singleLine = true)
+                    OutlinedTextField(value = editDescription, onValueChange = { editDescription = it }, label = { Text("Description (optional)") }, minLines = 3)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    editingRow?.let { onEditMetadata(it, editTitle, editSubtitle, editDescription) }
+                    editingRow = null
+                }) { Text("Save", color = Rose) }
+            },
+            dismissButton = { TextButton(onClick = { editingRow = null }) { Text("Cancel", color = Muted) } }
+        )
     }
     Scaffold(
         containerColor = Ink,
@@ -484,8 +519,15 @@ private fun CrimsonHome(
                                     Icon(Icons.Outlined.Headphones, contentDescription = null, tint = Rose)
                                     Column(Modifier.padding(start = 14.dp).weight(1f)) {
                                         Text(row.title, color = Paper, fontWeight = FontWeight.SemiBold)
+                                        if (!row.subtitle.isNullOrBlank()) Text(row.subtitle, color = Rose, fontSize = 12.sp)
                                         Text(row.format + " · " + row.originalFilename, color = Muted, fontSize = 12.sp)
                                     }
+                                    IconButton(onClick = {
+                                        editingRow = row
+                                        editTitle = row.title
+                                        editSubtitle = row.subtitle.orEmpty()
+                                        editDescription = row.description.orEmpty()
+                                    }) { Icon(Icons.Outlined.Edit, contentDescription = "Edit audiobook details", tint = Rose) }
                                     Text("PLAY", color = Rose, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
@@ -536,8 +578,16 @@ private fun CrimsonHome(
                                     }
                                     Column(Modifier.padding(start = 14.dp).weight(1f)) {
                                         Text(row.title, color = Paper, fontWeight = FontWeight.SemiBold)
+                                        if (!row.subtitle.isNullOrBlank()) Text(row.subtitle, color = Rose, fontSize = 12.sp)
                                         Text("${row.format} · ${row.originalFilename}", color = Muted, fontSize = 12.sp)
+                                        if (!row.description.isNullOrBlank()) Text(row.description, color = Muted, fontSize = 12.sp, maxLines = 2)
                                     }
+                                    IconButton(onClick = {
+                                        editingRow = row
+                                        editTitle = row.title
+                                        editSubtitle = row.subtitle.orEmpty()
+                                        editDescription = row.description.orEmpty()
+                                    }) { Icon(Icons.Outlined.Edit, contentDescription = "Edit book details", tint = Rose) }
                                     Text("OPEN", color = Rose, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }
                             }

@@ -154,7 +154,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }, onBack = { reading = null })
-                        else if (current.format == "DOCX") DocxReader(current, File(filesDir, "originals/${current.relativePath}"), saveError,
+                        else if (current.format == "DOCX") DocxReader(current, File(filesDir, "originals/${current.relativePath}"), dao, saveError,
                             onPosition = { position ->
                                 val revision = PositionClock.next(current.positionRevision)
                                 latestRequested = revision

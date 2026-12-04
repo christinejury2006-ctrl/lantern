@@ -1,0 +1,70 @@
+name: Crimson document reader integration
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'crimson/**'
+      - '.github/workflows/crimson-documents.yml'
+permissions:
+  contents: read
+jobs:
+  pdf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          accept-android-sdk-licenses: true
+      - name: Install SDK
+        run: |
+          set +o pipefail
+          yes | sdkmanager --licenses
+          set -o pipefail
+          sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0'
+      - name: Unit tests and builds
+        run: |
+          set -o pipefail
+          crimson/ci/gradle-retry.sh :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee /tmp/gradle.log || {
+            tail -120 /tmp/gradle.log | tail -c 3500 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Gradle: /'
+            exit 1
+          }
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Offline DOCX reader journey
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            adb root
+            adb wait-for-device
+            adb shell settings put global airplane_mode_on 1
+            adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true
+            adb shell svc wifi disable
+            adb shell svc data disable
+            adb install -r crimson/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r crimson/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -r -e class com.crimsonlibrary.app.DocxJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/html.log 2>&1
+            mkdir -p crimson/screenshots
+            adb pull /sdcard/html-debug.png crimson/screenshots/html-debug.png || true
+            grep -q 'OK (1 test)' /tmp/html.log || { tail -100 /tmp/html.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::HTML journey: /'; exit 1; }
+            echo '::notice::Offline DOCX structure, images, bookmarks and position passed'
+      - name: Upload Crimson debug APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crimson-document-debug-apk
+          path: crimson/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: ignore

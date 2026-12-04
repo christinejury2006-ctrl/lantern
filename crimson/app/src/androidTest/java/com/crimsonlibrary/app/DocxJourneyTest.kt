@@ -27,7 +27,13 @@ class DocxJourneyTest {
             fun add(name: String, text: String) { zip.putNextEntry(ZipEntry(name)); zip.write(text.toByteArray()); zip.closeEntry() }
             add("[Content_Types].xml", "<Types><Override ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>")
             val paragraphs = (1..30).joinToString("") { "<w:p><w:r><w:t>Passage number $it with sufficient text for reading.</w:t></w:r></w:p>" }
-            add("word/document.xml", "<w:document xmlns:w=\"urn:w\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t>Opening chapter</w:t></w:r></w:p>$paragraphs</w:body></w:document>")
+            val table = "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Left table cell</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Right table cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
+            val image = "<w:p><w:r><w:drawing><a:blip r:embed=\"rImage\"/></w:drawing></w:r></w:p>"
+            add("word/document.xml", "<w:document xmlns:w=\"urn:w\" xmlns:a=\"urn:a\" xmlns:r=\"urn:r\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t>Opening chapter</w:t></w:r></w:p>$paragraphs$table$image</w:body></w:document>")
+            add("word/_rels/document.xml.rels", "<Relationships><Relationship Id=\"rImage\" Target=\"media/pic.png\"/></Relationships>")
+            val bitmap = android.graphics.Bitmap.createBitmap(32, 32, android.graphics.Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(android.graphics.Color.RED); val bytes = java.io.ByteArrayOutputStream(); bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bytes); bitmap.recycle()
+            zip.putNextEntry(ZipEntry("word/media/pic.png")); zip.write(bytes.toByteArray()); zip.closeEntry()
         }
         val result = runBlocking { LocalImporter(app, dao).importFile(Uri.parse("content://com.crimsonlibrary.app.test.fixtures/structured.docx")) }
         assertTrue(result, result.startsWith("Imported:"))
@@ -41,6 +47,19 @@ class DocxJourneyTest {
                 compose.onNodeWithText("structured").performClick()
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(20000) { compose.onAllNodesWithText("Opening chapter").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("docx-content").performScrollToIndex(31)
+                compose.onNodeWithTag("docx-table-row").assertIsDisplayed()
+                compose.onNodeWithText("Left table cell").assertExists()
+                compose.onNodeWithText("Right table cell").assertExists()
+                compose.onNodeWithTag("docx-content").performScrollToIndex(32)
+                compose.waitUntil(20000) { compose.onAllNodesWithContentDescription("Embedded document image").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText("Bookmark").performClick()
+                compose.waitUntil(20000) { compose.onAllNodesWithText("Bookmark saved").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText("Marks").performClick()
+                compose.onNodeWithText("Remove").assertExists()
+                compose.onNodeWithText("Close").performClick()
+                compose.onNodeWithText("Contents").performClick()
+                compose.onNodeWithText("Opening chapter").performClick()
                 compose.onNodeWithTag("docx-content").performScrollToIndex(15)
                 compose.onNodeWithText("Passage number 15 with sufficient text for reading.").assertExists()
                 compose.onNodeWithText("← Library").performClick()

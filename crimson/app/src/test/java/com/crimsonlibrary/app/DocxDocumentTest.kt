@@ -42,4 +42,26 @@ class DocxDocumentTest {
         assertTrue(paragraph.runs.first().underline)
         assertFalse(paragraph.runs.last().bold)
     }
+    @Test fun preservesTableAlignmentFontLinksAndImageReferences() {
+        val file = File.createTempFile("docx-structure", ".docx").apply { deleteOnExit() }
+        ZipOutputStream(file.outputStream()).use { zip ->
+            fun add(name: String, value: ByteArray) { zip.putNextEntry(ZipEntry(name)); zip.write(value); zip.closeEntry() }
+            add("[Content_Types].xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml".toByteArray())
+            add("word/_rels/document.xml.rels", """<Relationships><Relationship Id="r1" Target="media/pic.png"/><Relationship Id="r2" Target="https://example.org/" TargetMode="External"/><Relationship Id="r3" Target="../../secrets"/></Relationships>""".toByteArray())
+            add("word/media/pic.png", byteArrayOf(1,2,3))
+            add("word/document.xml", """<w:document xmlns:w="urn:w" xmlns:r="urn:r" xmlns:a="urn:a"><w:body>
+                <w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:hyperlink r:id="r2"><w:r><w:rPr><w:sz w:val="28"/></w:rPr><w:t>Linked heading</w:t></w:r></w:hyperlink></w:p>
+                <w:tbl><w:tr><w:tc><w:p><w:r><w:t>Left cell</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Right cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+                <w:p><w:r><w:drawing><a:blip r:embed="r1"/><a:blip r:embed="r3"/></w:drawing></w:r></w:p>
+                </w:body></w:document>""".toByteArray())
+        }
+        val doc = DocxDocument.read(file)
+        assertEquals("center", doc.paragraphs[0].alignment)
+        assertEquals(14f, doc.paragraphs[0].runs[0].sizePt!!, 0.01f)
+        assertEquals("https://example.org/", doc.paragraphs[0].runs[0].link)
+        val row = doc.blocks[1] as DocxDocument.Block.TableRow
+        assertEquals(listOf(listOf(1),listOf(2)), row.cells)
+        assertArrayEquals(byteArrayOf(1,2,3), doc.images["r1"])
+        assertFalse(doc.images.containsKey("r3"))
+    }
 }

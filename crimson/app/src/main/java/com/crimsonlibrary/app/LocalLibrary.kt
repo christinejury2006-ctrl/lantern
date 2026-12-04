@@ -45,6 +45,21 @@ data class BookFile(
     val relativePath: String, val bytes: Long, val sha256: String
 )
 
+@Entity(tableName = "cloud_copies", foreignKeys = [ForeignKey(entity = Book::class,
+    parentColumns = ["id"], childColumns = ["bookId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("bookId"), Index(value = ["providerId", "objectId"], unique = true)])
+data class CloudCopy(
+    @PrimaryKey val bookId: String,
+    val providerId: String,
+    val objectId: String,
+    val objectKey: String,
+    val displayName: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val sha256: String,
+    val verified: Boolean,
+    val updatedAt: Long = System.currentTimeMillis()
+)
 @Entity(tableName = "bookmarks", foreignKeys = [ForeignKey(entity = Book::class,
     parentColumns = ["id"], childColumns = ["bookId"], onDelete = ForeignKey.CASCADE)],
     indices = [Index("bookId")])
@@ -84,6 +99,9 @@ abstract class LibraryDao {
     abstract suspend fun moveBookToTrash(id: String, now: Long = System.currentTimeMillis()): Int
     @Query("UPDATE books SET libraryState = CASE WHEN archivedAt IS NULL THEN 'ACTIVE' ELSE 'ARCHIVED' END, trashedAt = NULL WHERE id = :id AND libraryState = 'TRASHED'")
     abstract suspend fun restoreTrashedBook(id: String): Int
+    @Query("SELECT * FROM cloud_copies WHERE bookId = :bookId LIMIT 1") abstract suspend fun cloudCopy(bookId: String): CloudCopy?
+    @Query("SELECT * FROM cloud_copies ORDER BY updatedAt DESC") abstract fun cloudCopies(): Flow<List<CloudCopy>>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun saveCloudCopy(copy: CloudCopy)
     @Query("SELECT * FROM books WHERE id = :id LIMIT 1")
     abstract suspend fun getBook(id: String): Book?
     @Query("SELECT COUNT(*) FROM books WHERE id = :id")
@@ -138,7 +156,7 @@ abstract class LibraryDao {
     abstract suspend fun savePosition(id: String, position: Int, opened: Long, revision: Long): Int
 }
 
-@Database(entities = [Book::class, BookFile::class, Bookmark::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class], version = 8, exportSchema = false)
+@Database(entities = [Book::class, BookFile::class, Bookmark::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class, CloudCopy::class], version = 9, exportSchema = false)
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
     companion object {
@@ -184,13 +202,20 @@ abstract class LibraryDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_books_libraryState ON books(libraryState)")
             }
         }
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS cloud_copies (bookId TEXT NOT NULL PRIMARY KEY, providerId TEXT NOT NULL, objectId TEXT NOT NULL, objectKey TEXT NOT NULL, displayName TEXT NOT NULL, mimeType TEXT NOT NULL, sizeBytes INTEGER NOT NULL, sha256 TEXT NOT NULL, verified INTEGER NOT NULL, updatedAt INTEGER NOT NULL, FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_cloud_copies_bookId ON cloud_copies(bookId)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_cloud_copies_providerId_objectId ON cloud_copies(providerId, objectId)")
+            }
+        }
         fun get(context: Context): LibraryDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, "crimson-library.db")
                 .addMigrations(object : Migration(1, 2) {
                     override fun migrate(db: SupportSQLiteDatabase) {
                         db.execSQL("ALTER TABLE books ADD COLUMN positionRevision INTEGER NOT NULL DEFAULT 0")
                     }
-                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build().also { INSTANCE = it }
+                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build().also { INSTANCE = it }
         }
     }
 }

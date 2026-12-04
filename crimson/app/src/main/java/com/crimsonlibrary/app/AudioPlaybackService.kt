@@ -44,6 +44,7 @@ class AudioPlaybackService : MediaSessionService() {
                 val record = withContext(Dispatchers.IO) { dao.fileById(active) }
                 val book = record?.let { withContext(Dispatchers.IO) { dao.getBook(it.bookId) } }
                 val saved = withContext(Dispatchers.IO) { dao.listeningPosition(active) }
+                if (saved != null) PositionClock.next(saved.revision)
                 val local = record?.let { File(filesDir, "originals/${it.relativePath}") }
                 if (record?.format == "AUDIO" && book != null && local?.isFile == true && player.mediaItemCount == 0) {
                     restoring = true

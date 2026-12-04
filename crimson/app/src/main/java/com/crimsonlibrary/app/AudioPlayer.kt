@@ -62,6 +62,7 @@ class AudioClient(private val context: Context) {
             if (p.currentMediaItem?.mediaId != file.id) {
                 p.pause()
                 val saved = withContext(Dispatchers.IO) { dao.listeningPosition(file.id) }
+                if (saved != null) PositionClock.next(saved.revision)
                 p.setMediaItem(MediaItem.Builder().setMediaId(file.id).setUri(android.net.Uri.fromFile(local))
                     .setMediaMetadata(MediaMetadata.Builder().setTitle(book.title).setArtist(book.author)
                         .setArtworkUri(book.coverPath?.let { android.net.Uri.fromFile(File(context.filesDir, it)) }).build()).build())

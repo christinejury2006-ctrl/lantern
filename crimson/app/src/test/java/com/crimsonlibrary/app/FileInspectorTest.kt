@@ -30,4 +30,12 @@ class FileInspectorTest {
         // This tests only marker classification, not EPUB validity or safe rendering.
         assertEquals("EPUB", FileInspector.detect(f, "x.epub"))
     }
+    @Test fun audioExtensionsAreCandidatesNotPlaybackValidation() {
+        val fake = file(byteArrayOf(0, 1, 2, 3))
+        listOf("mp3", "m4a", "m4b", "aac", "flac", "ogg", "wav").forEach { ext ->
+            assertEquals("AUDIO", FileInspector.detect(fake, "sample.$ext"))
+        }
+        assertThrows(IllegalArgumentException::class.java) { FileInspector.detect(fake, "sample.xyz") }
+    }
+
 }

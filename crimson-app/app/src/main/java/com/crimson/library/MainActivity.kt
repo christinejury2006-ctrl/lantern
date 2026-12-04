@@ -574,6 +574,7 @@ private fun CrimsonHome(
                                         if (!row.subtitle.isNullOrBlank()) Text(row.subtitle, color = Rose, fontSize = 12.sp)
                                         Text(row.format + " · " + row.originalFilename, color = Muted, fontSize = 12.sp)
                                     }
+                                    IconButton(onClick = { assigningRow = row }) { Icon(Icons.Outlined.Add, contentDescription = "Add to collection", tint = Rose) }
                                     IconButton(onClick = {
                                         editingRow = row
                                         editTitle = row.title
@@ -606,6 +607,7 @@ private fun CrimsonHome(
                     Text("Your collection", color = Paper, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
                     Text("${textRows.size} books", color = Muted, fontSize = 12.sp)
+                    TextButton(onClick = { showCreateCollection = true }) { Text("+ Collection", color = Rose, fontSize = 12.sp) }
                 }
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
@@ -619,8 +621,9 @@ private fun CrimsonHome(
                 )
                 Spacer(Modifier.height(10.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(listOf("All", "Reading", "Finished", "Not started")) { filter ->
-                        FilterChip(selected = shelfFilter == filter, onClick = { shelfFilter = filter }, label = { Text(filter) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Wine, selectedLabelColor = Paper, labelColor = Muted))
+                    items(listOf("All", "Reading", "Finished", "Not started") + collections.map { it.id }) { filter ->
+                        val label = collections.firstOrNull { it.id == filter }?.name ?: filter
+                        FilterChip(selected = shelfFilter == filter, onClick = { shelfFilter = filter }, label = { Text(label) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Wine, selectedLabelColor = Paper, labelColor = Muted))
                     }
                 }
                 Spacer(Modifier.height(12.dp))

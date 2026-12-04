@@ -3,6 +3,7 @@ package com.crimson.library
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.content.Intent
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -55,6 +56,7 @@ class HtmlReaderActivity : ComponentActivity() {
     private var lastProgress = 0f
     private val readerSettings by lazy { getSharedPreferences(READER_PREFS, MODE_PRIVATE) }
     private var sourceFile: File? = null
+    private var documentTitle: String = "HTML document"
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,6 +64,7 @@ class HtmlReaderActivity : ComponentActivity() {
         editionId = intent.getStringExtra(EXTRA_EDITION_ID) ?: run { finish(); return }
         val path = intent.getStringExtra(EXTRA_FILE_PATH) ?: run { finish(); return }
         val title = intent.getStringExtra(EXTRA_TITLE) ?: "HTML document"
+        documentTitle = title
         val file = File(path)
         sourceFile = file
         if (!file.isFile || file.length() <= 0L) {
@@ -195,7 +198,7 @@ class HtmlReaderActivity : ComponentActivity() {
     private fun openJournal(scrollY: Int) {
         startActivity(Intent(this, ReadingJournalActivity::class.java).apply {
             putExtra(ReadingJournalActivity.EXTRA_EDITION_ID, editionId)
-            putExtra(ReadingJournalActivity.EXTRA_TITLE, title)
+            putExtra(ReadingJournalActivity.EXTRA_TITLE, documentTitle)
             putExtra(ReadingJournalActivity.EXTRA_LOCATOR, "html:$scrollY")
             putExtra(ReadingJournalActivity.EXTRA_LOCATION_LABEL, "Around ${(lastProgress * 100).toInt()}%")
         })

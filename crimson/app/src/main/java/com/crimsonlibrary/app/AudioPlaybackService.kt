@@ -5,7 +5,6 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
-import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
@@ -33,10 +32,13 @@ class AudioPlaybackService : MediaSessionService() {
                 if (mediaItem != null && !restoring) preferences.edit().putString("activeFile", mediaItem.mediaId).apply()
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) checkpoint() }
-            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) { checkpoint() }
+            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                // A media-item transition can momentarily expose position zero before the saved
+                // seek is applied. Only persist real seek events, not that transient transition.
+                if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) checkpoint()
+            }
             override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) { checkpoint() }
             override fun onPlaybackStateChanged(playbackState: Int) { if (playbackState == Player.STATE_ENDED) checkpoint() }
-            override fun onPlayerError(error: PlaybackException) { checkpoint() }
         })
         scope.launch {
             val active = preferences.getString("activeFile", null)
@@ -62,7 +64,7 @@ class AudioPlaybackService : MediaSessionService() {
     }
 
     private fun checkpoint() {
-        if (restoring) return
+        if (restoring || player.playerError != null) return
         val id = player.currentMediaItem?.mediaId?.takeIf { it.isNotEmpty() } ?: return
         val position = player.currentPosition.coerceAtLeast(0)
         val duration = player.duration.takeIf { it > 0 && it != C.TIME_UNSET } ?: 0L

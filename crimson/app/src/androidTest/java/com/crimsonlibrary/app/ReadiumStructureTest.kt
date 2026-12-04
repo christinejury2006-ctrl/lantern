@@ -45,7 +45,8 @@ class ReadiumStructureTest {
                     raw != null && runCatching {
                         val json = JSONObject(raw)
                         json.getJSONObject("locations").getString("cssSelector").contains("nth-of-type") &&
-                            json.getJSONObject("text").getString("highlight").contains("storyteller")
+                            json.getJSONObject("locations").optDouble("progression") > 0.01 &&
+                            json.getJSONObject("text").getString("highlight").trim().length >= 10
                     }.getOrDefault(false)
                 }
                 val loc = JSONObject(runBlocking { dao.getBook(book.id)!!.epubLocator!! })

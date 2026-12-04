@@ -352,6 +352,7 @@ class LibraryDatabaseTest {
             assertEquals(1, dao.shelf().first().size)
             assertTrue(dao.archivedShelf().first().isEmpty())
             assertTrue(dao.trashShelf().first().isEmpty())
+            assertTrue(dao.cloudCopies().first().isEmpty())
         } finally { migrated.close(); app.deleteDatabase(name) }
     }
 

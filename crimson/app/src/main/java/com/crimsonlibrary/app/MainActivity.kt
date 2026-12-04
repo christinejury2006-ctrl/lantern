@@ -170,6 +170,22 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }, onBack = { reading = null })
+                        else if (current.format == "TXT") TextReader(current, File(filesDir, "originals/${current.relativePath}"), saveError,
+                            onPosition = { position ->
+                                val revision = PositionClock.next(current.positionRevision)
+                                latestRequested = revision
+                                saveError = "Saving position…"
+                                checkpointScope.launch {
+                                    val result = positionSaver.save(current.id, position, System.currentTimeMillis(), revision)
+                                    withContext(Dispatchers.Main) {
+                                        if (revision == latestRequested) saveError = when (result) {
+                                            is PositionSaveResult.Committed -> "Position saved"
+                                            is PositionSaveResult.Superseded -> "Position was not saved; a newer checkpoint exists."
+                                            is PositionSaveResult.Failed -> "Could not save position. Your last saved position may be older."
+                                        }
+                                    }
+                                }
+                            }, onBack = { reading = null })
                         else Reader(current, File(filesDir, "originals/${current.relativePath}"), saveError,
                             onPosition = { position ->
                                 val revision = PositionClock.next(current.positionRevision)

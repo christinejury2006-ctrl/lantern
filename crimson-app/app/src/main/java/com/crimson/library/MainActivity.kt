@@ -21,6 +21,10 @@ import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.LocalLibrary
 import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.Replay10
+import androidx.compose.material.icons.outlined.Forward10
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,6 +38,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.room.Room
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
@@ -61,7 +66,10 @@ private val Paper = Color(0xFFF5EDE7)
 private val Muted = Color(0xFFBDA9B0)
 
 class MainActivity : ComponentActivity() {
+    private var mediaController: MediaController? = null
     private var mediaControllerFuture: ListenableFuture<MediaController>? = null
+    private var nowPlayingTitle by mutableStateOf<String?>(null)
+    private var audioIsPlaying by mutableStateOf(false)
     private val database by lazy {
         Room.databaseBuilder(applicationContext, LibraryDatabase::class.java, "crimson-library.db").addMigrations(LibraryDatabase.MIGRATION_1_2).build()
     }
@@ -71,7 +79,18 @@ class MainActivity : ComponentActivity() {
         setContent {
             CrimsonTheme {
                 val rows by database.libraryDao().observeLibrary().collectAsState(initial = emptyList())
-                CrimsonHome(rows = rows, onImport = ::importTextFile, onImportAudio = ::importAudioFile, onOpen = ::openText, onPlayAudio = ::playAudiobook)
+                CrimsonHome(
+                    rows = rows,
+                    onImport = ::importTextFile,
+                    onImportAudio = ::importAudioFile,
+                    onOpen = ::openText,
+                    onPlayAudio = ::playAudiobook,
+                    nowPlayingTitle = nowPlayingTitle,
+                    audioIsPlaying = audioIsPlaying,
+                    onTogglePlayback = ::togglePlayback,
+                    onSeekBack = { mediaController?.seekBack() },
+                    onSeekForward = { mediaController?.seekForward() }
+                )
             }
         }
     }
@@ -209,6 +228,12 @@ class MainActivity : ComponentActivity() {
         future.addListener({
             runCatching {
                 val controller = future.get()
+                mediaController = controller
+                controller.addListener(object : Player.Listener {
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        audioIsPlaying = isPlaying
+                    }
+                })
                 val metadata = MediaMetadata.Builder().setTitle(row.title).build()
                 val item = MediaItem.Builder()
                     .setMediaId(row.editionId)
@@ -222,6 +247,7 @@ class MainActivity : ComponentActivity() {
                     withContext(Dispatchers.Main) {
                         controller.setMediaItem(item)
                         controller.seekTo((saved?.positionMs ?: 0L).coerceAtLeast(0L))
+                        nowPlayingTitle = row.title
                         controller.prepare()
                         controller.play()
                     }
@@ -232,9 +258,15 @@ class MainActivity : ComponentActivity() {
         }, mainExecutor)
     }
 
+    private fun togglePlayback() {
+        val controller = mediaController ?: return
+        if (controller.isPlaying) controller.pause() else controller.play()
+    }
+
     override fun onDestroy() {
         mediaControllerFuture?.let { MediaController.releaseFuture(it) }
         mediaControllerFuture = null
+        mediaController = null
         super.onDestroy()
     }
 
@@ -325,7 +357,18 @@ private fun CrimsonTheme(content: @Composable () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CrimsonHome(rows: List<LibraryRow>, onImport: (Uri) -> Unit, onImportAudio: (Uri) -> Unit, onOpen: (LibraryRow) -> Unit, onPlayAudio: (LibraryRow) -> Unit) {
+private fun CrimsonHome(
+    rows: List<LibraryRow>,
+    onImport: (Uri) -> Unit,
+    onImportAudio: (Uri) -> Unit,
+    onOpen: (LibraryRow) -> Unit,
+    onPlayAudio: (LibraryRow) -> Unit,
+    nowPlayingTitle: String?,
+    audioIsPlaying: Boolean,
+    onTogglePlayback: () -> Unit,
+    onSeekBack: () -> Unit,
+    onSeekForward: () -> Unit
+) {
     var selectedTab by remember { mutableIntStateOf(0) }
     val textRows = rows.filter { it.format == "TXT" }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -383,6 +426,38 @@ private fun CrimsonHome(rows: List<LibraryRow>, onImport: (Uri) -> Unit, onImpor
                 Text("THE LISTENING ROOM", color = Rose, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
                 Text("Stories for your ears.", color = Paper, fontSize = 27.sp, fontFamily = FontFamily.Serif)
                 Spacer(Modifier.height(16.dp))
+                if (nowPlayingTitle != null) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Wine),
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("NOW PLAYING", color = Paper.copy(alpha = 0.72f), fontSize = 9.sp, letterSpacing = 1.5.sp)
+                                Text(nowPlayingTitle, color = Paper, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            }
+                            IconButton(onClick = onSeekBack) {
+                                Icon(Icons.Outlined.Replay10, contentDescription = "Back 10 seconds", tint = Paper)
+                            }
+                            IconButton(onClick = onTogglePlayback) {
+                                Icon(
+                                    if (audioIsPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                                    contentDescription = if (audioIsPlaying) "Pause" else "Play",
+                                    tint = Paper
+                                )
+                            }
+                            IconButton(onClick = onSeekForward) {
+                                Icon(Icons.Outlined.Forward10, contentDescription = "Forward 10 seconds", tint = Paper)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                }
+
                 if (audioRows.isEmpty()) {
                     Text("Your audiobook shelf is empty. Import an MP3 or M4A to begin.", color = Muted)
                 } else {

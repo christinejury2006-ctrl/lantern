@@ -21,3 +21,8 @@ Last updated: Assignment 08H. This is a working register, not an acceptance decl
 - Real process death during every SAF import boundary, third-party provider diversity, and historical device database/media migration remain unverified.
 - Offline reboot with a saved book and reconnect without restarting remain unverified. 08G corrected earlier claims that disabling radios alone established network disconnection.
 - PDF/EPUB coverage remains limited to tested fixtures and API 29 emulator; multi-device compatibility, complex PDFs and broad real-world EPUB corpus remain unverified. Overall offline acceptance remains **FAIL**.
+
+### PDF zoom and DOCX increment
+- PDF zoom is button-driven and scales a bounded raster; high magnification may be soft. Zoom/pan are not persisted, and pinch/tiling have not been implemented or proven.
+- DOCX is a bounded simplified text reader, tested with a generated fixture on API 29 only. Rich formatting, images, links, table layout, complex numbering, footnotes and tracked changes are not faithfully supported; save/restore is paragraph-level. Independently authored files, force-stop and reboot need testing. See `assignment-08j.md`.
+- This branch still has no grouped work/edition picker and its existing per-book position cannot be represented as independent progress for multiple editions of one work.

@@ -422,6 +422,7 @@ private fun CrimsonHome(
     var collectionName by remember { mutableStateOf("") }
     var showCreateCollection by remember { mutableStateOf(false) }
     var assigningRow by remember { mutableStateOf<LibraryRow?>(null) }
+    var detailRow by remember { mutableStateOf<LibraryRow?>(null) }
     val textRows = rows.filter { it.format == "TXT" }
     val visibleTextRows = textRows.filter { row ->
         val query = shelfSearch.trim()
@@ -454,6 +455,29 @@ private fun CrimsonHome(
             title = { Text("Add to collection", color = Paper, fontFamily = FontFamily.Serif) },
             text = { if (collections.isEmpty()) Text("Create a collection first.", color = Muted) else Column { collections.forEach { collection -> TextButton(onClick = { assigningRow?.let { onAddToCollection(it, collection.id) }; assigningRow = null }) { Text(collection.name, color = Paper) } } } },
             confirmButton = { TextButton(onClick = { assigningRow = null }) { Text("Close", color = Rose) } })
+    }
+    if (detailRow != null) {
+        val detail = detailRow!!
+        AlertDialog(
+            onDismissRequest = { detailRow = null },
+            containerColor = Plum,
+            title = { Text(detail.title, color = Paper, fontFamily = FontFamily.Serif, fontSize = 24.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!detail.subtitle.isNullOrBlank()) Text(detail.subtitle, color = Rose, fontSize = 14.sp)
+                    Text(detail.description?.takeIf { it.isNotBlank() } ?: "A book in your personal Crimson library.", color = Muted)
+                    Text("${detail.format}  ·  ${detail.originalFilename}", color = Paper.copy(alpha = 0.75f), fontSize = 12.sp)
+                    LinearProgressIndicator(progress = (detail.readingProgress ?: 0f).coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth(), color = Rose, trackColor = Wine)
+                    Text("${((detail.readingProgress ?: 0f).coerceIn(0f, 1f) * 100).toInt()}% read", color = Rose, fontSize = 11.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(onClick = { assigningRow = detail; detailRow = null }) { Text("Add to collection", color = Rose) }
+                        TextButton(onClick = { editingRow = detail; editTitle = detail.title; editSubtitle = detail.subtitle.orEmpty(); editDescription = detail.description.orEmpty(); detailRow = null }) { Text("Edit details", color = Rose) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { detailRow = null; onOpen(detail) }) { Text("Read now", color = Rose) },
+            dismissButton = { TextButton(onClick = { detailRow = null }) { Text("Close", color = Muted) } }
+        )
     }
     if (editingRow != null) {
         AlertDialog(
@@ -643,7 +667,7 @@ private fun CrimsonHome(
                             Card(
                                 colors = CardDefaults.cardColors(containerColor = Plum),
                                 shape = RoundedCornerShape(18.dp),
-                                modifier = Modifier.fillMaxWidth().clickable { onOpen(row) }
+                                modifier = Modifier.fillMaxWidth().clickable { detailRow = row }
                             ) {
                                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.height(58.dp).background(Wine, RoundedCornerShape(9.dp)).padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {

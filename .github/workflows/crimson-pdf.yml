@@ -6,6 +6,8 @@ on:
       - 'crimson/app/src/main/java/com/crimsonlibrary/app/Pdf*.kt'
       - 'crimson/app/src/androidTest/java/com/crimsonlibrary/app/Pdf*.kt'
       - 'crimson/app/src/test/java/com/crimsonlibrary/app/Pdf*.kt'
+      - 'crimson/app/src/main/java/com/crimsonlibrary/app/Docx*.kt'
+      - 'crimson/app/src/androidTest/java/com/crimsonlibrary/app/Docx*.kt'
       - '.github/workflows/crimson-pdf.yml'
 permissions:
   contents: read
@@ -68,6 +70,9 @@ jobs:
             adb shell am instrument -w -r -e verifyPdfAfterStop true -e class com.crimsonlibrary.app.PdfRestartTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/pdf-restart.log 2>&1
             grep -q 'OK (1 test)' /tmp/pdf-restart.log || { tail -100 /tmp/pdf-restart.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::PDF restart: /'; exit 1; }
             echo '::notice::PDF zoom, navigation, private copy and offline force-stop passed'
+            adb shell am instrument -w -r -e class com.crimsonlibrary.app.DocxJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/docx.log 2>&1
+            grep -q 'OK (1 test)' /tmp/docx.log || { tail -100 /tmp/docx.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::DOCX journey: /'; exit 1; }
+            echo '::notice::Generated DOCX import, local reading and reopen passed'
       - name: Export zoom screenshot
         if: always()
         run: |

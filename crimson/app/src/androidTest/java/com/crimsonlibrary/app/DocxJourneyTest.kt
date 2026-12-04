@@ -1,0 +1,55 @@
+package com.crimsonlibrary.app
+
+import android.net.Uri
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+@RunWith(AndroidJUnit4::class)
+class DocxJourneyTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    @Test fun importsReadsAndRestoresStructuredDocumentWithoutSource() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val dao = LibraryDatabase.get(app).library()
+        val source = File(app.cacheDir, "structured.docx")
+        ZipOutputStream(source.outputStream()).use { zip ->
+            fun add(name: String, text: String) { zip.putNextEntry(ZipEntry(name)); zip.write(text.toByteArray()); zip.closeEntry() }
+            add("[Content_Types].xml", "<Types><Override ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>")
+            val paragraphs = (1..30).joinToString("") { "<w:p><w:r><w:t>Passage number $it with sufficient text for reading.</w:t></w:r></w:p>" }
+            add("word/document.xml", "<w:document xmlns:w=\"urn:w\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t>Opening chapter</w:t></w:r></w:p>$paragraphs</w:body></w:document>")
+        }
+        val result = runBlocking { LocalImporter(app, dao).importFile(Uri.parse("content://com.crimsonlibrary.app.test.fixtures/structured.docx")) }
+        assertTrue(result, result.startsWith("Imported:"))
+        val book = runBlocking { dao.shelf().first().first { it.title == "structured" } }
+        try {
+            assertEquals("DOCX", book.format)
+            assertTrue(source.delete())
+            ActivityScenario.launch(MainActivity::class.java).use {
+                compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("structured"))
+                compose.onNodeWithText("structured").performClick()
+                compose.onNodeWithText("Read").performClick()
+                compose.waitUntil(20000) { compose.onAllNodesWithText("Opening chapter").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("docx-content").performScrollToIndex(15)
+                compose.onNodeWithText("Passage number 15 with sufficient text for reading.").assertExists()
+                compose.onNodeWithText("← Library").performClick()
+                compose.waitUntil(20000) { runBlocking { dao.shelf().first().first { it.id == book.id }.position > 0 } }
+                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("structured"))
+                compose.onNodeWithText("structured").performClick()
+                compose.onNodeWithText("Read").performClick()
+                compose.waitUntil(20000) { compose.onAllNodesWithText("Passage number 15 with sufficient text for reading.").fetchSemanticsNodes().isNotEmpty() }
+            }
+        } finally { runBlocking { dao.deleteBook(book.id) }; File(app.filesDir, "originals/${book.relativePath}").delete() }
+    }
+}

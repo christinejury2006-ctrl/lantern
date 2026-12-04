@@ -69,11 +69,19 @@ class MainActivity : ComponentActivity() {
                 var showStorage by remember { mutableStateOf(false) }
                 var storageSnapshot by remember { mutableStateOf<StorageSnapshot?>(null) }
                 var storageLoading by remember { mutableStateOf(false) }
+                var storageError by remember { mutableStateOf<String?>(null) }
                 LaunchedEffect(showStorage) {
                     if (showStorage) {
                         storageLoading = true
-                        storageSnapshot = runCatching { inspectCrimsonStorage(filesDir, cacheDir) }.getOrNull()
-                        storageLoading = false
+                        storageError = null
+                        try {
+                            storageSnapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
+                        } catch (error: Exception) {
+                            storageSnapshot = null
+                            storageError = error.message ?: "Unknown storage measurement error"
+                        } finally {
+                            storageLoading = false
+                        }
                     }
                 }
                 var importing by remember { mutableStateOf(false) }
@@ -273,7 +281,7 @@ class MainActivity : ComponentActivity() {
                         } })
                 }
                 if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook) { showCollections = false; collectionBook = null }
-                if (showStorage) StorageOverviewDialog(storageSnapshot, storageLoading) { showStorage = false }
+                if (showStorage) StorageOverviewDialog(storageSnapshot, storageLoading, storageError) { showStorage = false }
                 editing?.let { book ->
                     var title by remember(book.id) { mutableStateOf(book.title) }
                     var author by remember(book.id) { mutableStateOf(book.author) }

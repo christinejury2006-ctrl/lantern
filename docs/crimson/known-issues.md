@@ -30,3 +30,7 @@ Last updated: Assignment 08H. This is a working register, not an acceptance decl
 ### HTML bundle increment
 - ZIP bundle reader is tested with a generated HTML/CSS/PNG fixture on API 29; fonts, independently authored bundles, real-device behavior and actual process death during import are not proven. External content and scripts are blocked; other-document links are not supported. Position is approximate WebView pixel offset and can shift with layout.
 - There is no product UI for deleting books or their retained files; HTML bundle deletion integration is therefore not implemented. Reconstructible extraction caches are removed on normal reader close, but crash leftovers can remain until reopen or OS cache cleanup. See `html-bundle-increment.md`.
+
+### Assignment 09 partial reader expansion
+- This supersedes the earlier DOCX note that said images/table layout were wholly absent: simple rows/cells and bounded embedded images now render, but rich Word fidelity and real-world DOCX compatibility remain unproven. Headers/footers, merged/nested table fidelity, page navigation, complex numbering and style inheritance remain incomplete.
+- An independently authored legacy MOBI sample passed an offline emulator journey, but the custom reader is intentionally limited to unencrypted KF7 BOOKMOBI with uncompressed/PalmDOC text and UTF-8/CP1252. HUFF/CDIC and AZW3/KF8 are unsupported. Do not interpret one sample as broad Kindle compatibility. See `format-capabilities.md` and `assignment-09.md`.

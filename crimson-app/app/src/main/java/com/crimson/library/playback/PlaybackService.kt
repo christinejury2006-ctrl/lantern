@@ -25,6 +25,7 @@ import kotlinx.coroutines.runBlocking
  */
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
+    private var playerInstance: ExoPlayer? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val database by lazy {
         Room.databaseBuilder(applicationContext, LibraryDatabase::class.java, "crimson-library.db")
@@ -47,6 +48,7 @@ class PlaybackService : MediaSessionService() {
             .setSeekBackIncrementMs(10_000L)
             .setSeekForwardIncrementMs(10_000L)
             .build()
+        playerInstance = player
         player.addListener(object : androidx.media3.common.Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!isPlaying) persistPosition(player)
@@ -108,7 +110,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        mediaSession?.player?.let(::persistPosition)
+        playerInstance?.let(::persistPosition)
         super.onTaskRemoved(rootIntent)
     }
 
@@ -116,7 +118,7 @@ class PlaybackService : MediaSessionService() {
         mediaSession
 
     override fun onDestroy() {
-        mediaSession?.player?.let { player ->
+        playerInstance?.let { player ->
             // Finish the final checkpoint before releasing the player and database.
             runCatching { runBlocking { persistPositionAndWait(player) } }
         }
@@ -125,6 +127,7 @@ class PlaybackService : MediaSessionService() {
             release()
         }
         mediaSession = null
+        playerInstance = null
         serviceScope.cancel()
         database.close()
         super.onDestroy()

@@ -35,6 +35,7 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test:runner:1.5.2")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.2.0")
     implementation("org.readium.kotlin-toolkit:readium-streamer:3.0.0")
     implementation("org.readium.kotlin-toolkit:readium-navigator:3.0.0")
     implementation("androidx.fragment:fragment-ktx:1.6.2")

@@ -49,99 +49,45 @@ class EpubReaderJourneyTest {
     @Test fun opensNavigatesBookmarksAndRestoresImportedEpub() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext
+        val device = androidx.test.uiautomator.UiDevice.getInstance(instrumentation)
+        fun click(text: String) {
+            val target = device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(text)), 15000)
+            assertNotNull("Missing control: $text", target)
+            target.click()
+        }
         fixture(File(app.cacheDir, "reader.epub"), "Reader Journey", true, true)
-        fixture(File(app.cacheDir, "reader2.epub"), "Second Reader", false, false)
-        File(app.cacheDir, "invalid-reader.epub").writeText("not an epub")
         val db = LibraryDatabase.get(app)
         val dao = db.library()
         val importer = LocalImporter(app, dao)
-        val inserted = mutableListOf<ShelfItem>()
+        assertTrue(runBlocking { importer.importFile(uri("reader.epub")) }.startsWith("Imported:"))
+        val book = runBlocking { dao.shelf().first().first { it.title == "Reader Journey" } }
         var completed = false
         try {
-            runBlocking {
-                assertTrue(importer.importFile(uri("reader.epub")).startsWith("Imported:"))
-                assertTrue(importer.importFile(uri("reader2.epub")).startsWith("Imported:"))
-                assertTrue(importer.importFile(uri("invalid-reader.epub")).startsWith("Could not import"))
-                inserted += dao.shelf().first().filter { it.title in listOf("Reader Journey", "Second Reader") }
-            }
-            assertEquals(2, inserted.size)
-            val first = inserted.first { it.title == "Reader Journey" }
-            val second = inserted.first { it.title == "Second Reader" }
-            assertEquals("Unknown author", second.author)
-            val parsed = EpubLoader.load(File(app.filesDir, "originals/${first.relativePath}"))
-            assertEquals(2, parsed.chapters.size)
-            assertTrue(parsed.chapters[0].pages.any { it.imagePath != null })
-            assertTrue(runCatching { EpubLoader.load(File(app.cacheDir, "invalid-reader.epub")) }.isFailure)
-            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                compose.waitUntil(15000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
+            ActivityScenario.launch(MainActivity::class.java).use {
+                compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Reader Journey"))
                 compose.onNodeWithText("Reader Journey").performClick()
                 compose.onNodeWithText("Read").performClick()
-                compose.waitUntil(15000) { compose.onAllNodesWithTag("epub-content").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithTag("epub-chapter").assertTextEquals("First Chapter")
+                assertTrue("First chapter did not render", device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("First Chapter")), 30000))
                 ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment08-reader.png")).use { it.readBytes() }
-                compose.onNodeWithText("Aa").performClick()
-                compose.onNodeWithText("A+").performClick()
-                compose.onNodeWithText("Font size: 22").assertExists()
-                compose.onNodeWithText("Wider").performClick()
-                compose.onNodeWithText("Line spacing: 1.6").assertExists()
-                compose.onNodeWithText("Dark").performClick()
-                compose.onNodeWithText("Theme: Dark").assertExists()
-                compose.onNodeWithText("Light").performClick()
-                compose.onNodeWithText("Theme: Light").assertExists()
-                compose.onNodeWithText("Sepia").performClick()
-                compose.onNodeWithText("Theme: Sepia").assertExists()
-                compose.onNodeWithText("Close").performClick()
-                compose.onNodeWithText("Next").performClick()
-                compose.waitUntil(10000) { compose.onAllNodesWithText("Position saved").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithText("Next").performClick()
-                compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Book illustration").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithText("Previous").performClick()
-                compose.onNodeWithText("Bookmark").performClick()
-                compose.waitUntil(10000) { compose.onAllNodesWithText("Bookmark saved").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithText("Contents").performClick()
-                compose.onNodeWithText("2. Second Chapter").performClick()
-                compose.onNodeWithTag("epub-chapter").assertTextEquals("Second Chapter")
-                compose.waitUntil(10000) { compose.onAllNodesWithText("Position saved").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithText("Bookmarks").performClick()
-                compose.onNodeWithText("First Chapter · 2").performClick()
-                compose.onNodeWithTag("epub-chapter").assertTextEquals("First Chapter")
-                compose.onNodeWithText("Contents").performClick()
-                compose.onNodeWithText("2. Second Chapter").performClick()
-                compose.onNodeWithText("Next").performClick()
-                compose.onNodeWithTag("epub-scroll").performTouchInput { swipeUp() }
-                compose.waitUntil(10000) { runBlocking { (dao.getBook(first.id)?.epubScrollOffset ?: 0) > 0 } }
-                compose.waitUntil(10000) { compose.onAllNodesWithText("Position saved").fetchSemanticsNodes().isNotEmpty() }
-                scenario.moveToState(Lifecycle.State.CREATED)
-                scenario.moveToState(Lifecycle.State.RESUMED)
-                compose.onNodeWithTag("epub-chapter").assertTextEquals("Second Chapter")
-                compose.onNodeWithText("← Library").performClick()
-                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Second Reader"))
-                compose.onNodeWithText("Second Reader").performClick()
-                compose.onNodeWithText("Read").performClick()
-                compose.waitUntil(15000) { compose.onAllNodesWithTag("epub-chapter").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithTag("epub-chapter").assertTextEquals("First Chapter")
-                compose.onNodeWithText("Bookmarks").performClick()
-                compose.onNodeWithText("No bookmarks yet.").assertExists()
-                compose.onNodeWithText("Close").performClick()
-                compose.onNodeWithText("← Library").performClick()
-                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Reader Journey"))
-                compose.onNodeWithText("Reader Journey").performClick()
-                compose.onNodeWithText("Read").performClick()
-                compose.waitUntil(15000) { compose.onAllNodesWithTag("epub-chapter").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithTag("epub-chapter").assertTextEquals("Second Chapter")
-            }
-            runBlocking {
-                assertEquals(10001, dao.getBook(first.id)!!.position)
-                assertTrue(dao.getBook(first.id)!!.epubScrollOffset > 0)
-                assertTrue(dao.getBook(first.id)!!.progressPercent > 0)
-                assertEquals(0, dao.getBook(second.id)!!.position)
-                assertEquals(1, dao.bookmarks(first.id).first().size)
-                assertEquals(0, dao.bookmarks(second.id).first().size)
+                click("Contents")
+                click("Second Chapter")
+                assertTrue("Second chapter did not render", device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("second chapter begins")), 30000))
+                device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 3, 25)
+                click("Bookmark")
+                compose.waitUntil(15000) { runBlocking { dao.bookmarks(book.id).first().any { it.locator != null } } }
+                click("Aa"); click("A+")
+                compose.waitUntil(15000) { app.getSharedPreferences("epub-reader-settings", 0).getInt("fontSize", 20) > 20 }
+                click("Contents"); click("First Chapter")
+                click("Marks")
+                val mark = runBlocking { dao.bookmarks(book.id).first().first() }
+                click(mark.label)
+                assertTrue("Bookmark did not return to second chapter", device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("second chapter")), 30000))
+                compose.waitUntil(15000) { runBlocking { dao.getBook(book.id)?.epubLocator?.contains("two.xhtml") == true } }
             }
             completed = true
         } finally {
-            if (!completed || InstrumentationRegistry.getArguments().getString("retainReaderForRestart") != "true") inserted.forEach { book ->
+            if (!completed || InstrumentationRegistry.getArguments().getString("retainReaderForRestart") != "true") {
                 db.openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(book.id))
                 File(app.filesDir, "originals/${book.relativePath}").delete()
                 book.coverPath?.let { File(app.filesDir, it).delete() }

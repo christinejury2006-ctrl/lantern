@@ -66,6 +66,7 @@ class PlaybackService : MediaSessionService() {
         val editionId = item.mediaId.takeIf { it.isNotBlank() } ?: return
         val position = player.currentPosition.coerceAtLeast(0L)
         val duration = player.duration.takeIf { it >= 0L } ?: 0L
+        val eventTime = System.currentTimeMillis()
         lifecycleScope.launch(Dispatchers.IO) {
             runCatching {
                 database.libraryDao().saveListeningPosition(
@@ -73,7 +74,7 @@ class PlaybackService : MediaSessionService() {
                         editionId = editionId,
                         positionMs = position,
                         durationMs = duration,
-                        updatedAt = System.currentTimeMillis()
+                        updatedAt = eventTime
                     )
                 )
             }

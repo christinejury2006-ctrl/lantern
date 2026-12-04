@@ -47,9 +47,11 @@ class EpubRestartTest {
                 ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment08-restored.png")).use { it.readBytes() }
             }
         } finally {
-            db.openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(book.id))
-            File(app.filesDir, "originals/${book.relativePath}").delete()
-            book.coverPath?.let { File(app.filesDir, it).delete() }
+            if (InstrumentationRegistry.getArguments().getString("retainReaderForRestart") != "true") {
+                db.openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(book.id))
+                File(app.filesDir, "originals/${book.relativePath}").delete()
+                book.coverPath?.let { File(app.filesDir, it).delete() }
+            }
         }
     }
 }

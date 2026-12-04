@@ -2,6 +2,9 @@ package com.crimsonlibrary.app
 
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Bitmap
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import androidx.compose.ui.test.*
@@ -20,21 +23,56 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class PdfJourneyTest {
     @get:Rule val compose = createEmptyComposeRule()
+    private fun colorFor(page: Int): Int = when (page % 4) {
+        1 -> Color.rgb(190, 35, 50)
+        2 -> Color.rgb(25, 145, 75)
+        3 -> Color.rgb(30, 70, 190)
+        else -> Color.rgb(195, 120, 20)
+    }
+    fun visiblePage(page: Int, screenshot: String? = null) {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val target = colorFor(page)
+        val until = SystemClock.uptimeMillis() + 15000
+        var matched = false
+        while (SystemClock.uptimeMillis() < until && !matched) {
+            val frame = inst.uiAutomation.takeScreenshot()
+            if (frame != null) {
+                var count = 0
+                for (y in 0 until frame.height step 4) for (x in 0 until frame.width step 4) {
+                    val pixel = frame.getPixel(x, y)
+                    if (kotlin.math.abs(Color.red(pixel) - Color.red(target)) < 12 &&
+                        kotlin.math.abs(Color.green(pixel) - Color.green(target)) < 12 &&
+                        kotlin.math.abs(Color.blue(pixel) - Color.blue(target)) < 12) count++
+                }
+                frame.recycle()
+                matched = count > 150
+            }
+            if (!matched) SystemClock.sleep(100)
+        }
+        assertTrue("Rendered page $page color is not visible in the composited screen", matched)
+        if (screenshot != null) ParcelFileDescriptor.AutoCloseInputStream(
+            inst.uiAutomation.executeShellCommand("screencap -p /sdcard/$screenshot")
+        ).use { it.readBytes() } // Drain to EOF: do not close the activity before screencap finishes.
+    }
+    private fun createPdf(file: File, pages: Int, title: String) {
+        val pdf = PdfDocument()
+        try {
+            for (i in 1..pages) {
+                val p = pdf.startPage(PdfDocument.PageInfo.Builder(300, 400, i).create())
+                p.canvas.drawColor(Color.WHITE)
+                p.canvas.drawRect(20f, 120f, 280f, 310f, Paint().apply { color = colorFor(i) })
+                p.canvas.drawText("$title PAGE $i", 20f, 80f, Paint().apply { color = Color.BLACK; textSize = 22f })
+                pdf.finishPage(p)
+            }
+            file.outputStream().use { pdf.writeTo(it) }
+        } finally { pdf.close() }
+    }
     @Test fun pdfPageJumpBookmarksAndProviderLoss() {
         val inst = InstrumentationRegistry.getInstrumentation()
         val app = inst.targetContext
         val dao = LibraryDatabase.get(app).library()
         val source = File(app.cacheDir, "multipage.pdf")
-        val pdf = PdfDocument()
-        try {
-            for (i in 1..4) {
-                val p = pdf.startPage(PdfDocument.PageInfo.Builder(300, 400, i).create())
-                p.canvas.drawColor(Color.WHITE)
-                p.canvas.drawText("PDF TEST PAGE $i", 20f, 80f, Paint().apply { color = Color.BLACK; textSize = 22f })
-                pdf.finishPage(p)
-            }
-            source.outputStream().use { pdf.writeTo(it) }
-        } finally { pdf.close() }
+        createPdf(source, 4, "PDF TEST")
         val result = runBlocking { LocalImporter(app, dao).importFile(Uri.parse("content://com.crimsonlibrary.app.test.fixtures/multipage.pdf")) }
         assertTrue(result, result.startsWith("Imported:"))
         val book = runBlocking { dao.shelf().first().first { it.title == "multipage" } }
@@ -47,20 +85,30 @@ class PdfJourneyTest {
                 compose.onNodeWithText("multipage").performClick()
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("1 / 4").fetchSemanticsNodes().isNotEmpty() }
+                visiblePage(1, "assignment08g-pdf-first.png")
+                compose.onNodeWithText("Next").performClick()
+                compose.waitUntil(30000) { compose.onAllNodesWithText("2 / 4").fetchSemanticsNodes().isNotEmpty() }
+                visiblePage(2)
+                compose.onNodeWithText("Previous").performClick()
+                compose.waitUntil(30000) { compose.onAllNodesWithText("1 / 4").fetchSemanticsNodes().isNotEmpty() }
+                visiblePage(1)
                 compose.onNodeWithText("1 / 4").performClick()
                 compose.onNodeWithTag("pdf-page-input").performTextClearance()
                 compose.onNodeWithTag("pdf-page-input").performTextInput("3")
                 compose.onNodeWithText("Go", useUnmergedTree = true).performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("3 / 4").fetchSemanticsNodes().isNotEmpty() }
+                visiblePage(3, "assignment08g-pdf-third.png")
                 compose.waitUntil(30000) { compose.onAllNodesWithText("Position saved").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("Bookmark page").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("Bookmark saved").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("Next").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("4 / 4").fetchSemanticsNodes().isNotEmpty() }
+                visiblePage(4)
                 compose.onNodeWithText("Marks").performClick()
                 compose.onNodeWithText("Page 3").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("3 / 4").fetchSemanticsNodes().isNotEmpty() }
                 compose.waitUntil(30000) { compose.onAllNodesWithText("Position saved").fetchSemanticsNodes().isNotEmpty() }
+                visiblePage(3)
                 assertEquals(2, runBlocking { dao.getBook(book.id)!! }.position)
                 assertEquals(75, runBlocking { dao.getBook(book.id)!! }.progressPercent)
                 assertEquals(2, runBlocking { dao.bookmarks(book.id).first().single().position })
@@ -72,15 +120,61 @@ class PdfJourneyTest {
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("3 / 4").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithContentDescription("PDF page 3").assertIsDisplayed()
-                inst.waitForIdleSync()
-                android.os.SystemClock.sleep(1500) // Allow the rendered page to reach the compositor.
-                inst.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment08f-pdf.png").close()
+                visiblePage(3, "assignment08f-pdf.png")
+            }
+        } finally {
+            if (InstrumentationRegistry.getArguments().getString("retainPdfForRestart") != "true") {
+                LibraryDatabase.get(app).openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(book.id))
+                File(app.filesDir, "originals/${book.relativePath}").delete()
+                book.coverPath?.let { File(app.filesDir, it).delete() }
+            }
+            source.delete()
+        }
+    }
+    @Test fun differentLongPdfHasIndependentPositionAndVisiblePages() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val app = inst.targetContext
+        val dao = LibraryDatabase.get(app).library()
+        val otherSource = File(app.cacheDir, "multipage.pdf")
+        createPdf(otherSource, 4, "PDF TEST")
+        val otherResult = runBlocking { LocalImporter(app, dao).importFile(Uri.parse("content://com.crimsonlibrary.app.test.fixtures/multipage.pdf")) }
+        assertTrue(otherResult, otherResult.startsWith("Imported:"))
+        val other = runBlocking { dao.shelf().first().first { it.title == "multipage" } }
+        assertEquals(1, runBlocking { dao.savePdfPosition(other.id, 2, 75, System.currentTimeMillis(), PositionClock.next(other.positionRevision)) })
+        otherSource.delete()
+        val source = File(app.cacheDir, "long.pdf")
+        createPdf(source, 40, "LONG PDF")
+        val result = runBlocking { LocalImporter(app, dao).importFile(Uri.parse("content://com.crimsonlibrary.app.test.fixtures/long.pdf")) }
+        assertTrue(result, result.startsWith("Imported:"))
+        val book = runBlocking { dao.shelf().first().first { it.title == "long" } }
+        try {
+            assertTrue(source.delete())
+            ActivityScenario.launch(MainActivity::class.java).use {
+                compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("long"))
+                compose.onNodeWithText("long").performClick()
+                compose.onNodeWithText("Read").performClick()
+                compose.waitUntil(30000) { compose.onAllNodesWithText("1 / 40").fetchSemanticsNodes().isNotEmpty() }
+                visiblePage(1)
+                compose.onNodeWithText("1 / 40").performClick()
+                compose.onNodeWithTag("pdf-page-input").performTextClearance()
+                compose.onNodeWithTag("pdf-page-input").performTextInput("39")
+                compose.onNodeWithText("Go", useUnmergedTree = true).performClick()
+                compose.waitUntil(30000) { compose.onAllNodesWithText("39 / 40").fetchSemanticsNodes().isNotEmpty() }
+                visiblePage(39, "assignment08g-pdf-long.png")
+                compose.onNodeWithText("Next").performClick()
+                compose.waitUntil(30000) { compose.onAllNodesWithText("40 / 40").fetchSemanticsNodes().isNotEmpty() }
+                visiblePage(40)
             }
         } finally {
             LibraryDatabase.get(app).openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(book.id))
             File(app.filesDir, "originals/${book.relativePath}").delete()
             book.coverPath?.let { File(app.filesDir, it).delete() }
+            LibraryDatabase.get(app).openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(other.id))
+            File(app.filesDir, "originals/${other.relativePath}").delete()
+            other.coverPath?.let { File(app.filesDir, it).delete() }
             source.delete()
         }
     }
+
 }

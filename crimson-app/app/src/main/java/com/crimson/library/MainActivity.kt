@@ -177,8 +177,8 @@ class MainActivity : ComponentActivity() {
                         if (cursor.moveToFirst() && index >= 0) cursor.getString(index) else null
                     } ?: "Imported book.txt"
                     val extension = displayName.substringAfterLast('.', "").lowercase()
-                    require(extension == "txt" || extension == "epub") {
-                        "Crimson currently imports TXT and EPUB books in this shelf."
+                    require(extension in setOf("txt", "epub", "pdf", "mobi", "azw3", "html", "htm", "docx")) {
+                        "Supported book files: EPUB, PDF, MOBI, AZW3, HTML, DOCX and TXT."
                     }
                     val format = extension.uppercase()
                     val id = UUID.randomUUID().toString()
@@ -584,9 +584,9 @@ private fun CrimsonHome(
     var showManageCollections by remember { mutableStateOf(false) }
     var renamingCollection by remember { mutableStateOf<CollectionEntity?>(null) }
     var renamedCollection by remember { mutableStateOf("") }
-    val textRows = rows.filter { it.format == "TXT" }
-    val featuredRow = textRows.firstOrNull { (it.readingProgress ?: 0f) > 0f } ?: textRows.firstOrNull()
-    val visibleTextRows = textRows.filter { row ->
+    val bookRows = rows.filter { it.format !in setOf("MP3", "M4A", "M4B", "AAC", "FLAC", "OGG", "WAV") }
+    val featuredRow = bookRows.firstOrNull { (it.readingProgress ?: 0f) > 0f } ?: bookRows.firstOrNull()
+    val visibleTextRows = bookRows.filter { row ->
         val query = shelfSearch.trim()
         val matchesSearch = query.isBlank() || row.title.contains(query, true) || row.subtitle.orEmpty().contains(query, true) || row.description.orEmpty().contains(query, true) || row.originalFilename.contains(query, true)
         val progress = row.readingProgress ?: 0f
@@ -731,7 +731,7 @@ private fun CrimsonHome(
             if (selectedTab == 0 || selectedTab == 1) {
                 ExtendedFloatingActionButton(
                     onClick = {
-                        if (selectedTab == 0) picker.launch(arrayOf("text/plain", "application/epub+zip", "application/octet-stream"))
+                        if (selectedTab == 0) picker.launch(arrayOf("*/*"))
                         else audioPicker.launch(arrayOf("audio/*"))
                     },
                     containerColor = Rose,
@@ -912,7 +912,7 @@ private fun CrimsonHome(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Your collection", color = Paper, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
-                    Text("${textRows.size} books", color = Muted, fontSize = 12.sp)
+                    Text("${bookRows.size} books", color = Muted, fontSize = 12.sp)
                     TextButton(onClick = { showCreateCollection = true }) { Text("+ Collection", color = Rose, fontSize = 12.sp) }
                     TextButton(onClick = { showManageCollections = true }) { Text("Manage", color = Muted, fontSize = 12.sp) }
                 }
@@ -939,7 +939,7 @@ private fun CrimsonHome(
                         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Your shelves are waiting.", color = Paper, fontSize = 21.sp, fontFamily = FontFamily.Serif)
                             Text("Start with a TXT book. Crimson copies it into private app storage and keeps its catalogue record on this device.", color = Muted)
-                            Button(onClick = { picker.launch(arrayOf("text/plain")) }) { Text("Import your first book") }
+                            Button(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Import your first book") }
                         }
                     }
                 } else if (visibleTextRows.isEmpty()) {

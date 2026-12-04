@@ -81,8 +81,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             CrimsonTheme {
                 val rows by database.libraryDao().observeLibrary().collectAsState(initial = emptyList())
+                val collections by database.libraryDao().observeCollections().collectAsState(initial = emptyList())
                 CrimsonHome(
                     rows = rows,
+                    collections = collections,
+                    onCreateCollection = ::createCollection,
+                    onAddToCollection = ::addToCollection,
                     onEditMetadata = ::editMetadata,
                     onImport = ::importTextFile,
                     onImportAudio = ::importAudioFile,

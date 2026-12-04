@@ -1,5 +1,7 @@
 name: Crimson standalone app
 
+# Build and unit-test the independent Crimson Android application.
+
 concurrency:
   group: crimson-app-${{ github.ref }}
   cancel-in-progress: false

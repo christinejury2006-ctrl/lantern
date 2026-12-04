@@ -11,7 +11,8 @@ data class WorkEntity(
     val title: String,
     val subtitle: String? = null,
     val description: String? = null,
-    val createdAt: Long
+    val createdAt: Long,
+    val author: String? = null
 )
 
 @Entity(
@@ -95,7 +96,9 @@ data class LibraryRow(
     val originalFilename: String,
     val importedAt: Long,
     val readingProgress: Float?,
-    val collectionIds: String?
+    val collectionIds: String?,
+    val author: String?,
+    val publisher: String?
 )
 
 
@@ -126,6 +129,7 @@ interface LibraryDao {
     @Query("""
         SELECT works.id AS workId, works.title AS title,
                works.subtitle AS subtitle, works.description AS description,
+               works.author AS author, editions.publisher AS publisher,
                editions.id AS editionId, editions.format AS format,
                file_assets.id AS assetId, file_assets.internalPath AS internalPath,
                file_assets.originalFilename AS originalFilename,
@@ -161,8 +165,17 @@ interface LibraryDao {
     @Query("DELETE FROM collections WHERE id = :collectionId")
     suspend fun deleteCollection(collectionId: String)
 
-    @Query("UPDATE works SET title = :title, subtitle = :subtitle, description = :description WHERE id = :workId")
-    suspend fun updateWorkMetadata(workId: String, title: String, subtitle: String?, description: String?)
+    @Query("UPDATE works SET title = :title, subtitle = :subtitle, description = :description, author = :author WHERE id = :workId")
+    suspend fun updateWorkFields(workId: String, title: String, subtitle: String?, description: String?, author: String?)
+
+    @Query("UPDATE editions SET publisher = :publisher WHERE id = :editionId")
+    suspend fun updateEditionPublisher(editionId: String, publisher: String?)
+
+    @Transaction
+    suspend fun updateWorkMetadata(workId: String, editionId: String, title: String, subtitle: String?, description: String?, author: String?, publisher: String?) {
+        updateWorkFields(workId, title, subtitle, description, author)
+        updateEditionPublisher(editionId, publisher)
+    }
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertEdition(edition: EditionEntity)
@@ -218,7 +231,7 @@ interface LibraryDao {
 
 @Database(
     entities = [WorkEntity::class, EditionEntity::class, FileAssetEntity::class, ReadingPositionEntity::class, BookmarkEntity::class, ListeningPositionEntity::class, CollectionEntity::class, CollectionBookEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class LibraryDatabase : RoomDatabase() {
@@ -265,6 +278,11 @@ abstract class LibraryDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_collections_name ON collections(name)")
                 db.execSQL("CREATE TABLE IF NOT EXISTS collection_books (collectionId TEXT NOT NULL, workId TEXT NOT NULL, addedAt INTEGER NOT NULL, PRIMARY KEY(collectionId, workId), FOREIGN KEY(collectionId) REFERENCES collections(id) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(workId) REFERENCES works(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_collection_books_workId ON collection_books(workId)")
+            }
+        }
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE works ADD COLUMN author TEXT")
             }
         }
     }

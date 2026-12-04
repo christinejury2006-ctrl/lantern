@@ -317,6 +317,13 @@ class MainActivity : ComponentActivity() {
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         playbackDurationMs = controller.duration.takeIf { it >= 0L } ?: 0L
                     }
+                    override fun onPositionDiscontinuity(
+                        oldPosition: Player.PositionInfo,
+                        newPosition: Player.PositionInfo,
+                        reason: Int
+                    ) {
+                        playbackPositionMs = newPosition.positionMs.coerceAtLeast(0L)
+                    }
 
                     override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                         android.widget.Toast.makeText(

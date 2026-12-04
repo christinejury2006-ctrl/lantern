@@ -324,6 +324,7 @@ private fun TextReaderScreen(
 ) {
     val lines = remember(content) { content.split('\n') }
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     LaunchedEffect(initialLine, initialOffset, lines.size) {
         val safeLine = initialLine.coerceIn(0, (lines.size - 1).coerceAtLeast(0))
         listState.scrollToItem(safeLine, initialOffset.coerceAtLeast(0))
@@ -357,7 +358,7 @@ private fun TextReaderScreen(
                         onClick = {
                             val line = bookmark.locator.substringBefore(':').toIntOrNull() ?: 0
                             val offset = bookmark.locator.substringAfter(':').toIntOrNull() ?: 0
-                            LaunchedEffect(bookmark.id) { listState.animateScrollToItem(line, offset) }
+                            scope.launch { listState.animateScrollToItem(line, offset) }
                         },
                         label = { Text(bookmark.label, maxLines = 1) }
                     )

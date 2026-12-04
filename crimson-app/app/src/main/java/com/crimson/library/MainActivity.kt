@@ -673,7 +673,13 @@ private fun CrimsonHome(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { detailRow = null; onOpen(detail) }) { Text("Read now", color = Rose) } },
+            confirmButton = {
+                val readerAvailable = detail.format in setOf("TXT", "EPUB")
+                TextButton(onClick = { detailRow = null; onOpen(detail) }, enabled = readerAvailable) {
+                    Text(if (readerAvailable) "Read now" else "Reader coming next")
+                    if (readerAvailable) Spacer(Modifier.width(2.dp))
+                }
+            },
             dismissButton = { TextButton(onClick = { detailRow = null }) { Text("Close", color = Muted) } }
         )
     }

@@ -66,7 +66,7 @@ private fun Long.asStorageSize(): String {
 }
 
 @Composable
-fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: String?, onDismiss: () -> Unit) {
+fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: String?, driveStatus: String, driveAuthorized: Boolean, onConnectDrive: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Storage used on this device") },
@@ -86,7 +86,12 @@ fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: S
                         Text(snapshot.appFootprintBytes.asStorageSize(), style = MaterialTheme.typography.headlineMedium)
                         Text("Estimated Crimson-managed files, database and cache.", style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(10.dp))
-                        Text("Cloud backup: Not connected", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleSmall)
+                        Text(if (driveAuthorized) "Google Drive permission granted" else "Google Drive: not authorized", color = if (driveAuthorized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleSmall)
+                        Text(driveStatus, style = MaterialTheme.typography.bodySmall)
+                        Button(onClick = onConnectDrive, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (driveAuthorized) "Refresh Google Drive permission" else "Authorize Google Drive")
+                        }
+                        Text("Authorization is only the first connection step. Upload, restore and local-copy removal are not available yet; imported originals remain on this device.", style = MaterialTheme.typography.bodySmall)
                         Text("Your imported originals currently exist only in this app's private storage on this device. Storage Overview measures usage; it does not back up books or free device space.", style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(16.dp))
                         StorageLine("Imported originals", snapshot.originalsBytes, snapshot.originalCount.toString() + " files")

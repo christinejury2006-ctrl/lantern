@@ -103,7 +103,17 @@ class MainActivity : ComponentActivity() {
                                 val remote = provider.upload(localFile, book.id, book.title, mime, checksum) { sent, total ->
                                     driveStatus = "Uploading " + book.title + ": " + ((sent * 100L) / total.coerceAtLeast(1L)) + "%"
                                 }
-                                getSharedPreferences("crimson_drive", MODE_PRIVATE).edit().putString("remote_" + book.id, remote.objectId).putString("remote_sha256_" + book.id, checksum).putLong("remote_size_" + book.id, remote.sizeBytes).apply()
+                                dao.saveCloudCopy(CloudCopy(
+                                    bookId = book.id,
+                                    providerId = remote.providerId,
+                                    objectId = remote.objectId,
+                                    objectKey = remote.objectKey,
+                                    displayName = remote.displayName,
+                                    mimeType = remote.mimeType,
+                                    sizeBytes = remote.sizeBytes,
+                                    sha256 = checksum,
+                                    verified = remote.verified
+                                ))
                                 driveStatus = "Verified backup stored in Google Drive: " + book.title + ". Local original retained."
                             } catch (failure: Exception) {
                                 driveStatus = failure.message ?: "Google Drive upload failed. Local original retained."

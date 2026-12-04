@@ -1,31 +1,44 @@
 package com.crimson.library.playback
 
 import android.content.Intent
+import android.os.Bundle
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import androidx.room.Room
 import com.crimson.library.data.LibraryDatabase
 import com.crimson.library.data.ListeningPositionEntity
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 /**
- * Owns the audiobook player independently of the Activity so playback can
- * continue while Crimson is backgrounded or the screen is locked.
+ * Owns playback and its sleep timer independently of the Activity. Playback,
+ * timer countdown and listening checkpoints survive Activity destruction.
  */
 class PlaybackService : MediaSessionService() {
+    companion object {
+        const val COMMAND_SET_SLEEP_TIMER = "com.crimson.library.SET_SLEEP_TIMER"
+        const val EXTRA_SLEEP_TIMER_MINUTES = "sleep_timer_minutes"
+    }
+
     private var mediaSession: MediaSession? = null
     private var playerInstance: ExoPlayer? = null
+    private var sleepTimerJob: Job? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val database by lazy {
         Room.databaseBuilder(applicationContext, LibraryDatabase::class.java, "crimson-library.db")
@@ -56,25 +69,53 @@ class PlaybackService : MediaSessionService() {
             .setSeekForwardIncrementMs(10_000L)
             .build()
         playerInstance = player
-        player.addListener(object : androidx.media3.common.Player.Listener {
+        player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (!isPlaying) persistPosition(player)
             }
 
             override fun onPositionDiscontinuity(
-                oldPosition: androidx.media3.common.Player.PositionInfo,
-                newPosition: androidx.media3.common.Player.PositionInfo,
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
                 reason: Int
             ) {
                 persistPosition(player)
             }
         })
-        mediaSession = MediaSession.Builder(this, player).build()
+        mediaSession = MediaSession.Builder(this, player)
+            .setCallback(object : MediaSession.Callback {
+                override fun onCustomCommand(
+                    session: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                    customCommand: SessionCommand,
+                    args: Bundle
+                ): ListenableFuture<SessionResult> {
+                    if (customCommand.customAction == COMMAND_SET_SLEEP_TIMER) {
+                        val minutes = args.getInt(EXTRA_SLEEP_TIMER_MINUTES, 0)
+                        setSleepTimer(minutes.takeIf { it > 0 })
+                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                    }
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED))
+                }
+            })
+            .build()
         serviceScope.launch {
             while (isActive) {
                 delay(5_000)
                 if (player.isPlaying) persistPosition(player)
             }
+        }
+    }
+
+    private fun setSleepTimer(minutes: Int?) {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        if (minutes == null) return
+        if (minutes !in setOf(5, 10, 15, 20, 30, 45, 60, 90)) return
+        sleepTimerJob = serviceScope.launch {
+            delay(minutes * 60_000L)
+            playerInstance?.pause()
+            sleepTimerJob = null
         }
     }
 
@@ -125,6 +166,7 @@ class PlaybackService : MediaSessionService() {
         mediaSession
 
     override fun onDestroy() {
+        sleepTimerJob?.cancel()
         playerInstance?.let { player ->
             // Finish the final checkpoint before releasing the player and database.
             runCatching { runBlocking { persistPositionAndWait(player) } }
@@ -136,7 +178,7 @@ class PlaybackService : MediaSessionService() {
         mediaSession = null
         playerInstance = null
         serviceScope.cancel()
-        database.close()
+        if (this::class.java != null) runCatching { database.close() }
         super.onDestroy()
     }
 }

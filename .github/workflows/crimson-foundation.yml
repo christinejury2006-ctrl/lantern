@@ -134,6 +134,7 @@ jobs:
             crimson/ci/gradle-retry.sh :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.retainFixtureForRestart=true > /tmp/crimson-android.log 2>&1 || { mkdir -p crimson/screenshots; adb pull /sdcard/assignment07-shelf.png crimson/screenshots/assignment07-shelf.png || true; adb pull /sdcard/assignment07-detail.png crimson/screenshots/assignment07-detail.png || true; adb pull /sdcard/assignment08-reader.png crimson/screenshots/assignment08-reader.png || true; python3 -c 'import glob,xml.etree.ElementTree as E; files=glob.glob("crimson/app/build/outputs/androidTest-results/connected/**/TEST-*.xml",recursive=True); failures=[x.text or "" for f in files for x in E.parse(f).getroot().iter("failure")]; print("::error::"+("\n".join(failures))[:12000].replace("%","%25").replace("\n","%0A"))'; tail -80 /tmp/crimson-android.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::/'; exit 1; }
             echo '::notice::Connected Android instrumentation tests completed successfully'
             mkdir -p crimson/screenshots
+            adb pull /sdcard/assignment08f-pdf.png crimson/screenshots/assignment08f-pdf.png
             adb pull /sdcard/assignment07-shelf.png crimson/screenshots/assignment07-shelf.png
             adb pull /sdcard/assignment07-detail.png crimson/screenshots/assignment07-detail.png
             test -s crimson/screenshots/assignment07-shelf.png
@@ -243,6 +244,26 @@ jobs:
               chunks = [payload[i:i+3500] for i in range(0, len(payload), 3500)]
               if len(chunks) > 10: raise RuntimeError('Screenshot exceeds annotation limit')
               for i, chunk in enumerate(chunks): print(f'::notice title=Screenshot reader.jpg {i+1}/{len(chunks)}::{chunk}')
+          PYIMAGE
+      - name: Emit PDF emulator screenshot for visual review
+        if: always()
+        shell: bash
+        run: |
+          python3 -m pip install --user pillow
+          python3 - <<'PYIMAGE'
+          import base64, io, pathlib
+          from PIL import Image
+          path = pathlib.Path('crimson/screenshots/assignment08f-pdf.png')
+          if path.exists():
+              image = Image.open(path).convert('RGB')
+              image.thumbnail((320, 640))
+              for quality in (40, 25, 15, 8):
+                  data = io.BytesIO(); image.save(data, format='JPEG', quality=quality, optimize=True)
+                  payload = base64.b64encode(data.getvalue()).decode('ascii')
+                  if len(payload) <= 35000: break
+              chunks = [payload[i:i+3500] for i in range(0, len(payload), 3500)]
+              if len(chunks) > 10: raise RuntimeError('Screenshot exceeds annotation limit')
+              for i, chunk in enumerate(chunks): print(f'::notice title=Screenshot pdf.jpg {i+1}/{len(chunks)}::{chunk}')
           PYIMAGE
       - name: Emit restored emulator screenshot for visual review
         if: always()

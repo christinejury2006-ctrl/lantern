@@ -34,7 +34,8 @@ class AudioRestartTest {
                 compose.waitUntil(20000) { compose.onAllNodesWithText("Speed 1.25×").fetchSemanticsNodes().isNotEmpty() }
                 val seconds = saved.positionMs / 1000
                 val expectedTime = "%d:%02d".format(seconds / 60, seconds % 60)
-                compose.waitUntil(20000) { compose.onAllNodes(hasTestTag("audio-position") and hasText(expectedTime)).fetchSemanticsNodes().isNotEmpty() }
+                try { compose.waitUntil(20000) { compose.onAllNodes(hasTestTag("audio-position") and hasText(expectedTime)).fetchSemanticsNodes().isNotEmpty() } }
+                catch (e: Throwable) { throw AssertionError("Expected $expectedTime from ${saved.positionMs}; UI=" + compose.onAllNodesWithTag("audio-position").fetchSemanticsNodes().joinToString { it.config.toString() } + "; database=" + runBlocking { dao.listeningPosition(file.id) }, e) }
                 compose.onNodeWithText("Play").performClick()
                 compose.waitUntil(15000) { compose.onAllNodesWithText("Pause").fetchSemanticsNodes().isNotEmpty() }
             }

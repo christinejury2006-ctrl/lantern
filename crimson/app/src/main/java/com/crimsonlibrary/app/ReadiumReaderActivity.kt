@@ -71,6 +71,10 @@ class ReadiumReaderActivity : FragmentActivity() {
         root.addView(toolbar)
         status = TextView(this).apply { text = "Opening EPUB…"; setTextColor(0xff392d2b.toInt()); setPadding(16, 4, 16, 4) }
         root.addView(status)
+        val legacyWarning = TextView(this).apply {
+            setTextColor(0xff7a1d32.toInt()); setPadding(16, 4, 16, 4); visibility = View.GONE
+        }
+        root.addView(legacyWarning)
         val container = FragmentContainerView(this).apply { id = View.generateViewId(); contentDescription = "EPUB document" }
         root.addView(container, LinearLayout.LayoutParams(-1, 0, 1f))
         val footer = LinearLayout(this)
@@ -106,7 +110,11 @@ class ReadiumReaderActivity : FragmentActivity() {
                 supportFragmentManager.beginTransaction().add(container.id, EpubNavigatorFragment::class.java, null, "epub").commitNow()
                 val nav = supportFragmentManager.findFragmentByTag("epub") as EpubNavigatorFragment
                 navigator = nav
-                status.text = if (saved == null && row.position > 0) "Earlier location restored to chapter; section precision unavailable" else "Reading"
+                if (saved == null && row.position > 0) {
+                    legacyWarning.text = "Earlier position mapped approximately to its chapter; the exact section was not available."
+                    legacyWarning.visibility = View.VISIBLE
+                }
+                status.text = "Reading"
                 nav.currentLocator.collectLatest { location ->
                     // A text quote inside the first visible block preserves within-block position.
                     // Fall back to Readium progression when no visible text can be captured.

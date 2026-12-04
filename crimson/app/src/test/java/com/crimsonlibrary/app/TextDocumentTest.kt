@@ -31,7 +31,7 @@ class TextDocumentTest {
         val empty = file(byteArrayOf())
         assertTrue(runCatching { TextDocument.read(empty) }.isFailure)
         val oversized = File.createTempFile("crimson-large-", ".txt").apply {
-            setLength(TextDocument.MAX_BYTES + 1)
+            java.io.RandomAccessFile(this, "rw").use { it.setLength(TextDocument.MAX_BYTES + 1) }
             deleteOnExit()
         }
         assertTrue(runCatching { TextDocument.read(oversized) }.isFailure)

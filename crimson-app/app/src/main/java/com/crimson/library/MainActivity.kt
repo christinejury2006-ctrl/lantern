@@ -61,7 +61,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
+import android.os.Bundle
 import com.google.common.util.concurrent.ListenableFuture
 import android.content.ComponentName
 import com.crimson.library.data.*
@@ -97,7 +99,6 @@ class MainActivity : ComponentActivity() {
     private var playbackPositionMs by mutableStateOf(0L)
     private var playbackDurationMs by mutableStateOf(0L)
     private var positionTickerJob: Job? = null
-    private var sleepTimerJob: Job? = null
     private val database by lazy {
         Room.databaseBuilder(applicationContext, LibraryDatabase::class.java, "crimson-library.db").addMigrations(LibraryDatabase.MIGRATION_1_2, LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7).build()
     }
@@ -392,20 +393,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun setSleepTimer(minutes: Int?) {
-        sleepTimerJob?.cancel()
-        sleepTimerJob = null
-        if (minutes == null) {
-            android.widget.Toast.makeText(this, "Sleep timer cancelled", android.widget.Toast.LENGTH_SHORT).show()
+        val controller = mediaController
+        if (controller == null) {
+            android.widget.Toast.makeText(this, "Start an audiobook before setting its sleep timer", android.widget.Toast.LENGTH_SHORT).show()
             return
         }
-        require(minutes in setOf(5, 10, 15, 20, 30, 45, 60, 90))
-        sleepTimerJob = lifecycleScope.launch {
-            delay(minutes * 60_000L)
-            mediaController?.pause()
-            android.widget.Toast.makeText(this@MainActivity, "Sleep timer ended playback", android.widget.Toast.LENGTH_SHORT).show()
-            sleepTimerJob = null
+        if (minutes != null) require(minutes in setOf(5, 10, 15, 20, 30, 45, 60, 90))
+        val command = SessionCommand(com.crimson.library.playback.PlaybackService.COMMAND_SET_SLEEP_TIMER, Bundle.EMPTY)
+        val args = Bundle().apply {
+            putInt(com.crimson.library.playback.PlaybackService.EXTRA_SLEEP_TIMER_MINUTES, minutes ?: 0)
         }
-        android.widget.Toast.makeText(this, "Sleep timer set for $minutes minutes", android.widget.Toast.LENGTH_SHORT).show()
+        controller.sendCustomCommand(command, args)
+        val message = if (minutes == null) "Sleep timer cancelled" else "Sleep timer set for $minutes minutes"
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
     }
 
     private fun togglePlayback() {
@@ -415,7 +415,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         positionTickerJob?.cancel()
-        sleepTimerJob?.cancel()
         mediaControllerFuture?.let { MediaController.releaseFuture(it) }
         mediaControllerFuture = null
         mediaController = null

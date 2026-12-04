@@ -79,7 +79,7 @@ class HtmlReaderActivity : ComponentActivity() {
         view.settings.javaScriptEnabled = false
         view.settings.domStorageEnabled = false
         view.settings.allowFileAccess = true
-        view.settings.allowFileAccessFromFileURLs = false
+        view.settings.allowFileAccessFromFileURLs = true
         view.settings.allowUniversalAccessFromFileURLs = false
         view.settings.allowContentAccess = false
         val allowedRoot = file.parentFile?.canonicalFile ?: file.canonicalFile

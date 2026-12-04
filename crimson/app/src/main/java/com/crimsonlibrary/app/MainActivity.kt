@@ -51,6 +51,10 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFDF929C),
                 background = Color(0xFF0E101D), surface = Color(0xFF211925))) {
                 val scope = rememberCoroutineScope()
+                val audioClient = remember { AudioClient(applicationContext) }
+                var audioExpanded by remember { mutableStateOf(false) }
+                DisposableEffect(audioClient) { onDispose { audioClient.close() } }
+                val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
                 val books by dao.shelf().collectAsState(initial = null)
                 val collections by dao.collections().collectAsState(initial = emptyList())
                 val memberships by dao.collectionMemberships().collectAsState(initial = emptyList())
@@ -138,6 +142,7 @@ class MainActivity : ComponentActivity() {
                         shelfState.SaveableStateProvider("shelf") {
                         Column(Modifier.fillMaxSize().padding(20.dp)) {
                             Text("CRIMSON", style = MaterialTheme.typography.headlineMedium, fontFamily = FontFamily.Serif)
+                            AudioNowPlaying(audioClient, audioExpanded, onExpand = { audioExpanded = true }, onClose = { audioExpanded = false })
                             Text("YOUR PRIVATE LIBRARY", style = MaterialTheme.typography.labelSmall, color = Color(0xFFDA9AA3))
                             Spacer(Modifier.height(20.dp))
                             Text("Your reading shelf", style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif)
@@ -146,7 +151,7 @@ class MainActivity : ComponentActivity() {
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                 keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }))
                             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream")) }, enabled = !importing && recoveryComplete) {
+                                Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream", "audio/*")) }, enabled = !importing && recoveryComplete) {
                                     Text(if (importing) "Importing…" else "Import books")
                                 }
                                 TextButton(onClick = { collectionBook = null; showCollections = true }, modifier = Modifier.testTag("manage-collections")) { Text("✿  Collections") }
@@ -160,7 +165,7 @@ class MainActivity : ComponentActivity() {
                                     Text(message, modifier = Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall)
                                     Row {
                                         TextButton(onClick = { message = "" }) { Text("Dismiss") }
-                                        TextButton(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream")) }, enabled = recoveryComplete) { Text("Retry: select files") }
+                                        TextButton(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream", "audio/*")) }, enabled = recoveryComplete) { Text("Retry: select files") }
                                     }
                                 }
                             }
@@ -182,7 +187,10 @@ class MainActivity : ComponentActivity() {
                             if (names.isNotBlank()) Text("Collections: $names", style = MaterialTheme.typography.bodySmall)
                             if (book.format == "EPUB" || book.format == "PDF") Text("Reading progress: ${book.progressPercent}%", style = MaterialTheme.typography.bodySmall)
                         } },
-                        confirmButton = { TextButton(onClick = { selected = null; latestRequested = 0L; saveError = null; if (book.format == "EPUB") startActivity(android.content.Intent(this@MainActivity, ReadiumReaderActivity::class.java).putExtra("bookId", book.id)) else reading = book }, enabled = book.id !in damaged) { Text(if (book.id in damaged) "File unavailable" else "Read") } },
+                        confirmButton = { TextButton(onClick = { selected = null; latestRequested = 0L; saveError = null; if (book.format == "EPUB") startActivity(android.content.Intent(this@MainActivity, ReadiumReaderActivity::class.java).putExtra("bookId", book.id)) else if (book.format == "AUDIO") {
+                            if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                            audioClient.open(book); audioExpanded = true
+                        } else reading = book }, enabled = book.id !in damaged) { Text(if (book.id in damaged) "File unavailable" else if (book.format == "AUDIO") "Listen" else "Read") } },
                         dismissButton = { Row {
                             TextButton(onClick = { selected = null; collectionBook = book; showCollections = true }) { Text("Collections") }
                             TextButton(onClick = { selected = null; editing = book }) { Text("Edit details") }

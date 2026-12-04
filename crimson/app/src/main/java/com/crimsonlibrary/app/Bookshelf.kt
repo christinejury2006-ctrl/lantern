@@ -57,7 +57,7 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
         } }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Choice("Sort", sorting, listOf("Recent", "Title", "Author", "Series")) { sorting = it }
-        Choice("Filter", filter, listOf("All", "Reading", "EPUB", "PDF", "TXT", "HTML")) { filter = it }
+        Choice("Filter", filter, listOf("All", "Reading", "EPUB", "PDF", "AUDIO", "TXT", "HTML")) { filter = it }
         TextButton(onClick = { listMode = !listMode }) { Text(if (listMode) "Grid" else "List") }
     }
     if (collections.isNotEmpty()) {
@@ -106,7 +106,7 @@ private fun BookText(book: ShelfItem, damaged: Boolean) {
     Text(book.title, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Serif, maxLines = 2, overflow = TextOverflow.Ellipsis)
     if (book.series.isNotBlank()) Text(book.series + (book.seriesNumber?.let { " · #$it" } ?: ""), color = rose, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     Text(book.author, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Text(if (damaged) "FILE MISSING OR CHANGED" else "${book.format} · ${if (book.status == "READING") "Reading" else "Unread"}", color = rose, style = MaterialTheme.typography.labelSmall)
+    Text(if (damaged) "FILE MISSING OR CHANGED" else if (book.format == "AUDIO") "AUDIOBOOK" else "${book.format} · ${if (book.status == "READING") "Reading" else "Unread"}", color = rose, style = MaterialTheme.typography.labelSmall)
 }
 
 @Composable

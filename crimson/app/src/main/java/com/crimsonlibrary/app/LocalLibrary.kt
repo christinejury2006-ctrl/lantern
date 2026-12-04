@@ -57,6 +57,11 @@ data class LibraryCollection(@PrimaryKey val id: String, val name: String)
     indices = [Index("bookId")])
 data class CollectionBook(val collectionId: String, val bookId: String)
 
+@Entity(tableName = "listening_positions", foreignKeys = [ForeignKey(entity = BookFile::class,
+    parentColumns = ["id"], childColumns = ["fileId"], onDelete = ForeignKey.CASCADE)])
+data class ListeningPosition(@PrimaryKey val fileId: String, val positionMs: Long, val durationMs: Long,
+    val speed: Float, val lastPlayed: Long, val completed: Boolean, val revision: Long)
+
 data class ShelfItem(val id: String, val title: String, val author: String, val description: String,
     val coverPath: String?, val status: String, val position: Int, val lastOpened: Long, val positionRevision: Long,
     val importedAt: Long, val progressPercent: Int, val epubScrollOffset: Int, val epubLocator: String?, val series: String, val seriesNumber: Int?, val format: String, val relativePath: String, val bytes: Long, val sha256: String)
@@ -71,6 +76,16 @@ abstract class LibraryDao {
     abstract suspend fun countBook(id: String): Int
     @Query("SELECT COUNT(*) FROM book_files WHERE sha256 = :hash")
     abstract suspend fun countHash(hash: String): Int
+    @Query("SELECT * FROM book_files WHERE id = :id LIMIT 1") abstract suspend fun fileById(id: String): BookFile?
+    @Query("SELECT * FROM book_files WHERE bookId = :bookId AND format = 'AUDIO' LIMIT 1") abstract suspend fun audioForBook(bookId: String): BookFile?
+    @Query("SELECT * FROM listening_positions WHERE fileId = :fileId LIMIT 1") abstract suspend fun listeningPosition(fileId: String): ListeningPosition?
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertListeningPosition(position: ListeningPosition): Long
+    @Query("UPDATE listening_positions SET positionMs = :positionMs, durationMs = :durationMs, speed = :speed, lastPlayed = :lastPlayed, completed = :completed, revision = :revision WHERE fileId = :fileId AND revision < :revision")
+    abstract suspend fun updateListeningPosition(fileId: String, positionMs: Long, durationMs: Long, speed: Float, lastPlayed: Long, completed: Boolean, revision: Long): Int
+    @Transaction open suspend fun saveListeningPosition(position: ListeningPosition): Boolean {
+        if (insertListeningPosition(position) != -1L) return true
+        return updateListeningPosition(position.fileId, position.positionMs, position.durationMs, position.speed, position.lastPlayed, position.completed, position.revision) == 1
+    }
     @Query("SELECT * FROM book_files")
     abstract suspend fun allFiles(): List<BookFile>
     @Query("SELECT * FROM book_files WHERE sha256 = :hash LIMIT 1")
@@ -108,7 +123,7 @@ abstract class LibraryDao {
     abstract suspend fun savePosition(id: String, position: Int, opened: Long, revision: Long): Int
 }
 
-@Database(entities = [Book::class, BookFile::class, Bookmark::class, LibraryCollection::class, CollectionBook::class], version = 6, exportSchema = false)
+@Database(entities = [Book::class, BookFile::class, Bookmark::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class], version = 7, exportSchema = false)
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
     companion object {
@@ -141,13 +156,18 @@ abstract class LibraryDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_collection_books_bookId ON collection_books(bookId)")
             }
         }
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS listening_positions (fileId TEXT NOT NULL PRIMARY KEY, positionMs INTEGER NOT NULL, durationMs INTEGER NOT NULL, speed REAL NOT NULL, lastPlayed INTEGER NOT NULL, completed INTEGER NOT NULL, revision INTEGER NOT NULL, FOREIGN KEY(fileId) REFERENCES book_files(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+            }
+        }
         fun get(context: Context): LibraryDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, "crimson-library.db")
                 .addMigrations(object : Migration(1, 2) {
                     override fun migrate(db: SupportSQLiteDatabase) {
                         db.execSQL("ALTER TABLE books ADD COLUMN positionRevision INTEGER NOT NULL DEFAULT 0")
                     }
-                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build().also { INSTANCE = it }
+                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build().also { INSTANCE = it }
         }
     }
 }
@@ -207,7 +227,8 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             }
             val format = FileInspector.detect(stage, name)
             onProgress("Inspecting book and cover")
-            val extracted = BookMetadata.extract(stage, format, context.filesDir, id)
+            if (format == "AUDIO") AudioMetadata.validate(stage)
+            val extracted = if (format == "AUDIO") AudioMetadata.extract(stage, context.filesDir, id) else BookMetadata.extract(stage, format, context.filesDir, id)
             val title = extracted.title ?: name.substringBeforeLast('.', name).ifBlank { "Untitled" }
             val pending = PendingImport(id, title, format, size, hash, sourceVerified = true)
             ImportJournal.write(root, pending)
@@ -271,7 +292,8 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
                 if (!dest.exists() && !stage.renameTo(dest)) {
                     issues += "Could not publish retained import ${p.id}."; continue
                 }
-                val metadata = BookMetadata.extract(dest, p.format, context.filesDir, p.id)
+                if (p.format == "AUDIO") AudioMetadata.validate(dest)
+                val metadata = if (p.format == "AUDIO") AudioMetadata.extract(dest, context.filesDir, p.id) else BookMetadata.extract(dest, p.format, context.filesDir, p.id)
                 dao.add(Book(id = p.id, title = metadata.title ?: p.title, author = metadata.author ?: "Unknown author",
                     description = metadata.description.orEmpty(), coverPath = metadata.coverPath),
                     BookFile(UUID.randomUUID().toString(), p.id, p.format, p.id, p.size, p.sha256))

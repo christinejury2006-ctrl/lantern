@@ -25,6 +25,7 @@ object FileInspector {
             require(valid) { "ZIP is not a supported EPUB" }
             return "EPUB"
         }
+        if (name.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT) in setOf("mp3", "m4a", "m4b", "aac", "flac", "ogg", "wav")) return "AUDIO"
         require(!head.contains(0.toByte())) { "Unsupported binary format" }
         val lower = name.lowercase(java.util.Locale.ROOT)
         require(lower.endsWith(".txt") || lower.endsWith(".html") || lower.endsWith(".htm")) { "Unsupported format" }

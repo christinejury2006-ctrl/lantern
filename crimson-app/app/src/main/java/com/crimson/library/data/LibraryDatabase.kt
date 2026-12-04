@@ -144,6 +144,7 @@ interface LibraryDao {
         INNER JOIN editions ON editions.workId = works.id
         INNER JOIN file_assets ON file_assets.editionId = editions.id
         LEFT JOIN reading_positions ON reading_positions.editionId = editions.id
+        LEFT JOIN listening_positions ON listening_positions.editionId = editions.id
         ORDER BY file_assets.importedAt DESC
     """)
     fun observeLibrary(): Flow<List<LibraryRow>>

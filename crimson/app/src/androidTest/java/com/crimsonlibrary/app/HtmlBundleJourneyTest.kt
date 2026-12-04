@@ -34,6 +34,8 @@ class HtmlBundleJourneyTest {
     @Test fun offlineBundleRendersAssetsAndRestoresPosition() {
         val inst = InstrumentationRegistry.getInstrumentation(); val app = inst.targetContext
         assertNoInternetNetwork(app)
+        val permissions = app.packageManager.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
+        assertFalse("Crimson must not have INTERNET permission", permissions.contains("android.permission.INTERNET"))
         val dao = LibraryDatabase.get(app).library(); val source = File(app.cacheDir, "html-bundle.zip")
         ZipOutputStream(source.outputStream()).use { zip ->
             fun add(name: String, bytes: ByteArray) { zip.putNextEntry(ZipEntry(name)); zip.write(bytes); zip.closeEntry() }
@@ -88,6 +90,28 @@ class HtmlBundleJourneyTest {
         } finally {
             LibraryDatabase.get(app).openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(book.id))
             File(app.filesDir, "originals/${book.relativePath}").delete(); source.delete()
+        }
+    }
+    @Test fun recoveryReconstructsFromJournaledVerifiedZip() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val dao = LibraryDatabase.get(app).library(); val id = java.util.UUID.randomUUID().toString()
+        val root = File(app.filesDir, "originals").apply { mkdirs() }; val stage = File(root, ".$id.partial")
+        ZipOutputStream(stage.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("index.html")); zip.write("<title>Recovered HTML bundle</title><p>Recoverable text</p>".toByteArray()); zip.closeEntry()
+            zip.putNextEntry(ZipEntry("assets/a.css")); zip.write("body { color: red }".toByteArray()); zip.closeEntry()
+        }
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(stage.readBytes()).joinToString("") { "%02x".format(it.toInt() and 255) }
+        ImportJournal.write(root, PendingImport(id, "Recovered HTML bundle", "HTML_BUNDLE", stage.length(), hash, sourceVerified = true))
+        try {
+            val issues = runBlocking { LocalImporter(app, dao).recover() }
+            val item = runBlocking { dao.shelf().first().firstOrNull { it.id == id } }
+            assertNotNull("Journal did not recover: $issues", item)
+            val dest = File(root, id); assertTrue(dest.isFile); assertFalse(ImportJournal.path(root,id).exists())
+            val cache = File(app.cacheDir, "html-recovery-$id")
+            try { val info = HtmlBundle.extract(dest, cache); assertEquals("Recovered HTML bundle", info.title); assertTrue(File(cache, "assets/a.css").isFile) } finally { cache.deleteRecursively() }
+        } finally {
+            LibraryDatabase.get(app).openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(id))
+            File(root,id).delete(); stage.delete(); ImportJournal.path(root,id).delete()
         }
     }
 }

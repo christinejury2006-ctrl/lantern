@@ -33,4 +33,17 @@ class HtmlBundleTest {
         broken.writeBytes(broken.readBytes().dropLast(10).toByteArray())
         assertThrows(Exception::class.java) { HtmlBundle.inspect(broken) }
     }
+    @Test fun rejectsTooManyEntriesAndOversizeFile() {
+        val many = File.createTempFile("html-count", ".zip").apply { deleteOnExit() }
+        ZipOutputStream(many.outputStream()).use { zip ->
+            repeat(1025) { index -> zip.putNextEntry(ZipEntry("entry$index")); zip.closeEntry() }
+        }
+        assertThrows(Exception::class.java) { HtmlBundle.inspect(many) }
+        val large = File.createTempFile("html-size", ".zip").apply { deleteOnExit() }
+        ZipOutputStream(large.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("index.html")); val block = ByteArray(8192)
+            repeat(2049) { zip.write(block) }; zip.closeEntry()
+        }
+        assertThrows(Exception::class.java) { HtmlBundle.inspect(large) }
+    }
 }

@@ -85,6 +85,20 @@ class PlaybackService : MediaSessionService() {
         })
         mediaSession = MediaSession.Builder(this, player)
             .setCallback(object : MediaSession.Callback {
+                override fun onConnect(
+                    session: MediaSession,
+                    controller: MediaSession.ControllerInfo
+                ): MediaSession.ConnectionResult {
+                    val defaults = super.onConnect(session, controller)
+                    val commands = defaults.availableSessionCommands.buildUpon()
+                        .add(SessionCommand(COMMAND_SET_SLEEP_TIMER, Bundle.EMPTY))
+                        .build()
+                    return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                        .setAvailableSessionCommands(commands)
+                        .setAvailablePlayerCommands(defaults.availablePlayerCommands)
+                        .build()
+                }
+
                 override fun onCustomCommand(
                     session: MediaSession,
                     controller: MediaSession.ControllerInfo,

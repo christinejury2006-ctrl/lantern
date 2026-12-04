@@ -74,12 +74,15 @@ class PdfReaderActivity : ComponentActivity() {
     private var loadError by mutableStateOf<String?>(null)
     private var currentPage by mutableIntStateOf(0)
     private var title by mutableStateOf("PDF")
+    private var readerTheme by mutableStateOf("Sepia")
+    private val readerSettings by lazy { getSharedPreferences("crimson-reader-settings", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val editionId = intent.getStringExtra(EXTRA_EDITION_ID) ?: run { finish(); return }
         val path = intent.getStringExtra(EXTRA_FILE_PATH) ?: run { finish(); return }
         title = intent.getStringExtra(EXTRA_TITLE) ?: "PDF"
+        readerTheme = readerSettings.getString("theme", "Sepia") ?: "Sepia"
         setContent {
             MaterialTheme {
                 when {
@@ -87,6 +90,11 @@ class PdfReaderActivity : ComponentActivity() {
                     pageCount <= 0 -> PdfMessage("Opening your document…", onBack = ::finish)
                     else -> PdfReaderScreen(
                         title = title,
+                        readerTheme = readerTheme,
+                        onThemeChanged = { selected ->
+                            readerTheme = selected
+                            readerSettings.edit().putString("theme", selected).apply()
+                        },
                         editionId = editionId,
                         pageCount = pageCount,
                         initialPage = initialPage,
@@ -197,6 +205,8 @@ private fun PdfMessage(message: String, onBack: () -> Unit) {
 @Composable
 private fun PdfReaderScreen(
     title: String,
+    readerTheme: String,
+    onThemeChanged: (String) -> Unit,
     editionId: String,
     pageCount: Int,
     initialPage: Int,
@@ -208,6 +218,10 @@ private fun PdfReaderScreen(
 ) {
     var page by remember(editionId) { mutableIntStateOf(initialPage) }
     var showMarks by remember { mutableStateOf(false) }
+    var showAppearance by remember { mutableStateOf(false) }
+    val frame = when (readerTheme) { "Dark" -> Color(0xFF171323); "Light" -> Color(0xFFECE8E1); else -> PdfPlum }
+    val frameText = if (readerTheme == "Light") Color(0xFF29212B) else PdfPaper
+    val frameMuted = if (readerTheme == "Light") PdfWine else PdfMuted
     var scale by remember { mutableFloatStateOf(1f) }
     val marks by bookmarks.collectAsState(initial = emptyList())
     val density = LocalDensity.current
@@ -219,16 +233,17 @@ private fun PdfReaderScreen(
             onPageChanged(safe)
         }
     }
-    Column(Modifier.fillMaxSize().background(PdfPlum)) {
+    Column(Modifier.fillMaxSize().background(frame)) {
         Row(
-            Modifier.fillMaxWidth().background(PdfInk).padding(horizontal = 10.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().background(if (readerTheme == "Light") Color(0xFFD8D0C5) else PdfInk).padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             TextButton(onClick = onBack) { Text("LIBRARY", color = PdfMuted, fontSize = 10.sp) }
             Column(Modifier.weight(1f)) {
-                Text(title, color = PdfPaper, maxLines = 1, fontFamily = FontFamily.Serif, fontSize = 15.sp)
+                Text(title, color = frameText, maxLines = 1, fontFamily = FontFamily.Serif, fontSize = 15.sp)
                 Text("PDF DOCUMENT", color = PdfMuted, fontSize = 8.sp, letterSpacing = 1.5.sp)
             }
+            TextButton(onClick = { showAppearance = true }) { Text("Aa", color = PdfRose, fontSize = 12.sp) }
             TextButton(onClick = { showMarks = true }) { Text("MARKS", color = PdfRose, fontSize = 10.sp) }
         }
         Row(
@@ -236,7 +251,7 @@ private fun PdfReaderScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("PAGE ${page + 1} OF $pageCount", color = PdfMuted, fontSize = 10.sp, letterSpacing = 1.sp)
+            Text("PAGE ${page + 1} OF $pageCount", color = frameMuted, fontSize = 10.sp, letterSpacing = 1.sp)
             TextButton(onClick = { onBookmark(page) }) { Text("＋ BOOKMARK", color = PdfRose, fontSize = 10.sp) }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
@@ -285,14 +300,36 @@ private fun PdfReaderScreen(
             trackColor = PdfWine
         )
         Row(
-            Modifier.fillMaxWidth().background(PdfInk).padding(horizontal = 14.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().background(if (readerTheme == "Light") Color(0xFFD8D0C5) else PdfInk).padding(horizontal = 14.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = { moveTo(page - 1) }, enabled = page > 0) { Text("PREVIOUS", color = PdfMuted, fontSize = 10.sp) }
-            Text("${((page + 1).toFloat() / pageCount * 100).toInt()}%", color = PdfPaper, fontSize = 11.sp)
-            TextButton(onClick = { moveTo(page + 1) }, enabled = page < pageCount - 1) { Text("NEXT", color = PdfMuted, fontSize = 10.sp) }
+            TextButton(onClick = { moveTo(page - 1) }, enabled = page > 0) { Text("PREVIOUS", color = frameMuted, fontSize = 10.sp) }
+            Text("${((page + 1).toFloat() / pageCount * 100).toInt()}%", color = frameText, fontSize = 11.sp)
+            TextButton(onClick = { moveTo(page + 1) }, enabled = page < pageCount - 1) { Text("NEXT", color = frameMuted, fontSize = 10.sp) }
         }
+    }
+
+    if (showAppearance) {
+        AlertDialog(
+            onDismissRequest = { showAppearance = false },
+            containerColor = PdfPlum,
+            title = { Text("Reader surroundings", color = PdfPaper, fontFamily = FontFamily.Serif) },
+            text = {
+                Column {
+                    listOf("Sepia", "Light", "Dark").forEach { option ->
+                        TextButton(onClick = {
+                            onThemeChanged(option)
+                            showAppearance = false
+                        }) {
+                            Text(if (readerTheme == option) "✓ $option" else option, color = PdfRose)
+                        }
+                    }
+                    Text("The original PDF page is preserved. This changes the space around it.", color = PdfMuted, fontSize = 12.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { showAppearance = false }) { Text("CLOSE", color = PdfMuted) } }
+        )
     }
     if (showMarks) {
         AlertDialog(

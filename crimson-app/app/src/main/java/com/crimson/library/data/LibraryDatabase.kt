@@ -56,6 +56,19 @@ data class ReadingPositionEntity(
     val revision: Long
 )
 
+@Entity(
+    tableName = "bookmarks",
+    foreignKeys = [ForeignKey(entity = EditionEntity::class, parentColumns = ["id"], childColumns = ["editionId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("editionId"), Index("createdAt")]
+)
+data class BookmarkEntity(
+    @PrimaryKey val id: String,
+    val editionId: String,
+    val locator: String,
+    val label: String,
+    val createdAt: Long
+)
+
 data class LibraryRow(
     val workId: String,
     val title: String,
@@ -91,6 +104,15 @@ interface LibraryDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAsset(asset: FileAssetEntity)
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertBookmark(bookmark: BookmarkEntity)
+
+    @Query("SELECT * FROM bookmarks WHERE editionId = :editionId ORDER BY createdAt DESC")
+    fun observeBookmarks(editionId: String): Flow<List<BookmarkEntity>>
+
+    @Query("DELETE FROM bookmarks WHERE id = :bookmarkId")
+    suspend fun deleteBookmark(bookmarkId: String)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun replacePosition(position: ReadingPositionEntity)
 
@@ -114,7 +136,7 @@ interface LibraryDao {
 }
 
 @Database(
-    entities = [WorkEntity::class, EditionEntity::class, FileAssetEntity::class, ReadingPositionEntity::class],
+    entities = [WorkEntity::class, EditionEntity::class, FileAssetEntity::class, ReadingPositionEntity::class, BookmarkEntity::class],
     version = 1,
     exportSchema = true
 )

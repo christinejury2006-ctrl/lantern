@@ -153,12 +153,14 @@ class MainActivity : ComponentActivity() {
                         onProgress = { line, offset, progress ->
                             lifecycleScope.launch(Dispatchers.IO) {
                                 database.libraryDao().savePosition(
-                                    id = UUID.randomUUID().toString(),
-                                    editionId = row.editionId,
-                                    locator = "$line:$offset",
-                                    progress = progress,
-                                    updatedAt = System.currentTimeMillis(),
-                                    revision = 1L
+                                    ReadingPositionEntity(
+                                        id = row.editionId,
+                                        editionId = row.editionId,
+                                        locator = "$line:$offset",
+                                        progress = progress,
+                                        updatedAt = System.currentTimeMillis(),
+                                        revision = 1L
+                                    )
                                 )
                             }
                         },

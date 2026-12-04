@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -62,7 +63,15 @@ fun HtmlBundleReader(book: ShelfItem, file: File, saveStatus: String?, onPositio
     var error by remember(book.id) { mutableStateOf<String?>(null) }
     var web by remember(book.id) { mutableStateOf<WebView?>(null) }
     var restored by remember(book.id) { mutableStateOf(false) }
+    var scrollPosition by remember(book.id) { mutableIntStateOf(book.position.coerceAtLeast(0)) }
     val currentOnPosition by rememberUpdatedState(onPosition)
+    LaunchedEffect(scrollPosition, restored) {
+        if (restored) {
+            // Persist a quiet-period checkpoint rather than writing for every scroll pixel.
+            delay(400)
+            currentOnPosition(scrollPosition)
+        }
+    }
     LaunchedEffect(book.id) {
         try {
             extracted = withContext(Dispatchers.IO) {
@@ -75,7 +84,7 @@ fun HtmlBundleReader(book: ShelfItem, file: File, saveStatus: String?, onPositio
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { error = "Unable to open HTML bundle: ${e.message ?: "invalid bundle"}" }
     }
-    val close = { if (restored) web?.let { currentOnPosition(it.scrollY) }; onBack() }
+    val close = { if (restored) currentOnPosition(web?.scrollY ?: scrollPosition); onBack() }
     BackHandler(onBack = close)
     DisposableEffect(extracted) {
         val dir = extracted?.first
@@ -103,9 +112,9 @@ fun HtmlBundleReader(book: ShelfItem, file: File, saveStatus: String?, onPositio
                     settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     webViewClient = BundleClient(data.first, url) { view ->
                         // After layout and resource loading, restore once; ignore initial layout scroll events.
-                        view.postDelayed({ if (!restored) { view.scrollTo(0, book.position.coerceAtLeast(0)); restored = true } }, 500)
+                        view.postDelayed({ if (!restored) { val saved = book.position.coerceAtLeast(0); view.scrollTo(0, saved); scrollPosition = saved; restored = true } }, 500)
                     }
-                    setOnScrollChangeListener { _, _, y, _, oldY -> if (restored && y != oldY) currentOnPosition(y.coerceAtLeast(0)) }
+                    setOnScrollChangeListener { _, _, y, _, oldY -> if (restored && y != oldY) scrollPosition = y.coerceAtLeast(0) }
                     web = this
                     loadUrl(url)
                 }

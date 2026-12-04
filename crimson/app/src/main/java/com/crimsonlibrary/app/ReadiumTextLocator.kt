@@ -11,13 +11,25 @@ import org.readium.r2.shared.publication.Locator
  */
 @OptIn(ExperimentalReadiumApi::class)
 internal suspend fun visibleTextLocator(nav: EpubNavigatorFragment, current: Locator): Locator? {
-    val block = nav.firstVisibleElementLocator() ?: return null
-    val selector = block.locations.otherLocations["cssSelector"] as? String ?: return null
     val script = """
         (function() {
-          const block = document.querySelector(${JSONObject.quote(selector)});
-          if (!block) return null;
-          const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+          if (!document.body) return null;
+          function selectorFor(element) {
+            const parts = [];
+            while (element && element.nodeType === Node.ELEMENT_NODE) {
+              if (element.id && document.querySelectorAll('#' + CSS.escape(element.id)).length === 1) {
+                parts.unshift('#' + CSS.escape(element.id));
+                break;
+              }
+              let part = element.localName;
+              const siblings = element.parentElement ? Array.from(element.parentElement.children).filter(e => e.localName === element.localName) : [];
+              if (siblings.length > 1) part += ':nth-of-type(' + (siblings.indexOf(element) + 1) + ')';
+              parts.unshift(part);
+              element = element.parentElement;
+            }
+            return parts.join(' > ');
+          }
+          const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
           let node;
           while ((node = walker.nextNode())) {
             if (!node.data.trim() || !node.parentElement) continue;
@@ -35,7 +47,7 @@ internal suspend fun visibleTextLocator(nav: EpubNavigatorFragment, current: Loc
             while (lo < node.length - 1 && /\s/.test(node.data[lo])) lo++;
             const highlight = node.data.slice(lo, Math.min(node.length, lo + 80));
             if (!highlight.trim()) continue;
-            return {highlight: highlight, before: node.data.slice(Math.max(0, lo - 80), lo), after: node.data.slice(lo + highlight.length, lo + highlight.length + 80)};
+            return {selector: selectorFor(node.parentElement), highlight: highlight, before: node.data.slice(Math.max(0, lo - 80), lo), after: node.data.slice(lo + highlight.length, lo + highlight.length + 80)};
           }
           return null;
         })()
@@ -43,6 +55,7 @@ internal suspend fun visibleTextLocator(nav: EpubNavigatorFragment, current: Loc
     val raw = nav.evaluateJavascript(script) ?: return null
     if (nav.currentLocator.value.href != current.href) return null
     val quote = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+    val selector = quote.optString("selector").takeIf { it.isNotBlank() } ?: return null
     val highlight = quote.optString("highlight").takeIf { it.isNotBlank() } ?: return null
     return current.copy(
         locations = current.locations.copy(otherLocations = current.locations.otherLocations + ("cssSelector" to selector)),

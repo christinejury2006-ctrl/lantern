@@ -38,7 +38,7 @@ class EpubReaderJourneyTest {
             xml("OEBPS/book.opf", """<package xmlns="http://www.idpf.org/2007/opf" xmlns:dc="http://purl.org/dc/elements/1.1/" version="3.0" unique-identifier="id"><metadata><dc:identifier id="id">urn:uuid:ab9b9e8e-7777-4444-aaaa-000000000001</dc:identifier><dc:title>$title</dc:title><dc:language>en</dc:language>${if (author) "<dc:creator>Reader Author</dc:creator>" else ""}<meta property="dcterms:modified">2025-01-01T00:00:00Z</meta></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="one" href="one.xhtml" media-type="application/xhtml+xml"/><item id="two" href="two.xhtml" media-type="application/xhtml+xml"/>${if (image) "<item id=\"art\" href=\"art.png\" media-type=\"image/png\"/>" else ""}</manifest><spine><itemref idref="one"/><itemref idref="two"/></spine></package>""")
             xml("OEBPS/nav.xhtml", """<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head><body><nav epub:type="toc"><ol><li><a href="one.xhtml">First Chapter</a></li><li><a href="two.xhtml">Second Chapter</a></li></ol></nav></body></html>""")
             xml("OEBPS/one.xhtml", """<html xmlns="http://www.w3.org/1999/xhtml"><head><title>First</title></head><body><h1>First Chapter</h1><p>The first story opens beneath the blossoms.</p>${if (image) "<img src=\"art.png\" alt=\"Illustration\"/>" else ""}<p>A second passage follows the illustration.</p></body></html>""")
-            xml("OEBPS/two.xhtml", """<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Second</title></head><body><h1>Second Chapter</h1><p>The second chapter begins here. ${"A longer passage of quiet reading under the trees. ".repeat(18)}</p><p>Another paragraph closes the book.</p></body></html>""")
+            xml("OEBPS/two.xhtml", """<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Second</title></head><body><h1>Second Chapter</h1><p>The second chapter begins here.</p><h2>Illustrated collection</h2><ul><li>Blossom list item</li><li>A second list item</li></ul><table><tr><th>Season</th><th>Colour</th></tr><tr><td>Spring</td><td>Crimson</td></tr></table><p><a href="one.xhtml">Return to first chapter</a> and <em>varied typography</em>.</p>${(1..80).joinToString("") { n -> "<p id=\"passage-$n\">Passage number $n: the storyteller wandered beneath the crimson blossoms, reflecting on the journey through this unique chapter. The birds sang softly as the evening light fell across the garden.</p>" }}<p>Another paragraph closes the book.</p></body></html>""")
             if (image) {
                 val bitmap = Bitmap.createBitmap(100, 140, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(180, 50, 70)) }
                 val data = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
@@ -73,17 +73,30 @@ class EpubReaderJourneyTest {
                 click("Contents")
                 click("Second Chapter")
                 assertTrue("Second chapter did not render", device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("second chapter begins")), 30000))
-                device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 3, 25)
+                repeat(4) { device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 25) }
+                compose.waitUntil(15000) {
+                    val raw = runBlocking { dao.getBook(book.id)?.epubLocator }
+                    raw != null && runCatching { org.json.JSONObject(raw).optJSONObject("text")?.optString("highlight")?.contains("Passage number") == true }.getOrDefault(false)
+                }
+                val savedQuote = org.json.JSONObject(runBlocking { dao.getBook(book.id)!!.epubLocator!! }).getJSONObject("text").getString("highlight")
+                assertTrue("Position quote not visible", ReadiumTestProbe.waitForQuote(instrumentation, savedQuote))
                 click("Bookmark")
                 compose.waitUntil(15000) { runBlocking { dao.bookmarks(book.id).first().any { it.locator != null } } }
                 click("Aa"); click("A+")
                 compose.waitUntil(15000) { app.getSharedPreferences("epub-reader-settings", 0).getInt("fontSize", 20) > 20 }
+                assertTrue("Passage moved out of view after font change", ReadiumTestProbe.waitForQuote(instrumentation, savedQuote))
+                click("Aa"); click("Wider margins")
+                assertTrue("Passage moved out of view after margin change", ReadiumTestProbe.waitForQuote(instrumentation, savedQuote))
+                click("Aa"); click("Dark")
+                assertTrue("Passage moved out of view after theme change", ReadiumTestProbe.waitForQuote(instrumentation, savedQuote))
                 click("Contents"); click("First Chapter")
                 click("Marks")
                 val mark = runBlocking { dao.bookmarks(book.id).first().first() }
                 click(mark.label)
-                assertTrue("Bookmark did not return to second chapter", device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("second chapter")), 30000))
+                val bookmarkQuote = org.json.JSONObject(mark.locator!!).getJSONObject("text").getString("highlight")
+                assertTrue("Bookmark did not return to its passage", ReadiumTestProbe.waitForQuote(instrumentation, bookmarkQuote))
                 compose.waitUntil(15000) { runBlocking { dao.getBook(book.id)?.epubLocator?.contains("two.xhtml") == true } }
+                compose.waitUntil(15000) { device.hasObject(androidx.test.uiautomator.By.textContains("Position saved")) }
             }
             completed = true
         } finally {

@@ -1,0 +1,52 @@
+package com.crimsonlibrary.app
+
+import org.json.JSONObject
+import org.readium.r2.navigator.epub.EpubNavigatorFragment
+import org.readium.r2.shared.ExperimentalReadiumApi
+import org.readium.r2.shared.publication.Locator
+
+/** Capture a text quote at the visible top of a reflowable resource.
+ * Readium 3.0 restores its text quote + CSS selector, not domRange offsets.
+ * The original engine progression is retained as fallback if the quote cannot be matched.
+ */
+@OptIn(ExperimentalReadiumApi::class)
+internal suspend fun visibleTextLocator(nav: EpubNavigatorFragment, current: Locator): Locator? {
+    val block = nav.firstVisibleElementLocator() ?: return null
+    val selector = block.locations.otherLocations["cssSelector"] as? String ?: return null
+    val script = """
+        (function() {
+          const block = document.querySelector(${JSONObject.quote(selector)});
+          if (!block) return null;
+          const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+          let node;
+          while ((node = walker.nextNode())) {
+            if (!node.data.trim() || !node.parentElement) continue;
+            const style = getComputedStyle(node.parentElement);
+            if (style.visibility === 'hidden' || style.display === 'none') continue;
+            const all = document.createRange(); all.selectNodeContents(node);
+            const bounds = all.getBoundingClientRect();
+            if (bounds.bottom <= 0 || bounds.top >= innerHeight || bounds.right <= 0 || bounds.left >= innerWidth) continue;
+            let lo = 0, hi = node.length - 1;
+            while (lo < hi) {
+              const mid = Math.floor((lo + hi) / 2);
+              const r = document.createRange(); r.setStart(node, mid); r.setEnd(node, mid + 1);
+              if (r.getBoundingClientRect().bottom <= 1) lo = mid + 1; else hi = mid;
+            }
+            while (lo < node.length - 1 && /\s/.test(node.data[lo])) lo++;
+            const highlight = node.data.slice(lo, Math.min(node.length, lo + 80));
+            if (!highlight.trim()) continue;
+            return {highlight: highlight, before: node.data.slice(Math.max(0, lo - 80), lo), after: node.data.slice(lo + highlight.length, lo + highlight.length + 80)};
+          }
+          return null;
+        })()
+    """.trimIndent()
+    val raw = nav.evaluateJavascript(script) ?: return null
+    if (nav.currentLocator.value.href != current.href) return null
+    val quote = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+    val highlight = quote.optString("highlight").takeIf { it.isNotBlank() } ?: return null
+    return current.copy(
+        locations = current.locations.copy(otherLocations = current.locations.otherLocations + ("cssSelector" to selector)),
+        text = Locator.Text(before = quote.optString("before").takeIf { it.isNotEmpty() }, highlight = highlight,
+            after = quote.optString("after").takeIf { it.isNotEmpty() })
+    )
+}

@@ -103,9 +103,10 @@ class ReadiumReaderActivity : FragmentActivity() {
                 navigator = nav
                 status.text = if (saved == null && row.position > 0) "Earlier location restored to chapter; section precision unavailable" else "Reading"
                 nav.currentLocator.collectLatest { location ->
-                    // Readium's currentLocator is resource progression; firstVisibleElementLocator
-                    // supplies the content CSS selector used as the authoritative anchor.
-                    val anchor = nav.firstVisibleElementLocator() ?: return@collectLatest
+                    // A text quote inside the first visible block preserves within-block position.
+                    // Fall back to Readium progression when no visible text can be captured.
+                    val anchor = visibleTextLocator(nav, location)
+                        ?: if (nav.firstVisibleElementLocator() != null) location else return@collectLatest
                     lastAnchor = anchor
                     val percent = ((location.locations.totalProgression ?: 0.0) * 100).toInt().coerceIn(0, 100)
                     checkpoint(anchor, percent)
@@ -149,7 +150,7 @@ class ReadiumReaderActivity : FragmentActivity() {
         val nav = navigator ?: return
         val current = book ?: return
         lifecycleScope.launch {
-            val anchor = nav.firstVisibleElementLocator() ?: lastAnchor
+            val anchor = visibleTextLocator(nav, nav.currentLocator.value) ?: lastAnchor
             if (anchor == null) { status.text = "Wait for the document to finish loading"; return@launch }
             try {
                 withContext(Dispatchers.IO) { dao.addBookmark(Bookmark(UUID.randomUUID().toString(), current.id, 0, nav.currentLocator.value.title ?: "Bookmark", locator = anchor.toJSON().toString())) }
@@ -175,10 +176,11 @@ class ReadiumReaderActivity : FragmentActivity() {
     private fun readerPreferences(): EpubPreferences = EpubPreferences(
         scroll = true, fontSize = preferences.getInt("fontSize", 20).coerceIn(14, 32) / 20.0,
         lineHeight = preferences.getFloat("spacing", 1.5f).toDouble(),
+        pageMargins = preferences.getFloat("margins", 1f).toDouble(),
         theme = when (preferences.getString("theme", "Sepia")) { "Dark" -> Theme.DARK; "Light" -> Theme.LIGHT; else -> Theme.SEPIA }
     )
     private fun showSettings() {
-        val labels = arrayOf("A−", "A+", "Light", "Dark", "Sepia", "Tighter spacing", "Wider spacing")
+        val labels = arrayOf("A−", "A+", "Light", "Dark", "Sepia", "Tighter spacing", "Wider spacing", "Narrower margins", "Wider margins")
         AlertDialog.Builder(this).setTitle("Reading settings").setItems(labels) { _, which ->
             val edit = preferences.edit()
             when (which) {
@@ -187,11 +189,13 @@ class ReadiumReaderActivity : FragmentActivity() {
                 in 2..4 -> edit.putString("theme", labels[which])
                 5 -> edit.putFloat("spacing", (preferences.getFloat("spacing", 1.5f) - 0.1f).coerceAtLeast(1.2f))
                 6 -> edit.putFloat("spacing", (preferences.getFloat("spacing", 1.5f) + 0.1f).coerceAtMost(2f))
+                7 -> edit.putFloat("margins", (preferences.getFloat("margins", 1f) - 0.2f).coerceAtLeast(0.2f))
+                8 -> edit.putFloat("margins", (preferences.getFloat("margins", 1f) + 0.2f).coerceAtMost(2f))
             }
             edit.apply()
             val nav = navigator ?: return@setItems
             lifecycleScope.launch {
-                val anchor = nav.firstVisibleElementLocator() ?: lastAnchor
+                val anchor = visibleTextLocator(nav, nav.currentLocator.value) ?: lastAnchor
                 nav.submitPreferences(readerPreferences())
                 if (anchor != null) nav.go(anchor)
             }

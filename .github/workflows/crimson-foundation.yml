@@ -142,14 +142,21 @@ jobs:
             adb pull /sdcard/assignment08-restored.png crimson/screenshots/assignment08-restored.png
             test -s crimson/screenshots/assignment08-restored.png
             echo '::notice::Post-force-stop EPUB position and bookmark verification passed'
-            # Empty-library network/reboot smoke remains separate from imported-book verification.
+            # Collect package-manager evidence before and after reboot; never reinstall here.
+            echo '::notice::Reboot diagnostic: package state BEFORE reboot'
+            adb shell pm path com.crimsonlibrary.app | tee /tmp/crimson-package-before.log
+            adb shell dumpsys package com.crimsonlibrary.app | grep -E 'versionCode=|userId=|installed=|enabled=' | head -12 || true
             adb shell svc wifi enable
             adb reboot
             adb wait-for-disconnect
             adb wait-for-device
             adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
+            echo '::notice::Reboot diagnostic: package state AFTER reboot'
+            adb shell pm path com.crimsonlibrary.app | tee /tmp/crimson-package-after.log
+            adb shell dumpsys package com.crimsonlibrary.app | grep -E 'versionCode=|userId=|installed=|enabled=' | head -12 || true
+            adb shell cmd user is-user-unlocked || true
             adb shell am start -W -n com.crimsonlibrary.app/.MainActivity > /tmp/crimson-reboot-start.log
-            adb shell pidof com.crimsonlibrary.app || { { cat /tmp/crimson-reboot-start.log; adb logcat -d -s AndroidRuntime:E ActivityManager:I | grep -E -A 18 'FATAL EXCEPTION|com.crimsonlibrary|Unable to|Error type' | tail -50; } | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Empty-library reboot smoke failed: /'; exit 1; }
+            adb shell pidof com.crimsonlibrary.app || { { echo 'Package path before reboot:'; cat /tmp/crimson-package-before.log; echo 'Package path after reboot:'; cat /tmp/crimson-package-after.log; cat /tmp/crimson-reboot-start.log; adb logcat -d -s AndroidRuntime:E ActivityManager:I | grep -E -A 18 'FATAL EXCEPTION|com.crimsonlibrary|Unable to|Error type' | tail -50; } | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Empty-library reboot smoke failed: /'; exit 1; }
       - name: Verify instrumentation results are nonempty and passing
         run: |
           python3 - <<'PYTEST'

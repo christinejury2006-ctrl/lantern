@@ -29,13 +29,15 @@ class EpubRestartTest {
         val device = UiDevice.getInstance(instrumentation)
         try {
             assertTrue(book.epubLocator?.contains("two.xhtml") == true)
+            val quote = org.json.JSONObject(book.epubLocator!!).getJSONObject("text").getString("highlight")
+            assertTrue("Saved locator lacks a passage quote", quote.isNotBlank())
             assertTrue(runBlocking { db.library().bookmarks(book.id).first().any { it.locator != null } })
             ActivityScenario.launch(MainActivity::class.java).use {
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Reader Journey"))
                 compose.onNodeWithText("Reader Journey").performClick()
                 compose.onNodeWithText("Read").performClick()
-                assertTrue("Restored EPUB content missing", device.wait(Until.hasObject(By.textContains("second chapter")), 30000))
+                assertTrue("The saved passage is not visible after force-stop", ReadiumTestProbe.waitForQuote(instrumentation, quote))
                 ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment08-restored.png")).use { it.readBytes() }
             }
         } finally {

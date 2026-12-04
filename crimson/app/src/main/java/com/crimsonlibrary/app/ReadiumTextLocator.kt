@@ -50,3 +50,26 @@ internal suspend fun visibleTextLocator(nav: EpubNavigatorFragment, current: Loc
             after = quote.optString("after").takeIf { it.isNotEmpty() })
     )
 }
+
+/** Check whether an exact stored quote is currently on screen; never moves the viewport. */
+@OptIn(ExperimentalReadiumApi::class)
+internal suspend fun textQuoteVisible(nav: EpubNavigatorFragment, quote: String): Boolean {
+    val script = """
+        (function() {
+          const quote = ${JSONObject.quote(quote)};
+          const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+          let node;
+          while ((node = walker.nextNode())) {
+            let offset = node.data.indexOf(quote);
+            while (offset >= 0) {
+              const range = document.createRange(); range.setStart(node, offset); range.setEnd(node, offset + quote.length);
+              const rect = range.getBoundingClientRect();
+              if (rect.bottom > 0 && rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth) return true;
+              offset = node.data.indexOf(quote, offset + 1);
+            }
+          }
+          return false;
+        })()
+    """.trimIndent()
+    return nav.evaluateJavascript(script) == "true"
+}

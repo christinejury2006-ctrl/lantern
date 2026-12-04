@@ -16,6 +16,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.readium.r2.navigator.epub.EpubNavigatorFactory
@@ -49,6 +52,8 @@ class ReadiumReaderActivity : FragmentActivity() {
     private var lastAnchor: Locator? = null
     private var checkpointSequence = 0L
     private var closing = false
+    private var reflowInProgress = false
+    private var settingsJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Fragment constructors require a live Publication. Reopen it from the durable book ID
@@ -105,8 +110,10 @@ class ReadiumReaderActivity : FragmentActivity() {
                 nav.currentLocator.collectLatest { location ->
                     // A text quote inside the first visible block preserves within-block position.
                     // Fall back to Readium progression when no visible text can be captured.
+                    if (reflowInProgress) return@collectLatest
                     val anchor = visibleTextLocator(nav, location)
                         ?: if (nav.firstVisibleElementLocator() != null) location else return@collectLatest
+                    if (reflowInProgress) return@collectLatest
                     lastAnchor = anchor
                     val percent = ((location.locations.totalProgression ?: 0.0) * 100).toInt().coerceIn(0, 100)
                     checkpoint(anchor, percent)
@@ -194,10 +201,40 @@ class ReadiumReaderActivity : FragmentActivity() {
             }
             edit.apply()
             val nav = navigator ?: return@setItems
-            lifecycleScope.launch {
-                val anchor = visibleTextLocator(nav, nav.currentLocator.value) ?: lastAnchor
-                nav.submitPreferences(readerPreferences())
-                if (anchor != null) nav.go(anchor)
+            settingsJob?.cancel()
+            settingsJob = lifecycleScope.launch {
+                reflowInProgress = true
+                try {
+                    val anchor = visibleTextLocator(nav, nav.currentLocator.value) ?: lastAnchor
+                    val property = when (which) {
+                        0, 1 -> "--USER__fontSize"
+                        in 2..4 -> "--USER__appearance"
+                        5, 6 -> "--USER__lineHeight"
+                        else -> "--USER__pageMargins"
+                    }
+                    val probe = "getComputedStyle(document.documentElement).getPropertyValue(" + JSONObject.quote(property) + ")"
+                    val before = nav.evaluateJavascript(probe)
+                    nav.submitPreferences(readerPreferences())
+                    // Settings are delivered to the WebView asynchronously. Do not navigate back
+                    // until its CSS property has actually changed (or the bounded wait expires).
+                    withTimeoutOrNull(2500) {
+                        while (nav.evaluateJavascript(probe) == before) delay(50)
+                    }
+                    if (anchor != null) {
+                        nav.go(anchor)
+                        val visible = anchor.text.highlight?.let { quote ->
+                            withTimeoutOrNull(3000) {
+                                while (!textQuoteVisible(nav, quote)) delay(50)
+                                true
+                            } ?: false
+                        } ?: true
+                        if (visible) {
+                            lastAnchor = anchor
+                            val percent = ((nav.currentLocator.value.locations.totalProgression ?: 0.0) * 100).toInt().coerceIn(0, 100)
+                            checkpoint(anchor, percent)
+                        } else status.text = "Could not confirm the same passage after layout change"
+                    }
+                } finally { reflowInProgress = false }
             }
         }.setNegativeButton("Close", null).show()
     }

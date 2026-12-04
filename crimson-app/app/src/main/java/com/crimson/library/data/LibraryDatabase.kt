@@ -238,6 +238,12 @@ interface LibraryDao {
         insertEdition(edition)
         insertAsset(asset)
     }
+
+    @Transaction
+    suspend fun insertImportedEdition(edition: EditionEntity, asset: FileAssetEntity) {
+        insertEdition(edition)
+        insertAsset(asset)
+    }
 }
 
 @Database(

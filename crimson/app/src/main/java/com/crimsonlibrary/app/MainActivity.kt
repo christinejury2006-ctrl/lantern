@@ -91,15 +91,6 @@ class MainActivity : ComponentActivity() {
                                 val gateway = GoogleDriveV3Gateway(applicationContext) { authorizedToken }
                                 val provider = GoogleDriveStorageProvider(gateway)
                                 val checksum = gateway.sha256(localFile)
-                                val drivePrefs = getSharedPreferences("crimson_drive", MODE_PRIVATE)
-                                val existingId = drivePrefs.getString("remote_" + book.id, null)
-                                if (existingId != null && drivePrefs.getString("remote_sha256_" + book.id, null) == checksum) {
-                                    val existing = gateway.inspect(existingId)
-                                    if (existing != null && existing.sizeBytes == localFile.length() && existing.sha256.equals(checksum, ignoreCase = true)) {
-                                        driveStatus = "This book already has a verified Google Drive backup. Local original retained."
-                                        return@launch
-                                    }
-                                }
                                 val mime = when (book.format.uppercase()) {
                                     "PDF" -> "application/pdf"
                                     "EPUB" -> "application/epub+zip"

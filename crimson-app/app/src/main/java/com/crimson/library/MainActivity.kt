@@ -302,7 +302,7 @@ private fun TextReaderScreen(
     onProgress: (line: Int, offset: Int, progress: Float) -> Unit,
     onBack: () -> Unit
 ) {
-    val lines = remember(content) { content.split('\\n') }
+    val lines = remember(content) { content.split('\n') }
     val listState = rememberLazyListState()
     LaunchedEffect(initialLine, initialOffset, lines.size) {
         val safeLine = initialLine.coerceIn(0, (lines.size - 1).coerceAtLeast(0))

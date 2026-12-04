@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -15,36 +15,42 @@ import java.util.Locale
 data class StorageSnapshot(
     val originalsBytes: Long,
     val coversBytes: Long,
+    val databaseBytes: Long,
     val cacheBytes: Long,
-    val pendingBytes: Long,
+    val recoveryBytes: Long,
     val originalCount: Int,
     val coverCount: Int,
-    val cacheCount: Int
+    val recoveryCount: Int
 ) {
-    val retainedBytes: Long get() = originalsBytes + coversBytes + pendingBytes
+    val retainedBytes: Long get() = originalsBytes + coversBytes + databaseBytes + recoveryBytes
     val appFootprintBytes: Long get() = retainedBytes + cacheBytes
 }
 
-private fun File.measureFiles(): Pair<Long, Int> {
-    if (!exists()) return 0L to 0
-    var bytes = 0L
-    var count = 0
-    walkTopDown().forEach { file ->
-        if (file.isFile) {
-            bytes += file.length()
-            count++
-        }
-    }
-    return bytes to count
+private data class FileMeasure(val bytes: Long = 0L, val count: Int = 0) {
+    operator fun plus(other: FileMeasure) = FileMeasure(bytes + other.bytes, count + other.count)
 }
 
-suspend fun inspectCrimsonStorage(filesDir: File, cacheDir: File): StorageSnapshot = withContext(Dispatchers.IO) {
-    val originals = File(filesDir, "originals").measureFiles()
+private fun File.measureFiles(include: (File) -> Boolean = { true }): FileMeasure {
+    if (!exists()) return FileMeasure()
+    var result = FileMeasure()
+    walkTopDown().forEach { file ->
+        if (file.isFile && include(file)) result += FileMeasure(file.length(), 1)
+    }
+    return result
+}
+
+/** Hidden files in originals are journals, state markers or interrupted copies, not readable books. */
+suspend fun inspectCrimsonStorage(filesDir: File, cacheDir: File, databaseFile: File): StorageSnapshot = withContext(Dispatchers.IO) {
+    val originalsDir = File(filesDir, "originals")
+    val originals = originalsDir.measureFiles { !it.name.startsWith(".") }
+    val recovery = originalsDir.measureFiles { it.name.startsWith(".") }
     val covers = File(filesDir, "covers").measureFiles()
+    val database = databaseFile.measureFiles() +
+        File(databaseFile.path + "-wal").measureFiles() +
+        File(databaseFile.path + "-shm").measureFiles()
     val cache = cacheDir.measureFiles()
-    val pending = filesDir.listFiles()?.filter { it.isFile && (it.name.endsWith(".pending") || it.name.endsWith(".journal-tmp")) }
-        ?.sumOf { it.length() } ?: 0L
-    StorageSnapshot(originals.first, covers.first, cache.first, pending, originals.second, covers.second, cache.second)
+    StorageSnapshot(originals.bytes, covers.bytes, database.bytes, cache.bytes, recovery.bytes,
+        originals.count, covers.count, recovery.count)
 }
 
 private fun Long.asStorageSize(): String {
@@ -57,28 +63,37 @@ private fun Long.asStorageSize(): String {
 }
 
 @Composable
-fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, onDismiss: () -> Unit) {
+fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: String?, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Storage used by Crimson") },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                if (loading || snapshot == null) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text("Measuring private library storage…", style = MaterialTheme.typography.bodySmall)
-                } else {
-                    Text(snapshot.appFootprintBytes.asStorageSize(), style = MaterialTheme.typography.headlineMedium)
-                    Text("Estimated files and cache currently visible to Crimson.", style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(16.dp))
-                    StorageLine("Original imported files", snapshot.originalsBytes, "${snapshot.originalCount} files")
-                    StorageLine("Book covers", snapshot.coversBytes, "${snapshot.coverCount} files")
-                    StorageLine("App cache", snapshot.cacheBytes, "${snapshot.cacheCount} files")
-                    StorageLine("Pending import journals", snapshot.pendingBytes, "Recovery metadata")
-                    Spacer(Modifier.height(12.dp))
-                    Text("Original books are kept in private app storage. Clearing app data or uninstalling Crimson can remove them. Cache is separate from your imported originals.", style = MaterialTheme.typography.bodySmall)
-                    if (snapshot.pendingBytes > 0L) {
-                        Spacer(Modifier.height(8.dp))
-                        Text("Pending recovery metadata was found. Crimson should finish recovery before you attempt manual file cleanup.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                when {
+                    loading -> {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text("Measuring private library storage…", style = MaterialTheme.typography.bodySmall)
+                    }
+                    error != null -> {
+                        Text("Storage could not be measured.", color = MaterialTheme.colorScheme.error)
+                        Text(error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    snapshot == null -> Text("Storage information is unavailable.", style = MaterialTheme.typography.bodySmall)
+                    else -> {
+                        Text(snapshot.appFootprintBytes.asStorageSize(), style = MaterialTheme.typography.headlineMedium)
+                        Text("Estimated Crimson-managed files, database and cache.", style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(16.dp))
+                        StorageLine("Imported originals", snapshot.originalsBytes, snapshot.originalCount.toString() + " files")
+                        StorageLine("Book covers", snapshot.coversBytes, snapshot.coverCount.toString() + " files")
+                        StorageLine("Library database", snapshot.databaseBytes, "Database and SQLite journal files")
+                        StorageLine("App cache", snapshot.cacheBytes, "Re-creatable cached data")
+                        StorageLine("Import recovery files", snapshot.recoveryBytes, snapshot.recoveryCount.toString() + " hidden recovery files")
+                        Spacer(Modifier.height(12.dp))
+                        Text("Imported originals are kept in private app storage. Clearing app data or uninstalling Crimson can remove them. Cache is separate and may be recreated.", style = MaterialTheme.typography.bodySmall)
+                        if (snapshot.recoveryBytes > 0L) {
+                            Spacer(Modifier.height(8.dp))
+                            Text("Import recovery files are present. Let Crimson complete import recovery before attempting manual cleanup.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }

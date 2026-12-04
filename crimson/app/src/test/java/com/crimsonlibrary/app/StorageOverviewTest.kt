@@ -25,6 +25,7 @@ class StorageOverviewTest {
         File(originals, ".import-id.partial").writeBytes(ByteArray(13))
         File(originals, ".import-id.state").writeBytes(ByteArray(5))
         File(covers, "cover.png").writeBytes(ByteArray(17))
+        File(covers, ".cover-id.tmp").writeBytes(ByteArray(4))
         File(cache, "reader-cache").writeBytes(ByteArray(19))
         File(database.path + "-wal").writeBytes(ByteArray(3))
         File(database.path + "-shm").writeBytes(ByteArray(2))
@@ -36,9 +37,9 @@ class StorageOverviewTest {
         assertEquals(17L, snapshot.coversBytes)
         assertEquals(11L + 3L + 2L, snapshot.databaseBytes)
         assertEquals(19L, snapshot.cacheBytes)
-        assertEquals(7L + 13L + 5L, snapshot.recoveryBytes)
-        assertEquals(3, snapshot.recoveryCount)
-        assertEquals(100L + 17L + 11L + 3L + 2L + 7L + 13L + 5L, snapshot.retainedBytes)
+        assertEquals(7L + 13L + 5L + 4L, snapshot.recoveryBytes)
+        assertEquals(4, snapshot.recoveryCount)
+        assertEquals(100L + 17L + 11L + 3L + 2L + 7L + 13L + 5L + 4L, snapshot.retainedBytes)
         assertEquals(snapshot.retainedBytes + 19L, snapshot.appFootprintBytes)
     }
 

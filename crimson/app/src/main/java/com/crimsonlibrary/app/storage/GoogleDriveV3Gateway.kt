@@ -39,8 +39,9 @@ class GoogleDriveV3Gateway(
         var session = preferences.getString(sessionKey, null)
         var offset = 0L
         var remoteId: String? = null
-        if (session != null) {
-            val resumed = runCatching { queryUploadSession(session, file.length()) }.getOrNull()
+        val savedSession = session
+        if (savedSession != null) {
+            val resumed = runCatching { queryUploadSession(savedSession, file.length()) }.getOrNull()
             if (resumed != null) { offset = resumed.first; remoteId = resumed.second } else session = null
         }
         val metadata = JSONObject().apply {

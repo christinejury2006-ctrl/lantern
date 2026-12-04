@@ -145,10 +145,12 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("shelf-search"), singleLine = true,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                 keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }))
-                            Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream")) }, enabled = !importing && recoveryComplete) {
-                                Text(if (importing) "Importing…" else "Import books")
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream")) }, enabled = !importing && recoveryComplete) {
+                                    Text(if (importing) "Importing…" else "Import books")
+                                }
+                                TextButton(onClick = { collectionBook = null; showCollections = true }, modifier = Modifier.testTag("manage-collections")) { Text("✿  Collections") }
                             }
-                            TextButton(onClick = { collectionBook = null; showCollections = true }, modifier = Modifier.testTag("manage-collections")) { Text("✿  Collections") }
                             if (importing) {
                                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                                 Text(importStage.ifBlank { "Preparing import…" }, style = MaterialTheme.typography.bodySmall)

@@ -87,6 +87,8 @@ class MainActivity : ComponentActivity() {
                     collections = collections,
                     onCreateCollection = ::createCollection,
                     onAddToCollection = ::addToCollection,
+                    onRenameCollection = ::renameCollection,
+                    onDeleteCollection = ::deleteCollection,
                     onEditMetadata = ::editMetadata,
                     onImport = ::importTextFile,
                     onImportAudio = ::importAudioFile,
@@ -107,6 +109,17 @@ class MainActivity : ComponentActivity() {
             val clean = name.trim()
             if (clean.isNotEmpty()) database.libraryDao().insertCollection(CollectionEntity(UUID.randomUUID().toString(), clean, System.currentTimeMillis()))
         }
+    }
+
+    private fun renameCollection(collectionId: String, name: String) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val clean = name.trim()
+            if (clean.isNotEmpty()) database.libraryDao().renameCollection(collectionId, clean)
+        }
+    }
+
+    private fun deleteCollection(collectionId: String) {
+        lifecycleScope.launch(Dispatchers.IO) { database.libraryDao().deleteCollection(collectionId) }
     }
 
     private fun addToCollection(row: LibraryRow, collectionId: String) {
@@ -401,6 +414,8 @@ private fun CrimsonHome(
     collections: List<CollectionEntity>,
     onCreateCollection: (String) -> Unit,
     onAddToCollection: (LibraryRow, String) -> Unit,
+    onRenameCollection: (String, String) -> Unit,
+    onDeleteCollection: (String) -> Unit,
     onEditMetadata: (LibraryRow, String, String?, String?, String?, String?) -> Unit,
     onImport: (Uri) -> Unit,
     onImportAudio: (Uri) -> Unit,
@@ -425,6 +440,9 @@ private fun CrimsonHome(
     var showCreateCollection by remember { mutableStateOf(false) }
     var assigningRow by remember { mutableStateOf<LibraryRow?>(null) }
     var detailRow by remember { mutableStateOf<LibraryRow?>(null) }
+    var showManageCollections by remember { mutableStateOf(false) }
+    var renamingCollection by remember { mutableStateOf<CollectionEntity?>(null) }
+    var renamedCollection by remember { mutableStateOf("") }
     val textRows = rows.filter { it.format == "TXT" }
     val featuredRow = textRows.firstOrNull { (it.readingProgress ?: 0f) > 0f } ?: textRows.firstOrNull()
     val visibleTextRows = textRows.filter { row ->
@@ -452,6 +470,36 @@ private fun CrimsonHome(
             text = { OutlinedTextField(value = collectionName, onValueChange = { collectionName = it }, label = { Text("Collection name") }, singleLine = true) },
             confirmButton = { TextButton(onClick = { if (collectionName.isNotBlank()) onCreateCollection(collectionName); collectionName = ""; showCreateCollection = false }) { Text("Create", color = Rose) } },
             dismissButton = { TextButton(onClick = { showCreateCollection = false }) { Text("Cancel", color = Muted) } })
+    }
+    if (showManageCollections) {
+        AlertDialog(
+            onDismissRequest = { showManageCollections = false },
+            containerColor = Plum,
+            title = { Text("Your collections", color = Paper, fontFamily = FontFamily.Serif) },
+            text = {
+                if (collections.isEmpty()) Text("You haven't created any collections yet.", color = Muted)
+                else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    collections.forEach { collection ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(collection.name, color = Paper, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { renamedCollection = collection.name; renamingCollection = collection; showManageCollections = false }) { Text("Rename", color = Rose) }
+                            TextButton(onClick = { onDeleteCollection(collection.id); if (shelfFilter == collection.id) shelfFilter = "All" }) { Text("Delete", color = Rose) }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showManageCollections = false }) { Text("Done", color = Rose) } }
+        )
+    }
+    if (renamingCollection != null) {
+        AlertDialog(
+            onDismissRequest = { renamingCollection = null },
+            containerColor = Plum,
+            title = { Text("Rename collection", color = Paper, fontFamily = FontFamily.Serif) },
+            text = { OutlinedTextField(value = renamedCollection, onValueChange = { renamedCollection = it }, singleLine = true, label = { Text("Collection name") }) },
+            confirmButton = { TextButton(onClick = { renamingCollection?.let { onRenameCollection(it.id, renamedCollection) }; renamingCollection = null }) { Text("Save", color = Rose) } },
+            dismissButton = { TextButton(onClick = { renamingCollection = null }) { Text("Cancel", color = Muted) } }
+        )
     }
     if (assigningRow != null) {
         AlertDialog(onDismissRequest = { assigningRow = null }, containerColor = Plum,
@@ -661,6 +709,7 @@ private fun CrimsonHome(
                     Spacer(Modifier.weight(1f))
                     Text("${textRows.size} books", color = Muted, fontSize = 12.sp)
                     TextButton(onClick = { showCreateCollection = true }) { Text("+ Collection", color = Rose, fontSize = 12.sp) }
+                    TextButton(onClick = { showManageCollections = true }) { Text("Manage", color = Muted, fontSize = 12.sp) }
                 }
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(

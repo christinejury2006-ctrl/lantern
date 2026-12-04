@@ -434,7 +434,9 @@ class MainActivity : ComponentActivity() {
                                             audioIsPlaying = audioIsPlaying,
                                             onTogglePlayback = ::togglePlayback,
                                             onSeekBack = { mediaController?.seekBack() },
-                                            onSeekForward = { mediaController?.seekForward() }
+                                            onSeekForward = { mediaController?.seekForward() },
+                                            onSetPlaybackSpeed = { speed -> mediaController?.setPlaybackSpeed(speed) },
+                                            onSetSleepTimer = ::setSleepTimer
                                         )
                                     }
                                 }

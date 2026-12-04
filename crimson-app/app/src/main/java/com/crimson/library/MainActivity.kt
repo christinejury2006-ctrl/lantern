@@ -71,12 +71,12 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val Ink = Color(0xFF241019)
-private val Plum = Color(0xFF381725)
-private val Wine = Color(0xFF67283F)
-private val Rose = Color(0xFFC77C91)
-private val Paper = Color(0xFFF5EDE7)
-private val Muted = Color(0xFFBDA9B0)
+private val Ink = Color(0xFF171323)
+private val Plum = Color(0xFF27172A)
+private val Wine = Color(0xFF64283F)
+private val Rose = Color(0xFFB34D69)
+private val Paper = Color(0xFFF2E5CD)
+private val Muted = Color(0xFFD69AA8)
 
 class MainActivity : ComponentActivity() {
     private var mediaController: MediaController? = null

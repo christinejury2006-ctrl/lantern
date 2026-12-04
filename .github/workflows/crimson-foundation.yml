@@ -225,14 +225,19 @@ jobs:
         if: always()
         shell: bash
         run: |
+          python3 -m pip install --user pillow
           python3 - <<'PYIMAGE'
-          import base64, pathlib
-          for name in ('assignment08-reader.png', 'assignment08-restored.png'):
-              path = pathlib.Path('crimson/screenshots') / name
-              if not path.exists(): continue
-              payload = base64.b64encode(path.read_bytes()).decode('ascii')
+          import base64, io, pathlib
+          from PIL import Image
+          path = pathlib.Path('crimson/screenshots/assignment08-reader.png')
+          if path.exists():
+              image = Image.open(path).convert('RGB')
+              image.thumbnail((480, 1000))
+              data = io.BytesIO(); image.save(data, format='JPEG', quality=65, optimize=True)
+              payload = base64.b64encode(data.getvalue()).decode('ascii')
               chunks = [payload[i:i+3500] for i in range(0, len(payload), 3500)]
-              for i, chunk in enumerate(chunks): print(f'::notice title=Screenshot {name} {i+1}/{len(chunks)}::{chunk}')
+              if len(chunks) > 10: raise RuntimeError('Screenshot exceeds annotation limit')
+              for i, chunk in enumerate(chunks): print(f'::notice title=Screenshot reader.jpg {i+1}/{len(chunks)}::{chunk}')
           PYIMAGE
       - uses: actions/upload-artifact@v4
         if: always()

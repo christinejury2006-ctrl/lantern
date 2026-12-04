@@ -25,6 +25,7 @@ private const val KEY_SUBJECTS = "subjects"
 private const val KEY_SAVED = "saved_ids"
 private const val KEY_DISMISSED = "dismissed_ids"
 private const val KEY_CACHE = "cached_books"
+private const val KEY_SAVED_BOOK_PREFIX = "saved_book_"
 
 private fun GoogleBook.toJson(): JSONObject = JSONObject().apply {
     put("id", id); put("title", title); put("authors", JSONArray(authors))
@@ -50,7 +51,7 @@ private fun parseGoogleBook(json: JSONObject): GoogleBook = GoogleBook(
 )
 
 @Composable
-fun GoogleBooksDiscoveryDialog(onDismiss: () -> Unit) {
+fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     val client = remember { GoogleBooksClient() }
@@ -74,7 +75,8 @@ fun GoogleBooksDiscoveryDialog(onDismiss: () -> Unit) {
             loading = true
             error = null
             try {
-                val fresh = client.searchSubjects(subjects).filter { it.id !in dismissedIds && it.id !in savedIds }
+                val existingTitles = excludedTitles.map { it.trim().lowercase() }.toSet()
+                val fresh = client.searchSubjects(subjects).filter { it.id !in dismissedIds && it.id !in savedIds && it.title.trim().lowercase() !in existingTitles }
                 books = fresh.take(12)
                 prefs.edit().putString(KEY_CACHE, JSONArray(fresh.map { it.toJson() }).toString()).apply()
                 if (books.size < 12) error = "Only " + books.size + " eligible results are available for these subjects right now."
@@ -98,7 +100,7 @@ fun GoogleBooksDiscoveryDialog(onDismiss: () -> Unit) {
     LaunchedEffect(Unit) {
         val cached = runCatching {
             val array = JSONArray(prefs.getString(KEY_CACHE, "[]"))
-            (0 until array.length()).mapNotNull { i -> array.optJSONObject(i)?.let { GoogleBook.CompanionFromJson(it) } }
+            (0 until array.length()).mapNotNull { i -> array.optJSONObject(i)?.let { parseGoogleBook(it) } }
         }.getOrDefault(emptyList()).filter { it.id !in dismissedIds && it.id !in savedIds }
         books = cached.take(12)
         refresh()
@@ -167,10 +169,12 @@ fun GoogleBooksDiscoveryDialog(onDismiss: () -> Unit) {
                                         if (wishlist) {
                                             TextButton(onClick = {
                                                 savedIds = savedIds - book.id; persistIds(KEY_SAVED, savedIds)
+                                                prefs.edit().remove(KEY_SAVED_BOOK_PREFIX + book.id).apply()
                                             }) { Text("Remove") }
                                         } else {
                                             TextButton(onClick = {
                                                 savedIds = savedIds + book.id; persistIds(KEY_SAVED, savedIds)
+                                                prefs.edit().putString(KEY_SAVED_BOOK_PREFIX + book.id, book.toJson().toString()).apply()
                                                 books = books.filterNot { it.id == book.id }
                                             }) { Text("Save") }
                                             TextButton(onClick = {
@@ -190,10 +194,7 @@ fun GoogleBooksDiscoveryDialog(onDismiss: () -> Unit) {
     }
 }
 
-private fun loadSavedBooks(prefs: android.content.SharedPreferences, savedIds: Set<String>): List<GoogleBook> {
-    return runCatching {
-        val array = JSONArray(prefs.getString(KEY_CACHE, "[]"))
-        (0 until array.length()).mapNotNull { i -> array.optJSONObject(i)?.let { GoogleBook.CompanionFromJson(it) } }
-            .filter { it.id in savedIds }
-    }.getOrDefault(emptyList())
-}
+private fun loadSavedBooks(prefs: android.content.SharedPreferences, savedIds: Set<String>): List<GoogleBook> =
+    savedIds.mapNotNull { id ->
+        runCatching { prefs.getString(KEY_SAVED_BOOK_PREFIX + id, null)?.let { parseGoogleBook(JSONObject(it)) } }.getOrNull()
+    }

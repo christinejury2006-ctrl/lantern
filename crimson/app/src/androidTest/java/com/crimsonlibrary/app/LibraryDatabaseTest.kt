@@ -25,6 +25,15 @@ class LibraryDatabaseTest {
         assertEquals(1, dao.countHash("same"))
         assertEquals(0, dao.countBook("b"))
     }
+    @Test fun verifiedCloudCopyMetadataPersistsWithBook() = runBlocking {
+        val dao = db.library()
+        dao.add(Book("cloud-book", "Cloud book", "Author"), BookFile("cloud-file", "cloud-book", "PDF", "cloud-book", 12, "cloud-hash"))
+        val copy = CloudCopy("cloud-book", "google_drive", "drive-id", "cloud-book", "Cloud book", "application/pdf", 12, "abc123", true)
+        dao.saveCloudCopy(copy)
+        assertEquals(copy, dao.cloudCopy("cloud-book"))
+        assertEquals(1, dao.cloudCopies().first().size)
+    }
+
     @Test fun stalePositionCannotOverwriteNewerRevision() = runBlocking {
         val dao = db.library()
         dao.add(Book("a", "One", "Unknown"), BookFile("f1", "a", "TXT", "a", 1, "hash"))

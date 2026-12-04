@@ -882,7 +882,7 @@ private fun TextReaderScreen(
     var showSettings by remember { mutableStateOf(false) }
     var showBookmarks by remember { mutableStateOf(false) }
     var navigateLine by remember { mutableFloatStateOf(initialLine.toFloat()) }
-    val chapterStops = remember(lines) { lines.mapIndexedNotNull { index, line -> if (Regex("(?i)^(CHAPTER|PROLOGUE|EPILOGUE|PART)\\\\b.*$").matches(line.trim())) index to line.trim() else null } }
+    val chapterStops = remember(lines) { lines.mapIndexedNotNull { index, line -> if (line.trim().uppercase().let { it.startsWith("CHAPTER ") || it == "PROLOGUE" || it == "EPILOGUE" || it.startsWith("PART ") }) index to line.trim() else null } }
     LaunchedEffect(initialLine, initialOffset, lines.size) {
         val safeLine = initialLine.coerceIn(0, (lines.size - 1).coerceAtLeast(0))
         listState.scrollToItem(safeLine, initialOffset.coerceAtLeast(0))

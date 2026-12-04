@@ -40,7 +40,8 @@ private fun Choice(label: String, selected: String, options: List<String>, onSel
 
 @Composable
 fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, filesDir: File,
-    collections: List<LibraryCollection>, memberships: List<CollectionBook>, onSelect: (ShelfItem) -> Unit) {
+    collections: List<LibraryCollection>, memberships: List<CollectionBook>, onSelect: (ShelfItem) -> Unit,
+    emptyMessage: String = "Your shelf is empty. Import books from your device to begin.") {
     var listMode by rememberSaveable { mutableStateOf(false) }
     var sorting by rememberSaveable { mutableStateOf("Recent") }
     var filter by rememberSaveable { mutableStateOf("All") }
@@ -72,7 +73,7 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
     }
     Text("${visible.size} ${if (visible.size == 1) "book" else "books"}", modifier = Modifier.testTag("shelf-count"), color = rose, style = MaterialTheme.typography.labelSmall)
     if (visible.isEmpty()) {
-        Text(if (books.isEmpty()) "Your shelf is empty. Import books from your device to begin." else "No books match these filters.", Modifier.padding(top = 20.dp))
+        Text(if (books.isEmpty()) emptyMessage else "No books match these filters.", Modifier.padding(top = 20.dp))
     } else {
         // Recreate the lazy layout when the result set changes. Without this, a previously
         // composed card can remain in the semantics/layout even after the count is updated.

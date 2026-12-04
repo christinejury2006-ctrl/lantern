@@ -49,6 +49,7 @@ class EpubReaderJourneyTest {
     @Test fun opensNavigatesBookmarksAndRestoresImportedEpub() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext
+        File(app.filesDir, "assignment08g-epub-anchor.json").delete()
         val device = androidx.test.uiautomator.UiDevice.getInstance(instrumentation)
         fun click(text: String) {
             val target = device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(text)), 15000)

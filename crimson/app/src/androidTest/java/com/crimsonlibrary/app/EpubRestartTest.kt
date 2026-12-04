@@ -32,6 +32,11 @@ class EpubRestartTest {
             val locator = org.json.JSONObject(book.epubLocator!!)
             val quote = locator.getJSONObject("text").getString("highlight")
             val selector = locator.getJSONObject("locations").getString("cssSelector")
+            val baselineFile = File(app.filesDir, "assignment08g-epub-anchor.json")
+            if (!baselineFile.exists()) baselineFile.writeText(book.epubLocator!!)
+            val baseline = org.json.JSONObject(baselineFile.readText())
+            val originalQuote = baseline.getJSONObject("text").getString("highlight")
+            val originalSelector = baseline.getJSONObject("locations").getString("cssSelector")
             assertTrue("Saved locator lacks a passage quote", quote.isNotBlank())
             assertTrue(runBlocking { db.library().bookmarks(book.id).first().any { it.locator != null } })
             ActivityScenario.launch(MainActivity::class.java).use {
@@ -40,6 +45,7 @@ class EpubRestartTest {
                 compose.onNodeWithText("Reader Journey").performClick()
                 compose.onNodeWithText("Read").performClick()
                 assertTrue("The saved passage is not visible after force-stop", ReadiumTestProbe.waitForQuote(instrumentation, quote, selector))
+                assertTrue("The original passage drifted across force-stop cycles", ReadiumTestProbe.waitForQuote(instrumentation, originalQuote, originalSelector))
                 val passageNumber = selector.removePrefix("#passage-")
                 assertTrue("Restored passage is not exposed as visible reader content", device.wait(Until.hasObject(By.textContains("Passage number $passageNumber")), 30000))
                 instrumentation.waitForIdleSync()
@@ -51,6 +57,7 @@ class EpubRestartTest {
                 db.openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(book.id))
                 File(app.filesDir, "originals/${book.relativePath}").delete()
                 book.coverPath?.let { File(app.filesDir, it).delete() }
+                File(app.filesDir, "assignment08g-epub-anchor.json").delete()
             }
         }
     }

@@ -132,14 +132,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private suspend fun persistReadingPosition(editionId: String, line: Int, offset: Int, progress: Float) {
+    private suspend fun persistReadingPosition(editionId: String, line: Int, offset: Int, progress: Float, eventTime: Long) {
         database.libraryDao().savePosition(
             ReadingPositionEntity(
                 id = editionId,
                 editionId = editionId,
                 locator = "$line:$offset",
                 progress = progress.coerceIn(0f, 1f),
-                updatedAt = System.currentTimeMillis(),
+                updatedAt = eventTime,
                 revision = 1L
             )
         )
@@ -180,14 +180,16 @@ class MainActivity : ComponentActivity() {
                         initialLine = savedLine,
                         initialOffset = savedOffset,
                         onProgress = { line, offset, progress ->
+                            val eventTime = System.currentTimeMillis()
                             lifecycleScope.launch(Dispatchers.IO) {
-                                persistReadingPosition(row.editionId, line, offset, progress)
+                                persistReadingPosition(row.editionId, line, offset, progress, eventTime)
                             }
                         },
                         onBack = { line, offset, progress ->
+                            val eventTime = System.currentTimeMillis()
                             lifecycleScope.launch {
                                 withContext(Dispatchers.IO) {
-                                    persistReadingPosition(row.editionId, line, offset, progress)
+                                    persistReadingPosition(row.editionId, line, offset, progress, eventTime)
                                 }
                                 setContent {
                                     CrimsonTheme {

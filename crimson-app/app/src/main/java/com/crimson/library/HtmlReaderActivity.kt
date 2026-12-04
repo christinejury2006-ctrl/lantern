@@ -79,19 +79,27 @@ class HtmlReaderActivity : ComponentActivity() {
         view.settings.javaScriptEnabled = false
         view.settings.domStorageEnabled = false
         view.settings.allowFileAccess = true
+        view.settings.allowFileAccessFromFileURLs = false
+        view.settings.allowUniversalAccessFromFileURLs = false
         view.settings.allowContentAccess = false
+        val allowedRoot = file.parentFile?.canonicalFile ?: file.canonicalFile
         view.settings.setSupportZoom(true)
         view.settings.builtInZoomControls = true
         view.settings.displayZoomControls = false
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return true
-                return uri.scheme != "file" && uri.scheme != "about"
+                if (uri.scheme == "about") return false
+                if (uri.scheme != "file") return true
+                return !isInsideAllowedRoot(uri.path, allowedRoot)
             }
 
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 val scheme = request?.url?.scheme?.lowercase()
-                if (scheme == "http" || scheme == "https" || scheme == "javascript") {
+                val uri = request?.url
+                if (scheme == "http" || scheme == "https" || scheme == "javascript" ||
+                    (scheme == "file" && !isInsideAllowedRoot(uri?.path, allowedRoot)) ||
+                    (scheme != "file" && scheme != "about")) {
                     return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
                 }
                 return super.shouldInterceptRequest(view, request)
@@ -173,6 +181,14 @@ class HtmlReaderActivity : ComponentActivity() {
         root.addView(view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
         this.title = title
+    }
+
+    private fun isInsideAllowedRoot(path: String?, root: File): Boolean {
+        if (path.isNullOrBlank()) return false
+        return runCatching {
+            val candidate = File(path).canonicalFile
+            candidate.path == root.path || candidate.path.startsWith(root.path + File.separator)
+        }.getOrDefault(false)
     }
 
     private fun scheduleSave() {

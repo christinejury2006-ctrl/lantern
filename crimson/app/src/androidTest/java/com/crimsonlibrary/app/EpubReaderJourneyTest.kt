@@ -76,7 +76,12 @@ class EpubReaderJourneyTest {
                 repeat(4) { device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 25) }
                 try { compose.waitUntil(15000) {
                     val raw = runBlocking { dao.getBook(book.id)?.epubLocator }
-                    raw != null && runCatching { org.json.JSONObject(raw).optJSONObject("text")?.optString("highlight")?.contains("Passage number") == true }.getOrDefault(false)
+                    raw != null && runCatching {
+                        val locator = org.json.JSONObject(raw)
+                        locator.getJSONObject("locations").optString("cssSelector").startsWith("#passage-") &&
+                            locator.getJSONObject("locations").optDouble("progression") > 0.01 &&
+                            locator.getJSONObject("text").optString("highlight").isNotBlank()
+                    }.getOrDefault(false)
                 } } catch (e: Throwable) {
                     throw AssertionError("No expected passage quote after scrolling; saved=" + runBlocking { dao.getBook(book.id)?.epubLocator }, e)
                 }

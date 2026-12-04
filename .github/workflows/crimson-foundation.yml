@@ -49,7 +49,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          crimson/ci/gradle-retry.sh -I crimson/ci/license-audit.init.gradle :app:auditRuntimeLicenses 2>&1 | tee /tmp/crimson-license-inventory.log || { message=$(tail -60 /tmp/crimson-license-inventory.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g'); echo "::error::$message"; exit 1; }
+          crimson/ci/gradle-retry.sh -I ci/license-audit.init.gradle :app:auditRuntimeLicenses 2>&1 | tee /tmp/crimson-license-inventory.log || { message=$(tail -60 /tmp/crimson-license-inventory.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g'); echo "::error::$message"; exit 1; }
           message=$(grep -E '^Resolved runtime components:|^LICENSE ' /tmp/crimson-license-inventory.log | head -100 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g')
           echo "::notice title=Runtime license inventory::$message"
       - name: Upload runtime license inventory

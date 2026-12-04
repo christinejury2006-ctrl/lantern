@@ -461,10 +461,14 @@ class MainActivity : ComponentActivity() {
                                             onOpen = ::openText,
                                             onPlayAudio = ::playAudiobook,
                                             nowPlayingTitle = nowPlayingTitle,
+                                            nowPlayingAuthor = nowPlayingAuthor,
+                                            playbackPositionMs = playbackPositionMs,
+                                            playbackDurationMs = playbackDurationMs,
                                             audioIsPlaying = audioIsPlaying,
                                             onTogglePlayback = ::togglePlayback,
                                             onSeekBack = { mediaController?.seekBack() },
                                             onSeekForward = { mediaController?.seekForward() },
+                                            onSeekTo = { position -> mediaController?.seekTo(position.coerceAtLeast(0L)) },
                                             onSetPlaybackSpeed = { speed -> mediaController?.setPlaybackSpeed(speed) },
                                             onSetSleepTimer = ::setSleepTimer
                                         )

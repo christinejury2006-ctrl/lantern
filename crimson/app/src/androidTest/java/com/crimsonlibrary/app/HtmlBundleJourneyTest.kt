@@ -57,6 +57,7 @@ class HtmlBundleJourneyTest {
                 open()
                 val deadline = SystemClock.uptimeMillis() + 30000; var good = false
                 while (SystemClock.uptimeMillis() < deadline && !good) {
+                    compose.waitForIdle()
                     val image = inst.uiAutomation.takeScreenshot(); var green = 0; var red = 0
                     if (image != null) { for (y in 0 until image.height step 4) for (x in 0 until image.width step 4) {
                         val px = image.getPixel(x,y); if (kotlin.math.abs(Color.red(px)-23)<10 && kotlin.math.abs(Color.green(px)-145)<10 && kotlin.math.abs(Color.blue(px)-72)<10) green++

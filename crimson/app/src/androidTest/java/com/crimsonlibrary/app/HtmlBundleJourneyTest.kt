@@ -63,6 +63,10 @@ class HtmlBundleJourneyTest {
                         if (kotlin.math.abs(Color.red(px)-200)<10 && kotlin.math.abs(Color.green(px)-35)<10 && kotlin.math.abs(Color.blue(px)-50)<10) red++
                     }; image.recycle() }; good = green > 200 && red > 200; if (!good) SystemClock.sleep(100)
                 }
+                if (!good) {
+                    val frame = inst.uiAutomation.takeScreenshot()
+                    frame?.let { bitmap -> File("/sdcard/html-debug.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }; bitmap.recycle() }
+                }
                 assertTrue("CSS background and local image pixels must be visible", good)
                 var web: WebView? = null; scenario.onActivity { web = find(it.window.decorView) }
                 assertNotNull(web)

@@ -106,10 +106,11 @@ class GoogleDriveV3Gateway(
     }
 
     override suspend fun delete(objectId: String) = withContext(Dispatchers.IO) {
-        request("DELETE", API + "/files/" + encode(objectId), null, null).use { connection ->
+        val connection = open("DELETE", API + "/files/" + encode(objectId))
+        try {
             val code = connection.responseCode
             if (code !in 200..299 && code != 404) throw driveError(connection, code)
-        }
+        } finally { connection.disconnect() }
     }
 
     override suspend fun stream(objectId: String, sink: OutputStream) = withContext(Dispatchers.IO) {
@@ -141,12 +142,12 @@ class GoogleDriveV3Gateway(
             if (fetchMetadata(cached) != null) return cached
         }
         val query = "name='Crimson Library' and mimeType='application/vnd.google-apps.folder' and trashed=false"
-        val search = request("GET", API + "/files?q=" + encode(query) + "&spaces=drive&fields=files(id,name)", null, null)
-        val existing = search.use { connection ->
-            requireSuccess(connection)
-            JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+        val search = open("GET", API + "/files?q=" + encode(query) + "&spaces=drive&fields=files(id,name)")
+        val existing = try {
+            requireSuccess(search)
+            JSONObject(search.inputStream.bufferedReader().use { it.readText() })
                 .optJSONArray("files")?.optJSONObject(0)?.optString("id")
-        }?.takeIf { it.isNotBlank() }
+        } finally { search.disconnect() }?.takeIf { it.isNotBlank() }
         if (existing != null) {
             preferences.edit().putString("folder_id", existing).apply()
             return existing
@@ -154,10 +155,10 @@ class GoogleDriveV3Gateway(
         val body = JSONObject().put("name", "Crimson Library")
             .put("mimeType", "application/vnd.google-apps.folder")
         val created = request("POST", API + "/files?fields=id", body.toString().toByteArray(), "application/json")
-        val id = created.use { connection ->
-            requireSuccess(connection)
-            JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).getString("id")
-        }
+        val id = try {
+            requireSuccess(created)
+            JSONObject(created.inputStream.bufferedReader().use { it.readText() }).getString("id")
+        } finally { created.disconnect() }
         preferences.edit().putString("folder_id", id).apply()
         return id
     }

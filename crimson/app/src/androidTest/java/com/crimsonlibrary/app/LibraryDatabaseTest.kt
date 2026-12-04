@@ -127,7 +127,7 @@ class LibraryDatabaseTest {
             raw.execSQL("INSERT INTO book_files VALUES ('f','b','TXT','b',3,'hash')")
             raw.version = 2
         } finally { raw.close() }
-        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8).build()
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9).build()
         try {
             val dao = migrated.library()
             assertEquals(12, dao.getBook("b")!!.position)
@@ -152,7 +152,7 @@ class LibraryDatabaseTest {
             raw.execSQL("INSERT INTO bookmarks VALUES ('m','b',10003,'Old mark',1)")
             raw.version = 4
         } finally { raw.close() }
-        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8).build()
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9).build()
         try {
             val dao = migrated.library()
             val old = dao.getBook("b")!!
@@ -245,7 +245,7 @@ class LibraryDatabaseTest {
             raw.execSQL("INSERT INTO bookmarks VALUES ('m','b',7,'Mark',1,'bookmark-locator')")
             raw.version = 5
         } finally { raw.close() }
-        val db = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8).build()
+        val db = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9).build()
         try {
             val dao = db.library(); val book = dao.getBook("b")!!
             assertEquals("Existing", book.title); assertEquals("covers/old.png", book.coverPath)
@@ -329,7 +329,7 @@ class LibraryDatabaseTest {
         } finally { raw.close() }
 
         val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name)
-            .addMigrations(LibraryDatabase.MIGRATION_7_8).build()
+            .addMigrations(LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9).build()
         try {
             val dao = migrated.library()
             val book = dao.getBook("b")!!

@@ -84,9 +84,8 @@ fun HtmlBundleReader(book: ShelfItem, file: File, saveStatus: String?, onPositio
     }
     val close = { if (restored) currentOnPosition(web?.scrollY ?: scrollPosition); onBack() }
     BackHandler(onBack = close)
-    DisposableEffect(extracted) {
-        val dir = extracted?.first
-        onDispose { web?.stopLoading(); web?.destroy(); web = null; dir?.deleteRecursively() }
+    DisposableEffect(book.id) {
+        onDispose { web?.stopLoading(); web?.destroy(); web = null; extracted?.first?.deleteRecursively() }
     }
     Column(Modifier.fillMaxSize().background(Color(0xFFF5EBDC))) {
         Row(Modifier.fillMaxWidth().background(Color(0xFF2B1A2A)).padding(horizontal = 8.dp)) {

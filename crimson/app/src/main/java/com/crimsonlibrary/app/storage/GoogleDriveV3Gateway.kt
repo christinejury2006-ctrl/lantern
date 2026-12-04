@@ -48,16 +48,12 @@ class GoogleDriveV3Gateway(
         val session = beginResumableUpload(metadata, file.length(), mimeType.ifBlank { "application/octet-stream" })
         var offset = 0L
         var remoteId: String? = null
-        FileInputStreamCompat(file).use { input ->
+        java.io.RandomAccessFile(file, "r").use { input ->
             val buffer = ByteArray(CHUNK_BYTES)
             while (offset < file.length()) {
+                input.seek(offset)
                 val wanted = minOf(buffer.size.toLong(), file.length() - offset).toInt()
-                var read = 0
-                while (read < wanted) {
-                    val n = input.read(buffer, read, wanted - read)
-                    if (n < 0) break
-                    read += n
-                }
+                val read = input.read(buffer, 0, wanted)
                 check(read == wanted) { "The local file ended during upload." }
                 val next = sendChunk(session, buffer, read, offset, file.length())
                 offset = next.first
@@ -69,14 +65,8 @@ class GoogleDriveV3Gateway(
             ?: error("Google Drive did not confirm the completed upload.")
         val remote = fetchMetadata(id) ?: error("Uploaded file could not be found in Google Drive.")
         check(remote.sizeBytes == file.length()) { "Google Drive stored a different file size." }
-        val verificationFile = File.createTempFile("crimson-drive-check-", ".tmp", file.parentFile)
-        try {
-            downloadBytes(id, verificationFile, null)
-            check(sha256(verificationFile).equals(actual, ignoreCase = true)) {
-                "The uploaded copy failed SHA-256 verification. The local original has been retained."
-            }
-        } finally {
-            verificationFile.delete()
+        check(remoteSha256(id).equals(actual, ignoreCase = true)) {
+            "The uploaded copy failed SHA-256 verification. The local original has been retained."
         }
         remote.copy(sha256 = actual, verified = true)
     }
@@ -243,6 +233,25 @@ class GoogleDriveV3Gateway(
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun remoteSha256(id: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val connection = open("GET", API + "/files/" + encode(id) + "?alt=media")
+        try {
+            requireSuccess(connection)
+            connection.inputStream.use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+        } finally {
+            connection.disconnect()
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun downloadBytes(id: String, destination: File, progress: ((Long, Long?) -> Unit)?) {

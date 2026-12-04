@@ -77,6 +77,8 @@ abstract class LibraryDao {
     abstract suspend fun saveEpubPosition(id: String, position: Int, percent: Int, scrollOffset: Int, opened: Long, revision: Long): Int
     @Query("UPDATE books SET epubLocator = :locator, progressPercent = :percent, lastOpened = :opened, positionRevision = :revision, status = 'READING' WHERE id = :id AND positionRevision < :revision")
     abstract suspend fun saveEpubLocator(id: String, locator: String, percent: Int, opened: Long, revision: Long): Int
+    @Query("UPDATE books SET position = :position, progressPercent = :percent, lastOpened = :opened, positionRevision = :revision, status = 'READING' WHERE id = :id AND positionRevision < :revision")
+    abstract suspend fun savePdfPosition(id: String, position: Int, percent: Int, opened: Long, revision: Long): Int
     @Query("UPDATE books SET position = :position, lastOpened = :opened, positionRevision = :revision, status = 'READING' WHERE id = :id AND positionRevision < :revision")
     abstract suspend fun savePosition(id: String, position: Int, opened: Long, revision: Long): Int
 }

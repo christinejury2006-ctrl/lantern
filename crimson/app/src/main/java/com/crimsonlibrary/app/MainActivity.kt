@@ -113,7 +113,8 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }, onBack = { reading = null })
-                        } else Reader(current, File(filesDir, "originals/${current.relativePath}"), saveError,
+                        } else if (current.format == "PDF") PdfReader(current, File(filesDir, "originals/${current.relativePath}"), dao, onBack = { reading = null })
+                        else Reader(current, File(filesDir, "originals/${current.relativePath}"), saveError,
                             onPosition = { position ->
                                 val revision = PositionClock.next(current.positionRevision)
                                 latestRequested = revision
@@ -169,7 +170,7 @@ class MainActivity : ComponentActivity() {
                             Cover(book, filesDir, Modifier.width(120.dp).height(160.dp))
                             Spacer(Modifier.height(8.dp))
                             Text("${book.author}\n${book.format} · ${book.bytes} bytes\n\n${book.description}")
-                            if (book.format == "EPUB") Text("Reading progress: ${book.progressPercent}%", style = MaterialTheme.typography.bodySmall)
+                            if (book.format == "EPUB" || book.format == "PDF") Text("Reading progress: ${book.progressPercent}%", style = MaterialTheme.typography.bodySmall)
                         } },
                         confirmButton = { TextButton(onClick = { selected = null; latestRequested = 0L; saveError = null; if (book.format == "EPUB") startActivity(android.content.Intent(this@MainActivity, ReadiumReaderActivity::class.java).putExtra("bookId", book.id)) else reading = book }, enabled = book.id !in damaged) { Text(if (book.id in damaged) "File unavailable" else "Read") } },
                         dismissButton = { Row {

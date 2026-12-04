@@ -206,6 +206,7 @@ jobs:
                       'importsBooksEditsSearchesAndRestoresCovers',
                       'opensNavigatesBookmarksAndRestoresImportedEpub',
                       'opensRealLongEpubWithCoverAndNestedNavigation',
+                      'pdfPageJumpBookmarksAndProviderLoss',
                       'versionTwoMigrationRetainsBooksAndAddsBookmarks',
                       'versionFourMigrationPreservesLegacyBookmarksAndLocations',
                       'readiumLocatorsAndBookmarksRemainIndependentPerBook',

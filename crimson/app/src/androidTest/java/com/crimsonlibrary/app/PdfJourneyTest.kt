@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import androidx.compose.ui.graphics.asAndroidBitmap
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import androidx.compose.ui.test.*
@@ -173,6 +174,46 @@ class PdfJourneyTest {
             LibraryDatabase.get(app).openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(other.id))
             File(app.filesDir, "originals/${other.relativePath}").delete()
             other.coverPath?.let { File(app.filesDir, it).delete() }
+            source.delete()
+        }
+    }
+
+    @Test fun androidSamplePdfRendersActualDocument() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val app = inst.targetContext
+        val dao = LibraryDatabase.get(app).library()
+        val source = File(app.cacheDir, "android-sample.pdf")
+        inst.context.assets.open("android-pdfrenderer-sample.pdf").use { input -> source.outputStream().use { input.copyTo(it) } }
+        val result = runBlocking { LocalImporter(app, dao).importFile(Uri.parse("content://com.crimsonlibrary.app.test.fixtures/android-sample.pdf")) }
+        assertTrue(result, result.startsWith("Imported:"))
+        val book = runBlocking { dao.shelf().first().first { it.title == "android-sample" } }
+        try {
+            assertTrue(source.delete())
+            ActivityScenario.launch(MainActivity::class.java).use {
+                compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("android-sample"))
+                compose.onNodeWithText("android-sample").performClick()
+                compose.onNodeWithText("Read").performClick()
+                compose.waitUntil(30000) { compose.onAllNodesWithText("1 / 10").fetchSemanticsNodes().isNotEmpty() }
+                // Assert pixels from the displayed Image, not merely its semantics or toolbar.
+                compose.waitUntil(15000) {
+                    val image = compose.onNodeWithContentDescription("PDF page 1").captureToImage().asAndroidBitmap()
+                    var dark = 0
+                    for (y in 0 until image.height step 2) for (x in 0 until image.width step 2) {
+                        val c = image.getPixel(x, y)
+                        if (Color.red(c) < 110 && Color.green(c) < 110 && Color.blue(c) < 110) dark++
+                    }
+                    dark > 300
+                }
+                ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment08g-pdf-android.png")).use { it.readBytes() }
+                compose.onNodeWithText("Next").performClick()
+                compose.waitUntil(30000) { compose.onAllNodesWithText("2 / 10").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithContentDescription("PDF page 2").assertIsDisplayed()
+            }
+        } finally {
+            LibraryDatabase.get(app).openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(book.id))
+            File(app.filesDir, "originals/${book.relativePath}").delete()
+            book.coverPath?.let { File(app.filesDir, it).delete() }
             source.delete()
         }
     }

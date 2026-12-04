@@ -40,6 +40,7 @@ class AudioRestartTest {
                 compose.waitUntil(15000) { compose.onAllNodesWithText("Pause").fetchSemanticsNodes().isNotEmpty() }
             }
         } finally {
+            app.stopService(android.content.Intent(app, AudioPlaybackService::class.java))
             db.openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(book.id))
             File(app.filesDir, "originals/${file.relativePath}").delete()
             app.getSharedPreferences("audio-session", 0).edit().clear().commit()

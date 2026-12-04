@@ -57,7 +57,7 @@ class ReadiumReaderActivity : FragmentActivity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xfff5e9d1.toInt()) }
         val toolbar = LinearLayout(this)
         fun action(label: String, click: () -> Unit) {
-            toolbar.addView(Button(this).apply { text = label; setOnClickListener { click() } }, LinearLayout.LayoutParams(0, -2, 1f))
+            toolbar.addView(Button(this).apply { text = label; isAllCaps = false; setOnClickListener { click() } }, LinearLayout.LayoutParams(0, -2, 1f))
         }
         action("Library") { finish() }
         action("Contents") { showContents() }
@@ -70,7 +70,7 @@ class ReadiumReaderActivity : FragmentActivity() {
         root.addView(container, LinearLayout.LayoutParams(-1, 0, 1f))
         val footer = LinearLayout(this)
         fun footerButton(label: String, click: () -> Unit) {
-            footer.addView(Button(this).apply { text = label; setOnClickListener { click() } }, LinearLayout.LayoutParams(0, -2, 1f))
+            footer.addView(Button(this).apply { text = label; isAllCaps = false; setOnClickListener { click() } }, LinearLayout.LayoutParams(0, -2, 1f))
         }
         footerButton("Previous") { navigator?.goBackward() }
         footerButton("Bookmark") { addBookmark() }

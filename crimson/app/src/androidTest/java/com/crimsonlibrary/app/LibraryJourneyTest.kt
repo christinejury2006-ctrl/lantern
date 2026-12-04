@@ -144,9 +144,11 @@ class LibraryJourneyTest {
                 scenario.recreate()
                 compose.waitUntil(15000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Petal Library"))
-                try { compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of Petal Library").fetchSemanticsNodes().isNotEmpty() && compose.onAllNodesWithContentDescription("Cover of sample").fetchSemanticsNodes().isNotEmpty() } }
-                catch (e: Throwable) { throw AssertionError("Both covers not visible after recreation", e) }
+                compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of Petal Library").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithContentDescription("Cover of Petal Library").assertExists()
+                // Lazy grids expose composed items only; verify each cover in its viewport.
+                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("sample"))
+                compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of sample").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithContentDescription("Cover of sample").assertExists()
                 compose.onNodeWithText("List").performClick()
                 compose.onNodeWithText("Grid").assertExists()

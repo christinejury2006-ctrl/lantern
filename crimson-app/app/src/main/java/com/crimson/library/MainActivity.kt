@@ -115,9 +115,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun editMetadata(row: LibraryRow, title: String, subtitle: String?, description: String?) {
+    private fun editMetadata(row: LibraryRow, title: String, subtitle: String?, description: String?, author: String?, publisher: String?) {
         lifecycleScope.launch(Dispatchers.IO) {
-            database.libraryDao().updateWorkMetadata(row.workId, title.trim().ifBlank { row.title }, subtitle?.trim()?.ifBlank { null }, description?.trim()?.ifBlank { null })
+            database.libraryDao().updateWorkMetadata(row.workId, row.editionId, title.trim().ifBlank { row.title }, subtitle?.trim()?.ifBlank { null }, description?.trim()?.ifBlank { null }, author?.trim()?.ifBlank { null }, publisher?.trim()?.ifBlank { null })
         }
     }
 
@@ -401,7 +401,7 @@ private fun CrimsonHome(
     collections: List<CollectionEntity>,
     onCreateCollection: (String) -> Unit,
     onAddToCollection: (LibraryRow, String) -> Unit,
-    onEditMetadata: (LibraryRow, String, String?, String?) -> Unit,
+    onEditMetadata: (LibraryRow, String, String?, String?, String?, String?) -> Unit,
     onImport: (Uri) -> Unit,
     onImportAudio: (Uri) -> Unit,
     onOpen: (LibraryRow) -> Unit,
@@ -417,6 +417,8 @@ private fun CrimsonHome(
     var editTitle by remember { mutableStateOf("") }
     var editSubtitle by remember { mutableStateOf("") }
     var editDescription by remember { mutableStateOf("") }
+    var editAuthor by remember { mutableStateOf("") }
+    var editPublisher by remember { mutableStateOf("") }
     var shelfSearch by remember { mutableStateOf("") }
     var shelfFilter by remember { mutableStateOf("All") }
     var collectionName by remember { mutableStateOf("") }
@@ -466,13 +468,15 @@ private fun CrimsonHome(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (!detail.subtitle.isNullOrBlank()) Text(detail.subtitle, color = Rose, fontSize = 14.sp)
+                    if (!detail.author.isNullOrBlank()) Text("By ${detail.author}", color = Paper.copy(alpha = 0.85f), fontSize = 13.sp)
+                    if (!detail.publisher.isNullOrBlank()) Text(detail.publisher, color = Muted, fontSize = 12.sp)
                     Text(detail.description?.takeIf { it.isNotBlank() } ?: "A book in your personal Crimson library.", color = Muted)
                     Text("${detail.format}  ·  ${detail.originalFilename}", color = Paper.copy(alpha = 0.75f), fontSize = 12.sp)
                     LinearProgressIndicator(progress = (detail.readingProgress ?: 0f).coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth(), color = Rose, trackColor = Wine)
                     Text("${((detail.readingProgress ?: 0f).coerceIn(0f, 1f) * 100).toInt()}% read", color = Rose, fontSize = 11.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         TextButton(onClick = { assigningRow = detail; detailRow = null }) { Text("Add to collection", color = Rose) }
-                        TextButton(onClick = { editingRow = detail; editTitle = detail.title; editSubtitle = detail.subtitle.orEmpty(); editDescription = detail.description.orEmpty(); detailRow = null }) { Text("Edit details", color = Rose) }
+                        TextButton(onClick = { editingRow = detail; editTitle = detail.title; editSubtitle = detail.subtitle.orEmpty(); editDescription = detail.description.orEmpty(); editAuthor = detail.author.orEmpty(); editPublisher = detail.publisher.orEmpty(); detailRow = null }) { Text("Edit details", color = Rose) }
                     }
                 }
             },
@@ -489,12 +493,14 @@ private fun CrimsonHome(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(value = editTitle, onValueChange = { editTitle = it }, label = { Text("Title") }, singleLine = true)
                     OutlinedTextField(value = editSubtitle, onValueChange = { editSubtitle = it }, label = { Text("Subtitle (optional)") }, singleLine = true)
+                    OutlinedTextField(value = editAuthor, onValueChange = { editAuthor = it }, label = { Text("Author") }, singleLine = true)
+                    OutlinedTextField(value = editPublisher, onValueChange = { editPublisher = it }, label = { Text("Publisher") }, singleLine = true)
                     OutlinedTextField(value = editDescription, onValueChange = { editDescription = it }, label = { Text("Description (optional)") }, minLines = 3)
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    editingRow?.let { onEditMetadata(it, editTitle, editSubtitle, editDescription) }
+                    editingRow?.let { onEditMetadata(it, editTitle, editSubtitle, editDescription, editAuthor, editPublisher) }
                     editingRow = null
                 }) { Text("Save", color = Rose) }
             },
@@ -605,6 +611,8 @@ private fun CrimsonHome(
                                         editTitle = row.title
                                         editSubtitle = row.subtitle.orEmpty()
                                         editDescription = row.description.orEmpty()
+                                        editAuthor = row.author.orEmpty()
+                                        editPublisher = row.publisher.orEmpty()
                                     }) { Icon(Icons.Outlined.Edit, contentDescription = "Edit audiobook details", tint = Rose) }
                                     Text("PLAY", color = Rose, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }

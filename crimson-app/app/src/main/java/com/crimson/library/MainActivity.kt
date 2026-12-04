@@ -302,7 +302,7 @@ class MainActivity : ComponentActivity() {
                                 setContent {
                                     CrimsonTheme {
                                         val rows by database.libraryDao().observeLibrary().collectAsState(initial = emptyList())
-                                        CrimsonHome(rows = rows, onImport = ::importTextFile, onOpen = ::openText)
+                                        CrimsonHome(rows = rows, onImport = ::importTextFile, onImportAudio = ::importAudioFile, onOpen = ::openText, onPlayAudio = ::playAudiobook)
                                     }
                                 }
                             }

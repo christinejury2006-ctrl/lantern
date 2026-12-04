@@ -11,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -35,6 +37,12 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -125,20 +133,44 @@ class MainActivity : ComponentActivity() {
 
     private fun openText(row: LibraryRow) {
         lifecycleScope.launch {
-            val content = withContext(Dispatchers.IO) {
-                runCatching { File(row.internalPath).readText(Charsets.UTF_8) }
-                    .getOrElse { "This imported file is unavailable. Its catalogue record has been preserved." }
+            val result = withContext(Dispatchers.IO) {
+                val file = File(row.internalPath)
+                if (!file.isFile) error("The imported book file is missing.")
+                val content = readTextWithBom(file)
+                val position = database.libraryDao().getPosition(row.editionId)
+                content to position
             }
+            val (content, position) = result
+            val savedLine = position?.locator?.substringBefore(':')?.toIntOrNull() ?: 0
+            val savedOffset = position?.locator?.substringAfter(':')?.toIntOrNull() ?: 0
             setContent {
                 CrimsonTheme {
-                    TextReaderScreen(title = row.title, content = content, onBack = {
-                        setContent {
-                            CrimsonTheme {
-                                val rows by database.libraryDao().observeLibrary().collectAsState(initial = emptyList())
-                                CrimsonHome(rows = rows, onImport = ::importTextFile, onOpen = ::openText)
+                    TextReaderScreen(
+                        title = row.title,
+                        content = content,
+                        initialLine = savedLine,
+                        initialOffset = savedOffset,
+                        onProgress = { line, offset, progress ->
+                            lifecycleScope.launch(Dispatchers.IO) {
+                                database.libraryDao().savePosition(
+                                    id = UUID.randomUUID().toString(),
+                                    editionId = row.editionId,
+                                    locator = "$line:$offset",
+                                    progress = progress,
+                                    updatedAt = System.currentTimeMillis(),
+                                    revision = 1L
+                                )
+                            }
+                        },
+                        onBack = {
+                            setContent {
+                                CrimsonTheme {
+                                    val rows by database.libraryDao().observeLibrary().collectAsState(initial = emptyList())
+                                    CrimsonHome(rows = rows, onImport = ::importTextFile, onOpen = ::openText)
+                                }
                             }
                         }
-                    })
+                    )
                 }
             }
         }
@@ -260,18 +292,67 @@ private fun CrimsonHome(rows: List<LibraryRow>, onImport: (Uri) -> Unit, onOpen:
 
 private fun labelsForTab(index: Int) = listOf("Library", "Listen", "Journal", "Profile").getOrElse(index) { "Library" }
 
+@OptIn(FlowPreview::class)
 @Composable
-private fun TextReaderScreen(title: String, content: String, onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Color(0xFFF4EBDD)).padding(22.dp)) {
+private fun TextReaderScreen(
+    title: String,
+    content: String,
+    initialLine: Int,
+    initialOffset: Int,
+    onProgress: (line: Int, offset: Int, progress: Float) -> Unit,
+    onBack: () -> Unit
+) {
+    val lines = remember(content) { content.split('\\n') }
+    val listState = rememberLazyListState()
+    LaunchedEffect(initialLine, initialOffset, lines.size) {
+        val safeLine = initialLine.coerceIn(0, (lines.size - 1).coerceAtLeast(0))
+        listState.scrollToItem(safeLine, initialOffset.coerceAtLeast(0))
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .distinctUntilChanged()
+            .debounce(700)
+            .collect { (line, offset) ->
+                val progress = if (lines.size <= 1) 1f else line.toFloat() / (lines.size - 1).toFloat()
+                onProgress(line, offset, progress.coerceIn(0f, 1f))
+            }
+    }
+    Column(Modifier.fillMaxSize().background(Color(0xFFF4EBDD)).padding(horizontal = 22.dp)) {
+        Spacer(Modifier.height(16.dp))
         Text("‹  LIBRARY", color = Wine, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onBack() })
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(22.dp))
         Text(title, color = Color(0xFF2D2020), fontFamily = FontFamily.Serif, fontSize = 27.sp)
+        Spacer(Modifier.height(14.dp))
+        LinearProgressIndicator(
+            progress = { if (lines.size <= 1) 1f else listState.firstVisibleItemIndex.toFloat() / (lines.size - 1).toFloat() },
+            modifier = Modifier.fillMaxWidth(),
+            color = Rose,
+            trackColor = Color(0xFFE1D3C8)
+        )
         Spacer(Modifier.height(18.dp))
-        LazyColumn {
-            item {
-                Text(content, color = Color(0xFF342C29), fontFamily = FontFamily.Serif, fontSize = 18.sp, lineHeight = 29.sp)
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+            itemsIndexed(lines) { _, line ->
+                Text(
+                    text = line.ifEmpty { " " },
+                    color = Color(0xFF342C29),
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 18.sp,
+                    lineHeight = 29.sp,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp)
+                )
             }
         }
+    }
+}
+
+private fun readTextWithBom(file: File): String {
+    val bytes = file.readBytes()
+    return when {
+        bytes.size >= 3 && bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte() ->
+            bytes.copyOfRange(3, bytes.size).toString(Charsets.UTF_8)
+        bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() ->
+            bytes.copyOfRange(2, bytes.size).toString(Charsets.UTF_16LE)
+        bytes.size >= 2 && bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte() ->
+            bytes.copyOfRange(2, bytes.size).toString(Charsets.UTF_16BE)
+        else -> bytes.toString(Charsets.UTF_8)
     }
 }
 

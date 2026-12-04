@@ -189,6 +189,7 @@ class MainActivity : ComponentActivity() {
                     val directory = File(filesDir, "books").apply { mkdirs() }
                     val destination = File(directory, "$id.$extension")
                     var extractedCover: File? = null
+                    var extractedReaderFile: File? = null
                     try {
                         val sourceDigest = MessageDigest.getInstance("SHA-256")
                         resolver.openInputStream(uri)?.use { input ->
@@ -212,28 +213,41 @@ class MainActivity : ComponentActivity() {
                             "The private copy did not pass its integrity check."
                         }
                         val epub = if (format == "EPUB") EpubMetadataExtractor.extract(destination) else null
+                        val mobi = if (format == "MOBI" || format == "AZW3") runCatching { MobiDocumentExtractor.extract(destination) }.getOrNull() else null
+                        val editionId = UUID.randomUUID().toString()
                         if (targetWorkId == null && epub?.coverBytes != null && epub.coverExtension != null) {
                             val coverDirectory = File(filesDir, "covers").apply { mkdirs() }
                             extractedCover = File(coverDirectory, "$id.${epub.coverExtension}")
                             extractedCover!!.writeBytes(epub.coverBytes)
+                        } else if (targetWorkId == null && mobi?.coverBytes != null && mobi.coverExtension != null) {
+                            val coverDirectory = File(filesDir, "covers").apply { mkdirs() }
+                            extractedCover = File(coverDirectory, "$id.${mobi.coverExtension}")
+                            extractedCover!!.writeBytes(mobi.coverBytes)
+                        }
+                        if (mobi != null) {
+                            val readerDirectory = File(cacheDir, "mobi-reader").apply { mkdirs() }
+                            extractedReaderFile = File(readerDirectory, "$editionId.html")
+                            val temporary = File(readerDirectory, "$editionId.html.tmp")
+                            temporary.writeText(mobi.html, Charsets.UTF_8)
+                            check(temporary.renameTo(extractedReaderFile!!)) { "Could not prepare the Kindle book for reading." }
                         }
                         val now = System.currentTimeMillis()
                         val fallbackTitle = displayName.substringBeforeLast('.').ifBlank { "Untitled" }
-                        val title = epub?.title?.takeIf { it.isNotBlank() } ?: fallbackTitle
+                        val title = epub?.title?.takeIf { it.isNotBlank() } ?: mobi?.title?.takeIf { it.isNotBlank() } ?: fallbackTitle
                         val work = WorkEntity(
                             id = id,
                             title = title,
-                            description = epub?.description,
+                            description = epub?.description ?: mobi?.description?.ifBlank { null },
                             createdAt = now,
-                            author = epub?.author,
+                            author = epub?.author ?: mobi?.author?.ifBlank { null },
                             coverPath = extractedCover?.absolutePath
                         )
                         val edition = EditionEntity(
-                            id = UUID.randomUUID().toString(),
+                            id = editionId,
                             workId = targetWorkId ?: id,
                             format = format,
-                            language = epub?.language,
-                            publisher = epub?.publisher,
+                            language = epub?.language ?: mobi?.language?.ifBlank { null },
+                            publisher = epub?.publisher ?: mobi?.publisher?.ifBlank { null },
                             createdAt = now
                         )
                         val asset = FileAssetEntity(
@@ -251,6 +265,7 @@ class MainActivity : ComponentActivity() {
                     } catch (error: Throwable) {
                         destination.delete()
                         extractedCover?.delete()
+                        extractedReaderFile?.delete()
                         throw error
                     }
                 }

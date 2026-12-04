@@ -23,13 +23,17 @@ class MobiReaderActivity : ComponentActivity() {
         lifecycleScope.launch {
             val result = runCatching {
                 withContext(Dispatchers.IO) {
-                    val extracted = MobiDocumentExtractor.extract(File(path))
                     val directory = File(cacheDir, "mobi-reader").apply { mkdirs() }
                     val output = File(directory, "$editionId.html")
-                    val temporary = File(directory, "$editionId.html.tmp")
-                    temporary.writeText(extracted.html, Charsets.UTF_8)
-                    check(temporary.renameTo(output)) { "Could not prepare this Kindle book for reading." }
-                    extracted.title to output
+                    if (output.isFile && output.length() > 0L) {
+                        fallbackTitle to output
+                    } else {
+                        val extracted = MobiDocumentExtractor.extract(File(path))
+                        val temporary = File(directory, "$editionId.html.tmp")
+                        temporary.writeText(extracted.html, Charsets.UTF_8)
+                        check(temporary.renameTo(output)) { "Could not prepare this Kindle book for reading." }
+                        extracted.title to output
+                    }
                 }
             }
             result.onSuccess { (title, output) ->

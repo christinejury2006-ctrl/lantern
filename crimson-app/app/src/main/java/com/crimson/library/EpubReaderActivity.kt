@@ -9,6 +9,7 @@ import android.widget.TextView
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentContainerView
 import androidx.lifecycle.lifecycleScope
+import androidx.room.Room
 import com.crimson.library.data.BookmarkEntity
 import com.crimson.library.data.LibraryDatabase
 import com.crimson.library.data.ReadingPositionEntity
@@ -35,7 +36,15 @@ import java.util.UUID
 @OptIn(ExperimentalReadiumApi::class)
 class EpubReaderActivity : FragmentActivity() {
     private val database by lazy {
-        LibraryDatabase.get(applicationContext)
+        Room.databaseBuilder(applicationContext, LibraryDatabase::class.java, "crimson-library.db")
+            .addMigrations(
+                LibraryDatabase.MIGRATION_1_2,
+                LibraryDatabase.MIGRATION_2_3,
+                LibraryDatabase.MIGRATION_3_4,
+                LibraryDatabase.MIGRATION_4_5,
+                LibraryDatabase.MIGRATION_5_6
+            )
+            .build()
     }
     private var publication: Publication? = null
     private var navigator: EpubNavigatorFragment? = null

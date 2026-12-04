@@ -13,6 +13,27 @@ import org.readium.r2.navigator.epub.EpubNavigatorFragment
 /** Observe the rendered WebView without scrolling it; a found but off-screen quote is a failure. */
 object ReadiumTestProbe {
     fun waitForQuote(instrumentation: Instrumentation, quote: String): Boolean {
+        val script = """
+            (function() {
+                const quote = ${JSONObject.quote(quote)};
+                const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+                let n;
+                while ((n = walker.nextNode())) {
+                    let offset = n.data.indexOf(quote);
+                    while (offset >= 0) {
+                        const r = document.createRange(); r.setStart(n, offset); r.setEnd(n, offset + quote.length);
+                        const b = r.getBoundingClientRect();
+                        if (b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth) return true;
+                        offset = n.data.indexOf(quote, offset + 1);
+                    }
+                }
+                return false;
+            })()
+        """.trimIndent()
+        return waitForScript(instrumentation, script)
+    }
+
+    fun waitForScript(instrumentation: Instrumentation, script: String): Boolean {
         val deadline = SystemClock.uptimeMillis() + 30000
         do {
             var activity: ReadiumReaderActivity? = null
@@ -22,23 +43,6 @@ object ReadiumTestProbe {
             }
             val fragment = activity?.supportFragmentManager?.findFragmentByTag("epub") as? EpubNavigatorFragment
             if (fragment != null) {
-                val script = """
-                    (function() {
-                        const quote = ${JSONObject.quote(quote)};
-                        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-                        let n;
-                        while ((n = walker.nextNode())) {
-                            let offset = n.data.indexOf(quote);
-                            while (offset >= 0) {
-                                const r = document.createRange(); r.setStart(n, offset); r.setEnd(n, offset + quote.length);
-                                const b = r.getBoundingClientRect();
-                                if (b.bottom > 0 && b.top < innerHeight && b.right > 0 && b.left < innerWidth) return true;
-                                offset = n.data.indexOf(quote, offset + 1);
-                            }
-                        }
-                        return false;
-                    })()
-                """.trimIndent()
                 val result = runBlocking { withContext(Dispatchers.Main) { fragment.evaluateJavascript(script) } }
                 if (result == "true") return true
             }

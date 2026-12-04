@@ -69,10 +69,16 @@ class EpubReaderJourneyTest {
                 compose.onNodeWithText("Reader Journey").performClick()
                 compose.onNodeWithText("Read").performClick()
                 assertTrue("First chapter did not render", device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("First Chapter")), 30000))
+                assertTrue("Embedded illustration did not decode in the reader", ReadiumTestProbe.waitForScript(instrumentation, "(() => { const i=document.querySelector('img[alt=Illustration]'); return !!i && i.complete && i.naturalWidth === 100 && i.naturalHeight === 140; })()"))
                 ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment08-reader.png")).use { it.readBytes() }
+                click("Next")
+                assertTrue("Next spine item did not render", device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("second chapter begins")), 30000))
+                assertTrue("Table, list, link or headings missing", ReadiumTestProbe.waitForScript(instrumentation, "(() => !!document.querySelector('table td') && !!document.querySelector('ul li') && !!document.querySelector('h2') && !!document.querySelector('a[href]') && !!document.querySelector('em'))()"))
+                click("Previous")
+                assertTrue("Previous spine item did not render", device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("first story opens")), 30000))
                 click("Contents")
                 click("Second Chapter")
-                assertTrue("Second chapter did not render", device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("second chapter begins")), 30000))
+                assertTrue("TOC chapter did not render", device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("second chapter begins")), 30000))
                 repeat(4) { device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 25) }
                 try { compose.waitUntil(15000) {
                     val raw = runBlocking { dao.getBook(book.id)?.epubLocator }

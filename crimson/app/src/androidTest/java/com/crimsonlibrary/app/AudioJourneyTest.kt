@@ -21,7 +21,7 @@ import kotlin.math.sin
 class AudioJourneyTest {
     @get:Rule val compose = createEmptyComposeRule()
     private fun writeWav(file: File) {
-        val rate = 16000; val count = rate * 45; val bytes = count * 2
+        val rate = 16000; val count = rate * 90; val bytes = count * 2
         DataOutputStream(file.outputStream()).use { out ->
             fun le32(v: Int) { out.writeByte(v); out.writeByte(v shr 8); out.writeByte(v shr 16); out.writeByte(v shr 24) }
             fun le16(v: Int) { out.writeByte(v); out.writeByte(v shr 8) }
@@ -32,6 +32,7 @@ class AudioJourneyTest {
     }
     @Test fun importsAndPlaysWavInBackground() {
         val inst = InstrumentationRegistry.getInstrumentation(); val app = inst.targetContext
+        if (InstrumentationRegistry.getArguments().getString("retainAudioForRestart") == "true") assertNoInternetNetwork(app)
         val source = File(app.cacheDir, "audiobook.wav"); writeWav(source)
         val bad = File(app.cacheDir, "bad-audio.wav"); bad.writeText("not a playable audio file")
         val db = LibraryDatabase.get(app); val dao = db.library(); val importer = LocalImporter(app, dao)
@@ -58,10 +59,15 @@ class AudioJourneyTest {
                 assertEquals(0, runBlocking { dao.getBook(book.id)!!.position })
                 assertNull(runBlocking { dao.getBook(book.id)!!.epubLocator })
                 compose.onNodeWithText("Play").performClick()
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment08i-audio.png")).use { it.readBytes() }
                 UiDevice.getInstance(inst).pressHome()
                 val before = runBlocking { dao.listeningPosition(file.id)?.positionMs ?: 0 }
                 compose.waitUntil(25000) { runBlocking { (dao.listeningPosition(file.id)?.positionMs ?: 0) > before + 2000 } }
                 val device = UiDevice.getInstance(inst)
+                val beforeScreenOff = runBlocking { dao.listeningPosition(file.id)?.positionMs ?: 0 }
+                device.sleep()
+                try { compose.waitUntil(25000) { runBlocking { (dao.listeningPosition(file.id)?.positionMs ?: 0) > beforeScreenOff + 2000 } } }
+                finally { device.wakeUp(); device.pressMenu() }
                 assertTrue(device.openNotification())
                 assertTrue("Media notification missing", device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("audiobook")), 10000))
                 device.pressHome()

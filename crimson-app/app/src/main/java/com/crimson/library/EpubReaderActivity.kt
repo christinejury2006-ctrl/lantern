@@ -38,7 +38,7 @@ import java.util.UUID
 
 @OptIn(ExperimentalReadiumApi::class)
 class EpubReaderActivity : FragmentActivity() {
-    private val readerSettings by lazy { getSharedPreferences("crimson-epub-reader", MODE_PRIVATE) }
+    private val readerSettings by lazy { getSharedPreferences("crimson-reader-settings", MODE_PRIVATE) }
     private val database by lazy {
         Room.databaseBuilder(applicationContext, LibraryDatabase::class.java, "crimson-library.db")
             .addMigrations(

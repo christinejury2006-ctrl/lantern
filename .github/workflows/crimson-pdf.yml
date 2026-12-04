@@ -31,7 +31,12 @@ jobs:
           set -o pipefail
           sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0'
       - name: Unit tests and builds
-        run: crimson/ci/gradle-retry.sh :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+        run: |
+          set -o pipefail
+          crimson/ci/gradle-retry.sh :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee /tmp/gradle.log || {
+            tail -120 /tmp/gradle.log | tail -c 3500 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Gradle: /'
+            exit 1
+          }
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

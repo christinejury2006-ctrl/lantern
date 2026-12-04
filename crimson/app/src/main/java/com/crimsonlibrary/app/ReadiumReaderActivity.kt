@@ -93,7 +93,7 @@ class ReadiumReaderActivity : FragmentActivity() {
                 publication = opened
                 require(opened.conformsTo(Publication.Profile.EPUB) && opened.readingOrder.isNotEmpty()) { "Unsupported EPUB" }
                 book = row
-                val saved = row.epubLocator?.let { parseLocator(it) }
+                val saved = row.epubLocator?.let { parseLocator(it) ?: error("Saved reading location is invalid; it was retained") }
                 val initial = saved ?: legacyLocator(opened, row.position)
                 lastAnchor = saved
                 val factory = EpubNavigatorFactory(opened).createFragmentFactory(initialLocator = initial, initialPreferences = readerPreferences())
@@ -178,13 +178,15 @@ class ReadiumReaderActivity : FragmentActivity() {
         theme = when (preferences.getString("theme", "Sepia")) { "Dark" -> Theme.DARK; "Light" -> Theme.LIGHT; else -> Theme.SEPIA }
     )
     private fun showSettings() {
-        val labels = arrayOf("A−", "A+", "Light", "Dark", "Sepia")
+        val labels = arrayOf("A−", "A+", "Light", "Dark", "Sepia", "Tighter spacing", "Wider spacing")
         AlertDialog.Builder(this).setTitle("Reading settings").setItems(labels) { _, which ->
             val edit = preferences.edit()
             when (which) {
                 0 -> edit.putInt("fontSize", (preferences.getInt("fontSize", 20) - 2).coerceAtLeast(14))
                 1 -> edit.putInt("fontSize", (preferences.getInt("fontSize", 20) + 2).coerceAtMost(32))
-                else -> edit.putString("theme", labels[which])
+                in 2..4 -> edit.putString("theme", labels[which])
+                5 -> edit.putFloat("spacing", (preferences.getFloat("spacing", 1.5f) - 0.1f).coerceAtLeast(1.2f))
+                6 -> edit.putFloat("spacing", (preferences.getFloat("spacing", 1.5f) + 0.1f).coerceAtMost(2f))
             }
             edit.apply()
             val nav = navigator ?: return@setItems

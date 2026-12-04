@@ -136,6 +136,34 @@ class LibraryDatabaseTest {
             assertEquals("Saved", dao.bookmarks("b").first().single().label)
         } finally { migrated.close(); app.deleteDatabase(name) }
     }
+    @Test fun versionFourMigrationPreservesLegacyBookmarksAndLocations() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val name = "migration-4-" + java.util.UUID.randomUUID() + ".db"
+        val raw = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(app.getDatabasePath(name).also { it.parentFile?.mkdirs() }, null)
+        try {
+            raw.execSQL("CREATE TABLE books (id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, author TEXT NOT NULL, description TEXT NOT NULL, coverPath TEXT, status TEXT NOT NULL, position INTEGER NOT NULL, lastOpened INTEGER NOT NULL, positionRevision INTEGER NOT NULL DEFAULT 0, importedAt INTEGER NOT NULL, progressPercent INTEGER NOT NULL DEFAULT 0, epubScrollOffset INTEGER NOT NULL DEFAULT 0)")
+            raw.execSQL("CREATE TABLE book_files (id TEXT NOT NULL PRIMARY KEY, bookId TEXT NOT NULL, format TEXT NOT NULL, relativePath TEXT NOT NULL, bytes INTEGER NOT NULL, sha256 TEXT NOT NULL, FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+            raw.execSQL("CREATE INDEX index_book_files_bookId ON book_files(bookId)")
+            raw.execSQL("CREATE UNIQUE INDEX index_book_files_sha256 ON book_files(sha256)")
+            raw.execSQL("CREATE TABLE bookmarks (id TEXT NOT NULL PRIMARY KEY, bookId TEXT NOT NULL, position INTEGER NOT NULL, label TEXT NOT NULL, createdAt INTEGER NOT NULL, FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+            raw.execSQL("CREATE INDEX index_bookmarks_bookId ON bookmarks(bookId)")
+            raw.execSQL("INSERT INTO books VALUES ('b','Existing','Author','',NULL,'READING',10003,1,7,1,47,218)")
+            raw.execSQL("INSERT INTO book_files VALUES ('f','b','EPUB','b',3,'hash')")
+            raw.execSQL("INSERT INTO bookmarks VALUES ('m','b',10003,'Old mark',1)")
+            raw.version = 4
+        } finally { raw.close() }
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_4_5).build()
+        try {
+            val dao = migrated.library()
+            val old = dao.getBook("b")!!
+            assertEquals(10003, old.position); assertEquals(218, old.epubScrollOffset); assertEquals(null, old.epubLocator)
+            assertEquals(10003, dao.bookmarks("b").first().single().position)
+            assertEquals(null, dao.bookmarks("b").first().single().locator)
+            assertEquals(1, dao.saveEpubLocator("b", "{\"href\":\"chapter.xhtml\"}", 50, 2, 8))
+            assertEquals(0, dao.saveEpubLocator("b", "stale", 1, 3, 7))
+            assertEquals(10003, dao.getBook("b")!!.position)
+        } finally { migrated.close(); app.deleteDatabase(name) }
+    }
     @Test fun epubScrollCheckpointIsRevisionGuardedAndPersistsOnReopen() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<android.content.Context>()
         val name = "epub-offset-" + java.util.UUID.randomUUID() + ".db"

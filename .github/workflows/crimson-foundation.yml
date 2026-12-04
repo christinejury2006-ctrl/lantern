@@ -175,6 +175,7 @@ jobs:
                       'importsBooksEditsSearchesAndRestoresCovers',
                       'opensNavigatesBookmarksAndRestoresImportedEpub',
                       'versionTwoMigrationRetainsBooksAndAddsBookmarks',
+                      'versionFourMigrationPreservesLegacyBookmarksAndLocations',
                       'epubScrollCheckpointIsRevisionGuardedAndPersistsOnReopen',
                       'readiumOpensLocalFixtureAndRoundTripsLocator'}
           print(f'Instrumentation results: tests={tests}, failed={failures}, errors={errors}, skipped={skipped}; required={len(required & executed)}/{len(required)}')

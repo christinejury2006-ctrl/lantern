@@ -126,8 +126,8 @@ class DocxReaderActivity : ComponentActivity() {
                             openParagraphIfNeeded(body, true, false, paragraphTag)
                             paragraphOpened = true
                         }
-                        "b" -> if (isEnabled(parser)) body.append("<strong>")
-                        "i" -> if (isEnabled(parser)) body.append("<em>")
+                        "b" -> body.append("<strong>")
+                        "i" -> body.append("<em>")
                         "u" -> if (parser.getAttributeValue(WORD_NS, "val") != "none") body.append("<span style='text-decoration:underline'>")
                         "br" -> body.append("<br>")
                         "tab" -> body.append("&nbsp;&nbsp;&nbsp;&nbsp;")
@@ -145,8 +145,8 @@ class DocxReaderActivity : ComponentActivity() {
                         }
                     }
                     XmlPullParser.END_TAG -> when (parser.name) {
-                        "b" -> if (isEnabled(parser)) body.append("</strong>")
-                        "i" -> if (isEnabled(parser)) body.append("</em>")
+                        "b" -> body.append("</strong>")
+                        "i" -> body.append("</em>")
                         "u" -> if (parser.getAttributeValue(WORD_NS, "val") != "none") body.append("</span>")
                         "p" -> {
                             if (inParagraph) {
@@ -188,10 +188,6 @@ class DocxReaderActivity : ComponentActivity() {
         if (inParagraph && !opened) body.append("<").append(tag).append(">")
     }
 
-    private fun isEnabled(parser: XmlPullParser): Boolean {
-        val value = parser.getAttributeValue(WORD_NS, "val")
-        return value != "0" && value != "false" && value != "off"
-    }
 
     private fun readEmbeddedImages(zip: ZipFile): Map<String, String> {
         val rels = zip.getEntry("word/_rels/document.xml.rels") ?: return emptyMap()

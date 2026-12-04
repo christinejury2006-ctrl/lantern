@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.IntentSenderRequest
 import com.crimsonlibrary.app.storage.GoogleDriveAuthorization
+import com.crimsonlibrary.app.discovery.GoogleBooksDiscoveryDialog
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
@@ -107,6 +108,7 @@ class MainActivity : ComponentActivity() {
                 var collectionBook by remember { mutableStateOf<ShelfItem?>(null) }
                 var showCollections by remember { mutableStateOf(false) }
                 var showStorage by remember { mutableStateOf(false) }
+                var showDiscovery by remember { mutableStateOf(false) }
                 var storageSnapshot by remember { mutableStateOf<StorageSnapshot?>(null) }
                 var storageLoading by remember { mutableStateOf(false) }
                 var storageError by remember { mutableStateOf<String?>(null) }
@@ -277,6 +279,7 @@ class MainActivity : ComponentActivity() {
                                     Text(if (importing) "Importing…" else "Import books")
                                 }
                                 TextButton(onClick = { collectionBook = null; showCollections = true }, modifier = Modifier.testTag("manage-collections")) { Text("✿  Collections") }
+                                TextButton(onClick = { showDiscovery = true }, modifier = Modifier.testTag("open-reading-nook")) { Text("Reading Nook") }
                                 TextButton(onClick = { showStorage = true }, modifier = Modifier.testTag("manage-storage")) { Text("Storage") }
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -339,6 +342,7 @@ class MainActivity : ComponentActivity() {
                         } })
                 }
                 if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook) { showCollections = false; collectionBook = null }
+                if (showDiscovery) GoogleBooksDiscoveryDialog { showDiscovery = false }
                 if (showStorage) StorageOverviewDialog(storageSnapshot, storageLoading, storageError, driveStatus, !driveAccessToken.isNullOrBlank(), requestDriveAuthorization) { showStorage = false }
                 lifecycleConfirmation?.let { (book, action) ->
                     val movingToTrash = action == "TRASH"

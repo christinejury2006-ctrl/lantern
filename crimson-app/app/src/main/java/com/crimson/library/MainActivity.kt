@@ -34,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
@@ -687,12 +689,7 @@ private fun CrimsonHome(
                 featuredRow?.let { featured ->
                     Card(colors = CardDefaults.cardColors(containerColor = Wine), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().clickable { detailRow = featured }) {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.width(76.dp).height(112.dp).background(Plum, RoundedCornerShape(topStart = 5.dp, topEnd = 12.dp, bottomEnd = 12.dp, bottomStart = 5.dp)).padding(8.dp), contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("C", color = Rose, fontFamily = FontFamily.Serif, fontSize = 30.sp)
-                                    Text("CRIMSON", color = Paper, fontSize = 7.sp, letterSpacing = 1.sp)
-                                }
-                            }
+                            CrimsonBookCover(featured.title, featured.author, Modifier.width(76.dp).height(112.dp))
                             Column(Modifier.padding(start = 16.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text(if ((featured.readingProgress ?: 0f) > 0f) "PICK UP WHERE YOU LEFT OFF" else "FEATURED FROM YOUR LIBRARY", color = Rose, fontSize = 9.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold)
                                 Text(featured.title, color = Paper, fontSize = 19.sp, fontFamily = FontFamily.Serif, maxLines = 2)
@@ -748,9 +745,7 @@ private fun CrimsonHome(
                                 modifier = Modifier.fillMaxWidth().clickable { detailRow = row }
                             ) {
                                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.height(58.dp).background(Wine, RoundedCornerShape(9.dp)).padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Outlined.Book, contentDescription = null, tint = Paper)
-                                    }
+                                    CrimsonBookCover(row.title, row.author, Modifier.width(48.dp).height(72.dp), compact = true)
                                     Column(Modifier.padding(start = 14.dp).weight(1f)) {
                                         Text(row.title, color = Paper, fontWeight = FontWeight.SemiBold)
                                         if (!row.subtitle.isNullOrBlank()) Text(row.subtitle, color = Rose, fontSize = 12.sp)
@@ -776,6 +771,21 @@ private fun CrimsonHome(
     }
 }
 
+@Composable
+private fun CrimsonBookCover(title: String, author: String?, modifier: Modifier = Modifier, compact: Boolean = false) {
+    Box(modifier = modifier.background(Wine, RoundedCornerShape(topStart = 4.dp, topEnd = 11.dp, bottomEnd = 11.dp, bottomStart = 4.dp))) {
+        Box(Modifier.width(3.dp).fillMaxHeight().background(Rose.copy(alpha = 0.8f)))
+        Column(Modifier.fillMaxSize().padding(if (compact) 6.dp else 9.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
+            Text("CRIMSON LIBRARY", color = Paper.copy(alpha = 0.72f), fontSize = if (compact) 5.sp else 7.sp, letterSpacing = 0.8.sp, maxLines = 1)
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Box(Modifier.width(if (compact) 17.dp else 25.dp).height(1.dp).background(Rose))
+                Text(title, color = Paper, fontFamily = FontFamily.Serif, fontSize = if (compact) 9.sp else 13.sp, lineHeight = if (compact) 10.sp else 15.sp, maxLines = if (compact) 4 else 5, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
+                Box(Modifier.width(if (compact) 17.dp else 25.dp).height(1.dp).background(Rose))
+            }
+            Text(author?.takeIf { it.isNotBlank() } ?: "PERSONAL EDITION", color = Paper.copy(alpha = 0.78f), fontSize = if (compact) 5.sp else 7.sp, maxLines = 1, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
 private fun labelsForTab(index: Int) = listOf("Library", "Listen", "Journal", "Profile").getOrElse(index) { "Library" }
 
 @OptIn(FlowPreview::class)

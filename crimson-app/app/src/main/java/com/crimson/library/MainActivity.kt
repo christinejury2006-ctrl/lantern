@@ -475,7 +475,7 @@ private fun CrimsonHome(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { detailRow = null; onOpen(detail) }) { Text("Read now", color = Rose) },
+            confirmButton = { TextButton(onClick = { detailRow = null; onOpen(detail) }) { Text("Read now", color = Rose) } },
             dismissButton = { TextButton(onClick = { detailRow = null }) { Text("Close", color = Muted) } }
         )
     }

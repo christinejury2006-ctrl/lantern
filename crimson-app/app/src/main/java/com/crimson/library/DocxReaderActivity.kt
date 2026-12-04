@@ -4,9 +4,10 @@ import android.content.Intent
 import android.os.Bundle
 import android.util.Xml
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import org.xmlpull.v1.XmlPullParser
 import java.io.File
 import java.util.zip.ZipFile
@@ -29,32 +30,40 @@ class DocxReaderActivity : ComponentActivity() {
             finish()
             return
         }
-        runCatching {
-            runBlocking(Dispatchers.IO) {
-                val html = renderDocx(source)
-                val directory = File(cacheDir, "docx-reader").apply { mkdirs() }
-                val output = File(directory, "$editionId.html")
-                output.writeText(html, Charsets.UTF_8)
-                output
+        lifecycleScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val html = renderDocx(source)
+                    val directory = File(cacheDir, "docx-reader").apply { mkdirs() }
+                    val output = File(directory, "$editionId.html")
+                    val temporary = File(directory, "$editionId.html.tmp")
+                    temporary.writeText(html, Charsets.UTF_8)
+                    check(temporary.renameTo(output)) { "Could not prepare the document for reading." }
+                    output
+                }
             }
-        }.onSuccess { output ->
-            startActivity(
-                Intent(this, HtmlReaderActivity::class.java)
+            result.onSuccess { output ->
+                startActivity(Intent(this@DocxReaderActivity, HtmlReaderActivity::class.java)
                     .putExtra(HtmlReaderActivity.EXTRA_EDITION_ID, editionId)
                     .putExtra(HtmlReaderActivity.EXTRA_FILE_PATH, output.absolutePath)
-                    .putExtra(HtmlReaderActivity.EXTRA_TITLE, title)
-            )
-            finish()
-        }.onFailure { error ->
-            android.widget.Toast.makeText(this, error.message ?: "Could not open this DOCX document.", android.widget.Toast.LENGTH_LONG).show()
-            finish()
+                    .putExtra(HtmlReaderActivity.EXTRA_TITLE, title))
+                finish()
+            }.onFailure { error ->
+                android.widget.Toast.makeText(this@DocxReaderActivity, error.message ?: "Could not open this DOCX document.", android.widget.Toast.LENGTH_LONG).show()
+                finish()
+            }
         }
     }
 
     private fun renderDocx(file: File): String {
+        require(file.length() <= 100L * 1024L * 1024L) { "This Word document is larger than Crimson can safely open." }
         ZipFile(file).use { zip ->
+            val entries = zip.entries().asSequence().toList()
+            require(entries.size <= 20_000) { "This Word document contains too many internal files." }
+            require(entries.sumOf { it.size.coerceAtLeast(0L) } <= 128L * 1024L * 1024L) { "This Word document expands beyond Crimson's safe reading limit." }
             val document = zip.getEntry("word/document.xml")
                 ?: error("This file does not contain a valid Word document body.")
+            require(document.size in 1..(32L * 1024L * 1024L)) { "The Word document body is empty or too large." }
             val parser = Xml.newPullParser().apply {
                 setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
                 setInput(zip.getInputStream(document), "UTF-8")

@@ -424,6 +424,7 @@ private fun CrimsonHome(
     var assigningRow by remember { mutableStateOf<LibraryRow?>(null) }
     var detailRow by remember { mutableStateOf<LibraryRow?>(null) }
     val textRows = rows.filter { it.format == "TXT" }
+    val featuredRow = textRows.firstOrNull { (it.readingProgress ?: 0f) > 0f } ?: textRows.firstOrNull()
     val visibleTextRows = textRows.filter { row ->
         val query = shelfSearch.trim()
         val matchesSearch = query.isBlank() || row.title.contains(query, true) || row.subtitle.orEmpty().contains(query, true) || row.description.orEmpty().contains(query, true) || row.originalFilename.contains(query, true)
@@ -626,6 +627,26 @@ private fun CrimsonHome(
                 Spacer(Modifier.height(12.dp))
                 Text("THE READING ROOM", color = Rose, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
                 Text("A library that travels with you.", color = Paper, fontSize = 27.sp, fontFamily = FontFamily.Serif)
+                Spacer(Modifier.height(18.dp))
+                featuredRow?.let { featured ->
+                    Card(colors = CardDefaults.cardColors(containerColor = Wine), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().clickable { detailRow = featured }) {
+                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.width(76.dp).height(112.dp).background(Plum, RoundedCornerShape(topStart = 5.dp, topEnd = 12.dp, bottomEnd = 12.dp, bottomStart = 5.dp)).padding(8.dp), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("C", color = Rose, fontFamily = FontFamily.Serif, fontSize = 30.sp)
+                                    Text("CRIMSON", color = Paper, fontSize = 7.sp, letterSpacing = 1.sp)
+                                }
+                            }
+                            Column(Modifier.padding(start = 16.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text(if ((featured.readingProgress ?: 0f) > 0f) "PICK UP WHERE YOU LEFT OFF" else "FEATURED FROM YOUR LIBRARY", color = Rose, fontSize = 9.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.Bold)
+                                Text(featured.title, color = Paper, fontSize = 19.sp, fontFamily = FontFamily.Serif, maxLines = 2)
+                                if (!featured.subtitle.isNullOrBlank()) Text(featured.subtitle, color = Paper.copy(alpha = 0.72f), fontSize = 11.sp, maxLines = 1)
+                                LinearProgressIndicator(progress = (featured.readingProgress ?: 0f).coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth(), color = Rose, trackColor = Plum)
+                                Text("OPEN BOOK  ›", color = Paper, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
                 Spacer(Modifier.height(20.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Your collection", color = Paper, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)

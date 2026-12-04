@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -113,7 +114,7 @@ class HtmlReaderActivity : ComponentActivity() {
         view.loadUrl(android.net.Uri.fromFile(file).toString())
 
         setContentView(view)
-        title = title
+        this.title = title
     }
 
     private fun scheduleSave() {
@@ -146,10 +147,12 @@ class HtmlReaderActivity : ComponentActivity() {
         val y = lastScrollY
         val progress = lastProgress
         if (editionId.isNotBlank()) {
-            lifecycleScope.launch(Dispatchers.IO) {
-                database.libraryDao().savePosition(
-                    ReadingPositionEntity(editionId, editionId, "html:$y", progress, System.currentTimeMillis(), 1L)
-                )
+            runCatching {
+                runBlocking(Dispatchers.IO) {
+                    database.libraryDao().savePosition(
+                        ReadingPositionEntity(editionId, editionId, "html:$y", progress, System.currentTimeMillis(), 1L)
+                    )
+                }
             }
         }
         webView?.apply {

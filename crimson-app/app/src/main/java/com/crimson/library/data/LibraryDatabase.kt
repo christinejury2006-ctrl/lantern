@@ -97,6 +97,29 @@ data class LibraryRow(
     val readingProgress: Float?
 )
 
+
+@Entity(tableName = "collections", indices = [Index("name")])
+data class CollectionEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val createdAt: Long
+)
+
+@Entity(
+    tableName = "collection_books",
+    primaryKeys = ["collectionId", "workId"],
+    foreignKeys = [
+        ForeignKey(entity = CollectionEntity::class, parentColumns = ["id"], childColumns = ["collectionId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = WorkEntity::class, parentColumns = ["id"], childColumns = ["workId"], onDelete = ForeignKey.CASCADE)
+    ],
+    indices = [Index("workId")]
+)
+data class CollectionBookEntity(
+    val collectionId: String,
+    val workId: String,
+    val addedAt: Long
+)
+
 @Dao
 interface LibraryDao {
     @Query("""
@@ -117,6 +140,24 @@ interface LibraryDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertWork(work: WorkEntity)
+
+    @Query("SELECT * FROM collections ORDER BY name COLLATE NOCASE")
+    fun observeCollections(): Flow<List<CollectionEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertCollection(collection: CollectionEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addWorkToCollection(entry: CollectionBookEntity)
+
+    @Query("SELECT collectionId FROM collection_books WHERE workId = :workId")
+    fun observeCollectionIds(workId: String): Flow<List<String>>
+
+    @Query("SELECT * FROM collections WHERE id = :collectionId LIMIT 1")
+    suspend fun getCollection(collectionId: String): CollectionEntity?
+
+    @Query("DELETE FROM collections WHERE id = :collectionId")
+    suspend fun deleteCollection(collectionId: String)
 
     @Query("UPDATE works SET title = :title, subtitle = :subtitle, description = :description WHERE id = :workId")
     suspend fun updateWorkMetadata(workId: String, title: String, subtitle: String?, description: String?)
@@ -174,8 +215,8 @@ interface LibraryDao {
 }
 
 @Database(
-    entities = [WorkEntity::class, EditionEntity::class, FileAssetEntity::class, ReadingPositionEntity::class, BookmarkEntity::class, ListeningPositionEntity::class],
-    version = 3,
+    entities = [WorkEntity::class, EditionEntity::class, FileAssetEntity::class, ReadingPositionEntity::class, BookmarkEntity::class, ListeningPositionEntity::class, CollectionEntity::class, CollectionBookEntity::class],
+    version = 4,
     exportSchema = true
 )
 abstract class LibraryDatabase : RoomDatabase() {
@@ -214,6 +255,14 @@ abstract class LibraryDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS bookmarks (id TEXT NOT NULL PRIMARY KEY, editionId TEXT NOT NULL, locator TEXT NOT NULL, label TEXT NOT NULL, createdAt INTEGER NOT NULL, FOREIGN KEY(editionId) REFERENCES editions(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_bookmarks_editionId ON bookmarks(editionId)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_bookmarks_createdAt ON bookmarks(createdAt)")
+            }
+        }
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS collections (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, createdAt INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_collections_name ON collections(name)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS collection_books (collectionId TEXT NOT NULL, workId TEXT NOT NULL, addedAt INTEGER NOT NULL, PRIMARY KEY(collectionId, workId), FOREIGN KEY(collectionId) REFERENCES collections(id) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(workId) REFERENCES works(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_collection_books_workId ON collection_books(workId)")
             }
         }
     }

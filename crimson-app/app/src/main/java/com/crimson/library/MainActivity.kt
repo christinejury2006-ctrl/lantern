@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -145,9 +146,24 @@ class MainActivity : ComponentActivity() {
             val savedOffset = position?.locator?.substringAfter(':')?.toIntOrNull() ?: 0
             setContent {
                 CrimsonTheme {
+                    val bookmarks by database.libraryDao().observeBookmarks(row.editionId).collectAsState(initial = emptyList())
                     TextReaderScreen(
                         title = row.title,
                         content = content,
+                        bookmarks = bookmarks,
+                        onAddBookmark = { line, offset ->
+                            lifecycleScope.launch(Dispatchers.IO) {
+                                database.libraryDao().insertBookmark(
+                                    BookmarkEntity(
+                                        id = UUID.randomUUID().toString(),
+                                        editionId = row.editionId,
+                                        locator = "$line:$offset",
+                                        label = "Line ${line + 1}",
+                                        createdAt = System.currentTimeMillis()
+                                    )
+                                )
+                            }
+                        },
                         initialLine = savedLine,
                         initialOffset = savedOffset,
                         onProgress = { line, offset, progress ->
@@ -299,6 +315,8 @@ private fun labelsForTab(index: Int) = listOf("Library", "Listen", "Journal", "P
 private fun TextReaderScreen(
     title: String,
     content: String,
+    bookmarks: List<BookmarkEntity>,
+    onAddBookmark: (line: Int, offset: Int) -> Unit,
     initialLine: Int,
     initialOffset: Int,
     onProgress: (line: Int, offset: Int, progress: Float) -> Unit,
@@ -323,6 +341,30 @@ private fun TextReaderScreen(
         Spacer(Modifier.height(22.dp))
         Text(title, color = Color(0xFF2D2020), fontFamily = FontFamily.Serif, fontSize = 27.sp)
         Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = { onAddBookmark(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) },
+                colors = ButtonDefaults.buttonColors(containerColor = Wine, contentColor = Paper)
+            ) { Text("Save bookmark") }
+            Spacer(Modifier.width(12.dp))
+            Text("${bookmarks.size} saved", color = Wine, fontSize = 12.sp)
+        }
+        if (bookmarks.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(bookmarks, key = { it.id }) { bookmark ->
+                    AssistChip(
+                        onClick = {
+                            val line = bookmark.locator.substringBefore(':').toIntOrNull() ?: 0
+                            val offset = bookmark.locator.substringAfter(':').toIntOrNull() ?: 0
+                            LaunchedEffect(bookmark.id) { listState.animateScrollToItem(line, offset) }
+                        },
+                        label = { Text(bookmark.label, maxLines = 1) }
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
         LinearProgressIndicator(
             progress = if (lines.size <= 1) 1f else listState.firstVisibleItemIndex.toFloat() / (lines.size - 1).toFloat(),
             modifier = Modifier.fillMaxWidth(),

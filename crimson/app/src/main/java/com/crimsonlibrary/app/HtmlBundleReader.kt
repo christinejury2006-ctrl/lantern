@@ -96,7 +96,9 @@ fun HtmlBundleReader(book: ShelfItem, file: File, saveStatus: String?, onPositio
                     setBackgroundColor(AndroidColor.rgb(245, 235, 220))
                     settings.javaScriptEnabled = false
                     settings.allowFileAccess = false; settings.allowContentAccess = false
-                    settings.blockNetworkLoads = true
+                    // Requests are intercepted synchronously and only this private origin is served.
+                    // blockNetworkLoads would also prevent WebView from loading the intercepted HTTPS origin.
+                    settings.blockNetworkLoads = false
                     settings.domStorageEnabled = false
                     settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     webViewClient = BundleClient(data.first, url) { view ->

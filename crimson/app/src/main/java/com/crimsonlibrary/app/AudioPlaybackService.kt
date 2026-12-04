@@ -85,7 +85,7 @@ class AudioPlaybackService : MediaSessionService() {
         val duration = player.duration.takeIf { it > 0 && it != C.TIME_UNSET } ?: 0L
         val speed = player.playbackParameters.speed
         val completed = player.playbackState == Player.STATE_ENDED
-        if (id != null) runBlocking(Dispatchers.IO) { runCatching { saveSnapshot(id, position, duration, speed, completed, PositionClock.next(System.currentTimeMillis() * 1000)) } }
+        if (id != null && player.playerError == null) runBlocking(Dispatchers.IO) { runCatching { saveSnapshot(id, position, duration, speed, completed, PositionClock.next(System.currentTimeMillis() * 1000)) } }
         scope.cancel(); session?.release(); session = null; player.release()
         super.onDestroy()
     }

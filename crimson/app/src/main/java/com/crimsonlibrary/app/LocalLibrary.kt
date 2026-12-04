@@ -87,8 +87,8 @@ abstract class LibraryDao {
     @Query("SELECT COUNT(*) FROM collections WHERE name = :name COLLATE NOCASE") abstract suspend fun collectionNameCount(name: String): Int
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertCollection(collection: LibraryCollection)
     @Transaction open suspend fun createCollection(name: String): Boolean {
-        val clean = name.trim()
-        if (clean.isEmpty() || clean.length > 80 || collectionNameCount(clean) != 0) return false
+        val clean = CatalogueRules.collectionName(name) ?: return false
+        if (collectionNameCount(clean) != 0) return false
         insertCollection(LibraryCollection(UUID.randomUUID().toString(), clean))
         return true
     }

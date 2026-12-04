@@ -196,7 +196,7 @@ class MainActivity : ComponentActivity() {
                     var description by remember(book.id) { mutableStateOf(book.description) }
                     var series by remember(book.id) { mutableStateOf(book.series) }
                     var seriesNumber by remember(book.id) { mutableStateOf(book.seriesNumber?.toString() ?: "") }
-                    val numberValid = seriesNumber.isBlank() || (series.isNotBlank() && (seriesNumber.toIntOrNull() ?: 0) > 0)
+                    val numberValid = CatalogueRules.validSeriesNumber(series, seriesNumber)
                     var saving by remember(book.id) { mutableStateOf(false) }
                     var editError by remember(book.id) { mutableStateOf<String?>(null) }
                     AlertDialog(

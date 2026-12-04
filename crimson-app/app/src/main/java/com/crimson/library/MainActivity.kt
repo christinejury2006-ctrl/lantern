@@ -664,8 +664,38 @@ private fun CrimsonHome(
                     if (!detail.publisher.isNullOrBlank()) Text(detail.publisher, color = Muted, fontSize = 12.sp)
                     Text(detail.description?.takeIf { it.isNotBlank() } ?: "A book in your personal Crimson library.", color = Muted)
                     Text("${detail.format}  ·  ${detail.originalFilename}", color = Paper.copy(alpha = 0.75f), fontSize = 12.sp)
-                    LinearProgressIndicator(progress = (detail.readingProgress ?: 0f).coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth(), color = Rose, trackColor = Wine)
-                    Text("${((detail.readingProgress ?: 0f).coerceIn(0f, 1f) * 100).toInt()}% read", color = Rose, fontSize = 11.sp)
+                    val isAudioDetail = detail.format in setOf("MP3", "M4A", "M4B", "AAC", "FLAC", "OGG", "WAV")
+                    if (isAudioDetail) {
+                        val listenProgress = ((detail.listeningProgress ?: 0f).coerceIn(0f, 1f) * 100).toInt()
+                        Text(if (detail.listeningProgress != null) "$listenProgress% listened" else "Not listened yet", color = Rose, fontSize = 11.sp)
+                    } else {
+                        LinearProgressIndicator(progress = (detail.readingProgress ?: 0f).coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth(), color = Rose, trackColor = Wine)
+                        Text("${((detail.readingProgress ?: 0f).coerceIn(0f, 1f) * 100).toInt()}% read", color = Rose, fontSize = 11.sp)
+                    }
+                    val workEditions = rows.filter { it.workId == detail.workId }.distinctBy { it.editionId }
+                    if (workEditions.size > 1) {
+                        Divider(color = Wine.copy(alpha = 0.8f))
+                        Text("AVAILABLE EDITIONS", color = Rose, fontSize = 10.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+                        workEditions.forEach { edition ->
+                            val audioEdition = edition.format in setOf("MP3", "M4A", "M4B", "AAC", "FLAC", "OGG", "WAV")
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(edition.format, color = Paper, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(edition.originalFilename, color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    val editionProgress = if (audioEdition) edition.listeningProgress else edition.readingProgress
+                                    Text(
+                                        if (editionProgress == null) "Not started" else "${(editionProgress.coerceIn(0f, 1f) * 100).toInt()}% ${if (audioEdition) "listened" else "read"}",
+                                        color = Muted,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                                TextButton(onClick = {
+                                    detailRow = null
+                                    if (audioEdition) onPlayAudio(edition) else onOpen(edition)
+                                }) { Text(if (audioEdition) "Listen" else "Read", color = Rose) }
+                            }
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         TextButton(onClick = { assigningRow = detail; detailRow = null }) { Text("Add to collection", color = Rose) }
                         TextButton(onClick = { editingRow = detail; editTitle = detail.title; editSubtitle = detail.subtitle.orEmpty(); editDescription = detail.description.orEmpty(); editAuthor = detail.author.orEmpty(); editPublisher = detail.publisher.orEmpty(); detailRow = null }) { Text("Edit details", color = Rose) }
@@ -673,10 +703,13 @@ private fun CrimsonHome(
                 }
             },
             confirmButton = {
+                val isAudio = detail.format in setOf("MP3", "M4A", "M4B", "AAC", "FLAC", "OGG", "WAV")
                 val readerAvailable = detail.format in setOf("TXT", "EPUB")
-                TextButton(onClick = { detailRow = null; onOpen(detail) }, enabled = readerAvailable) {
-                    Text(if (readerAvailable) "Read now" else "Reader coming next")
-                    if (readerAvailable) Spacer(Modifier.width(2.dp))
+                TextButton(
+                    onClick = { detailRow = null; if (isAudio) onPlayAudio(detail) else onOpen(detail) },
+                    enabled = isAudio || readerAvailable
+                ) {
+                    Text(if (isAudio) "Listen now" else if (readerAvailable) "Read now" else "Reader coming next")
                 }
             },
             dismissButton = { TextButton(onClick = { detailRow = null }) { Text("Close", color = Muted) } }

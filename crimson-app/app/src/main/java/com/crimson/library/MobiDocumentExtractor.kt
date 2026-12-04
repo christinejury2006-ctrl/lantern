@@ -106,7 +106,7 @@ object MobiDocumentExtractor {
                     require(length.toLong() + fragment.length <= MAX_TEXT_BYTES) {
                         "This Kindle book expands beyond Crimson's safe reading limit."
                     }
-                    append(fragment).append('\\n')
+                    append(fragment).append('\n')
                 }
             }
         }

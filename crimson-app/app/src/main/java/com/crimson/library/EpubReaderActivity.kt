@@ -136,6 +136,7 @@ class EpubReaderActivity : FragmentActivity() {
                     latestLocator = locator
                     val progress = ((locator.locations.totalProgression ?: 0.0) * 100)
                         .toInt().coerceIn(0, 100)
+                    status?.text = "${locator.title?.takeIf { it.isNotBlank() } ?: "READING"}  ·  $progress%"
                     saveLocator(locator, progress)
                 }
             } catch (error: Exception) {

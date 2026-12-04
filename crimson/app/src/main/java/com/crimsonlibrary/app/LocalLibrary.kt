@@ -26,13 +26,15 @@ import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.util.UUID
 
-@Entity(tableName = "books")
+@Entity(tableName = "books", indices = [Index("libraryState")])
 data class Book(
     @PrimaryKey val id: String, val title: String, val author: String,
     val description: String = "", val coverPath: String? = null,
     val status: String = "UNREAD", val position: Int = 0, val lastOpened: Long = 0, @androidx.room.ColumnInfo(defaultValue = "0") val positionRevision: Long = 0,
     val importedAt: Long = System.currentTimeMillis(), @androidx.room.ColumnInfo(defaultValue = "0") val progressPercent: Int = 0, @androidx.room.ColumnInfo(defaultValue = "0") val epubScrollOffset: Int = 0, val epubLocator: String? = null,
-    @androidx.room.ColumnInfo(defaultValue = "''") val series: String = "", val seriesNumber: Int? = null
+    @androidx.room.ColumnInfo(defaultValue = "''") val series: String = "", val seriesNumber: Int? = null,
+    @androidx.room.ColumnInfo(defaultValue = "'ACTIVE'") val libraryState: String = "ACTIVE",
+    val archivedAt: Long? = null, val trashedAt: Long? = null
 )
 
 @Entity(tableName = "book_files", foreignKeys = [ForeignKey(entity = Book::class,
@@ -135,7 +137,7 @@ abstract class LibraryDao {
     abstract suspend fun savePosition(id: String, position: Int, opened: Long, revision: Long): Int
 }
 
-@Database(entities = [Book::class, BookFile::class, Bookmark::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class], version = 7, exportSchema = false)
+@Database(entities = [Book::class, BookFile::class, Bookmark::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class], version = 8, exportSchema = false)
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
     companion object {
@@ -173,13 +175,21 @@ abstract class LibraryDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS listening_positions (fileId TEXT NOT NULL PRIMARY KEY, positionMs INTEGER NOT NULL, durationMs INTEGER NOT NULL, speed REAL NOT NULL, lastPlayed INTEGER NOT NULL, completed INTEGER NOT NULL, revision INTEGER NOT NULL, FOREIGN KEY(fileId) REFERENCES book_files(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
             }
         }
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE books ADD COLUMN libraryState TEXT NOT NULL DEFAULT 'ACTIVE'")
+                db.execSQL("ALTER TABLE books ADD COLUMN archivedAt INTEGER")
+                db.execSQL("ALTER TABLE books ADD COLUMN trashedAt INTEGER")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_books_libraryState ON books(libraryState)")
+            }
+        }
         fun get(context: Context): LibraryDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, "crimson-library.db")
                 .addMigrations(object : Migration(1, 2) {
                     override fun migrate(db: SupportSQLiteDatabase) {
                         db.execSQL("ALTER TABLE books ADD COLUMN positionRevision INTEGER NOT NULL DEFAULT 0")
                     }
-                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build().also { INSTANCE = it }
+                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build().also { INSTANCE = it }
         }
     }
 }

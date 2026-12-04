@@ -1,0 +1,21 @@
+# Crimson — concise unresolved issues
+
+Last updated: Assignment 08H. This is a working register, not an acceptance declaration.
+
+## Defects
+
+- EPUB text locator capture has failed intermittently on an emulator (08G run 47357764192). The visible-node selector and guarded checkpoint changes now avoid silently overwriting an exact locator when text capture fails. ID-less generated content and three force-stop cycles pass in 08H CI, but stress coverage and root-cause confirmation are incomplete.
+- Emulator reboot smoke intermittently resolved to the launcher or reported Error type 3 in earlier runs; app versus emulator versus harness cause is not established.
+
+## Known limitations
+
+- EPUB image-only content has approximate progression/bookmark fallback, explicitly labelled; exact legacy chapter/offset mapping is unavailable. No promise is made for all complex text layouts or changed EPUB contents.
+- Collections are local named groups, and series metadata is manually entered per book. No sync, collection rename/reorder, automated series discovery or fractional series numbering yet. Removing a collection does not delete books.
+- Audiobook playback and MOBI/AZW3/DOCX support are not implemented; catalogue format labels are not a claim of reader support. PDF zoom, text selection and annotations remain unimplemented.
+- Readium runtime license declarations and notices require pinned provenance, shipping/NOTICE review and legal sign-off before release; see assignment 08E.
+
+## Unverified behaviour / acceptance gates
+
+- Real process death during every SAF import boundary, third-party provider diversity, and historical device database/media migration remain unverified.
+- Offline reboot with a saved book and reconnect without restarting remain unverified. 08G corrected earlier claims that disabling radios alone established network disconnection.
+- PDF/EPUB coverage remains limited to tested fixtures and API 29 emulator; multi-device compatibility, complex PDFs and broad real-world EPUB corpus remain unverified. Overall offline acceptance remains **FAIL**.

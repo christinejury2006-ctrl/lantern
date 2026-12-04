@@ -235,6 +235,23 @@ jobs:
               if len(chunks) > 10: raise RuntimeError('Screenshot exceeds annotation limit')
               for i, chunk in enumerate(chunks): print(f'::notice title=Screenshot reader.jpg {i+1}/{len(chunks)}::{chunk}')
           PYIMAGE
+      - name: Emit restored emulator screenshot for visual review
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PYIMAGE'
+          import base64, io, pathlib
+          from PIL import Image
+          path = pathlib.Path('crimson/screenshots/assignment08-restored.png')
+          if path.exists():
+              image = Image.open(path).convert('RGB')
+              image.thumbnail((480, 1000))
+              data = io.BytesIO(); image.save(data, format='JPEG', quality=65, optimize=True)
+              payload = base64.b64encode(data.getvalue()).decode('ascii')
+              chunks = [payload[i:i+3500] for i in range(0, len(payload), 3500)]
+              if len(chunks) > 10: raise RuntimeError('Screenshot exceeds annotation limit')
+              for i, chunk in enumerate(chunks): print(f'::notice title=Screenshot restored.jpg {i+1}/{len(chunks)}::{chunk}')
+          PYIMAGE
       - uses: actions/upload-artifact@v4
         if: always()
         with:

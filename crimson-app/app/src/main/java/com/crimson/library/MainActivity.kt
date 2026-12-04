@@ -653,7 +653,12 @@ private fun CrimsonHome(
         AlertDialog(
             onDismissRequest = { detailRow = null },
             containerColor = Plum,
-            title = { Text(detail.title, color = Paper, fontFamily = FontFamily.Serif, fontSize = 24.sp) },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CrimsonBookCover(detail.title, detail.author, Modifier.width(54.dp).height(78.dp), compact = true, coverPath = detail.coverPath)
+                    Text(detail.title, color = Paper, fontFamily = FontFamily.Serif, fontSize = 22.sp, modifier = Modifier.weight(1f))
+                }
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (!detail.subtitle.isNullOrBlank()) Text(detail.subtitle, color = Rose, fontSize = 14.sp)

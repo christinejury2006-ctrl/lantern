@@ -40,7 +40,7 @@ class PlaybackService : MediaSessionService() {
     private var playerInstance: ExoPlayer? = null
     private var sleepTimerJob: Job? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val database by lazy {
+    private val databaseDelegate = lazy {
         Room.databaseBuilder(applicationContext, LibraryDatabase::class.java, "crimson-library.db")
             .addMigrations(
                 LibraryDatabase.MIGRATION_1_2,
@@ -178,7 +178,7 @@ class PlaybackService : MediaSessionService() {
         mediaSession = null
         playerInstance = null
         serviceScope.cancel()
-        if (this::class.java != null) runCatching { database.close() }
+        if (databaseDelegate.isInitialized()) runCatching { database.close() }
         super.onDestroy()
     }
 }

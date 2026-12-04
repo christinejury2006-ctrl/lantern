@@ -32,6 +32,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import androidx.room.Room
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import android.content.ComponentName
 import com.crimson.library.data.*
 import java.io.File
 import java.io.FileOutputStream
@@ -55,8 +61,10 @@ private val Paper = Color(0xFFF5EDE7)
 private val Muted = Color(0xFFBDA9B0)
 
 class MainActivity : ComponentActivity() {
+    private var mediaController: MediaController? = null
+    private var mediaControllerFuture: ListenableFuture<MediaController>? = null
     private val database by lazy {
-        Room.databaseBuilder(applicationContext, LibraryDatabase::class.java, "crimson-library.db").build()
+        Room.databaseBuilder(applicationContext, LibraryDatabase::class.java, "crimson-library.db").addMigrations(LibraryDatabase.MIGRATION_1_2).build()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,7 +72,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             CrimsonTheme {
                 val rows by database.libraryDao().observeLibrary().collectAsState(initial = emptyList())
-                CrimsonHome(rows = rows, onImport = ::importTextFile, onOpen = ::openText)
+                CrimsonHome(rows = rows, onImport = ::importTextFile, onImportAudio = ::importAudioFile, onOpen = ::openText, onPlayAudio = ::playAudiobook)
             }
         }
     }
@@ -130,6 +138,106 @@ class MainActivity : ComponentActivity() {
                 android.widget.Toast.makeText(this@MainActivity, error.message ?: "Import failed", android.widget.Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+    private fun importAudioFile(uri: Uri) {
+        lifecycleScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val resolver = contentResolver
+                    val displayName = resolver.query(uri, null, null, null, null)?.use { cursor ->
+                        val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                        if (cursor.moveToFirst() && index >= 0) cursor.getString(index) else null
+                    } ?: "Imported audio"
+                    val extension = displayName.substringAfterLast('.', "").lowercase()
+                    require(extension in setOf("mp3", "m4a")) {
+                        "This audiobook milestone accepts MP3 and M4A files only."
+                    }
+                    val id = UUID.randomUUID().toString()
+                    val directory = File(filesDir, "audiobooks").apply { mkdirs() }
+                    val destination = File(directory, "$id.$extension")
+                    try {
+                        val sourceDigest = MessageDigest.getInstance("SHA-256")
+                        resolver.openInputStream(uri)?.use { input ->
+                            FileOutputStream(destination).use { output ->
+                                val buffer = ByteArray(64 * 1024)
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    sourceDigest.update(buffer, 0, count)
+                                    output.write(buffer, 0, count)
+                                }
+                                output.fd.sync()
+                            }
+                        } ?: error("The selected audio file could not be opened.")
+                        require(destination.isFile && destination.length() > 0L) {
+                            "The selected audio file is empty or could not be copied."
+                        }
+                        val sourceHash = sourceDigest.digest().toHex()
+                        val destinationHash = sha256(destination)
+                        check(sourceHash == destinationHash) { "The private audio copy failed its integrity check." }
+                        val now = System.currentTimeMillis()
+                        val title = displayName.substringBeforeLast('.').ifBlank { "Untitled audiobook" }
+                        val work = WorkEntity(id, title, createdAt = now)
+                        val edition = EditionEntity(UUID.randomUUID().toString(), id, extension.uppercase(), createdAt = now)
+                        val asset = FileAssetEntity(
+                            id = UUID.randomUUID().toString(),
+                            editionId = edition.id,
+                            originalFilename = displayName,
+                            internalPath = destination.absolutePath,
+                            mimeType = resolver.getType(uri),
+                            sizeBytes = destination.length(),
+                            sha256 = destinationHash,
+                            importedAt = now
+                        )
+                        database.libraryDao().insertImportedBook(work, edition, asset)
+                    } catch (error: Throwable) {
+                        destination.delete()
+                        throw error
+                    }
+                }
+            }.onFailure { error ->
+                android.widget.Toast.makeText(this@MainActivity, error.message ?: "Audio import failed", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun playAudiobook(row: LibraryRow) {
+        val token = SessionToken(this, ComponentName(this, com.crimson.library.playback.PlaybackService::class.java))
+        val future = MediaController.Builder(this, token).buildAsync()
+        mediaControllerFuture?.let { MediaController.releaseFuture(it) }
+        mediaControllerFuture = future
+        future.addListener({
+            runCatching {
+                val controller = future.get()
+                mediaController = controller
+                val metadata = MediaMetadata.Builder().setTitle(row.title).build()
+                val item = MediaItem.Builder()
+                    .setMediaId(row.editionId)
+                    .setUri(Uri.fromFile(File(row.internalPath)))
+                    .setMediaMetadata(metadata)
+                    .build()
+                controller.setMediaItem(item)
+                lifecycleScope.launch(Dispatchers.IO) {
+                    val saved = database.libraryDao().getListeningPosition(row.editionId)
+                    withContext(Dispatchers.Main) {
+                        controller.seekTo((saved?.positionMs ?: 0L).coerceAtLeast(0L))
+                        controller.prepare()
+                        controller.play()
+                    }
+                }
+            }.onFailure { error ->
+                android.widget.Toast.makeText(this, error.message ?: "Could not start audiobook", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }, mainExecutor)
+    }
+
+    override fun onDestroy() {
+        mediaController?.release()
+        mediaController = null
+        mediaControllerFuture?.let { MediaController.releaseFuture(it) }
+        mediaControllerFuture = null
+        super.onDestroy()
     }
 
     private suspend fun persistReadingPosition(editionId: String, line: Int, offset: Int, progress: Float, eventTime: Long) {
@@ -219,10 +327,13 @@ private fun CrimsonTheme(content: @Composable () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CrimsonHome(rows: List<LibraryRow>, onImport: (Uri) -> Unit, onOpen: (LibraryRow) -> Unit) {
+private fun CrimsonHome(rows: List<LibraryRow>, onImport: (Uri) -> Unit, onImportAudio: (Uri) -> Unit, onOpen: (LibraryRow) -> Unit, onPlayAudio: (LibraryRow) -> Unit) {
     var selectedTab by remember { mutableIntStateOf(0) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImport(uri)
+    }
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) onImportAudio(uri)
     }
     Scaffold(
         containerColor = Ink,
@@ -252,18 +363,51 @@ private fun CrimsonHome(rows: List<LibraryRow>, onImport: (Uri) -> Unit, onOpen:
             }
         },
         floatingActionButton = {
-            if (selectedTab == 0) {
+            if (selectedTab == 0 || selectedTab == 1) {
                 ExtendedFloatingActionButton(
-                    onClick = { picker.launch(arrayOf("text/plain")) },
+                    onClick = {
+                        if (selectedTab == 0) picker.launch(arrayOf("text/plain"))
+                        else audioPicker.launch(arrayOf("audio/mpeg", "audio/mp4", "audio/aac", "audio/x-m4a"))
+                    },
                     containerColor = Rose,
                     contentColor = Ink,
                     icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                    text = { Text("Import TXT") }
+                    text = { Text(if (selectedTab == 0) "Import TXT" else "Import audiobook") }
                 )
             }
         }
     ) { padding ->
-        if (selectedTab != 0) {
+        if (selectedTab == 1) {
+            val audioRows = rows.filter { it.format in setOf("MP3", "M4A") }
+            Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)) {
+                Spacer(Modifier.height(18.dp))
+                Text("THE LISTENING ROOM", color = Rose, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
+                Text("Stories for your ears.", color = Paper, fontSize = 27.sp, fontFamily = FontFamily.Serif)
+                Spacer(Modifier.height(16.dp))
+                if (audioRows.isEmpty()) {
+                    Text("Your audiobook shelf is empty. Import an MP3 or M4A to begin.", color = Muted)
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(audioRows, key = { it.assetId }) { row ->
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = Plum),
+                                shape = RoundedCornerShape(18.dp),
+                                modifier = Modifier.fillMaxWidth().clickable { onPlayAudio(row) }
+                            ) {
+                                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Outlined.Headphones, contentDescription = null, tint = Rose)
+                                    Column(Modifier.padding(start = 14.dp).weight(1f)) {
+                                        Text(row.title, color = Paper, fontWeight = FontWeight.SemiBold)
+                                        Text(row.format + " · " + row.originalFilename, color = Muted, fontSize = 12.sp)
+                                    }
+                                    Text("PLAY", color = Rose, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (selectedTab != 0) {
             Column(
                 modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
                 verticalArrangement = Arrangement.Center,

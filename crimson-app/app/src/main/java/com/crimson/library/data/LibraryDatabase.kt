@@ -81,7 +81,8 @@ data class ListeningPositionEntity(
     @PrimaryKey val editionId: String,
     val positionMs: Long,
     val durationMs: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val playbackSpeed: Float = 1.0f
 )
 
 data class LibraryRow(
@@ -239,7 +240,7 @@ interface LibraryDao {
 
 @Database(
     entities = [WorkEntity::class, EditionEntity::class, FileAssetEntity::class, ReadingPositionEntity::class, BookmarkEntity::class, ListeningPositionEntity::class, CollectionEntity::class, CollectionBookEntity::class],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class LibraryDatabase : RoomDatabase() {
@@ -291,6 +292,11 @@ abstract class LibraryDatabase : RoomDatabase() {
         val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE works ADD COLUMN author TEXT")
+            }
+        }
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE listening_positions ADD COLUMN playbackSpeed REAL NOT NULL DEFAULT 1.0")
             }
         }
     }

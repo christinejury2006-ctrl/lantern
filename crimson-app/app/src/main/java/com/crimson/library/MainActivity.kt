@@ -119,10 +119,7 @@ class MainActivity : ComponentActivity() {
                     onEditMetadata = ::editMetadata,
                     onImport = ::importTextFile,
                     onImportAudio = ::importAudioFile,
-                    onImportEdition = { row, audio ->
-                        pendingEditionWorkId = row.workId
-                        if (audio) audioEditionPicker.launch(arrayOf("audio/*")) else picker.launch(arrayOf("*/*"))
-                    },
+                    onImportEdition = { row, _ -> pendingEditionWorkId = row.workId },
                     onImportCancelled = { pendingEditionWorkId = null },
                     onOpen = ::openText,
                     onPlayAudio = ::playAudiobook,
@@ -517,11 +514,8 @@ class MainActivity : ComponentActivity() {
                                             onEditMetadata = ::editMetadata,
                                             onImport = ::importTextFile,
                                             onImportAudio = ::importAudioFile,
-                                            onImportEdition = { row, audio ->
-                                                pendingEditionWorkId = row.workId
-                                                if (audio) audioEditionPicker.launch(arrayOf("audio/*")) else picker.launch(arrayOf("*/*"))
-                                            },
-                                            onImportCancelled = { pendingEditionWorkId = null },
+                    onImportEdition = { row, _ -> pendingEditionWorkId = row.workId },
+                    onImportCancelled = { pendingEditionWorkId = null },
                                             onOpen = ::openText,
                                             onPlayAudio = ::playAudiobook,
                                             nowPlayingTitle = nowPlayingTitle,
@@ -622,9 +616,6 @@ private fun CrimsonHome(
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onImportAudio(uri) else onImportCancelled()
     }
-    val audioEditionPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) onImportAudio(uri) else onImportCancelled()
-    }
     if (showCreateCollection) {
         AlertDialog(onDismissRequest = { showCreateCollection = false }, containerColor = Plum,
             title = { Text("Create a collection", color = Paper, fontFamily = FontFamily.Serif) },
@@ -720,8 +711,8 @@ private fun CrimsonHome(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         TextButton(onClick = { assigningRow = detail; detailRow = null }) { Text("Add to collection", color = Rose) }
-                        TextButton(onClick = { onImportEdition(detail, false); detailRow = null }) { Text("Add reading edition", color = Rose) }
-                        TextButton(onClick = { onImportEdition(detail, true); detailRow = null }) { Text("Add audiobook", color = Rose) }
+                        TextButton(onClick = { onImportEdition(detail, false); picker.launch(arrayOf("*/*")); detailRow = null }) { Text("Add reading edition", color = Rose) }
+                        TextButton(onClick = { onImportEdition(detail, true); audioPicker.launch(arrayOf("audio/*")); detailRow = null }) { Text("Add audiobook", color = Rose) }
                         TextButton(onClick = { editingRow = detail; editTitle = detail.title; editSubtitle = detail.subtitle.orEmpty(); editDescription = detail.description.orEmpty(); editAuthor = detail.author.orEmpty(); editPublisher = detail.publisher.orEmpty(); detailRow = null }) { Text("Edit details", color = Rose) }
                     }
                 }

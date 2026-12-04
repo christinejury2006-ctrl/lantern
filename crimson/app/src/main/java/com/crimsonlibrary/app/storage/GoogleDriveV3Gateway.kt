@@ -35,6 +35,10 @@ class GoogleDriveV3Gateway(
         val actual = sha256(file)
         require(actual.equals(expectedSha256, ignoreCase = true)) { "The local file changed before upload." }
         val folderId = ensureFolder()
+        val previousCopy = findByObjectKey(objectKey)
+        if (previousCopy != null && previousCopy.sizeBytes == file.length() && previousCopy.sha256.equals(actual, ignoreCase = true) && remoteSha256(previousCopy.objectId).equals(actual, ignoreCase = true)) {
+            return@withContext previousCopy.copy(verified = true)
+        }
         val sessionKey = uploadSessionKey(objectKey, actual)
         var session = preferences.getString(sessionKey, null)
         var offset = 0L
@@ -82,6 +86,7 @@ class GoogleDriveV3Gateway(
             "The uploaded copy failed SHA-256 verification. The local original has been retained."
         }
         preferences.edit().remove(sessionKey).apply()
+        if (previousCopy != null && previousCopy.objectId != remote.objectId) deleteRemote(previousCopy.objectId)
         remote.copy(sha256 = actual, verified = true)
     }
 
@@ -224,6 +229,22 @@ class GoogleDriveV3Gateway(
         }
     }
 
+    private fun findByObjectKey(objectKey: String): RemoteObject? {
+        val escaped = objectKey.replace("\\", "\\\\").replace("'", "\\'")
+        val query = "appProperties has { key='crimsonObjectKey' and value='" + escaped + "' } and trashed=false"
+        val connection = open("GET", API + "/files?q=" + encode(query) + "&spaces=drive&pageSize=2&fields=files(id)")
+        val id = try {
+            requireSuccess(connection)
+            JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).optJSONArray("files")?.optJSONObject(0)?.optString("id")
+        } finally { connection.disconnect() }
+        return id?.takeIf { it.isNotBlank() }?.let { fetchMetadata(it) }
+    }
+
+    private fun deleteRemote(id: String) {
+        val connection = open("DELETE", API + "/files/" + encode(id))
+        try { val code = connection.responseCode; if (code !in 200..299 && code != 404) throw driveError(connection, code) }
+        finally { connection.disconnect() }
+    }
     private fun fetchMetadata(id: String): RemoteObject? {
         val connection = open("GET", API + "/files/" + encode(id) + "?fields=id,name,mimeType,size,createdTime,appProperties")
         try {

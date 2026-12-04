@@ -180,11 +180,14 @@ class ReadiumReaderActivity : FragmentActivity() {
         val nav = navigator ?: return
         val current = book ?: return
         lifecycleScope.launch {
-            val anchor = visibleTextLocator(nav, nav.currentLocator.value)
+            val location = nav.currentLocator.value
+            val textAnchor = visibleTextLocator(nav, location)
+            val textless = textAnchor == null && nav.evaluateJavascript("(() => !!document.body && !document.body.innerText.trim())()") == "true"
+            val anchor = textAnchor ?: if (textless) location else null
             if (anchor == null) { status.text = "Could not capture bookmark; try moving slightly."; return@launch }
             try {
                 withContext(Dispatchers.IO) { dao.addBookmark(Bookmark(UUID.randomUUID().toString(), current.id, 0, nav.currentLocator.value.title ?: "Bookmark", locator = anchor.toJSON().toString())) }
-                status.text = "Bookmark saved"
+                status.text = if (textless) "Approximate bookmark saved" else "Bookmark saved"
             } catch (e: CancellationException) { throw e } catch (e: Exception) { status.text = "Could not save bookmark" }
         }
     }

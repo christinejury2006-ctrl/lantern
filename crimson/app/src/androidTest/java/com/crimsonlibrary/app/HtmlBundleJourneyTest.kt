@@ -1,0 +1,83 @@
+package com.crimsonlibrary.app
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+@RunWith(AndroidJUnit4::class)
+class HtmlBundleJourneyTest {
+    @get:Rule val compose = createEmptyComposeRule()
+    private fun find(view: View): WebView? {
+        if (view is WebView) return view
+        if (view is ViewGroup) for (i in 0 until view.childCount) find(view.getChildAt(i))?.let { return it }
+        return null
+    }
+    @Test fun offlineBundleRendersAssetsAndRestoresPosition() {
+        val inst = InstrumentationRegistry.getInstrumentation(); val app = inst.targetContext
+        assertNoInternetNetwork(app)
+        val dao = LibraryDatabase.get(app).library(); val source = File(app.cacheDir, "html-bundle.zip")
+        ZipOutputStream(source.outputStream()).use { zip ->
+            fun add(name: String, bytes: ByteArray) { zip.putNextEntry(ZipEntry(name)); zip.write(bytes); zip.closeEntry() }
+            val html = """<html><head><title>Offline garden</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="assets/style.css"></head><body><h1>Offline garden</h1><img src="assets/picture.png"><div class="long">Keep reading offline</div></body></html>"""
+            add("site/index.html", html.toByteArray())
+            add("site/assets/style.css", "body { margin: 0; background: rgb(23,145,72); } img { width: 200px; height: 200px; } .long { height: 2500px; }".toByteArray())
+            val image = Bitmap.createBitmap(50,50,Bitmap.Config.ARGB_8888); image.eraseColor(Color.rgb(200,35,50))
+            val out = ByteArrayOutputStream(); image.compress(Bitmap.CompressFormat.PNG,100,out); image.recycle(); add("site/assets/picture.png",out.toByteArray())
+        }
+        val result = runBlocking { LocalImporter(app, dao).importFile(Uri.parse("content://com.crimsonlibrary.app.test.fixtures/html-bundle.zip")) }
+        assertTrue(result, result.startsWith("Imported:"))
+        val book = runBlocking { dao.shelf().first().first { it.title == "Offline garden" } }
+        try {
+            assertTrue(source.delete()); assertTrue(File(app.filesDir,"originals/${book.relativePath}").exists())
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                fun open() {
+                    compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
+                    compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Offline garden")); compose.onNodeWithText("Offline garden").performClick(); compose.onNodeWithText("Read").performClick()
+                    compose.waitUntil(30000) { compose.onAllNodesWithTag("html-bundle-webview").fetchSemanticsNodes().isNotEmpty() }
+                }
+                open()
+                val deadline = SystemClock.uptimeMillis() + 30000; var good = false
+                while (SystemClock.uptimeMillis() < deadline && !good) {
+                    val image = inst.uiAutomation.takeScreenshot(); var green = 0; var red = 0
+                    if (image != null) { for (y in 0 until image.height step 4) for (x in 0 until image.width step 4) {
+                        val px = image.getPixel(x,y); if (kotlin.math.abs(Color.red(px)-23)<10 && kotlin.math.abs(Color.green(px)-145)<10 && kotlin.math.abs(Color.blue(px)-72)<10) green++
+                        if (kotlin.math.abs(Color.red(px)-200)<10 && kotlin.math.abs(Color.green(px)-35)<10 && kotlin.math.abs(Color.blue(px)-50)<10) red++
+                    }; image.recycle() }; good = green > 200 && red > 200; if (!good) SystemClock.sleep(100)
+                }
+                assertTrue("CSS background and local image pixels must be visible", good)
+                var web: WebView? = null; scenario.onActivity { web = find(it.window.decorView) }
+                assertNotNull(web)
+                SystemClock.sleep(800)
+                scenario.onActivity { web!!.scrollTo(0, 800) }
+                compose.waitUntil(20000) { runBlocking { dao.getBook(book.id)!!.position >= 500 } }
+                compose.onNodeWithText("← Library").performClick()
+                compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
+                open()
+                compose.waitUntil(20000) { var y = 0; scenario.onActivity { y = find(it.window.decorView)?.scrollY ?: 0 }; y >= 500 }
+                assertNoInternetNetwork(app)
+            }
+        } finally {
+            LibraryDatabase.get(app).openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(book.id))
+            File(app.filesDir, "originals/${book.relativePath}").delete(); source.delete()
+        }
+    }
+}

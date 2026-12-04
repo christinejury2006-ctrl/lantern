@@ -84,6 +84,7 @@ object BookMetadata {
             }
             ExtractedMetadata(coverPath = runCatching { saveCover(root, id, bitmap) }.getOrNull())
         }
+        "HTML_BUNDLE" -> ExtractedMetadata(title = HtmlBundle.inspect(file).title)
         "DOCX" -> DocxDocument.read(file).let { ExtractedMetadata(title = it.title, author = it.author) }
         "EPUB" -> ZipFile(file).use { zip ->
             require(zip.size() <= 10000) { "EPUB has too many entries" }

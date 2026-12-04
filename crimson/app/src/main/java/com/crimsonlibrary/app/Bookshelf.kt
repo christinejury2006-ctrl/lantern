@@ -57,7 +57,7 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
         } }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Choice("Sort", sorting, listOf("Recent", "Title", "Author", "Series")) { sorting = it }
-        Choice("Filter", filter, listOf("All", "Reading", "EPUB", "PDF", "DOCX", "AUDIO", "TXT", "HTML")) { filter = it }
+        Choice("Filter", filter, listOf("All", "Reading", "EPUB", "PDF", "DOCX", "AUDIO", "TXT", "HTML", "HTML_BUNDLE")) { filter = it }
         TextButton(onClick = { listMode = !listMode }) { Text(if (listMode) "Grid" else "List") }
     }
     if (collections.isNotEmpty()) {

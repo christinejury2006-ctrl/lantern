@@ -122,6 +122,22 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }, onBack = { reading = null })
                         } else if (current.format == "PDF") PdfReader(current, File(filesDir, "originals/${current.relativePath}"), dao, onBack = { reading = null })
+                        else if (current.format == "HTML_BUNDLE") HtmlBundleReader(current, File(filesDir, "originals/${current.relativePath}"), saveError,
+                            onPosition = { position ->
+                                val revision = PositionClock.next(current.positionRevision)
+                                latestRequested = revision
+                                saveError = "Saving position…"
+                                checkpointScope.launch {
+                                    val result = positionSaver.save(current.id, position, System.currentTimeMillis(), revision)
+                                    withContext(Dispatchers.Main) {
+                                        if (revision == latestRequested) saveError = when (result) {
+                                            is PositionSaveResult.Committed -> "Position saved"
+                                            is PositionSaveResult.Superseded -> "Position was not saved; a newer checkpoint exists."
+                                            is PositionSaveResult.Failed -> "Could not save position. Your last saved position may be older."
+                                        }
+                                    }
+                                }
+                            }, onBack = { reading = null })
                         else if (current.format == "DOCX") DocxReader(current, File(filesDir, "originals/${current.relativePath}"), saveError,
                             onPosition = { position ->
                                 val revision = PositionClock.next(current.positionRevision)
@@ -167,7 +183,7 @@ class MainActivity : ComponentActivity() {
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                 keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }))
                             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream", "audio/*", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")) }, enabled = !importing && recoveryComplete) {
+                                Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream", "application/zip", "audio/*", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")) }, enabled = !importing && recoveryComplete) {
                                     Text(if (importing) "Importing…" else "Import books")
                                 }
                                 TextButton(onClick = { collectionBook = null; showCollections = true }, modifier = Modifier.testTag("manage-collections")) { Text("✿  Collections") }
@@ -181,7 +197,7 @@ class MainActivity : ComponentActivity() {
                                     Text(message, modifier = Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall)
                                     Row {
                                         TextButton(onClick = { message = "" }) { Text("Dismiss") }
-                                        TextButton(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream", "audio/*", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")) }, enabled = recoveryComplete) { Text("Retry: select files") }
+                                        TextButton(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream", "application/zip", "audio/*", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")) }, enabled = recoveryComplete) { Text("Retry: select files") }
                                     }
                                 }
                             }

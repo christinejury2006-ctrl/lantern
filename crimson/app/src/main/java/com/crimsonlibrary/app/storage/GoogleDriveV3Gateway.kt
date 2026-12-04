@@ -35,6 +35,14 @@ class GoogleDriveV3Gateway(
         val actual = sha256(file)
         require(actual.equals(expectedSha256, ignoreCase = true)) { "The local file changed before upload." }
         val folderId = ensureFolder()
+        val sessionKey = uploadSessionKey(objectKey, actual)
+        var session = preferences.getString(sessionKey, null)
+        var offset = 0L
+        var remoteId: String? = null
+        if (session != null) {
+            val resumed = runCatching { queryUploadSession(session, file.length()) }.getOrNull()
+            if (resumed != null) { offset = resumed.first; remoteId = resumed.second } else session = null
+        }
         val metadata = JSONObject().apply {
             put("name", displayName)
             put("mimeType", mimeType.ifBlank { "application/octet-stream" })
@@ -45,9 +53,12 @@ class GoogleDriveV3Gateway(
                 put("crimsonFormat", "original")
             })
         }
-        val session = beginResumableUpload(metadata, file.length(), mimeType.ifBlank { "application/octet-stream" })
-        var offset = 0L
-        var remoteId: String? = null
+        if (session == null) {
+            session = beginResumableUpload(metadata, file.length(), mimeType.ifBlank { "application/octet-stream" })
+            preferences.edit().putString(sessionKey, session).apply()
+            offset = 0L
+            remoteId = null
+        }
         java.io.RandomAccessFile(file, "r").use { input ->
             val buffer = ByteArray(CHUNK_BYTES)
             while (offset < file.length()) {
@@ -68,6 +79,7 @@ class GoogleDriveV3Gateway(
         check(remoteSha256(id).equals(actual, ignoreCase = true)) {
             "The uploaded copy failed SHA-256 verification. The local original has been retained."
         }
+        preferences.edit().remove(sessionKey).apply()
         remote.copy(sha256 = actual, verified = true)
     }
 
@@ -181,7 +193,7 @@ class GoogleDriveV3Gateway(
             throw driveError(connection, code)
         } catch (failure: Exception) {
             val status = queryUploadSession(session, total)
-            if (status.first >= offset + count) return status
+            if (status.first > offset || status.second != null) return status
             throw failure
         } finally {
             connection.disconnect()
@@ -313,6 +325,11 @@ class GoogleDriveV3Gateway(
                 else -> "Google Drive request failed (HTTP " + code + "). " + detail.orEmpty().take(240)
             }
         )
+    }
+
+    private fun uploadSessionKey(objectKey: String, checksum: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest((objectKey + ":" + checksum).toByteArray(Charsets.UTF_8))
+        return "upload_session_" + digest.joinToString("") { "%02x".format(it) }
     }
 
     private fun encode(value: String): String = Uri.encode(value)

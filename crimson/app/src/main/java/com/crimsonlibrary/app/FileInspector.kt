@@ -19,11 +19,14 @@ object FileInspector {
         require(head.isNotEmpty()) { "File is empty" }
         if (head.take(1024).toByteArray().toString(Charsets.ISO_8859_1).contains("%PDF-")) return "PDF"
         if (head.size >= 4 && head[0] == 0x50.toByte() && head[1] == 0x4b.toByte()) {
-            val valid = runCatching { ZipFile(file).use { zip ->
-                zip.getEntry("META-INF/container.xml") != null && zip.size() <= 10000
-            } }.getOrDefault(false)
-            require(valid) { "ZIP is not a supported EPUB" }
-            return "EPUB"
+            return ZipFile(file).use { zip ->
+                require(zip.size() <= 10000) { "ZIP has too many entries" }
+                when {
+                    zip.getEntry("META-INF/container.xml") != null -> "EPUB"
+                    zip.getEntry("[Content_Types].xml") != null && zip.getEntry("word/document.xml") != null -> "DOCX"
+                    else -> throw IllegalArgumentException("ZIP is not a supported EPUB or DOCX")
+                }
+            }
         }
         if (name.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT) in setOf("mp3", "m4a", "m4b", "aac", "flac", "ogg", "wav")) return "AUDIO"
         require(!head.contains(0.toByte())) { "Unsupported binary format" }

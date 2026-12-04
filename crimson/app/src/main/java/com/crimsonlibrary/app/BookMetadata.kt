@@ -84,6 +84,7 @@ object BookMetadata {
             }
             ExtractedMetadata(coverPath = runCatching { saveCover(root, id, bitmap) }.getOrNull())
         }
+        "DOCX" -> DocxDocument.read(file).let { ExtractedMetadata(title = it.title, author = it.author) }
         "EPUB" -> ZipFile(file).use { zip ->
             require(zip.size() <= 10000) { "EPUB has too many entries" }
             val container = Jsoup.parse(bytes(zip, "META-INF/container.xml", XML_LIMIT).toString(Charsets.UTF_8), "", Parser.xmlParser())

@@ -22,6 +22,14 @@ Implementation should verify the supported recommendation endpoint and authoriza
 
 For public search, request only the metadata needed for cards and detail pages, use the en_NG locale where supported, and preserve Google Books volume IDs, preview/info links, thumbnail URLs, categories, language, publication date and identifiers. Do not claim that Google Books offers a downloadable EPUB/PDF unless its access metadata explicitly says so. A preview link is not a download entitlement.
 
+## Implementation status
+
+- A public Google Books volumes client now exists in `com.crimsonlibrary.app.discovery.GoogleBooksClient`.
+- It supports free-text search and subject-based discovery, requests English-language results by default, deduplicates results across selected subjects, and extracts volume IDs, title, authors, description, categories, publication date, language, cover thumbnail, preview/info links, page count and ebook flag.
+- The client runs network work on the IO dispatcher, applies connection/read timeouts, limits each query to 40 results, and reports HTTP/network failures without crashing the library.
+- It does not require Drive authorization and does not upload private library data.
+- The 12-card recommendation UI, persistent preferences/actions, local cache, catalogue deduplication and wishlist are still outstanding. The client is a discovery data layer, not yet a user-facing recommendations feature.
+
 ## Data and privacy
 
 - Store the Google Books volume ID as the external recommendation identity.

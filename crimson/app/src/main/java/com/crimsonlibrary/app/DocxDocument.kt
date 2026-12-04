@@ -9,7 +9,8 @@ import java.util.zip.ZipFile
 
 /** Bounded DOCX text extraction. No macros, external relationships or remote resources are loaded. */
 object DocxDocument {
-    data class Paragraph(val text: String, val heading: Int = 0, val listLevel: Int? = null, val listLabel: String? = null)
+    data class Run(val text: String, val bold: Boolean = false, val italic: Boolean = false, val underline: Boolean = false)
+    data class Paragraph(val text: String, val heading: Int = 0, val listLevel: Int? = null, val listLabel: String? = null, val runs: List<Run> = emptyList())
     data class Document(val paragraphs: List<Paragraph>, val title: String?, val author: String?)
     private const val LIMIT = 8 * 1024 * 1024
     private fun local(element: Element) = element.tagName().substringAfter(':')
@@ -70,6 +71,24 @@ object DocxDocument {
                 "tab" -> content.append('\t')
                 "br", "cr" -> content.append('\n')
             } }
+            fun enabled(properties: Element?, name: String): Boolean {
+                val value = properties?.let { children(it, name).firstOrNull() } ?: return false
+                return attr(value, "val").lowercase() !in setOf("0", "false", "off", "none")
+            }
+            val runs = descendants(p, "r").mapNotNull { run ->
+                val runText = StringBuilder()
+                run.allElements.forEach { element -> when (local(element)) {
+                    "t" -> runText.append(element.wholeText())
+                    "tab" -> runText.append('\\t')
+                    "br", "cr" -> runText.append('\\n')
+                } }
+                if (runText.isEmpty()) null else {
+                    val properties = children(run, "rPr").firstOrNull()
+                    val underline = properties?.let { children(it, "u").firstOrNull() }
+                        ?.let { attr(it, "val").lowercase() !in setOf("none", "0", "false") } ?: false
+                    Run(runText.toString(), enabled(properties, "b"), enabled(properties, "i"), underline)
+                }
+            }
             val label = level?.let { depth ->
                 val format = abstractFormats[numToAbstract[numId] to depth]
                 if (format == "decimal") {
@@ -77,7 +96,7 @@ object DocxDocument {
                     val key = numId to depth; val next = (counters[key] ?: 0) + 1; counters[key] = next; "$next."
                 } else "•"
             }
-            Paragraph(content.toString(), heading, level, label)
+            Paragraph(content.toString(), heading, level, label, runs)
         }
         require(paragraphs.isNotEmpty()) { "DOCX has no readable paragraphs" }
         val core = text(zip, "docProps/core.xml")?.let(::xml)

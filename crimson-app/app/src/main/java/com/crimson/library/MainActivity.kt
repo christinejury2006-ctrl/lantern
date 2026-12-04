@@ -656,6 +656,7 @@ private fun CrimsonHome(
                                         if (!row.description.isNullOrBlank()) Text(row.description, color = Muted, fontSize = 12.sp, maxLines = 2)
                                         LinearProgressIndicator(progress = (row.readingProgress ?: 0f).coerceIn(0f, 1f), modifier = Modifier.fillMaxWidth().padding(top = 7.dp), color = Rose, trackColor = Wine)
                                     }
+                                    IconButton(onClick = { assigningRow = row }) { Icon(Icons.Outlined.Add, contentDescription = "Add to collection", tint = Rose) }
                                     IconButton(onClick = {
                                         editingRow = row
                                         editTitle = row.title

@@ -52,6 +52,7 @@ class PlaybackService : MediaSessionService() {
             )
             .build()
     }
+    private val database by databaseDelegate
 
     override fun onCreate() {
         super.onCreate()

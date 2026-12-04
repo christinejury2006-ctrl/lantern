@@ -126,9 +126,14 @@ class ReadiumReaderActivity : FragmentActivity() {
                         anchor = visibleTextLocator(nav, location)
                     }
                     if (reflowInProgress) return@collectLatest
-                    // Image-only content may have no text anchor. Do not present that fallback as exact.
+                    // Never overwrite a passage-level checkpoint with a transient text-capture
+                    // failure. A progression-only fallback is reserved for genuinely textless pages.
                     if (anchor == null) {
-                        if (nav.firstVisibleElementLocator() == null) return@collectLatest
+                        val textless = nav.evaluateJavascript("(() => !!document.body && !document.body.innerText.trim())()") == "true"
+                        if (!textless || nav.firstVisibleElementLocator() == null) {
+                            status.text = "Could not save exact position; try moving slightly."
+                            return@collectLatest
+                        }
                         anchor = location
                     }
                     lastAnchor = anchor
@@ -175,8 +180,8 @@ class ReadiumReaderActivity : FragmentActivity() {
         val nav = navigator ?: return
         val current = book ?: return
         lifecycleScope.launch {
-            val anchor = visibleTextLocator(nav, nav.currentLocator.value) ?: lastAnchor
-            if (anchor == null) { status.text = "Wait for the document to finish loading"; return@launch }
+            val anchor = visibleTextLocator(nav, nav.currentLocator.value)
+            if (anchor == null) { status.text = "Could not capture bookmark; try moving slightly."; return@launch }
             try {
                 withContext(Dispatchers.IO) { dao.addBookmark(Bookmark(UUID.randomUUID().toString(), current.id, 0, nav.currentLocator.value.title ?: "Bookmark", locator = anchor.toJSON().toString())) }
                 status.text = "Bookmark saved"
@@ -223,7 +228,12 @@ class ReadiumReaderActivity : FragmentActivity() {
             settingsJob = lifecycleScope.launch {
                 reflowInProgress = true
                 try {
-                    val anchor = visibleTextLocator(nav, nav.currentLocator.value) ?: lastAnchor
+                    val currentLocation = nav.currentLocator.value
+                    val previous = lastAnchor?.takeIf { it.href == currentLocation.href }
+                    val previousVisible = previous?.text?.highlight?.let { quote ->
+                        textQuoteVisible(nav, quote, previous.locations.otherLocations["cssSelector"] as? String)
+                    } ?: false
+                    val anchor = visibleTextLocator(nav, currentLocation) ?: previous?.takeIf { previousVisible }
                     val property = when (which) {
                         0, 1 -> "--USER__fontSize"
                         in 2..4 -> "--USER__appearance"

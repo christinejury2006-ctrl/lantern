@@ -322,7 +322,7 @@ private fun TextReaderScreen(
         Text(title, color = Color(0xFF2D2020), fontFamily = FontFamily.Serif, fontSize = 27.sp)
         Spacer(Modifier.height(14.dp))
         LinearProgressIndicator(
-            progress = { if (lines.size <= 1) 1f else listState.firstVisibleItemIndex.toFloat() / (lines.size - 1).toFloat() },
+            progress = if (lines.size <= 1) 1f else listState.firstVisibleItemIndex.toFloat() / (lines.size - 1).toFloat(),
             modifier = Modifier.fillMaxWidth(),
             color = Rose,
             trackColor = Color(0xFFE1D3C8)

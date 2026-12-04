@@ -3,6 +3,7 @@ package com.crimson.library
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -884,6 +885,13 @@ private fun TextReaderScreen(
     var showBookmarks by remember { mutableStateOf(false) }
     var navigateLine by remember { mutableFloatStateOf(initialLine.toFloat()) }
     val chapterStops = remember(lines) { lines.mapIndexedNotNull { index, line -> if (line.trim().uppercase().let { it.startsWith("CHAPTER ") || it == "PROLOGUE" || it == "EPILOGUE" || it.startsWith("PART ") }) index to line.trim() else null } }
+    val leaveReader = {
+        val line = listState.firstVisibleItemIndex
+        val offset = listState.firstVisibleItemScrollOffset
+        val progress = if (lines.size <= 1) 1f else line.toFloat() / (lines.size - 1).toFloat()
+        onBack(line, offset, progress.coerceIn(0f, 1f))
+    }
+    BackHandler { leaveReader() }
     LaunchedEffect(initialLine, initialOffset, lines.size) {
         val safeLine = initialLine.coerceIn(0, (lines.size - 1).coerceAtLeast(0))
         listState.scrollToItem(safeLine, initialOffset.coerceAtLeast(0))
@@ -903,12 +911,7 @@ private fun TextReaderScreen(
     val pageColor = if (warmPage) Color(0xFFF4EBDD) else Color(0xFFF8F5EF)
     Column(Modifier.fillMaxSize().background(pageColor).padding(horizontal = 22.dp)) {
         Spacer(Modifier.height(16.dp))
-        Text("‹  LIBRARY", color = Wine, fontWeight = FontWeight.Bold, modifier = Modifier.clickable {
-            val line = listState.firstVisibleItemIndex
-            val offset = listState.firstVisibleItemScrollOffset
-            val progress = if (lines.size <= 1) 1f else line.toFloat() / (lines.size - 1).toFloat()
-            onBack(line, offset, progress.coerceIn(0f, 1f))
-        })
+        Text("‹  LIBRARY", color = Wine, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = leaveReader))
         Spacer(Modifier.height(22.dp))
         Text(title, color = Color(0xFF2D2020), fontFamily = FontFamily.Serif, fontSize = 27.sp)
         Spacer(Modifier.height(14.dp))

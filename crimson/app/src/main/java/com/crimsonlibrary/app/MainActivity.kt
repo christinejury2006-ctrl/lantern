@@ -11,6 +11,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.IntentSenderRequest
 import com.crimsonlibrary.app.storage.GoogleDriveAuthorization
+import com.crimsonlibrary.app.storage.GoogleDriveStorageProvider
+import com.crimsonlibrary.app.storage.GoogleDriveV3Gateway
 import com.crimsonlibrary.app.discovery.GoogleBooksDiscoveryDialog
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.KeyboardOptions
@@ -60,6 +62,7 @@ class MainActivity : ComponentActivity() {
                 val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
                 var driveAccessToken by remember { mutableStateOf<String?>(null) }
                 var driveStatus by remember { mutableStateOf("Not authorized") }
+                var driveUploadBusy by remember { mutableStateOf(false) }
                 val driveAuthorizationClient = remember { GoogleDriveAuthorization.client(this@MainActivity) }
                 val driveAuthorizationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
                     if (result.resultCode == android.app.Activity.RESULT_OK && result.data != null) {
@@ -71,6 +74,40 @@ class MainActivity : ComponentActivity() {
                             .onFailure { error -> driveStatus = "Google Drive authorization failed: " + (error.message ?: "unknown error") }
                     } else {
                         driveStatus = "Google Drive authorization was cancelled."
+                    }
+                }
+                val uploadBookToDrive: (ShelfItem) -> Unit = { book ->
+                    if (driveAccessToken.isNullOrBlank()) {
+                        driveStatus = "Authorize Google Drive in Storage before backing up a book."
+                    } else if (!driveUploadBusy) {
+                        scope.launch {
+                            driveUploadBusy = true
+                            driveStatus = "Preparing verified upload for " + book.title
+                            try {
+                                val localFile = File(filesDir, "originals/" + book.relativePath)
+                                val gateway = GoogleDriveV3Gateway(applicationContext) { driveAccessToken ?: error("Reconnect Google Drive and retry.") }
+                                val provider = GoogleDriveStorageProvider(gateway)
+                                val checksum = gateway.sha256(localFile)
+                                val mime = when (book.format.uppercase()) {
+                                    "PDF" -> "application/pdf"
+                                    "EPUB" -> "application/epub+zip"
+                                    "HTML" -> "text/html"
+                                    "TXT" -> "text/plain"
+                                    "DOCX" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                                    "AUDIO" -> "audio/*"
+                                    else -> "application/octet-stream"
+                                }
+                                val remote = provider.upload(localFile, book.id, book.title, mime, checksum) { sent, total ->
+                                    driveStatus = "Uploading " + book.title + ": " + ((sent * 100L) / total.coerceAtLeast(1L)) + "%"
+                                }
+                                getSharedPreferences("crimson_drive", MODE_PRIVATE).edit().putString("remote_" + book.id, remote.objectId).putString("remote_sha256_" + book.id, checksum).putLong("remote_size_" + book.id, remote.sizeBytes).apply()
+                                driveStatus = "Verified backup stored in Google Drive: " + book.title
+                                message = "Google Drive backup verified. Your local original has been retained."
+                            } catch (failure: Exception) {
+                                driveStatus = failure.message ?: "Google Drive upload failed. Your local original has been retained."
+                                message = driveStatus
+                            } finally { driveUploadBusy = false }
+                        }
                     }
                 }
                 val requestDriveAuthorization: () -> Unit = {
@@ -325,6 +362,11 @@ class MainActivity : ComponentActivity() {
                         } else reading = book }, enabled = book.id !in damaged) { Text(if (book.id in damaged) "File unavailable" else if (book.format == "AUDIO") "Listen" else "Read") } },
                         dismissButton = { Column {
                             Row(horizontalArrangement = Arrangement.End) {
+                                if (driveAccessToken != null && shelfView != "Trash") {
+                                    TextButton(onClick = { uploadBookToDrive(book) }, enabled = !driveUploadBusy) {
+                                        Text(if (driveUploadBusy) "Backing up…" else "Back up to Drive")
+                                    }
+                                }
                                 if (shelfView == "Library") {
                                     TextButton(onClick = { lifecycleConfirmation = book to "ARCHIVE"; selected = null }) { Text("Archive") }
                                     TextButton(onClick = { lifecycleConfirmation = book to "TRASH"; selected = null }) { Text("Move to Trash") }

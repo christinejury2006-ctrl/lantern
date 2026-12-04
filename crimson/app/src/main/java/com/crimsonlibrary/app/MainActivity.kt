@@ -69,7 +69,7 @@ class MainActivity : ComponentActivity() {
                         runCatching { GoogleDriveAuthorization.accessToken(GoogleDriveAuthorization.resultFromIntent(this@MainActivity, result.data!!)) }
                             .onSuccess { token ->
                                 driveAccessToken = token
-                                driveStatus = "Drive permission granted for this session. Transfers are not connected yet."
+                                driveStatus = "Drive permission granted for this session. Verified backups are ready."
                             }
                             .onFailure { error -> driveStatus = "Google Drive authorization failed: " + (error.message ?: "unknown error") }
                     } else {
@@ -102,10 +102,10 @@ class MainActivity : ComponentActivity() {
                                 }
                                 getSharedPreferences("crimson_drive", MODE_PRIVATE).edit().putString("remote_" + book.id, remote.objectId).putString("remote_sha256_" + book.id, checksum).putLong("remote_size_" + book.id, remote.sizeBytes).apply()
                                 driveStatus = "Verified backup stored in Google Drive: " + book.title
-                                message = "Google Drive backup verified. Your local original has been retained."
+                                driveStatus = "Verified backup stored in Google Drive: " + book.title + ". Local original retained."
                             } catch (failure: Exception) {
                                 driveStatus = failure.message ?: "Google Drive upload failed. Your local original has been retained."
-                                message = driveStatus
+                                driveStatus = failure.message ?: "Google Drive upload failed. Local original retained."
                             } finally { driveUploadBusy = false }
                         }
                     }

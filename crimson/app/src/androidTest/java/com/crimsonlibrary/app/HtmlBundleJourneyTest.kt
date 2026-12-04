@@ -64,8 +64,7 @@ class HtmlBundleJourneyTest {
                     }; image.recycle() }; good = green > 200 && red > 200; if (!good) SystemClock.sleep(100)
                 }
                 if (!good) {
-                    val frame = inst.uiAutomation.takeScreenshot()
-                    frame?.let { bitmap -> File("/sdcard/html-debug.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }; bitmap.recycle() }
+                    android.os.ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand("screencap -p /sdcard/html-debug.png")).use { it.readBytes() }
                 }
                 assertTrue("CSS background and local image pixels must be visible", good)
                 var web: WebView? = null; scenario.onActivity { web = find(it.window.decorView) }

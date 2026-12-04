@@ -90,6 +90,7 @@ private val Paper = Color(0xFFF2E5CD)
 private val Muted = Color(0xFFD69AA8)
 
 class MainActivity : ComponentActivity() {
+    private var pendingEditionWorkId: String? = null
     private var mediaController: MediaController? = null
     private var mediaControllerFuture: ListenableFuture<MediaController>? = null
     private var nowPlayingTitle by mutableStateOf<String?>(null)
@@ -118,6 +119,11 @@ class MainActivity : ComponentActivity() {
                     onEditMetadata = ::editMetadata,
                     onImport = ::importTextFile,
                     onImportAudio = ::importAudioFile,
+                    onImportEdition = { row, audio ->
+                        pendingEditionWorkId = row.workId
+                        if (audio) audioEditionPicker.launch(arrayOf("audio/*")) else picker.launch(arrayOf("*/*"))
+                    },
+                    onImportCancelled = { pendingEditionWorkId = null },
                     onOpen = ::openText,
                     onPlayAudio = ::playAudiobook,
                     nowPlayingTitle = nowPlayingTitle,
@@ -167,6 +173,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun importTextFile(uri: Uri) {
+        val targetWorkId = pendingEditionWorkId
+        pendingEditionWorkId = null
         lifecycleScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
@@ -207,7 +215,7 @@ class MainActivity : ComponentActivity() {
                             "The private copy did not pass its integrity check."
                         }
                         val epub = if (format == "EPUB") EpubMetadataExtractor.extract(destination) else null
-                        if (epub?.coverBytes != null && epub.coverExtension != null) {
+                        if (targetWorkId == null && epub?.coverBytes != null && epub.coverExtension != null) {
                             val coverDirectory = File(filesDir, "covers").apply { mkdirs() }
                             extractedCover = File(coverDirectory, "$id.${epub.coverExtension}")
                             extractedCover!!.writeBytes(epub.coverBytes)
@@ -225,7 +233,7 @@ class MainActivity : ComponentActivity() {
                         )
                         val edition = EditionEntity(
                             id = UUID.randomUUID().toString(),
-                            workId = id,
+                            workId = targetWorkId ?: id,
                             format = format,
                             language = epub?.language,
                             publisher = epub?.publisher,
@@ -241,7 +249,8 @@ class MainActivity : ComponentActivity() {
                             sha256 = destinationHash,
                             importedAt = now
                         )
-                        database.libraryDao().insertImportedBook(work, edition, asset)
+                        if (targetWorkId == null) database.libraryDao().insertImportedBook(work, edition, asset)
+                        else database.libraryDao().insertImportedEdition(edition, asset)
                     } catch (error: Throwable) {
                         destination.delete()
                         extractedCover?.delete()
@@ -255,6 +264,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun importAudioFile(uri: Uri) {
+        val targetWorkId = pendingEditionWorkId
+        pendingEditionWorkId = null
         lifecycleScope.launch {
             runCatching {
                 withContext(Dispatchers.IO) {
@@ -293,7 +304,7 @@ class MainActivity : ComponentActivity() {
                         val now = System.currentTimeMillis()
                         val title = displayName.substringBeforeLast('.').ifBlank { "Untitled audiobook" }
                         val work = WorkEntity(id, title, createdAt = now)
-                        val edition = EditionEntity(UUID.randomUUID().toString(), id, extension.uppercase(), createdAt = now)
+                        val edition = EditionEntity(UUID.randomUUID().toString(), targetWorkId ?: id, extension.uppercase(), createdAt = now)
                         val asset = FileAssetEntity(
                             id = UUID.randomUUID().toString(),
                             editionId = edition.id,
@@ -304,7 +315,8 @@ class MainActivity : ComponentActivity() {
                             sha256 = destinationHash,
                             importedAt = now
                         )
-                        database.libraryDao().insertImportedBook(work, edition, asset)
+                        if (targetWorkId == null) database.libraryDao().insertImportedBook(work, edition, asset)
+                        else database.libraryDao().insertImportedEdition(edition, asset)
                     } catch (error: Throwable) {
                         destination.delete()
                         throw error
@@ -505,6 +517,11 @@ class MainActivity : ComponentActivity() {
                                             onEditMetadata = ::editMetadata,
                                             onImport = ::importTextFile,
                                             onImportAudio = ::importAudioFile,
+                                            onImportEdition = { row, audio ->
+                                                pendingEditionWorkId = row.workId
+                                                if (audio) audioEditionPicker.launch(arrayOf("audio/*")) else picker.launch(arrayOf("*/*"))
+                                            },
+                                            onImportCancelled = { pendingEditionWorkId = null },
                                             onOpen = ::openText,
                                             onPlayAudio = ::playAudiobook,
                                             nowPlayingTitle = nowPlayingTitle,
@@ -553,6 +570,8 @@ private fun CrimsonHome(
     onEditMetadata: (LibraryRow, String, String?, String?, String?, String?) -> Unit,
     onImport: (Uri) -> Unit,
     onImportAudio: (Uri) -> Unit,
+    onImportEdition: (LibraryRow, Boolean) -> Unit,
+    onImportCancelled: () -> Unit,
     onOpen: (LibraryRow) -> Unit,
     onPlayAudio: (LibraryRow) -> Unit,
     nowPlayingTitle: String?,
@@ -598,10 +617,13 @@ private fun CrimsonHome(
         matchesSearch && matchesFilter && matchesCollection
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) onImport(uri)
+        if (uri != null) onImport(uri) else onImportCancelled()
     }
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) onImportAudio(uri)
+        if (uri != null) onImportAudio(uri) else onImportCancelled()
+    }
+    val audioEditionPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) onImportAudio(uri) else onImportCancelled()
     }
     if (showCreateCollection) {
         AlertDialog(onDismissRequest = { showCreateCollection = false }, containerColor = Plum,
@@ -698,6 +720,8 @@ private fun CrimsonHome(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         TextButton(onClick = { assigningRow = detail; detailRow = null }) { Text("Add to collection", color = Rose) }
+                        TextButton(onClick = { onImportEdition(detail, false); detailRow = null }) { Text("Add reading edition", color = Rose) }
+                        TextButton(onClick = { onImportEdition(detail, true); detailRow = null }) { Text("Add audiobook", color = Rose) }
                         TextButton(onClick = { editingRow = detail; editTitle = detail.title; editSubtitle = detail.subtitle.orEmpty(); editDescription = detail.description.orEmpty(); editAuthor = detail.author.orEmpty(); editPublisher = detail.publisher.orEmpty(); detailRow = null }) { Text("Edit details", color = Rose) }
                     }
                 }

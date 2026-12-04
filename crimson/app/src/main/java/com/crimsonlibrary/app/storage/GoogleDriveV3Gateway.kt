@@ -59,6 +59,7 @@ class GoogleDriveV3Gateway(
             offset = 0L
             remoteId = null
         }
+        val activeSession = session ?: error("Google Drive upload session could not be created.")
         java.io.RandomAccessFile(file, "r").use { input ->
             val buffer = ByteArray(CHUNK_BYTES)
             while (offset < file.length()) {
@@ -66,13 +67,13 @@ class GoogleDriveV3Gateway(
                 val wanted = minOf(buffer.size.toLong(), file.length() - offset).toInt()
                 val read = input.read(buffer, 0, wanted)
                 check(read == wanted) { "The local file ended during upload." }
-                val next = sendChunk(session, buffer, read, offset, file.length())
+                val next = sendChunk(activeSession, buffer, read, offset, file.length())
                 offset = next.first
                 remoteId = next.second ?: remoteId
                 onProgress(offset, file.length())
             }
         }
-        val id = remoteId ?: queryUploadSession(session, file.length()).second
+        val id = remoteId ?: queryUploadSession(activeSession, file.length()).second
             ?: error("Google Drive did not confirm the completed upload.")
         val remote = fetchMetadata(id) ?: error("Uploaded file could not be found in Google Drive.")
         check(remote.sizeBytes == file.length()) { "Google Drive stored a different file size." }

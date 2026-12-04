@@ -11,10 +11,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextDecoration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
@@ -47,7 +52,16 @@ fun DocxReader(book: ShelfItem, file: File, saveStatus: String?, onPosition: (In
                 itemsIndexed(content.paragraphs) { _, paragraph ->
                     Row(Modifier.fillMaxWidth().padding(start = ((paragraph.listLevel ?: 0) * 16).coerceAtMost(96).dp, bottom = 12.dp)) {
                         if (paragraph.listLabel != null) Text(paragraph.listLabel, Modifier.width(30.dp), color = Color(0xFF8F3C4B), fontFamily = FontFamily.Serif)
-                        Text(paragraph.text.ifEmpty { " " }, color = Color(0xFF292025), fontFamily = FontFamily.Serif,
+                        Text(buildAnnotatedString {
+                            if (paragraph.runs.isEmpty()) append(paragraph.text.ifEmpty { " " })
+                            else paragraph.runs.forEach { run ->
+                                withStyle(SpanStyle(
+                                    fontWeight = if (run.bold || paragraph.heading > 0) FontWeight.Bold else FontWeight.Normal,
+                                    fontStyle = if (run.italic) FontStyle.Italic else FontStyle.Normal,
+                                    textDecoration = if (run.underline) TextDecoration.Underline else null
+                                )) { append(run.text) }
+                            }
+                        }, color = Color(0xFF292025), fontFamily = FontFamily.Serif,
                             fontSize = if (paragraph.heading > 0) (27 - paragraph.heading.coerceAtMost(5) * 2).sp else 18.sp,
                             lineHeight = if (paragraph.heading > 0) 31.sp else 28.sp,
                             fontWeight = if (paragraph.heading > 0) FontWeight.Bold else FontWeight.Normal)

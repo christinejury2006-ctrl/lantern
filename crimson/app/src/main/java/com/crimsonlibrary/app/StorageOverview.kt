@@ -66,7 +66,7 @@ private fun Long.asStorageSize(): String {
 }
 
 @Composable
-fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: String?, driveStatus: String, driveAuthorized: Boolean, onConnectDrive: () -> Unit, onDismiss: () -> Unit) {
+fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: String?, driveStatus: String, driveAuthorized: Boolean, verifiedCloudBytes: Long, onConnectDrive: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Storage used on this device") },
@@ -94,6 +94,7 @@ fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: S
                         Text("You can back up individual books from their details. Crimson verifies the remote copy before recording it. Restore and safe local-copy removal are still being built; local originals remain on this device.", style = MaterialTheme.typography.bodySmall)
                         Text("Your imported originals currently exist only in this app's private storage on this device. Storage Overview measures usage; it does not back up books or free device space.", style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(16.dp))
+                        StorageLine("Verified Google Drive copies", verifiedCloudBytes, "Remote storage, not counted against phone storage")
                         StorageLine("Imported originals", snapshot.originalsBytes, snapshot.originalCount.toString() + " files")
                         StorageLine("Book covers", snapshot.coversBytes, snapshot.coverCount.toString() + " files")
                         StorageLine("Library database", snapshot.databaseBytes, "Database and SQLite journal files")

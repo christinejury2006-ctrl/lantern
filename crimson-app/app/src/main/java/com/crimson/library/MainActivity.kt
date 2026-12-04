@@ -132,6 +132,19 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private suspend fun persistReadingPosition(editionId: String, line: Int, offset: Int, progress: Float) {
+        database.libraryDao().savePosition(
+            ReadingPositionEntity(
+                id = editionId,
+                editionId = editionId,
+                locator = "$line:$offset",
+                progress = progress.coerceIn(0f, 1f),
+                updatedAt = System.currentTimeMillis(),
+                revision = 1L
+            )
+        )
+    }
+
     private fun openText(row: LibraryRow) {
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -168,23 +181,19 @@ class MainActivity : ComponentActivity() {
                         initialOffset = savedOffset,
                         onProgress = { line, offset, progress ->
                             lifecycleScope.launch(Dispatchers.IO) {
-                                database.libraryDao().savePosition(
-                                    ReadingPositionEntity(
-                                        id = row.editionId,
-                                        editionId = row.editionId,
-                                        locator = "$line:$offset",
-                                        progress = progress,
-                                        updatedAt = System.currentTimeMillis(),
-                                        revision = 1L
-                                    )
-                                )
+                                persistReadingPosition(row.editionId, line, offset, progress)
                             }
                         },
-                        onBack = {
-                            setContent {
-                                CrimsonTheme {
-                                    val rows by database.libraryDao().observeLibrary().collectAsState(initial = emptyList())
-                                    CrimsonHome(rows = rows, onImport = ::importTextFile, onOpen = ::openText)
+                        onBack = { line, offset, progress ->
+                            lifecycleScope.launch {
+                                withContext(Dispatchers.IO) {
+                                    persistReadingPosition(row.editionId, line, offset, progress)
+                                }
+                                setContent {
+                                    CrimsonTheme {
+                                        val rows by database.libraryDao().observeLibrary().collectAsState(initial = emptyList())
+                                        CrimsonHome(rows = rows, onImport = ::importTextFile, onOpen = ::openText)
+                                    }
                                 }
                             }
                         }
@@ -320,7 +329,7 @@ private fun TextReaderScreen(
     initialLine: Int,
     initialOffset: Int,
     onProgress: (line: Int, offset: Int, progress: Float) -> Unit,
-    onBack: () -> Unit
+    onBack: (line: Int, offset: Int, progress: Float) -> Unit
 ) {
     val lines = remember(content) { content.split('\n') }
     val listState = rememberLazyListState()
@@ -338,7 +347,12 @@ private fun TextReaderScreen(
     }
     Column(Modifier.fillMaxSize().background(Color(0xFFF4EBDD)).padding(horizontal = 22.dp)) {
         Spacer(Modifier.height(16.dp))
-        Text("‹  LIBRARY", color = Wine, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onBack() })
+        Text("‹  LIBRARY", color = Wine, fontWeight = FontWeight.Bold, modifier = Modifier.clickable {
+            val line = listState.firstVisibleItemIndex
+            val offset = listState.firstVisibleItemScrollOffset
+            val progress = if (lines.size <= 1) 1f else line.toFloat() / (lines.size - 1).toFloat()
+            onBack(line, offset, progress.coerceIn(0f, 1f))
+        })
         Spacer(Modifier.height(22.dp))
         Text(title, color = Color(0xFF2D2020), fontFamily = FontFamily.Serif, fontSize = 27.sp)
         Spacer(Modifier.height(14.dp))

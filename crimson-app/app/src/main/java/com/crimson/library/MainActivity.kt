@@ -224,6 +224,7 @@ class MainActivity : ComponentActivity() {
         val token = SessionToken(this, ComponentName(this, com.crimson.library.playback.PlaybackService::class.java))
         val future = MediaController.Builder(this, token).buildAsync()
         mediaControllerFuture?.let { MediaController.releaseFuture(it) }
+        mediaController = null
         mediaControllerFuture = future
         future.addListener({
             runCatching {
@@ -332,7 +333,18 @@ class MainActivity : ComponentActivity() {
                                 setContent {
                                     CrimsonTheme {
                                         val rows by database.libraryDao().observeLibrary().collectAsState(initial = emptyList())
-                                        CrimsonHome(rows = rows, onImport = ::importTextFile, onImportAudio = ::importAudioFile, onOpen = ::openText, onPlayAudio = ::playAudiobook)
+                                        CrimsonHome(
+                                            rows = rows,
+                                            onImport = ::importTextFile,
+                                            onImportAudio = ::importAudioFile,
+                                            onOpen = ::openText,
+                                            onPlayAudio = ::playAudiobook,
+                                            nowPlayingTitle = nowPlayingTitle,
+                                            audioIsPlaying = audioIsPlaying,
+                                            onTogglePlayback = ::togglePlayback,
+                                            onSeekBack = { mediaController?.seekBack() },
+                                            onSeekForward = { mediaController?.seekForward() }
+                                        )
                                     }
                                 }
                             }

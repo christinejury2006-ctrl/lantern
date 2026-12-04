@@ -13,7 +13,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 
 /**
  * Owns the audiobook player independently of the Activity so playback can
@@ -21,6 +23,7 @@ import androidx.lifecycle.lifecycleScope
  */
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val database by lazy {
         Room.databaseBuilder(applicationContext, LibraryDatabase::class.java, "crimson-library.db")
             .addMigrations(LibraryDatabase.MIGRATION_1_2)
@@ -56,7 +59,7 @@ class PlaybackService : MediaSessionService() {
             }
         })
         mediaSession = MediaSession.Builder(this, player).build()
-        lifecycleScope.launch {
+        serviceScope.launch {
             while (isActive) {
                 delay(5_000)
                 if (player.isPlaying) persistPosition(player)
@@ -70,7 +73,7 @@ class PlaybackService : MediaSessionService() {
         val position = player.currentPosition.coerceAtLeast(0L)
         val duration = player.duration.takeIf { it >= 0L } ?: 0L
         val eventTime = System.currentTimeMillis()
-        lifecycleScope.launch(Dispatchers.IO) {
+        serviceScope.launch(Dispatchers.IO) {
             runCatching {
                 database.libraryDao().saveListeningPosition(
                     ListeningPositionEntity(
@@ -93,6 +96,7 @@ class PlaybackService : MediaSessionService() {
             release()
         }
         mediaSession = null
+        serviceScope.cancel()
         database.close()
         super.onDestroy()
     }

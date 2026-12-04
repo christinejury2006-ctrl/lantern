@@ -100,6 +100,7 @@ interface LibraryDao {
             updatedAt = excluded.updatedAt,
             revision = MAX(reading_positions.revision + 1, excluded.revision),
             id = reading_positions.id
+        WHERE excluded.updatedAt >= reading_positions.updatedAt
     """)
     suspend fun savePosition(
         id: String,

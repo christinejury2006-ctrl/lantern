@@ -107,11 +107,13 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
             bitmap != null && renderedPage == page -> {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds().testTag("pdf-viewport")) {
                     val current = bitmap!!
+                    val viewportWidth = maxWidth
+                    val viewportHeight = maxHeight
                     val factor = minOf(maxWidth.value / current.width, maxHeight.value / current.height)
                     val imageWidth = (current.width * factor * zoom).dp
                     val imageHeight = (current.height * factor * zoom).dp
                     Box(Modifier.fillMaxSize().horizontalScroll(horizontal).verticalScroll(vertical)) {
-                        Box(Modifier.size(maxOf(maxWidth, imageWidth), maxOf(maxHeight, imageHeight)), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(maxOf(viewportWidth, imageWidth), maxOf(viewportHeight, imageHeight)), contentAlignment = Alignment.Center) {
                             Image(current.asImageBitmap(), contentDescription = "PDF page ${page + 1}", modifier = Modifier.size(imageWidth, imageHeight))
                         }
                     }

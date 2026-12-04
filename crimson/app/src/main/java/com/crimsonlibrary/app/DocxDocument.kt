@@ -14,8 +14,8 @@ object DocxDocument {
     private const val LIMIT = 8 * 1024 * 1024
     private fun local(element: Element) = element.tagName().substringAfter(':')
     private fun attr(element: Element?, name: String): String = element?.attributes()?.asList()?.firstOrNull { it.key.substringAfter(':') == name }?.value.orEmpty()
-    private fun children(element: Element, name: String) = element.children().filter { local(it) == name }
-    private fun descendants(element: Element, name: String) = element.allElements.filter { local(it) == name }
+    private fun children(element: Element, name: String) = element.children().toList().filter { local(it) == name }
+    private fun descendants(element: Element, name: String) = element.allElements.toList().filter { local(it) == name }
     private fun text(zip: ZipFile, name: String, required: Boolean = false): String? {
         val entry = zip.getEntry(name) ?: if (required) error("DOCX is missing $name") else return null
         require(!entry.isDirectory && entry.size in 0..LIMIT.toLong()) { "DOCX content is too large or size is unavailable" }

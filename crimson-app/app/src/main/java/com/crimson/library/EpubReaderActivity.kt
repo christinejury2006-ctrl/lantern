@@ -194,7 +194,7 @@ class EpubReaderActivity : FragmentActivity() {
                 6 -> edit.putFloat("spacing", (readerSettings.getFloat("spacing", 1.55f) + 0.1f).coerceAtMost(2.0f))
             }
             edit.apply()
-            navigator?.submitPreferences(readerPreferences())
+            lifecycleScope.launch { navigator?.submitPreferences(readerPreferences()) }
         }.setNegativeButton("Close", null).show()
     }
     private fun showContents() {

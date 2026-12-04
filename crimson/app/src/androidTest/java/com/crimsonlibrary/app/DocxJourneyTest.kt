@@ -50,6 +50,6 @@ class DocxJourneyTest {
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(20000) { compose.onAllNodesWithText("Passage number 15 with sufficient text for reading.").fetchSemanticsNodes().isNotEmpty() }
             }
-        } finally { runBlocking { dao.deleteBook(book.id) }; File(app.filesDir, "originals/${book.relativePath}").delete() }
+        } finally { LibraryDatabase.get(app).openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(book.id)); File(app.filesDir, "originals/${book.relativePath}").delete() }
     }
 }

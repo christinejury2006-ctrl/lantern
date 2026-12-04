@@ -82,7 +82,7 @@ object MobiDocumentExtractor {
     }
 
     private fun inlineResources(markup: String, book: MobiBook): String {
-        val tokens = Regex("""kindle:embed:[^"'\\s<>]+|recindex:\\d+""")
+        val tokens = Regex("""kindle:embed:[^"'\s<>]+|recindex:\d+""")
             .findAll(markup).map { it.value }.distinct().take(256).toList()
         var result = markup
         for (token in tokens) {

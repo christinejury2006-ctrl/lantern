@@ -625,7 +625,7 @@ private fun CrimsonHome(
         }
     ) { padding ->
         if (selectedTab == 1) {
-            val audioRows = rows.filter { it.format in setOf("MP3", "M4A") }
+            val audioRows = rows.filter { it.format in setOf("MP3", "M4A", "M4B", "AAC", "FLAC", "OGG", "WAV") }
             Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)) {
                 Spacer(Modifier.height(18.dp))
                 Text("THE LISTENING ROOM", color = Rose, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
@@ -664,7 +664,7 @@ private fun CrimsonHome(
                 }
 
                 if (audioRows.isEmpty()) {
-                    Text("Your audiobook shelf is empty. Import an MP3 or M4A to begin.", color = Muted)
+                    Text("Your audiobook shelf is empty. Import an MP3, M4A, M4B, AAC, FLAC, OGG or WAV file to begin.", color = Muted)
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(audioRows, key = { it.assetId }) { row ->
@@ -679,6 +679,15 @@ private fun CrimsonHome(
                                         Text(row.title, color = Paper, fontWeight = FontWeight.SemiBold)
                                         if (!row.subtitle.isNullOrBlank()) Text(row.subtitle, color = Rose, fontSize = 12.sp)
                                         Text(row.format + " · " + row.originalFilename, color = Muted, fontSize = 12.sp)
+                                        row.listeningProgress?.let { progress ->
+                                            LinearProgressIndicator(
+                                                progress = progress.coerceIn(0f, 1f),
+                                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                                color = Rose,
+                                                trackColor = Wine
+                                            )
+                                            Text("${(progress.coerceIn(0f, 1f) * 100).toInt()}% listened", color = Muted, fontSize = 10.sp)
+                                        }
                                     }
                                     IconButton(onClick = { assigningRow = row }) { Icon(Icons.Outlined.Add, contentDescription = "Add to collection", tint = Rose) }
                                     IconButton(onClick = {

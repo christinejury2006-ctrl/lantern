@@ -25,7 +25,9 @@ class CatalogueRulesTest {
         assertEquals("0306406152", CatalogueRules.normaliseIsbn("0-306-40615-2"))
         assertNull(CatalogueRules.normaliseIsbn("9780306406158"))
         assertNull(CatalogueRules.normaliseIsbn("not-an-isbn"))
-        assertNull(CatalogueRules.normaliseIsbn("123456789X"))
+        // A terminal X is a valid ISBN-10 check digit when the weighted sum is divisible by 11.
+        assertEquals("097522980X", CatalogueRules.normaliseIsbn("0-975-22980-X"))
+        assertNull(CatalogueRules.normaliseIsbn("1234567890"))
     }
 
     @Test fun asinNormalisationAcceptsOpaqueTenCharacterIdsButNotIsbns() {

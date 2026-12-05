@@ -63,7 +63,12 @@ class AudioClient(private val context: Context) {
         playing = p.isPlaying; position = p.currentPosition.coerceAtLeast(0)
         duration = p.duration.takeIf { it > 0 } ?: 0; speed = p.playbackParameters.speed
         trackIndex = p.currentMediaItemIndex.coerceAtLeast(0)
-        trackTitles = (0 until p.mediaItemCount).map { i -> p.getMediaItemAt(i).mediaMetadata.extras?.getString("crimsonTrackTitle") ?: "Track ${i + 1}" }
+        trackTitles = (0 until p.mediaItemCount).map { i ->
+            val metadata = p.getMediaItemAt(i).mediaMetadata
+            val name = metadata.extras?.getString("crimsonTrackTitle") ?: "Track ${i + 1}"
+            val album = metadata.title?.toString().orEmpty()
+            if (album.isNotBlank() && album != name) "$album · $name" else name
+        }
         sleepMode = sleepPrefs.getString("mode", null)
     }
     fun open(book: ShelfItem) {
@@ -91,6 +96,25 @@ class AudioClient(private val context: Context) {
                 finally { if (request == openGeneration) loading = false }
             }
             if (request == openGeneration) p.play()
+        }
+    }
+    fun enqueue(book: ShelfItem) {
+        scope.launch {
+            val p = controller ?: run { error = "Player is still connecting. Please try again."; return@launch }
+            val dao = LibraryDatabase.get(context).library()
+            val record = withContext(Dispatchers.IO) { dao.audioForBook(book.id) } ?: run { error = "The audiobook file is unavailable."; return@launch }
+            if ((0 until p.mediaItemCount).any { AudioItems.sourceId(p.getMediaItemAt(it).mediaId) == record.id }) { error = "This audiobook is already in the queue."; return@launch }
+            loading = true
+            try {
+                val itemBook = withContext(Dispatchers.IO) { dao.getBook(book.id) } ?: error("Book no longer exists")
+                val items = withContext(Dispatchers.IO) { AudioItems.create(context, itemBook, record) }
+                if ((0 until p.mediaItemCount).any { AudioItems.sourceId(p.getMediaItemAt(it).mediaId) == record.id }) { error = "This audiobook is already in the queue."; return@launch }
+                val empty = p.mediaItemCount == 0
+                p.addMediaItems(items); if (empty) { p.prepare(); p.seekTo(0, 0) }
+                error = null
+            } catch (e: CancellationException) { throw e }
+              catch (e: Exception) { error = "Could not add audiobook to queue: ${e.message ?: "invalid audio"}" }
+            finally { loading = false }
         }
     }
     fun previousTrack() { controller?.let { p -> if (p.currentMediaItemIndex > 0) p.seekTo(p.currentMediaItemIndex - 1, 0) else p.seekTo(0) } }
@@ -152,12 +176,12 @@ fun AudioNowPlaying(client: AudioClient, expanded: Boolean, onExpand: () -> Unit
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         TextButton(onClick = client::cycleSpeed) { Text("Speed ${client.speed}×") }
-                        TextButton(onClick = { showTracks = true }) { Text("Tracks") }
+                        TextButton(onClick = { showTracks = true }) { Text("Queue") }
                         TextButton(onClick = { showSleep = true }) { Text(if (client.sleepMode == null) "Sleep" else "Sleep on") }
                     }
                     Spacer(Modifier.height(12.dp))
                 }
-                if (showTracks) AlertDialog(onDismissRequest = { showTracks = false }, title = { Text("Tracks") }, text = {
+                if (showTracks) AlertDialog(onDismissRequest = { showTracks = false }, title = { Text("Listening queue") }, text = {
                     Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                         client.trackTitles.forEachIndexed { index, name -> TextButton(onClick = { client.selectTrack(index); showTracks = false }) { Text("${index + 1}. $name") } }
                     }

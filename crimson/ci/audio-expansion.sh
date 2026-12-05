@@ -16,6 +16,9 @@ adb shell am force-stop com.crimsonlibrary.app
 adb shell am instrument -w -r -e class com.crimsonlibrary.app.AudioBundleRestartTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-bundle-restart.log 2>&1 || true
 grep -q 'OK (1 test)' /tmp/audio-bundle-restart.log || { tail -100 /tmp/audio-bundle-restart.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Bundle restart: /'; exit 1; }
 echo '::notice::Grouped WAV, track sleep, migration and force-stop restoration passed'
+adb shell am instrument -w -r -e class com.crimsonlibrary.app.AudioQueueTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-queue.log 2>&1 || true
+grep -q 'OK (1 test)' /tmp/audio-queue.log || { tail -100 /tmp/audio-queue.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Queue: /'; exit 1; }
+echo '::notice::Two-book queue and independent progress passed'
 failed=0
 for ext in mp3 m4a m4b aac flac ogg; do
   adb shell "run-as com.crimsonlibrary.app sh -c 'cat > cache/format.$ext'" < "/tmp/crimson-audio/format.$ext" || { echo "::error::Could not seed $ext"; failed=1; continue; }

@@ -44,6 +44,18 @@ class AudioPlaybackService : MediaSessionService() {
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
                 // A media-item transition can momentarily expose position zero before the saved
                 // seek is applied. Only persist real seek events, not that transient transition.
+                if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
+                    val oldItem = oldPosition.mediaItem
+                    if (oldItem != null) {
+                        val id = AudioItems.sourceId(oldItem.mediaId)
+                        val index = oldItem.mediaMetadata.extras?.getInt("crimsonTrackIndex") ?: 0
+                        val count = oldItem.mediaMetadata.extras?.getInt("crimsonTrackCount") ?: 1
+                        val endedAt = oldPosition.positionMs.coerceAtLeast(0)
+                        val speed = player.playbackParameters.speed
+                        val revision = PositionClock.next(System.currentTimeMillis() * 1000)
+                        scope.launch(Dispatchers.IO) { saveSnapshot(id, endedAt, endedAt, speed, index == count - 1, revision, index) }
+                    }
+                }
                 if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) { pendingSelection = false; checkpoint() }
             }
             override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) { checkpoint() }
@@ -84,7 +96,7 @@ class AudioPlaybackService : MediaSessionService() {
         val position = player.currentPosition.coerceAtLeast(0)
         val duration = player.duration.takeIf { it > 0 && it != C.TIME_UNSET } ?: 0L
         val speed = player.playbackParameters.speed
-        val trackIndex = player.currentMediaItemIndex.coerceAtLeast(0)
+        val trackIndex = player.currentMediaItem?.mediaMetadata?.extras?.getInt("crimsonTrackIndex") ?: 0
         val completed = player.playbackState == Player.STATE_ENDED
         val revision = PositionClock.next(System.currentTimeMillis() * 1000)
         scope.launch(Dispatchers.IO) { saveSnapshot(id, position, duration, speed, completed, revision, trackIndex) }
@@ -100,7 +112,7 @@ class AudioPlaybackService : MediaSessionService() {
         val position = player.currentPosition.coerceAtLeast(0)
         val duration = player.duration.takeIf { it > 0 && it != C.TIME_UNSET } ?: 0L
         val speed = player.playbackParameters.speed
-        val trackIndex = player.currentMediaItemIndex.coerceAtLeast(0)
+        val trackIndex = player.currentMediaItem?.mediaMetadata?.extras?.getInt("crimsonTrackIndex") ?: 0
         val completed = player.playbackState == Player.STATE_ENDED
         if (id != null && !pendingSelection && player.playerError == null) runBlocking(Dispatchers.IO) { runCatching { saveSnapshot(id, position, duration, speed, completed, PositionClock.next(System.currentTimeMillis() * 1000), trackIndex) } }
         scope.cancel(); session?.release(); session = null; player.release()

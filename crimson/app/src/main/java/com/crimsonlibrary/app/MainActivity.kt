@@ -257,6 +257,11 @@ class MainActivity : ComponentActivity() {
                             audioClient.open(book); audioExpanded = true
                         } else reading = book }, enabled = book.id !in damaged) { Text(if (book.id in damaged) "File unavailable" else if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) "Listen" else "Read") } },
                         dismissButton = { Row {
+                            if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) TextButton(onClick = {
+                                selected = null
+                                if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                audioClient.enqueue(book); message = "Adding audiobook to queue from the beginning…"
+                            }) { Text("Queue") }
                             TextButton(onClick = { selected = null; collectionBook = book; showCollections = true }) { Text("Collections") }
                             TextButton(onClick = { selected = null; editing = book }) { Text("Edit details") }
                             TextButton(onClick = { selected = null }) { Text("Close") }

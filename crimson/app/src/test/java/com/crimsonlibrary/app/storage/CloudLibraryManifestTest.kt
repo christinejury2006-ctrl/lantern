@@ -42,7 +42,8 @@ class CloudLibraryManifestTest {
         assertNull(restored.publicationDate)
     }
     @Test fun nullableFieldsRemainNull() {
-        val original = sample().copy(language = null, coverObjectKey = null, coverSha256 = null,
+        val original = sample().copy(language = null, isbn = null, asin = null, publisher = null,
+            publicationDate = null, coverObjectKey = null, coverSha256 = null,
             seriesNumber = null, collections = emptyList(), bookmarks = emptyList(),
             readingProgress = null, listeningProgress = emptyList())
         val restored = CloudLibraryManifest.fromJson(original.toJson())
@@ -57,7 +58,7 @@ class CloudLibraryManifestTest {
     }
 
     @Test fun rejectsUnknownSchemaVersion() {
-        val json = sample().toJson().replace("\"schemaVersion\":1", "\"schemaVersion\":99")
+        val json = sample().toJson().replace("\"schemaVersion\":2", "\"schemaVersion\":99")
         assertThrows(IllegalArgumentException::class.java) { CloudLibraryManifest.fromJson(json) }
     }
 

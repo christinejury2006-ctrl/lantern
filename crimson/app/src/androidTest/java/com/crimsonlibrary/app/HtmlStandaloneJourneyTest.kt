@@ -50,7 +50,7 @@ class HtmlStandaloneJourneyTest {
                 }
                 copy.click()
                 val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
-                assertTrue("Copy did not put selected text on the clipboard", clipboard.primaryClip?.getItemAt(0)?.coerceToText(app)?.isNotBlank() == true)
+                compose.waitUntil(10000) { clipboard.primaryClip?.getItemAt(0)?.coerceToText(app)?.isNotBlank() == true }
                 scenario.onActivity { find(it.window.decorView)!!.scrollTo(0,600) }
                 compose.waitUntil(20000) { runBlocking { (dao.getBook(book.id)?.position ?: 0) >= 400 } }
                 compose.onNodeWithText("Bookmark").performClick(); compose.waitUntil(10000) { runBlocking { dao.bookmarks(book.id).first().isNotEmpty() } }

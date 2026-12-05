@@ -30,6 +30,17 @@ class CloudPayloadCacheTest {
         assertFalse(resolved.exists())
     }
 
+    @Test fun damagedLocalOriginalFallsBackToVerifiedCloudCacheAndIsPreserved() = runBlocking {
+        val payload = "good remote book".toByteArray()
+        val expected = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
+        val original = File(temp.root, "originals/book.epub").apply { parentFile?.mkdirs(); writeText("damaged local copy") }
+        val cache = CloudPayloadCache(temp.root, FakeProvider(payload)) { file -> hash(file) }
+        val resolved = cache.resolve("book-3", "remote-3", expected, original)
+        assertTrue(resolved.isFile)
+        assertEquals(expected, hash(resolved))
+        assertEquals("damaged local copy", original.readText())
+    }
+
     @Test fun rejectsPayloadThatDoesNotMatchCatalogueChecksum() = runBlocking {
         val provider = FakeProvider("tampered".toByteArray())
         val cache = CloudPayloadCache(temp.root, provider, { "0".repeat(64) })

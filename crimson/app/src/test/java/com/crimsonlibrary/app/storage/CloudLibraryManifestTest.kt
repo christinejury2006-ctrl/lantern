@@ -47,6 +47,33 @@ class CloudLibraryManifestTest {
         assertThrows(IllegalArgumentException::class.java) { sample().copy(coverObjectKey = "not-a-cover-key") }
     }
 
+    private fun matchingRemote(
+        objectKey: String = "book-1",
+        size: Long = 4096L,
+        checksum: String = "a".repeat(64)
+    ) = RemoteObject(
+        providerId = "google_drive", objectId = "drive-1", objectKey = objectKey,
+        displayName = "Example.epub", mimeType = "application/epub+zip",
+        sizeBytes = size, sha256 = checksum, verified = true,
+        createdAtEpochMillis = 500L, bookFormat = "EPUB", objectType = "original"
+    )
+
+    @Test fun validatesManifestAgainstExactRemoteOriginal() {
+        assertEquals(sample(), sample().validateFor(matchingRemote()))
+    }
+
+    @Test fun rejectsManifestForAnotherBookOrChangedRemotePayload() {
+        assertThrows(IllegalArgumentException::class.java) { sample().validateFor(matchingRemote(objectKey = "book-2")) }
+        assertThrows(IllegalArgumentException::class.java) { sample().validateFor(matchingRemote(size = 4097L)) }
+        assertThrows(IllegalArgumentException::class.java) { sample().validateFor(matchingRemote(checksum = "c".repeat(64))) }
+    }
+
+    @Test fun rejectsUnsupportedFormatInOtherwiseMatchingManifest() {
+        assertThrows(IllegalArgumentException::class.java) {
+            sample().copy(format = "UNKNOWN").validateFor(matchingRemote())
+        }
+    }
+
     @Test fun rejectsInvalidChecksum() {
         assertThrows(IllegalArgumentException::class.java) { sample().copy(originalSha256 = "not-a-hash") }
     }

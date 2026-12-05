@@ -13,7 +13,7 @@ import java.io.File
 class FixtureProvider : ContentProvider() {
     private fun file(uri: Uri): File {
         val name = requireNotNull(uri.lastPathSegment)
-        require(name in listOf("sample.epub", "sample.pdf", "broken.epub", "plain.epub", "reader.epub", "reader2.epub", "invalid-reader.epub", "gutenberg.epub", "multipage.pdf", "long.pdf", "audiobook.wav", "bad-audio.wav", "android-sample.pdf", "chaptered.mp3", "chaptered.m4b", "chaptered.flac", "queue-one.wav", "queue-two.wav", "recovery-one.zip", "recovery-two.zip", "chapters.zip", "format.mp3", "format.m4a", "format.m4b", "format.aac", "format.flac", "format.ogg", "real-sample.mobi", "structured.docx", "html-bundle.zip", "standalone.htm"))
+        require(name in listOf("sample.epub", "sample.pdf", "broken.epub", "plain.epub", "reader.epub", "reader2.epub", "invalid-reader.epub", "gutenberg.epub", "multipage.pdf", "long.pdf", "audiobook.wav", "bad-audio.wav", "android-sample.pdf", "chaptered.mp3", "chaptered.m4b", "chaptered.flac", "queue-one.wav", "queue-two.wav", "recovery-one.zip", "recovery-two.zip", "chapters.zip", "format.mp3", "format.m4a", "format.m4b", "format.aac", "format.flac", "format.ogg", "real-sample.mobi", "navigation.mobi", "structured.docx", "html-bundle.zip", "standalone.htm"))
         return File(requireNotNull(context).cacheDir, name)
     }
     override fun onCreate() = true

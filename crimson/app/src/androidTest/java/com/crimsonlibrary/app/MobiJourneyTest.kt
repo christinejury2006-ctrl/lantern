@@ -57,4 +57,46 @@ class MobiJourneyTest {
             File(app.filesDir,"originals/${book.relativePath}").delete(); source.delete()
         }
     }
+    @Test fun followsLegacyFragmentAndRestoresPosition() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        assertNoInternetNetwork(app)
+        val source = File(app.cacheDir, "navigation.mobi")
+        val body = "<html><body><p><a href='#destination'>Jump to destination</a></p>" +
+            (1..30).joinToString("") { "<p>Filler passage $it</p>" } + "<h1 id='destination'>Destination chapter</h1></body></html>"
+        val text = body.toByteArray(Charsets.UTF_8)
+        val header = ByteArray(280); val h = java.nio.ByteBuffer.wrap(header).order(java.nio.ByteOrder.BIG_ENDIAN)
+        h.putShort(0, 1); h.putInt(4, text.size); h.putShort(8, 1)
+        System.arraycopy("MOBI".toByteArray(), 0, header, 16, 4); h.putInt(20, 232); h.putInt(28, 65001); h.putInt(36, 6)
+        h.putInt(84, 248); h.putInt(88, 10); System.arraycopy("Navigation".toByteArray(), 0, header, 248, 10); h.putInt(108, -1)
+        val offset = 96; val bytes = ByteArray(offset + header.size + text.size); val b = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.BIG_ENDIAN)
+        System.arraycopy("BOOKMOBI".toByteArray(), 0, bytes, 60, 8); b.putShort(76, 2); b.putInt(78, offset); b.putInt(86, offset + header.size)
+        System.arraycopy(header, 0, bytes, offset, header.size); System.arraycopy(text, 0, bytes, offset + header.size, text.size); source.writeBytes(bytes)
+        val db = LibraryDatabase.get(app); val dao = db.library()
+        val result = runBlocking { LocalImporter(app, dao).importFile(Uri.parse("content://com.crimsonlibrary.app.test.fixtures/navigation.mobi")) }
+        assertTrue(result, result.startsWith("Imported:"))
+        val book = runBlocking { dao.shelf().first().first { it.title == "Navigation" } }
+        try {
+            source.delete()
+            ActivityScenario.launch(MainActivity::class.java).use {
+                compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Navigation"))
+                compose.onNodeWithText("Navigation").performClick(); compose.onNodeWithText("Read").performClick()
+                compose.waitUntil(20000) { compose.onAllNodesWithText("Jump to destination").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText("Jump to destination").performClick()
+                compose.waitUntil(20000) { compose.onAllNodesWithText("Destination chapter").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText("Bookmark").performClick()
+                compose.waitUntil(20000) { runBlocking { dao.bookmarks(book.id).first().isNotEmpty() } }
+                compose.onNodeWithText("← Library").performClick()
+                compose.waitUntil(20000) { runBlocking { dao.getBook(book.id)?.position == 31 } }
+                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Navigation"))
+                compose.onNodeWithText("Navigation").performClick(); compose.onNodeWithText("Read").performClick()
+                compose.waitUntil(20000) { compose.onAllNodesWithText("Destination chapter").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText("Marks").performClick(); compose.onNodeWithText("Remove").assertExists()
+            }
+        } finally {
+            db.openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(book.id))
+            File(app.filesDir, "originals/${book.relativePath}").delete(); source.delete()
+        }
+    }
+
 }

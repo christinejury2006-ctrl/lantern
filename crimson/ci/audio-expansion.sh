@@ -38,6 +38,9 @@ queue_test removeFirstOriginal
 adb shell am force-stop com.crimsonlibrary.app
 queue_test verifyMissing
 echo '::notice::Missing queue book preserves valid entries and position'
+adb shell am instrument -w -r -e class com.crimsonlibrary.app.AudioChapterMalformedTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-chapter-malformed.log 2>&1 || true
+grep -q 'OK (1 test)' /tmp/audio-chapter-malformed.log || { tail -80 /tmp/audio-chapter-malformed.log | tail -c 3500 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Malformed chapters: /'; exit 1; }
+echo '::notice::Absent and malformed chapter metadata safely falls back'
 for ext in mp3 m4b; do
   adb shell "run-as com.crimsonlibrary.app sh -c 'cat > cache/chaptered.$ext'" < "/tmp/crimson-audio/chaptered.$ext" || { echo "::error::Could not seed chaptered $ext"; exit 1; }
   adb shell am instrument -w -r -e chapterFixture "chaptered.$ext" -e class com.crimsonlibrary.app.AudioChapterJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-chapters.log 2>&1 || true

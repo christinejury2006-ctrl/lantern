@@ -81,6 +81,8 @@ class AudioClient(private val context: Context) {
         chapterTitles = extras?.getStringArray("crimsonChapterTitles")?.toList().orEmpty()
         chapterIndex = chapterStarts.indexOfLast { it <= position }.coerceAtLeast(0)
         sleepMode = sleepPrefs.getString("mode", null)
+        val sessionPrefs = context.getSharedPreferences("audio-session", Context.MODE_PRIVATE)
+        sessionPrefs.getString("queueWarning", null)?.let { error = it; sessionPrefs.edit().remove("queueWarning").apply() }
     }
     fun open(book: ShelfItem) {
         val request = ++openGeneration

@@ -20,7 +20,7 @@ class CloudPayloadCacheTest {
         val payload = "verified book payload".toByteArray()
         val expected = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
         val provider = FakeProvider(payload)
-        val cache = CloudPayloadCache(temp.root, provider, ::hash)
+        val cache = CloudPayloadCache(temp.root, provider) { file -> hash(file) }
         val original = File(temp.root, "originals/book.epub")
         val resolved = cache.resolve("book-1", "remote-1", expected, original)
         assertTrue(resolved.isFile)

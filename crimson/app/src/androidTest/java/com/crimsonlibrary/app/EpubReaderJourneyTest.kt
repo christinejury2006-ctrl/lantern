@@ -68,7 +68,7 @@ class EpubReaderJourneyTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Reader Journey"))
-                compose.onNodeWithText("Reader Journey").performClick()
+                compose.onNodeWithTag("book-card-${book.id}").performClick()
                 compose.onNodeWithText("Read").performClick()
                 assertTrue("First chapter did not render", device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("First Chapter")), 30000))
                 assertTrue("Embedded illustration did not decode in the reader", ReadiumTestProbe.waitForScript(instrumentation, "(() => { const i=document.querySelector('img[alt=Illustration]'); return !!i && i.complete && i.naturalWidth === 100 && i.naturalHeight === 140; })()"))

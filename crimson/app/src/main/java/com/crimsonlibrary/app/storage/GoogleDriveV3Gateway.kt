@@ -115,7 +115,7 @@ class GoogleDriveV3Gateway(
         val discovered = mutableListOf<RemoteObject>()
         var pageToken: String? = null
         do {
-            val query = "'" + folderId.replace("\\\\", "\\\\\\\\").replace("'", "\\\\'") + "' in parents and trashed=false"
+            val query = "'" + folderId + "' in parents and trashed=false"
             val fields = "nextPageToken,files(id,name,mimeType,size,createdTime,appProperties)"
             val url = API + "/files?q=" + encode(query) + "&pageSize=1000&fields=" + encode(fields) +
                 (pageToken?.let { "&pageToken=" + encode(it) } ?: "")
@@ -139,7 +139,7 @@ class GoogleDriveV3Gateway(
                     displayName = item.optString("name"),
                     mimeType = item.optString("mimeType", "application/octet-stream"),
                     sizeBytes = item.optString("size").toLongOrNull() ?: 0L,
-                    sha256 = properties.optString("crimsonSha256").takeIf { it.isNotBlank() },
+                    sha256 = properties?.optString("crimsonSha256")?.takeIf { it.isNotBlank() },
                     verified = false,
                     createdAtEpochMillis = item.optString("createdTime").takeIf { it.isNotBlank() }?.let {
                         runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()

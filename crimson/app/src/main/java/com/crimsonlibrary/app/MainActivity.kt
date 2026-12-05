@@ -496,6 +496,14 @@ class MainActivity : ComponentActivity() {
                                                 val coverRemote = provider.listCovers().firstOrNull { it.objectKey == manifestCoverKey }
                                                     ?: error("The backed-up cover is unavailable.")
                                                 require(coverRemote.sizeBytes in 1L..(8L * 1024L * 1024L)) { "The cloud cover exceeds the 8 MiB cover limit." }
+                                                val coverSnapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
+                                                val coverBudget = StorageBudgetPolicy.evaluate(
+                                                    coverSnapshot.originalsBytes + coverSnapshot.coversBytes + coverSnapshot.cacheBytes,
+                                                    coverRemote.sizeBytes
+                                                )
+                                                require(coverBudget == StorageBudgetPolicy.Decision.ALLOW_WITHIN_BUDGET) {
+                                                    "The cover was left in Google Drive to preserve the phone storage budget."
+                                                }
                                                 require(coverRemote.sha256.equals(manifestCoverHash, ignoreCase = true)) {
                                                     "The cloud cover checksum does not match its manifest."
                                                 }

@@ -936,7 +936,19 @@ class MainActivity : ComponentActivity() {
                             }
                             val shelf = when (shelfView) { "Archive" -> archivedBooks; "Trash" -> trashedBooks; else -> books }
                             if (!recoveryComplete || shelf == null) Text("Checking library and retained imports…", modifier = Modifier.padding(top = 20.dp))
-                            else LibraryShelf(shelf, query, damaged, filesDir, collections, memberships, onSelect = { selected = it }, emptyMessage = when (shelfView) { "Archive" -> "Your Archive is empty."; "Trash" -> "Your Trash is empty."; else -> "Your shelf is empty. Import books from your device to begin." })
+                            else LibraryShelf(shelf, query, damaged, filesDir, collections, memberships, onSelect = { selected = it }, shelfView = shelfView, onBulkAction = { selectedBooks, action ->
+                                scope.launch {
+                                    selectedBooks.forEach { item ->
+                                        when (action) {
+                                            "ARCHIVE" -> dao.archiveBook(item.id)
+                                            "TRASH" -> dao.moveBookToTrash(item.id)
+                                            "RESTORE_ARCHIVE" -> dao.restoreArchivedBook(item.id)
+                                            "RESTORE_TRASH" -> dao.restoreTrashedBook(item.id)
+                                        }
+                                    }
+                                    message = selectedBooks.size.toString() + " book(s) updated."
+                                }
+                            }, emptyMessage = when (shelfView) { "Archive" -> "Your Archive is empty."; "Trash" -> "Your Trash is empty."; else -> "Your shelf is empty. Import books from your device to begin." })
                         }
                         }
                     }

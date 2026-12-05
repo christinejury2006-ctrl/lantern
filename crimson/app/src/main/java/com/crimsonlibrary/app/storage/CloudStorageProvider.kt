@@ -19,6 +19,7 @@ interface CloudStorageProvider {
         displayName: String,
         mimeType: String,
         sha256: String,
+        bookFormat: String? = null,
         onProgress: (bytesSent: Long, totalBytes: Long) -> Unit = { _, _ -> }
     ): RemoteObject
 
@@ -47,7 +48,8 @@ data class RemoteObject(
     val sizeBytes: Long,
     val sha256: String?,
     val verified: Boolean,
-    val createdAtEpochMillis: Long?
+    val createdAtEpochMillis: Long?,
+    val bookFormat: String? = null
 )
 
 enum class RemoteCopyState {

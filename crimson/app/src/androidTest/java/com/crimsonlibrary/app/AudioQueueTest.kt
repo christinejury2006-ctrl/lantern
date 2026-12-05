@@ -89,6 +89,13 @@ class AudioQueueTest {
         try {
             inst.runOnMainSync { client = AudioClient(app) }; waitFor { client!!.controller != null }
             inst.runOnMainSync { client!!.open(book) }; waitFor { client!!.playing }
+            var second: AudioClient? = null
+            try {
+                inst.runOnMainSync { second = AudioClient(app) }
+                waitFor { second!!.controller?.mediaItemCount == 1 && second!!.playing }
+                val services = app.getSystemService(android.app.ActivityManager::class.java).getRunningServices(100)
+                assertEquals(1, services.count { it.service.className == AudioPlaybackService::class.java.name })
+            } finally { inst.runOnMainSync { second?.close() } }
             repeat(2) {
                 external("TRANSIENT"); waitFor { !client!!.playing }
                 external("ABANDON"); waitFor { client!!.playing }
@@ -100,7 +107,8 @@ class AudioQueueTest {
             assertEquals(android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED, manager.requestAudioFocus(listener, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT))
             waitFor { !client!!.playing }
             inst.runOnMainSync { client!!.close(); client = null }; app.stopService(android.content.Intent(app, AudioPlaybackService::class.java))
-            SystemClock.sleep(1000); manager.abandonAudioFocus(listener); SystemClock.sleep(1000)
+            waitFor { app.getSystemService(android.app.ActivityManager::class.java).getRunningServices(100).none { it.service.className == AudioPlaybackService::class.java.name } }
+            manager.abandonAudioFocus(listener); SystemClock.sleep(1000)
             inst.runOnMainSync { client = AudioClient(app) }
             waitFor { client!!.controller?.mediaItemCount == 1 }
             inst.runOnMainSync { assertFalse(client!!.playing); assertFalse(client!!.controller!!.playWhenReady) }

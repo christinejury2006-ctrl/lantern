@@ -38,10 +38,10 @@ class CloudPayloadCache(
                 "The downloaded book did not match the catalogue checksum."
             }
             check(partial.renameTo(target)) { "Could not commit the verified cloud cache file." }
-            return cached
+            return target
         } catch (failure: Exception) {
             partial.delete()
-            cached.delete()
+            target.delete()
             throw failure
         }
     }

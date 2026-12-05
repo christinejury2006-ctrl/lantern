@@ -559,7 +559,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                            }, onBack = { reading = null })
+                            }, onBack = closeReader)
                         else if (current.format == "HTML") HtmlReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), File(filesDir, "originals"), saveError,
                             onPosition = { position ->
                                 val revision = PositionClock.next(current.positionRevision)
@@ -575,7 +575,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                            }, onBack = { reading = null })
+                            }, onBack = closeReader)
                         else if (current.format == "DOCX") DocxReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), saveError,
                             onPosition = { position ->
                                 val revision = PositionClock.next(current.positionRevision)
@@ -591,7 +591,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                            }, onBack = { reading = null })
+                            }, onBack = closeReader)
                         else if (current.format == "TXT") TextReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), saveError,
                             onPosition = { position ->
                                 val revision = PositionClock.next(current.positionRevision)
@@ -607,7 +607,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                            }, onBack = { reading = null })
+                            }, onBack = closeReader)
                         else Reader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), saveError,
                             onPosition = { position ->
                                 val revision = PositionClock.next(current.positionRevision)
@@ -623,7 +623,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                            }, onBack = { reading = null })
+                            }, onBack = closeReader)
                     } else {
                         shelfState.SaveableStateProvider("shelf") {
                         Column(Modifier.fillMaxSize().padding(20.dp)) {

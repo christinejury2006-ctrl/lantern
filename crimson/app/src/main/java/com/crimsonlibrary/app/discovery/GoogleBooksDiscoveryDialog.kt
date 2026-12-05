@@ -17,6 +17,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
 import org.json.JSONArray
@@ -60,6 +62,10 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, onDismiss: () -> Un
     val scope = rememberCoroutineScope()
     var subjectsText by remember { mutableStateOf(prefs.getString(KEY_SUBJECTS, "Fiction, Fantasy, Mystery, Romance, Science") ?: "") }
     var books by remember { mutableStateOf(emptyList<GoogleBook>()) }
+    // Keep a larger candidate pool behind the 12 visible cards so actions can refill instantly.
+    var candidatePool by remember { mutableStateOf(emptyList<GoogleBook>()) }
+    var refreshJob by remember { mutableStateOf<Job?>(null) }
+    var refreshVersion by remember { mutableIntStateOf(0) }
     var savedIds by remember { mutableStateOf(prefs.getStringSet(KEY_SAVED, emptySet()).orEmpty()) }
     var dismissedIds by remember { mutableStateOf(prefs.getStringSet(KEY_DISMISSED, emptySet()).orEmpty()) }
     var wishlist by remember { mutableStateOf(false) }
@@ -73,17 +79,27 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, onDismiss: () -> Un
     }
 
     fun refresh() {
-        scope.launch {
+        val requestVersion = ++refreshVersion
+        refreshJob?.cancel()
+        refreshJob = scope.launch {
             loading = true
             error = null
             try {
+                // Google Books permits up to 40 volumes per query. A wider pool gives
+                // the UI room to replace saved/dismissed cards without repeating them.
                 val fresh = DiscoveryEligibility.filter(
-                    client.searchSubjects(subjects), excludedTitles, savedIds, dismissedIds
+                    client.searchSubjects(subjects, maxResultsPerSubject = 40),
+                    excludedTitles, savedIds, dismissedIds
                 )
+                if (requestVersion != refreshVersion) return@launch
+                candidatePool = fresh
                 books = fresh.take(12)
                 prefs.edit().putString(KEY_CACHE, JSONArray(fresh.map { it.toJson() }).toString()).apply()
                 if (books.size < 12) error = "Only " + books.size + " eligible results are available for these subjects right now."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (failure: Exception) {
+                if (requestVersion != refreshVersion) return@launch
                 val cached = runCatching {
                     val array = JSONArray(prefs.getString(KEY_CACHE, "[]"))
                     (0 until array.length()).mapNotNull { index ->
@@ -91,15 +107,33 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, onDismiss: () -> Un
                     }
                 }.getOrDefault(emptyList()).let { cached ->
                     DiscoveryEligibility.filter(cached, excludedTitles, savedIds, dismissedIds)
-                }.take(12)
-                books = cached
-                error = if (cached.isNotEmpty()) "You're offline or Google Books is unavailable. Showing cached discoveries." else
+                }
+                candidatePool = cached
+                books = cached.take(12)
+                error = if (books.isNotEmpty()) "You're offline or Google Books is unavailable. Showing cached discoveries." else
                     "Couldn't load recommendations. Check your connection and try again."
             } finally {
-                loading = false
-                loaded = true
+                if (requestVersion == refreshVersion) {
+                    loading = false
+                    loaded = true
+                }
             }
         }
+    }
+
+    fun removeFromDiscover(book: GoogleBook, save: Boolean) {
+        if (save) {
+            savedIds = savedIds + book.id
+            persistIds(KEY_SAVED, savedIds)
+            prefs.edit().putString(KEY_SAVED_BOOK_PREFIX + book.id, book.toJson().toString()).apply()
+        } else {
+            dismissedIds = dismissedIds + book.id
+            persistIds(KEY_DISMISSED, dismissedIds)
+        }
+        candidatePool = DiscoveryEligibility.filter(candidatePool, excludedTitles, savedIds, dismissedIds)
+        books = candidatePool.take(12)
+        // Only go back to the network when the already-fetched pool cannot fill the shelf.
+        if (books.size < 12) refresh()
     }
 
     LaunchedEffect(Unit) {
@@ -109,6 +143,7 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, onDismiss: () -> Un
         }.getOrDefault(emptyList()).let { cached ->
             DiscoveryEligibility.filter(cached, excludedTitles, savedIds, dismissedIds)
         }
+        candidatePool = cached
         books = cached.take(12)
         refresh()
     }
@@ -138,7 +173,6 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, onDismiss: () -> Un
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         TextButton(onClick = {
                             prefs.edit().putString(KEY_SUBJECTS, subjectsText).apply()
-                            dismissedIds = emptySet(); persistIds(KEY_DISMISSED, dismissedIds)
                             refresh()
                         }, enabled = !loading && subjects.isNotEmpty()) { Text("Update recommendations") }
                     }
@@ -182,17 +216,8 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, onDismiss: () -> Un
                                                 prefs.edit().remove(KEY_SAVED_BOOK_PREFIX + book.id).apply()
                                             }) { Text("Remove") }
                                         } else {
-                                            TextButton(onClick = {
-                                                savedIds = savedIds + book.id; persistIds(KEY_SAVED, savedIds)
-                                                prefs.edit().putString(KEY_SAVED_BOOK_PREFIX + book.id, book.toJson().toString()).apply()
-                                                books = books.filterNot { it.id == book.id }
-                                                refresh()
-                                            }) { Text("Save") }
-                                            TextButton(onClick = {
-                                                dismissedIds = dismissedIds + book.id; persistIds(KEY_DISMISSED, dismissedIds)
-                                                books = books.filterNot { it.id == book.id }
-                                                refresh()
-                                            }) { Text("Dismiss") }
+                                            TextButton(onClick = { removeFromDiscover(book, save = true) }) { Text("Save") }
+                                            TextButton(onClick = { removeFromDiscover(book, save = false) }) { Text("Not interested") }
                                         }
                                     }
                                 }

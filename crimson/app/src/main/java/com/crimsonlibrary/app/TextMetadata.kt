@@ -34,7 +34,7 @@ object TextMetadata {
             ?: clean(document.selectFirst("h1")?.text())
         val author = meta("author", "dc.creator", "article:author", "og:article:author")
         val description = meta("description", "og:description", "twitter:description", "dc.description")
-            ?: clean(document.body()?.text())?.take(1200)
+            ?: clean(document.body()?.clone()?.apply { select("h1,h2").remove() }?.text())?.take(1200)
         return ExtractedMetadata(title = title, author = author, description = description)
     }
 

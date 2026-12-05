@@ -25,6 +25,16 @@ class CloudPayloadCacheTest {
         assertTrue(complete.exists())
     }
 
+    @Test fun startupCleanupRemovesOnlyInterruptedPartials() {
+        val directory = File(temp.root, "cloud-payloads").apply { mkdirs() }
+        val partial = File(directory, "book.payload.transfer.partial").apply { writeText("incomplete") }
+        val complete = File(directory, "book.payload").apply { writeText("verified") }
+        assertEquals(1, cleanupInterruptedCloudPayloads(temp.root))
+        assertFalse(partial.exists())
+        assertTrue(complete.isFile)
+        assertEquals("verified", complete.readText())
+    }
+
     @Test fun downloadsAndVerifiesCloudOnlyPayload() = runBlocking {
         val payload = "verified book payload".toByteArray()
         val expected = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }

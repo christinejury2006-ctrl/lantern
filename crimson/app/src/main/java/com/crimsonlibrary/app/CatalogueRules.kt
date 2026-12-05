@@ -29,6 +29,10 @@ object CatalogueRules {
         else -> false
     }
 
+    fun validEditionIdentifiers(isbn: String, asin: String): Boolean =
+        (isbn.isBlank() || normaliseIsbn(isbn) != null) &&
+            (asin.isBlank() || normaliseAsin(asin) != null)
+
     /** ASINs are opaque ten-character identifiers, not ISBNs by assumption. */
     fun normaliseAsin(value: String): String? {
         val candidate = value.trim().uppercase()

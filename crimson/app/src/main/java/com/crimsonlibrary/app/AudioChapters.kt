@@ -10,7 +10,7 @@ import java.io.File
 @UnstableApi
 object AudioChapters {
     data class Chapter(val startMs: Long, val title: String)
-    fun read(file: File): List<Chapter> = readId3(file).ifEmpty { readMp4(file) }
+    fun read(file: File): List<Chapter> = readId3(file).ifEmpty { readMp4(file) }.ifEmpty { readFlacComments(file) }
     private fun readId3(file: File): List<Chapter> = runCatching {
         file.inputStream().use { input ->
             val header = ByteArray(10)
@@ -70,6 +70,47 @@ object AudioChapters {
                 return emptyList()
             }
             scan(0,length,0)
+        }
+    }.getOrElse { emptyList() }
+    /** FLAC Vorbis comments using CHAPTERnnn / CHAPTERnnnNAME convention. */
+    private fun readFlacComments(file: File): List<Chapter> = runCatching {
+        java.io.DataInputStream(file.inputStream().buffered()).use { input ->
+            val magic = ByteArray(4); input.readFully(magic)
+            require(magic.contentEquals(byteArrayOf(102, 76, 97, 67)))
+            var total = 0; var last = false; var result = emptyList<Chapter>()
+            while (!last) {
+                val header = input.readUnsignedByte(); last = header and 128 != 0
+                val length = (input.readUnsignedByte() shl 16) or (input.readUnsignedByte() shl 8) or input.readUnsignedByte()
+                total += length; require(total <= 2 * 1024 * 1024)
+                val bytes = ByteArray(length); input.readFully(bytes)
+                if (header and 127 != 4) continue
+                val buffer = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                fun text(): String {
+                    require(buffer.remaining() >= 4); val size = buffer.int
+                    require(size >= 0 && size <= buffer.remaining()); val data = ByteArray(size); buffer.get(data)
+                    return data.toString(Charsets.UTF_8)
+                }
+                text(); require(buffer.remaining() >= 4); val count = buffer.int; require(count in 0..4096)
+                val values = mutableMapOf<String, String>(); val duplicates = mutableSetOf<String>()
+                repeat(count) {
+                    val value = text(); val separator = value.indexOf('=')
+                    if (separator > 0) {
+                        val key = value.substring(0, separator).uppercase(java.util.Locale.ROOT)
+                        if (values.containsKey(key)) duplicates.add(key) else values[key] = value.substring(separator + 1)
+                    }
+                }
+                val pattern = Regex("CHAPTER[0-9]{3,6}")
+                result = values.entries.mapNotNull { (key, value) ->
+                    if (!pattern.matches(key) || key in duplicates || "${key}NAME" in duplicates) return@mapNotNull null
+                    val match = Regex("(\\d{2,3}):(\\d{2}):(\\d{2})\\.(\\d{3})").matchEntire(value) ?: return@mapNotNull null
+                    val (h, m, sec, ms) = match.destructured
+                    val hour = h.toLong(); val minute = m.toLong(); val second = sec.toLong()
+                    if (minute >= 60 || second >= 60) return@mapNotNull null
+                    val title = values["${key}NAME"]?.trim()?.take(200)?.takeIf { it.isNotEmpty() } ?: key
+                    Chapter(((hour * 60 + minute) * 60 + second) * 1000 + ms.toLong(), title)
+                }.sortedBy { it.startMs }.distinctBy { it.startMs }.take(512)
+            }
+            result
         }
     }.getOrElse { emptyList() }
 }

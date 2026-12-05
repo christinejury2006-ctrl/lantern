@@ -21,7 +21,7 @@ class AudioChapterJourneyTest {
     @Test fun readsId3ChaptersNavigatesAndSleepsAtBoundary() {
         val inst = InstrumentationRegistry.getInstrumentation(); val app = inst.targetContext; assertNoInternetNetwork(app)
         val name = InstrumentationRegistry.getArguments().getString("chapterFixture") ?: "chaptered.mp3"
-        require(name in listOf("chaptered.mp3", "chaptered.m4b"))
+        require(name in listOf("chaptered.mp3", "chaptered.m4b", "chaptered.flac"))
         val source = File(app.cacheDir, name); assertTrue(source.isFile)
         val chapters = AudioChapters.read(source)
         assertEquals(listOf("First chapter", "Second chapter"), chapters.map { it.title })

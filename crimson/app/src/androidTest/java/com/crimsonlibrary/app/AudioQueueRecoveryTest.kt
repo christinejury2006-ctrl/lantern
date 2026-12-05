@@ -33,7 +33,8 @@ class AudioQueueRecoveryTest {
             fun s(v: Int) { out.writeByte(v); out.writeByte(v shr 8) }
             val rate = 16000; val size = rate * 20 * 2
             out.writeBytes("RIFF"); i(size+36); out.writeBytes("WAVEfmt "); i(16); s(1); s(1); i(rate); i(rate*2); s(2); s(16); out.writeBytes("data"); i(size)
-            repeat(size/2) { s((kotlin.math.sin(it*2*Math.PI*440/rate)*4000).toInt()) }
+            val frequency = if (name.contains("one")) 440 else 550
+            repeat(size/2) { s((kotlin.math.sin(it*2*Math.PI*frequency/rate)*4000).toInt()) }
         }
         val source = File(app.cacheDir,name)
         ZipOutputStream(source.outputStream()).use { zip -> for (track in listOf("1 Opening.wav", "2 Ending.wav")) { zip.putNextEntry(ZipEntry(track)); zip.write(bytes.toByteArray()); zip.closeEntry() } }

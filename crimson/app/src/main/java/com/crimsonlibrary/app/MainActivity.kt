@@ -439,6 +439,8 @@ class MainActivity : ComponentActivity() {
                                     mimeType = remote.mimeType,
                                     format = book.format,
                                     title = book.title,
+                                    author = book.author,
+                                    description = book.description,
                                     series = book.series,
                                     seriesNumber = book.seriesNumber,
                                     collections = collections,

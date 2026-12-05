@@ -51,6 +51,7 @@ fun HtmlReader(
     var scrollPosition by remember(book.id) { mutableIntStateOf(book.position.coerceAtLeast(0)) }
     var ready by remember(book.id) { mutableStateOf(false) }
     var textZoom by remember(book.id) { mutableIntStateOf(100) }
+    var darkMode by remember(book.id) { mutableStateOf(false) }
     val resourceRoot = remember(book.id) { File(originalsRoot, ".html-resources/${book.id}") }
     var webView by remember(book.id) { mutableStateOf<CheckpointHtmlWebView?>(null) }
 
@@ -101,7 +102,17 @@ fun HtmlReader(
                 Text("HTML · OFFLINE", color = Color(0xFFE1A0AA), style = MaterialTheme.typography.labelSmall)
             }
         }
-        HtmlControls(book, webView) { textZoom = it; webView?.settings?.textZoom = it }
+        HtmlControls(book, webView, onTheme = { dark ->
+            if (dark != darkMode) {
+                darkMode = dark
+                val prepared = document
+                if (prepared != null && webView != null) {
+                    scrollPosition = webView?.scrollY ?: scrollPosition
+                    ready = false
+                    webView?.loadDataWithBaseURL(prepared.baseUrl, HtmlAppearance.decorate(prepared.html, darkMode), "text/html", "UTF-8", null)
+                }
+            }
+        }) { textZoom = it; webView?.settings?.textZoom = it }
         saveError?.let { Text(it, Modifier.padding(horizontal = 14.dp), color = Color(0xFFE1A0AA), style = MaterialTheme.typography.labelSmall) }
         when {
             error != null -> Text(error.orEmpty(), Modifier.padding(20.dp), color = Color(0xFFFFA5A5))
@@ -140,12 +151,12 @@ fun HtmlReader(
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     super.onPageFinished(view, url)
                                     (view as? CheckpointHtmlWebView)?.post {
-                                        (view as? CheckpointHtmlWebView)?.restorePosition(book.position)
+                                        (view as? CheckpointHtmlWebView)?.restorePosition(scrollPosition)
                                         ready = true
                                     }
                                 }
                             }
-                            loadDataWithBaseURL(prepared.baseUrl, prepared.html, "text/html", "UTF-8", null)
+                            loadDataWithBaseURL(prepared.baseUrl, HtmlAppearance.decorate(prepared.html, darkMode), "text/html", "UTF-8", null)
                         }
                     },
                     update = { view -> view.settings.textZoom = textZoom }

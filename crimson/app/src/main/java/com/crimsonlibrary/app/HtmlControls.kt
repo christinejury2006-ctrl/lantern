@@ -14,7 +14,7 @@ import java.util.UUID
 
 /** Shared controls for standalone HTML and retained bundles. Positions are WebView pixel offsets. */
 @Composable
-fun HtmlControls(book: ShelfItem, web: WebView?, onZoom: (Int) -> Unit) {
+fun HtmlControls(book: ShelfItem, web: WebView?, onTheme: (Boolean) -> Unit, onZoom: (Int) -> Unit) {
     val context = LocalContext.current
     val dao = remember { LibraryDatabase.get(context).library() }
     val bookmarks by dao.bookmarks(book.id).collectAsState(initial = emptyList())
@@ -23,7 +23,10 @@ fun HtmlControls(book: ShelfItem, web: WebView?, onZoom: (Int) -> Unit) {
     var status by remember { mutableStateOf<String?>(null) }
     val prefs = remember { context.getSharedPreferences("html-reader", 0) }
     var zoom by remember { mutableIntStateOf(prefs.getInt("zoom", 100).coerceIn(70, 180)) }
+    var theme by remember { mutableStateOf(prefs.getString("theme", "Light") ?: "Light") }
+    val dark = theme == "Dark" || (theme == "System" && androidx.compose.foundation.isSystemInDarkTheme())
     LaunchedEffect(web, zoom) { onZoom(zoom) }
+    LaunchedEffect(web, dark) { onTheme(dark) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
         TextButton(onClick = { zoom = (zoom - 10).coerceAtLeast(70); prefs.edit().putInt("zoom", zoom).apply() }, enabled = zoom > 70) { Text("A−") }
         TextButton(onClick = { zoom = (zoom + 10).coerceAtMost(180); prefs.edit().putInt("zoom", zoom).apply() }, enabled = zoom < 180) { Text("A+") }
@@ -33,6 +36,7 @@ fun HtmlControls(book: ShelfItem, web: WebView?, onZoom: (Int) -> Unit) {
         }) { Text("Bookmark") }
         TextButton(onClick = { show = true }) { Text("Bookmarks") }
     }
+    TextButton(onClick = { theme = when (theme) { "Light" -> "Dark"; "Dark" -> "System"; else -> "Light" }; prefs.edit().putString("theme", theme).apply() }) { Text("Theme: $theme") }
     status?.let { Text(it, Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.labelSmall) }
     if (show) AlertDialog(onDismissRequest = { show = false }, title = { Text("Bookmarks") }, text = {
         Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {

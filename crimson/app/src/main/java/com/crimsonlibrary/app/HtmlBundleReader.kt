@@ -31,7 +31,7 @@ private fun mime(path: String): String = when (path.substringAfterLast('.', "").
     "gif" -> "image/gif"; "webp" -> "image/webp"; "svg" -> "image/svg+xml"; "woff" -> "font/woff"; "woff2" -> "font/woff2"; "ttf" -> "font/ttf"; "otf" -> "font/otf"
     else -> "application/octet-stream"
 }
-private class BundleClient(private val root: File, private val entryUrl: String, private val ready: (WebView) -> Unit) : WebViewClient() {
+private class BundleClient(private val root: File, private val entryUrl: String, private val dark: java.util.concurrent.atomic.AtomicBoolean, private val ready: (WebView) -> Unit) : WebViewClient() {
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         // Only fragment links inside the entry document are navigable; do not leave the bundle or lose its checkpoint.
         val url = request.url
@@ -47,7 +47,11 @@ private class BundleClient(private val root: File, private val entryUrl: String,
             val type = mime(file.name)
             // No scripts, network, frames, forms, objects or embedded navigation; local styles, images and fonts only.
             val headers = mapOf("Content-Security-Policy" to "default-src 'none'; style-src 'self' 'unsafe-inline' file:; img-src 'self' file: data:; font-src 'self' file: data:; script-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'", "X-Content-Type-Options" to "nosniff", "Cache-Control" to "no-store")
-            WebResourceResponse(type, if (type.startsWith("text/")) "UTF-8" else null, 200, "OK", headers, file.inputStream())
+            val stream = if (type == "text/html") {
+                require(file.length() <= 16L * 1024 * 1024)
+                ByteArrayInputStream(HtmlAppearance.decorate(file.readText(Charsets.UTF_8), dark.get()).toByteArray(Charsets.UTF_8))
+            } else file.inputStream()
+            WebResourceResponse(type, if (type.startsWith("text/")) "UTF-8" else null, 200, "OK", headers, stream)
         } catch (_: Exception) { denied() }
     }
     override fun onPageFinished(view: WebView, url: String) { if (url.substringBefore('#') == entryUrl) ready(view) }
@@ -61,6 +65,8 @@ fun HtmlBundleReader(book: ShelfItem, file: File, saveStatus: String?, onPositio
     var error by remember(book.id) { mutableStateOf<String?>(null) }
     var web by remember(book.id) { mutableStateOf<WebView?>(null) }
     var restored by remember(book.id) { mutableStateOf(false) }
+    val darkMode = remember(book.id) { java.util.concurrent.atomic.AtomicBoolean(false) }
+    var restoringTheme by remember(book.id) { mutableStateOf(false) }
     var scrollPosition by remember(book.id) { mutableIntStateOf(book.position.coerceAtLeast(0)) }
     val currentOnPosition by rememberUpdatedState(onPosition)
     LaunchedEffect(scrollPosition, restored) {
@@ -92,7 +98,13 @@ fun HtmlBundleReader(book: ShelfItem, file: File, saveStatus: String?, onPositio
             TextButton(onClick = close) { Text("← Library", color = Color(0xFFE1A0AA)) }
             Text(book.title, Modifier.weight(1f).padding(top = 14.dp), color = Color(0xFFFFE9D7), maxLines = 1)
         }
-        HtmlControls(book, web) { zoom -> web?.settings?.textZoom = zoom }
+        HtmlControls(book, web, onTheme = { dark ->
+            if (darkMode.getAndSet(dark) != dark && web != null) {
+                scrollPosition = web?.scrollY ?: scrollPosition
+                restoringTheme = true
+                web?.reload()
+            }
+        }) { zoom -> web?.settings?.textZoom = zoom }
         saveStatus?.let { Text(it, Modifier.padding(horizontal = 12.dp), color = Color(0xFF753E48), style = MaterialTheme.typography.bodySmall) }
         val data = extracted
         when {
@@ -108,11 +120,16 @@ fun HtmlBundleReader(book: ShelfItem, file: File, saveStatus: String?, onPositio
                     settings.blockNetworkLoads = true
                     settings.domStorageEnabled = false
                     settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                    webViewClient = BundleClient(data.first, url) { view ->
+                    webViewClient = BundleClient(data.first, url, darkMode) { view ->
                         // After layout and resource loading, restore once; ignore initial layout scroll events.
-                        view.postDelayed({ if (!restored) { val saved = book.position.coerceAtLeast(0); view.scrollTo(0, saved); scrollPosition = saved; restored = true } }, 500)
+                        view.postDelayed({
+                            if (!restored || restoringTheme) {
+                                val saved = if (restoringTheme) scrollPosition else book.position.coerceAtLeast(0)
+                                view.scrollTo(0, saved); scrollPosition = saved; restored = true; restoringTheme = false
+                            }
+                        }, 500)
                     }
-                    setOnScrollChangeListener { _, _, y, _, oldY -> if (restored && y != oldY) scrollPosition = y.coerceAtLeast(0) }
+                    setOnScrollChangeListener { _, _, y, _, oldY -> if (restored && !restoringTheme && y != oldY) scrollPosition = y.coerceAtLeast(0) }
                     web = this
                     loadUrl(url)
                 }

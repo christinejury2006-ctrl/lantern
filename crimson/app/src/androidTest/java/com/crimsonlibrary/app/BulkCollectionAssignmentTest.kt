@@ -35,7 +35,7 @@ class BulkCollectionAssignmentTest {
         try {
             assertTrue(dao.createCollection(collectionName))
             val collection = dao.collectionByName(collectionName)!!
-            ids.forEach { dao.addToCollection(CollectionBook(collection.id, it)) }
+            dao.setBooksInCollection(collection.id, ids, true)
             val members = dao.collectionMemberships().first().filter { it.collectionId == collection.id }
             assertEquals(ids.toSet(), members.map { it.bookId }.toSet())
             assertTrue(originals.all { it.isFile && it.length() > 0L })
@@ -43,7 +43,7 @@ class BulkCollectionAssignmentTest {
             assertEquals(ids.toSet(), dao.archivedShelf().first().filter { it.id in ids }.map { it.id }.toSet())
             assertEquals(ids.size, dao.restoreArchivedBooks(ids))
             assertEquals(ids.toSet(), dao.shelf().first().filter { it.id in ids }.map { it.id }.toSet())
-            ids.forEach { dao.removeFromCollection(collection.id, it) }
+            dao.setBooksInCollection(collection.id, ids, false)
             assertFalse(dao.collectionMemberships().first().any { it.collectionId == collection.id })
         } finally {
             dao.collectionByName(collectionName)?.let { dao.deleteCollection(it.id) }

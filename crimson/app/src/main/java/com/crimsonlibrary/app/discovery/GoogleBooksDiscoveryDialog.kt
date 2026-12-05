@@ -181,6 +181,7 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, onDismiss: () -> Un
                                                 savedIds = savedIds + book.id; persistIds(KEY_SAVED, savedIds)
                                                 prefs.edit().putString(KEY_SAVED_BOOK_PREFIX + book.id, book.toJson().toString()).apply()
                                                 books = books.filterNot { it.id == book.id }
+                                                refresh()
                                             }) { Text("Save") }
                                             TextButton(onClick = {
                                                 dismissedIds = dismissedIds + book.id; persistIds(KEY_DISMISSED, dismissedIds)

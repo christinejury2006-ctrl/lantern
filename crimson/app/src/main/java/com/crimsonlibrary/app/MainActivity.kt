@@ -526,7 +526,7 @@ class MainActivity : ComponentActivity() {
                     val current = reading
                     if (current != null) {
                         if (current.format == "EPUB") {
-                            EpubReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), dao, saveError,
+                            EpubReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), dao, saveError,
                                 onPosition = { position, percent, scrollOffset ->
                                     val revision = PositionClock.next(current.positionRevision)
                                     latestRequested = revision
@@ -543,7 +543,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }, onBack = closeReader)
-                        } else if (current.format == "PDF") PdfReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), dao, onBack = { reading = null })
+                        } else if (current.format == "PDF") PdfReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), dao, onBack = closeReader)
                         else if (current.format == "HTML_BUNDLE") HtmlBundleReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), saveError,
                             onPosition = { position ->
                                 val revision = PositionClock.next(current.positionRevision)

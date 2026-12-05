@@ -87,5 +87,9 @@ class LibraryCatalogueTest {
         assertTrue(groups.any { it.map(ShelfItem::id).toSet() == setOf("a", "b") })
         assertTrue(groups.any { it.map(ShelfItem::id).toSet() == setOf("d", "e") })
         assertFalse(groups.any { group -> "c" in group.map(ShelfItem::id) && "d" in group.map(ShelfItem::id) })
+        val identifierGroup = groups.single { group -> group.any { it.id == "a" } }
+        assertEquals("matching ISBN", LibraryCatalogue.duplicateEvidenceLabel(identifierGroup))
+        val fallbackGroup = groups.single { group -> group.any { it.id == "d" } }
+        assertEquals("title and author match; verify edition", LibraryCatalogue.duplicateEvidenceLabel(fallbackGroup))
     }
 }

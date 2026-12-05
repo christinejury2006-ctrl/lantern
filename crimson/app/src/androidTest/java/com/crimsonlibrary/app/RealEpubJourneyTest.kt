@@ -46,7 +46,12 @@ class RealEpubJourneyTest {
                 val toc = device.wait(Until.findObject(By.textContains("FAIRY STORIES")), 15000)
                 assertNotNull("Nested book TOC entry missing", toc); toc.click()
                 assertTrue("Long publication chapter or bibliography did not render", ReadiumTestProbe.waitForScript(instrumentation, "(() => !!document.querySelector('#pgepubid00492') && document.body.textContent.includes('BIBLIOGRAPHY') && document.querySelectorAll('li').length > 10)()"))
-                assertTrue("Offline reader did not commit real book location", device.wait(Until.hasObject(By.textContains("Position saved")), 30000))
+                val saved = device.wait(Until.hasObject(By.textContains("Position saved")), 30000)
+                if (!saved) {
+                    val row = runBlocking { dao.getBook(book.id) }
+                    val status = device.findObjects(By.clazz("android.widget.TextView")).map { it.text }.joinToString(" | ")
+                    fail("Offline reader did not commit real book location; status=$status; stored=${row?.epubLocator}; revision=${row?.positionRevision}")
+                }
             }
         } finally {
             db.openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(book.id))

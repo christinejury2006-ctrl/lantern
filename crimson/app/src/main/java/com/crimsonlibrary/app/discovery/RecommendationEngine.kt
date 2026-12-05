@@ -29,7 +29,9 @@ object RecommendationEngine {
         dismissedIds: Set<String>,
         avoidIds: Set<String> = emptySet()
     ): List<GoogleBook> {
-        val ownedTitles = excludedTitles.map(::normalise).filter(String::isNotEmpty).toSet()
+        // Full title/author/ISBN identities are more precise. Keep title-only exclusion as a
+        // startup fallback until Room has emitted its catalogue rows.
+        val ownedTitles = if (library.isEmpty()) excludedTitles.map(::normalise).filter(String::isNotEmpty).toSet() else emptySet()
         val unique = mutableListOf<GoogleBook>()
         candidates.forEach { candidate ->
             if (candidate.id.isBlank() || candidate.title.isBlank()) return@forEach

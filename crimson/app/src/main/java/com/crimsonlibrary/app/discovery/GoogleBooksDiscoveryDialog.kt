@@ -253,13 +253,17 @@ fun GoogleBooksDiscoveryDialog(
         }
         personalizedAccessToken?.let { token ->
             scope.launch {
-                runCatching {
+                try {
                     client.rateRecommendation(
                         accessToken = token,
                         volumeId = book.id,
                         rating = if (save) "HAVE_IT" else "NOT_INTERESTED",
                         locale = "en_NG"
                     )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Local wishlist and exclusion state remain authoritative when Google is offline.
                 }
             }
         }

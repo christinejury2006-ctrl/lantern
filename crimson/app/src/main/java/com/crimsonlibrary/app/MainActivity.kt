@@ -1001,7 +1001,7 @@ class MainActivity : ComponentActivity() {
                             pendingImportBytes = 0L
                             pendingImportCloudFirst = false
                             if (cloudFirst) executeCloudImports(uris, true) else executeImports(uris, true)
-                        }) { Text(if (pendingImportCloudFirst) "Upload to Drive" else "Import anyway") } },
+                        }) { Text("Continue") } },
                         dismissButton = { TextButton(onClick = { pendingImportUris = emptyList(); pendingImportBytes = 0L; pendingImportCloudFirst = false }) { Text("Cancel") } }
                     )
                 }

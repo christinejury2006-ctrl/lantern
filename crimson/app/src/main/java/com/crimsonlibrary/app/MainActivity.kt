@@ -173,11 +173,12 @@ class MainActivity : ComponentActivity() {
                                         require(remote.sha256?.isNotBlank() == true) { "This Drive item has no SHA-256 metadata and cannot be safely restored yet." }
                                         val originalsRoot = File(filesDir, "originals").canonicalFile
                                         originalsRoot.mkdirs()
-                                        destination = File(originalsRoot, remote.objectKey).canonicalFile
-                                        require(destination.parentFile == originalsRoot && !destination.exists()) { "A local file already occupies this library path." }
+                                        val target = File(originalsRoot, remote.objectKey).canonicalFile
+                                        destination = target
+                                        require(target.parentFile == originalsRoot && !target.exists()) { "A local file already occupies this library path." }
                                         val provider = GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { authorizedToken })
                                         driveStatus = "Restoring " + remote.displayName + "…"
-                                        val downloaded = provider.download(remote.objectId, destination) { received, total ->
+                                        val downloaded = provider.download(remote.objectId, target) { received, total ->
                                             driveStatus = "Restoring " + remote.displayName + ": " +
                                                 if (total != null && total > 0L) ((received * 100L) / total).toString() + "%" else received.toString() + " bytes"
                                         }

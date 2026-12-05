@@ -109,7 +109,7 @@ class MainActivity : ComponentActivity() {
                                     "AUDIO" -> "audio/*"
                                     else -> "application/octet-stream"
                                 }
-                                val remote = provider.upload(localFile, book.id, book.title, mime, checksum) { sent, total ->
+                                val remote = provider.upload(localFile, book.id, book.title, mime, checksum, book.format) { sent, total ->
                                     driveStatus = "Uploading " + book.title + ": " + ((sent * 100L) / total.coerceAtLeast(1L)) + "%"
                                 }
                                 dao.saveCloudCopy(CloudCopy(
@@ -182,7 +182,7 @@ class MainActivity : ComponentActivity() {
                                             driveStatus = "Restoring " + remote.displayName + ": " +
                                                 if (total != null && total > 0L) ((received * 100L) / total).toString() + "%" else received.toString() + " bytes"
                                         }
-                                        val format = when {
+                                        val format = remote.bookFormat?.uppercase() ?: when {
                                             remote.mimeType == "application/pdf" -> "PDF"
                                             remote.mimeType == "application/epub+zip" -> "EPUB"
                                             remote.mimeType == "text/html" -> "HTML"

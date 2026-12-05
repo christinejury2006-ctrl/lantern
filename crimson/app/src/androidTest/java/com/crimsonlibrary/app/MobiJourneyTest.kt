@@ -16,6 +16,9 @@ import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class MobiJourneyTest {
+    @org.junit.Before fun requireStagedFixtureHarness() {
+        org.junit.Assume.assumeTrue("Runs in its dedicated fixture-seeding workflow", InstrumentationRegistry.getArguments().getString("broadFoundation") != "true")
+    }
     @get:Rule val compose = createEmptyComposeRule()
     @Test fun readsRealLegacyMobiOfflineWithPositionAndBookmarks() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext

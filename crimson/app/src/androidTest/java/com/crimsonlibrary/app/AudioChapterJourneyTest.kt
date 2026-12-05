@@ -17,6 +17,9 @@ import java.io.File
 @androidx.media3.common.util.UnstableApi
 @RunWith(AndroidJUnit4::class)
 class AudioChapterJourneyTest {
+    @org.junit.Before fun requireStagedFixtureHarness() {
+        org.junit.Assume.assumeTrue("Runs in its dedicated fixture-seeding workflow", InstrumentationRegistry.getArguments().getString("broadFoundation") != "true")
+    }
     @get:Rule val compose = createEmptyComposeRule()
     @Test fun readsId3ChaptersNavigatesAndSleepsAtBoundary() {
         val inst = InstrumentationRegistry.getInstrumentation(); val app = inst.targetContext; assertNoInternetNetwork(app)

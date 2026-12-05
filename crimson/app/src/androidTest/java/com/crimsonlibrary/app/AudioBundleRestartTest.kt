@@ -14,6 +14,9 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class AudioBundleRestartTest {
+    @org.junit.Before fun requireStagedFixtureHarness() {
+        org.junit.Assume.assumeTrue("Runs in its dedicated fixture-seeding workflow", InstrumentationRegistry.getArguments().getString("broadFoundation") != "true")
+    }
     @get:Rule val compose = createEmptyComposeRule()
     @Test fun restoresTrackAndPositionAfterForceStop() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext; assertNoInternetNetwork(app)

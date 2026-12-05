@@ -13,6 +13,9 @@ import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class AudioFormatsTest {
+    @org.junit.Before fun requireStagedFixtureHarness() {
+        org.junit.Assume.assumeTrue("Runs in its dedicated fixture-seeding workflow", InstrumentationRegistry.getArguments().getString("broadFoundation") != "true")
+    }
     @Test fun actualLocalPlayback() {
         val inst = InstrumentationRegistry.getInstrumentation(); val app = inst.targetContext
         assertNoInternetNetwork(app)

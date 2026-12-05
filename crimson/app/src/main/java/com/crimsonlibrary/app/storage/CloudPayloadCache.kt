@@ -26,12 +26,12 @@ class CloudPayloadCache(
             return originalFile
         }
         val cached = existingVerified(bookId, expectedSha256)
-        if (cached != null) return target
+        if (cached != null) return cached
         val root = cacheDirectory()
         root.mkdirs()
         val target = cacheFile(bookId)
         target.delete()
-        val partial = File(root, "$safeId.${UUID.randomUUID()}.partial")
+        val partial = File(root, "${target.name}.${UUID.randomUUID()}.partial")
         try {
             provider.download(objectId, partial)
             require(partial.isFile && checksum(partial).equals(expectedSha256, ignoreCase = true)) {

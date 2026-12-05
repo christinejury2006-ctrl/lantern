@@ -12,7 +12,7 @@ class CloudLibraryManifestTest {
         displayName = "Example.epub", mimeType = "application/epub+zip", format = "EPUB",
         title = "Example", author = "A. Writer", description = "A description",
         language = "en", identifiers = mapOf("isbn" to "9780000000000"),
-        coverObjectKey = "covers/book-1.jpg", coverSha256 = "b".repeat(64),
+        coverObjectKey = "cover:book-1", coverSha256 = "b".repeat(64),
         series = "The Examples", seriesNumber = 2,
         collections = listOf(ManifestCollection("c1", "Favorites")),
         bookmarks = listOf(ManifestBookmark("m1", 12, "A note", 100L, "epubcfi(/6/4)")),

@@ -30,6 +30,22 @@ class CloudPayloadCacheTest {
         assertFalse(resolved.exists())
     }
 
+    @Test fun cloudResolverNeverReturnsOrDeletesCanonicalOriginal() = runBlocking {
+        val payload = "valid local original".toByteArray()
+        val expected = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
+        val original = File(temp.root, "originals/book.epub").apply {
+            parentFile?.mkdirs()
+            writeBytes(payload)
+        }
+        val provider = FakeProvider(payload)
+        val cache = CloudPayloadCache(temp.root, provider) { file -> hash(file) }
+        val resolved = cache.resolve("book-safe", "remote-safe", expected, original)
+        assertNotEquals(original.canonicalPath, resolved.canonicalPath)
+        assertEquals(expected, hash(resolved))
+        assertTrue(original.isFile)
+        assertEquals(expected, hash(original))
+    }
+
     @Test fun verifiedCloudCacheIsReusedWithoutAnotherDownload() = runBlocking {
         val payload = "cached book".toByteArray()
         val expected = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }

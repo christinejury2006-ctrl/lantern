@@ -240,7 +240,26 @@ class MainActivity : ComponentActivity() {
                                             driveStatus = "Restoring " + remote.displayName + ": " +
                                                 if (total != null && total > 0L) ((received * 100L) / total).toString() + "%" else received.toString() + " bytes"
                                         }
-                                        val format = remote.bookFormat?.uppercase() ?: when {
+                                        var restoredManifest: CloudLibraryManifest? = null
+                                        val manifestObject = provider.listManifests().firstOrNull {
+                                            it.objectKey == "manifest:" + remote.objectKey
+                                        }
+                                        if (manifestObject != null) {
+                                            val manifestFile = File(cacheDir, "restore-manifest-" + remote.objectKey + ".json")
+                                            try {
+                                                val manifestDownload = provider.download(manifestObject.objectId, manifestFile)
+                                                require(manifestDownload.verified) { "The cloud manifest could not be verified." }
+                                                val parsed = CloudLibraryManifest.fromJson(manifestFile.readText(Charsets.UTF_8))
+                                                require(parsed.originalObjectKey == remote.objectKey) { "The manifest belongs to a different book." }
+                                                require(parsed.originalSha256.equals(downloaded.sha256, ignoreCase = true)) {
+                                                    "The manifest checksum does not match the restored book."
+                                                }
+                                                restoredManifest = parsed
+                                            } finally {
+                                                manifestFile.delete()
+                                            }
+                                        }
+                                        val format = restoredManifest?.format?.uppercase() ?: remote.bookFormat?.uppercase() ?: when {
                                             remote.mimeType == "application/pdf" -> "PDF"
                                             remote.mimeType == "application/epub+zip" -> "EPUB"
                                             remote.mimeType == "text/html" -> "HTML"
@@ -254,19 +273,44 @@ class MainActivity : ComponentActivity() {
                                             remote.displayName.endsWith(".azw3", true) -> "AZW3"
                                             else -> error("Crimson cannot identify this book format safely.")
                                         }
-                                        val title = remote.displayName.substringBeforeLast('.', remote.displayName).ifBlank { remote.displayName }
+                                        val title = restoredManifest?.title
+                                            ?: remote.displayName.substringBeforeLast('.', remote.displayName).ifBlank { remote.displayName }
+                                        val restoredFile = BookFile(
+                                            UUID.randomUUID().toString(), remote.objectKey, format,
+                                            remote.objectKey, downloaded.sizeBytes, downloaded.sha256!!
+                                        )
+                                        val restoredBook = Book(
+                                            id = remote.objectKey,
+                                            title = title,
+                                            author = restoredManifest?.author ?: "Unknown author",
+                                            description = restoredManifest?.description.orEmpty(),
+                                            status = restoredManifest?.readingProgress?.status ?: "UNREAD",
+                                            position = restoredManifest?.readingProgress?.position ?: 0,
+                                            lastOpened = restoredManifest?.readingProgress?.lastOpenedEpochMillis ?: 0L,
+                                            positionRevision = restoredManifest?.readingProgress?.revision ?: 0L,
+                                            progressPercent = restoredManifest?.readingProgress?.progressPercent ?: 0,
+                                            epubScrollOffset = restoredManifest?.readingProgress?.epubScrollOffset ?: 0,
+                                            epubLocator = restoredManifest?.readingProgress?.epubLocator,
+                                            series = restoredManifest?.series.orEmpty(),
+                                            seriesNumber = restoredManifest?.seriesNumber
+                                        )
                                         dao.addRestoredBook(
-                                            Book(id = remote.objectKey, title = title, author = "Unknown author"),
-                                            BookFile(UUID.randomUUID().toString(), remote.objectKey, format, remote.objectKey, downloaded.sizeBytes, downloaded.sha256!!),
+                                            restoredBook,
+                                            restoredFile,
                                             CloudCopy(
                                                 bookId = remote.objectKey, providerId = downloaded.providerId,
                                                 objectId = downloaded.objectId, objectKey = downloaded.objectKey,
                                                 displayName = downloaded.displayName, mimeType = downloaded.mimeType,
                                                 sizeBytes = downloaded.sizeBytes, sha256 = downloaded.sha256,
                                                 verified = true, updatedAt = downloaded.createdAtEpochMillis ?: System.currentTimeMillis()
-                                            )
+                                            ),
+                                            restoredManifest
                                         )
-                                        driveStatus = "Restored and verified: " + remote.displayName
+                                        driveStatus = if (restoredManifest == null) {
+                                            "Restored and verified: " + remote.displayName + ". No catalogue manifest was found, so only basic file metadata was restored."
+                                        } else {
+                                            "Restored book, metadata, bookmarks and library state: " + remote.displayName
+                                        }
                                     }
                                 }
                             } catch (failure: Exception) {

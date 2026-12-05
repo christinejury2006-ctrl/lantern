@@ -29,6 +29,22 @@ class DiscoveryEligibilityTest {
         assertEquals(listOf("same", "next"), eligible.map { it.id })
     }
 
+
+    @Test fun replenishesTwelveVisibleSlotsFromTheRemainingCandidatePool() {
+        val candidates = (1..15).map { book("volume-$it", "Discovery $it") }
+        val initial = DiscoveryEligibility.filter(candidates, emptyList(), emptySet(), emptySet()).take(12)
+        assertEquals(12, initial.size)
+
+        val saved = setOf("volume-2", "volume-5")
+        val dismissed = setOf("volume-1")
+        val replenished = DiscoveryEligibility.filter(candidates, emptyList(), saved, dismissed).take(12)
+
+        assertEquals(12, replenished.size)
+        assertFalse(replenished.any { it.id in saved || it.id in dismissed })
+        assertTrue(replenished.any { it.id == "volume-13" })
+        assertEquals(12, replenished.map { it.id }.distinct().size)
+    }
+
     @Test fun ownedTitleExclusionIgnoresPunctuationDifferences() {
         val eligible = DiscoveryEligibility.filter(
             listOf(book("owned", "The Glass-Garden!"), book("fresh", "A Different Book")),

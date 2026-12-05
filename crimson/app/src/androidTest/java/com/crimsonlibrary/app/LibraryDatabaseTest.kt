@@ -220,7 +220,7 @@ class LibraryDatabaseTest {
             val collection = dao.collections().first().single()
             dao.addToCollection(CollectionBook(collection.id, "a"))
             dao.addToCollection(CollectionBook(collection.id, "a"))
-            assertEquals(1, dao.updateCatalogueMetadata("a", "A", "Author", "Description", "Moon Cycle", 2))
+            assertEquals(1, dao.updateCatalogueMetadata("a", "A", "Author", "Description", "Moon Cycle", 2, null, null, null, null, null))
             assertEquals(1, dao.collectionMemberships().first().size)
         } finally { first.close() }
         val reopened = Room.databaseBuilder(app, LibraryDatabase::class.java, name).build()

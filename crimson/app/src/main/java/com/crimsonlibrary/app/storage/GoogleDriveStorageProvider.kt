@@ -71,6 +71,13 @@ class GoogleDriveStorageProvider(
         }
     }
 
+    override suspend fun verifyRemote(objectId: String, expectedSha256: String): RemoteObject {
+        require(expectedSha256.matches(Regex("(?i)^[a-f0-9]{64}$")))
+        val verified = gateway.verifyRemote(objectId, expectedSha256)
+        check(verified.sha256.equals(expectedSha256, ignoreCase = true)) { "The remote Drive payload failed its catalogue checksum." }
+        return verified.copy(providerId = PROVIDER_ID, verified = true)
+    }
+
     override suspend fun inspect(objectId: String): RemoteObject? =
         gateway.inspect(objectId)?.copy(providerId = PROVIDER_ID)
 

@@ -20,6 +20,9 @@ import androidx.room.Transaction
 import kotlinx.coroutines.CancellationException
 import com.crimsonlibrary.app.storage.StorageBudgetPolicy
 import com.crimsonlibrary.app.storage.CloudLibraryManifest
+import com.crimsonlibrary.app.storage.CloudStorageProvider
+import com.crimsonlibrary.app.storage.GoogleDriveStorageProvider
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -130,6 +133,11 @@ abstract class LibraryDao {
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertBook(book: Book)
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertFile(file: BookFile)
     @Transaction open suspend fun add(book: Book, file: BookFile) { insertBook(book); insertFile(file) }
+    @Transaction open suspend fun addCloudImportedBook(book: Book, file: BookFile, copy: CloudCopy) {
+        insertBook(book)
+        insertFile(file)
+        saveCloudCopy(copy)
+    }
     @Transaction open suspend fun addRestoredBook(
         book: Book, file: BookFile, copy: CloudCopy, manifest: CloudLibraryManifest? = null
     ) {
@@ -407,9 +415,175 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
         } // Incomplete stages are retained for review, never silently discarded.
     } }
 
+    /**
+     * Imports a document to the remote library first. The only device copy is a
+     * bounded temporary staging file; no permanent original is published locally.
+     * The catalogue row is committed only after both the original and manifest
+     * have independently passed remote SHA-256 verification.
+     */
+    suspend fun importCloudFirst(
+        uri: Uri,
+        provider: CloudStorageProvider,
+        allowOverBudget: Boolean = false,
+        onProgress: suspend (String) -> Unit = {}
+    ): String = withContext(Dispatchers.IO) { ImportLock.mutex.withLock {
+        val metadata = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                if (!cursor.moveToFirst()) null else {
+                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    val name = if (nameIndex >= 0 && !cursor.isNull(nameIndex)) cursor.getString(nameIndex) else null
+                    val size = if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex).takeIf { it >= 0 } else null
+                    name to size
+                }
+            }
+        }.getOrNull()
+        val name = metadata?.first?.takeIf { it.isNotBlank() } ?: "Untitled"
+        val expectedSize = metadata?.second
+        val baselineBytes = currentDevicePayloadBytes()
+        val estimate = expectedSize ?: 512L * 1024L * 1024L
+        when (StorageBudgetPolicy.evaluate(baselineBytes, estimate)) {
+            StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD ->
+                return@withLock "Import blocked: temporary cloud-first staging would reach the 1 GiB device protection limit."
+            StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION -> if (!allowOverBudget) {
+                return@withLock "Storage confirmation required: this cloud-first import exceeds the 200 MiB default staging budget."
+            }
+            StorageBudgetPolicy.Decision.ALLOW_WITHIN_BUDGET -> Unit
+        }
+        val hardRemaining = (StorageBudgetPolicy.PROTECTION_THRESHOLD_BYTES - baselineBytes - 1L).coerceAtLeast(0L)
+        val maxCopyBytes = minOf(512L * 1024L * 1024L, hardRemaining)
+        if (maxCopyBytes <= 0L) return@withLock "Import blocked: the device is already at Crimson's 1 GiB protection threshold."
+        val id = UUID.randomUUID().toString()
+        val stagingRoot = File(context.cacheDir, "cloud-imports").apply { mkdirs() }
+        val stage = File(stagingRoot, ".$id.partial")
+        var uploadedOriginalId: String? = null
+        var uploadedManifestId: String? = null
+        try {
+            onProgress("Staging selected source")
+            val input = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected file")
+            val copied = input.use { source -> stage.outputStream().use { output ->
+                val result = ImportBytes.copy(source, output, maxCopyBytes)
+                output.fd.sync()
+                result
+            } }
+            val size = copied.size
+            val hash = copied.sha256
+            when (StorageBudgetPolicy.evaluate(baselineBytes, size)) {
+                StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD ->
+                    return@withLock "Import blocked: actual staging bytes would reach the 1 GiB device protection limit."
+                StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION -> if (!allowOverBudget) {
+                    return@withLock "Storage confirmation required: actual size $size bytes."
+                }
+                StorageBudgetPolicy.Decision.ALLOW_WITHIN_BUDGET -> Unit
+            }
+            val secondSize = runCatching { sourceSize(uri) }.getOrNull()
+            val secondSource = context.contentResolver.openInputStream(uri) ?: error("Cannot reread source for verification")
+            SourceVerification.verify(expectedSize, secondSize, copied, secondSource, 512L * 1024L * 1024L)
+            require(sourceSize(uri) == expectedSize) { "The selected source changed during cloud-first import." }
+            val format = FileInspector.detect(stage, name)
+            require(format != "AUDIO") {
+                "Cloud-first audiobook import is deferred until grouped tracks and listening state can be backed up together."
+            }
+            require(format in setOf("EPUB", "PDF", "HTML", "HTML_BUNDLE", "MOBI", "AZW3", "DOCX", "TXT")) {
+                "This file format is not supported for cloud-first import."
+            }
+            if (dao.countHash(hash) > 0) return@withLock "Already in your library: $name."
+            onProgress("Reading book metadata")
+            val extracted = BookMetadata.extract(stage, format, context.filesDir, id)
+            val title = extracted.title ?: name.substringBeforeLast('.', name).ifBlank { "Untitled" }
+            val mime = when (format) {
+                "PDF" -> "application/pdf"
+                "EPUB" -> "application/epub+zip"
+                "HTML" -> "text/html"
+                "HTML_BUNDLE" -> "application/zip"
+                "MOBI" -> "application/x-mobipocket-ebook"
+                "AZW3" -> "application/vnd.amazon.ebook"
+                "DOCX" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                "TXT" -> "text/plain"
+                else -> "application/octet-stream"
+            }
+            onProgress("Uploading original to Google Drive")
+            val uploaded = provider.upload(stage, id, name, mime, hash, format) { sent, total ->
+                onProgress("Uploading ${(sent * 100L / total.coerceAtLeast(1L)).coerceIn(0L, 100L)}%")
+            }
+            uploadedOriginalId = uploaded.objectId
+            val verifiedOriginal = provider.verifyRemote(uploaded.objectId, hash)
+            require(verifiedOriginal.objectType == "original" && verifiedOriginal.objectKey == id &&
+                verifiedOriginal.sizeBytes == size && verifiedOriginal.sha256.equals(hash, true)) {
+                "The remote original failed its final identity and integrity check."
+            }
+            var coverObjectKey: String? = null
+            var coverSha256: String? = null
+            val coverFile = extracted.coverPath?.let(::File)?.takeIf { it.isFile }
+            if (coverFile != null && provider is GoogleDriveStorageProvider) {
+                runCatching {
+                    val coverHash = sha256File(coverFile)
+                    val remoteCover = provider.uploadCover(coverFile, id, coverHash)
+                    coverObjectKey = remoteCover.objectKey
+                    coverSha256 = coverHash
+                }
+            }
+            onProgress("Uploading catalogue manifest")
+            val manifest = CloudLibraryManifest(
+                bookId = id, originalObjectKey = id, originalSha256 = hash,
+                originalSizeBytes = size, displayName = name, mimeType = mime, format = format,
+                title = title, author = extracted.author ?: "Unknown author",
+                description = extracted.description.orEmpty(), coverObjectKey = coverObjectKey,
+                coverSha256 = coverSha256, updatedAtEpochMillis = System.currentTimeMillis()
+            )
+            val manifestFile = File(stagingRoot, "$id.crimson.json")
+            try {
+                manifestFile.writeText(manifest.toJson(), Charsets.UTF_8)
+                require(manifestFile.length() in 1L..(2L * 1024L * 1024L)) { "The catalogue manifest exceeds its size limit." }
+                val manifestHash = sha256File(manifestFile)
+                val remoteManifest = provider.uploadManifest(manifestFile, id, manifestHash)
+                uploadedManifestId = remoteManifest.objectId
+                val verifiedManifest = provider.verifyRemote(remoteManifest.objectId, manifestHash)
+                require(verifiedManifest.objectType == "manifest" && verifiedManifest.objectKey == "manifest:$id" &&
+                    verifiedManifest.sizeBytes == manifestFile.length() && verifiedManifest.sha256.equals(manifestHash, true)) {
+                    "The remote catalogue manifest failed its final identity and integrity check."
+                }
+            } finally { manifestFile.delete() }
+            onProgress("Adding cloud-only book to your library")
+            val file = BookFile(UUID.randomUUID().toString(), id, format, ".cloud-only-$id", size, hash)
+            val copy = CloudCopy(
+                bookId = id, providerId = verifiedOriginal.providerId, objectId = verifiedOriginal.objectId,
+                objectKey = verifiedOriginal.objectKey, displayName = name, mimeType = mime,
+                sizeBytes = verifiedOriginal.sizeBytes, sha256 = hash, verified = true
+            )
+            dao.addCloudImportedBook(
+                Book(id = id, title = title, author = extracted.author ?: "Unknown author",
+                    description = extracted.description.orEmpty(), coverPath = extracted.coverPath),
+                file, copy
+            )
+            "Imported to Google Drive (cloud-only): $name"
+        } catch (failure: Exception) {
+            if (failure is CancellationException) throw failure
+            uploadedManifestId?.let { runCatching { provider.delete(it) } }
+            uploadedOriginalId?.let { runCatching { provider.delete(it) } }
+            "Cloud-first import failed for $name: ${failure.message ?: "unknown error"}. No cloud-only catalogue entry was created."
+        } finally {
+            stage.delete()
+        }
+    } }
+
+    private fun sha256File(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
     /** Full byte verification; reports damage without deleting any originals. */
     suspend fun auditFiles(): Set<String> = withContext(Dispatchers.IO) { ImportLock.mutex.withLock {
         dao.allFiles().filter { record ->
+            if (record.relativePath.startsWith(".cloud-only-")) return@filter false
             runCatching {
                 val expected = PendingImport(record.bookId, "", record.format, record.bytes, record.sha256)
                 val file = File(root, record.relativePath)

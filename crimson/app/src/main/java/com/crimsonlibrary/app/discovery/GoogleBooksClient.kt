@@ -101,7 +101,6 @@ class GoogleBooksClient(
         require(accessToken.isNotBlank()) { "Connect Google Books to load personalized recommendations." }
         requestVolumes(
             query = "",
-            maxResults = 40,
             language = "en",
             endpoint = "volumes/recommended",
             bearerToken = accessToken,
@@ -175,7 +174,7 @@ class GoogleBooksClient(
         locale: String = "en_US"
     ): List<GoogleBook> {
         val parameters = if (endpoint == "volumes/recommended") {
-            "locale=" + encode(locale) + "&maxResults=" + maxResults
+            "locale=" + encode(locale)
         } else {
             query + "&maxResults=" + maxResults +
                 "&startIndex=" + startIndex.coerceAtLeast(0) +

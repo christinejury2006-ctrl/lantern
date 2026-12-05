@@ -30,7 +30,7 @@ class LibraryBulkActionsJourneyTest {
             val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
             runBlocking {
                 dao.add(
-                    Book(id, "Bulk Shelf Book $index", "Bulk Test Author"),
+                    Book(id, "Bulk Shelf Book ${index + 1}", "Bulk Test Author"),
                     BookFile(UUID.randomUUID().toString(), id, "TXT", original.name, bytes.size.toLong(), hash)
                 )
             }

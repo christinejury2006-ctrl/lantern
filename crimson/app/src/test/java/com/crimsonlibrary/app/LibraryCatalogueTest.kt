@@ -17,14 +17,16 @@ class LibraryCatalogueTest {
         series: String = "",
         seriesNumber: Int? = null,
         isbn: String? = null,
-        asin: String? = null
+        asin: String? = null,
+        publisher: String? = null,
+        language: String? = null
     ) = ShelfItem(
         id = id, title = title, author = author, description = description,
         coverPath = null, status = status, position = 0, lastOpened = lastOpened,
         positionRevision = 0, importedAt = importedAt, progressPercent = progress,
         epubScrollOffset = 0, epubLocator = null, series = series, seriesNumber = seriesNumber,
         format = format, relativePath = "$id.$format", bytes = 100, sha256 = id,
-        isbn = isbn, asin = asin
+        isbn = isbn, asin = asin, publisher = publisher, language = language
     )
 
     @Test fun multiTermSearchIncludesDescriptionAndFormatButRequiresEveryTerm() {
@@ -91,5 +93,15 @@ class LibraryCatalogueTest {
         assertEquals("matching ISBN", LibraryCatalogue.duplicateEvidenceLabel(identifierGroup))
         val fallbackGroup = groups.single { group -> group.any { it.id == "d" } }
         assertEquals("title and author match; verify edition", LibraryCatalogue.duplicateEvidenceLabel(fallbackGroup))
+    }
+
+    @Test fun metadataFieldsAreSearchableAndPublisherLanguageSortsAreDeterministic() {
+        val alpha = book("a", "Garden", "Writer", publisher = "Zeta Press", language = "en", isbn = "9780306406157")
+        val beta = book("b", "Ocean", "Writer", publisher = "Alpha House", language = "fr", asin = "B012345678")
+        val books = listOf(alpha, beta)
+        assertEquals(listOf("a"), LibraryCatalogue.filterAndSort(books, "9780306406157").map { it.id })
+        assertEquals(listOf("b"), LibraryCatalogue.filterAndSort(books, "alpha").map { it.id })
+        assertEquals(listOf("b", "a"), LibraryCatalogue.filterAndSort(books, sorting = "Publisher").map { it.id })
+        assertEquals(listOf("a", "b"), LibraryCatalogue.filterAndSort(books, sorting = "Language").map { it.id })
     }
 }

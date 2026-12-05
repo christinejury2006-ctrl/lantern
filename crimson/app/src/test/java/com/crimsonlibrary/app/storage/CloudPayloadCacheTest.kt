@@ -49,6 +49,7 @@ class CloudPayloadCacheTest {
             destination.writeBytes(bytes)
             return RemoteObject("fake", objectId, "key", "book", "application/octet-stream", bytes.size.toLong(), null, false, null)
         }
+        override suspend fun verifyRemote(objectId: String, expectedSha256: String): RemoteObject = error("unused")
         override suspend fun inspect(objectId: String): RemoteObject? = null
         override suspend fun listObjects(): List<RemoteObject> = emptyList()
         override suspend fun uploadManifest(localFile: File, bookId: String, sha256: String): RemoteObject = error("unused")

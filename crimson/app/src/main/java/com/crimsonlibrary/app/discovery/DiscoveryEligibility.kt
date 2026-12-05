@@ -19,5 +19,6 @@ object DiscoveryEligibility {
     }
 
     private fun normalise(value: String): String = value.trim().lowercase(Locale.ROOT)
-        .replace(Regex("\\s+"), " ")
+        .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+        .replace(Regex("\\s+"), " ").trim()
 }

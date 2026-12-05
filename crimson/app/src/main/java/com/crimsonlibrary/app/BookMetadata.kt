@@ -84,6 +84,13 @@ object BookMetadata {
             }
             ExtractedMetadata(coverPath = runCatching { saveCover(root, id, bitmap) }.getOrNull())
         }
+        "HTML" -> {
+            if (file.length() !in 1..HtmlDocument.MAX_DOCUMENT_BYTES) ExtractedMetadata() else {
+                val doc = Jsoup.parse(file, "UTF-8")
+                fun meta(name: String) = doc.selectFirst("meta[name=$name]")?.attr("content")?.trim()?.take(500)?.takeIf { it.isNotEmpty() }
+                ExtractedMetadata(title = doc.title().trim().take(500).takeIf { it.isNotEmpty() }, author = meta("author"), description = meta("description"))
+            }
+        }
         "HTML_BUNDLE" -> ExtractedMetadata(title = HtmlBundle.inspect(file).title)
         "MOBI" -> MobiDocument.read(file).let { ExtractedMetadata(title = it.title, author = it.author) }
         "DOCX" -> DocxDocument.read(file).let { ExtractedMetadata(title = it.title, author = it.author) }

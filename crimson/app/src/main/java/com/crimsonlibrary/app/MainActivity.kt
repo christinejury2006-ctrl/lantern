@@ -200,6 +200,7 @@ class MainActivity : ComponentActivity() {
                             val manifestFile = File(cacheDir, "offload-manifest-" + UUID.randomUUID() + ".json")
                             try {
                                 manifestFile.writeText(manifest.toJson(), Charsets.UTF_8)
+                                require(manifestFile.length() <= 2L * 1024L * 1024L) { "The catalogue manifest is too large to safely discover on another device." }
                                 val manifestHash = gateway.sha256(manifestFile)
                                 val uploadedManifest = provider.uploadManifest(manifestFile, book.id, manifestHash)
                                 val verifiedManifest = provider.verifyRemote(uploadedManifest.objectId, manifestHash)

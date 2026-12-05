@@ -29,6 +29,7 @@ class GoogleDriveV3Gateway(
         displayName: String,
         mimeType: String,
         expectedSha256: String,
+        bookFormat: String?,
         onProgress: (bytesSent: Long, totalBytes: Long) -> Unit
     ): RemoteObject = withContext(Dispatchers.IO) {
         require(file.isFile && file.length() > 0L)
@@ -56,6 +57,7 @@ class GoogleDriveV3Gateway(
                 put("crimsonObjectKey", objectKey)
                 put("crimsonSha256", actual)
                 put("crimsonFormat", "original")
+                put("crimsonBookFormat", bookFormat.orEmpty())
             })
         }
         if (session == null) {
@@ -143,7 +145,8 @@ class GoogleDriveV3Gateway(
                     verified = false,
                     createdAtEpochMillis = item.optString("createdTime").takeIf { it.isNotBlank() }?.let {
                         runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
-                    }
+                    },
+                    bookFormat = properties?.optString("crimsonBookFormat")?.takeIf { it.isNotBlank() }
                 )
             }
             pageToken = response.optString("nextPageToken").takeIf { it.isNotBlank() }
@@ -310,7 +313,8 @@ class GoogleDriveV3Gateway(
                 verified = false,
                 createdAtEpochMillis = json.optString("createdTime").takeIf { it.isNotBlank() }?.let {
                     runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
-                }
+                },
+                bookFormat = properties?.optString("crimsonBookFormat")?.takeIf { it.isNotBlank() }
             )
         } finally {
             connection.disconnect()

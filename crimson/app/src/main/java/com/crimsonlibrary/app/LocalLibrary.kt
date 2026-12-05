@@ -31,7 +31,7 @@ import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.util.UUID
 
-@Entity(tableName = "books", indices = [Index("libraryState")])
+@Entity(tableName = "books", indices = [Index("libraryState"), Index("isbn"), Index("asin")])
 data class Book(
     @PrimaryKey val id: String, val title: String, val author: String,
     val description: String = "", val coverPath: String? = null,

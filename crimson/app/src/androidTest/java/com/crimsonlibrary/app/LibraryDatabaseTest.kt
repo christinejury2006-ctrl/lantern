@@ -267,6 +267,10 @@ class LibraryDatabaseTest {
         assertEquals(15000L, dao.listeningPosition("wav")!!.positionMs)
         assertEquals("passage", dao.getBook("ebook")!!.epubLocator)
         assertEquals(0, dao.getBook("audio")!!.position)
+        db.openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf("audio"))
+        assertFalse(dao.saveListeningPosition(ListeningPosition("wav", 20000, 45000, 1f, 22, false, 11)))
+        assertNull(dao.listeningPosition("wav"))
+        assertEquals("passage", dao.getBook("ebook")!!.epubLocator)
     }
     @Test fun versionSixMigrationAddsListeningStateWithoutTouchingBooks() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<android.content.Context>()

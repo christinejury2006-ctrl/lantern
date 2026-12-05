@@ -39,7 +39,9 @@ data class Book(
     val importedAt: Long = System.currentTimeMillis(), @androidx.room.ColumnInfo(defaultValue = "0") val progressPercent: Int = 0, @androidx.room.ColumnInfo(defaultValue = "0") val epubScrollOffset: Int = 0, val epubLocator: String? = null,
     @androidx.room.ColumnInfo(defaultValue = "''") val series: String = "", val seriesNumber: Int? = null,
     @androidx.room.ColumnInfo(defaultValue = "'ACTIVE'") val libraryState: String = "ACTIVE",
-    val archivedAt: Long? = null, val trashedAt: Long? = null
+    val archivedAt: Long? = null, val trashedAt: Long? = null,
+    val isbn: String? = null, val asin: String? = null, val publisher: String? = null,
+    val publicationDate: String? = null, val language: String? = null
 )
 
 @Entity(tableName = "book_files", foreignKeys = [ForeignKey(entity = Book::class,
@@ -223,7 +225,7 @@ abstract class LibraryDao {
     abstract suspend fun savePosition(id: String, position: Int, opened: Long, revision: Long): Int
 }
 
-@Database(entities = [Book::class, BookFile::class, Bookmark::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class, CloudCopy::class], version = 9, exportSchema = false)
+@Database(entities = [Book::class, BookFile::class, Bookmark::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class, CloudCopy::class], version = 10, exportSchema = false)
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
     companion object {
@@ -276,13 +278,24 @@ abstract class LibraryDatabase : RoomDatabase() {
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_cloud_copies_providerId_objectId ON cloud_copies(providerId, objectId)")
             }
         }
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE books ADD COLUMN isbn TEXT")
+                db.execSQL("ALTER TABLE books ADD COLUMN asin TEXT")
+                db.execSQL("ALTER TABLE books ADD COLUMN publisher TEXT")
+                db.execSQL("ALTER TABLE books ADD COLUMN publicationDate TEXT")
+                db.execSQL("ALTER TABLE books ADD COLUMN language TEXT")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_books_isbn ON books(isbn)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_books_asin ON books(asin)")
+            }
+        }
         fun get(context: Context): LibraryDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, "crimson-library.db")
                 .addMigrations(object : Migration(1, 2) {
                     override fun migrate(db: SupportSQLiteDatabase) {
                         db.execSQL("ALTER TABLE books ADD COLUMN positionRevision INTEGER NOT NULL DEFAULT 0")
                     }
-                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build().also { INSTANCE = it }
+                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build().also { INSTANCE = it }
         }
     }
 }

@@ -249,10 +249,10 @@ class MainActivity : ComponentActivity() {
                                     break
                                 }
                                 results += result
-                                if (result.startsWith("Import blocked:") || result.startsWith("Cloud-first import failed:")) break
+                                if (result.startsWith("Import blocked:") || result.startsWith("Cloud-first import failed")) break
                             }
                             damaged = importer.auditFiles()
-                            message = (results).joinToString("\\n")
+                            message = results.joinToString("\n")
                             if (showStorage) storageSnapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
                         } catch (failure: Exception) {
                             message = failure.message ?: "Cloud-first import could not be completed."

@@ -277,10 +277,10 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
         }
     }
 
-    /** Counts resident originals plus cached document payloads against the same phone budget. */
-    private fun currentDevicePayloadBytes(): Long = sequenceOf(context.filesDir, context.cacheDir)
+    /** Counts every resident original, cover and cache payload, including interrupted partial files. */
+    private fun currentDevicePayloadBytes(): Long = sequenceOf(root, File(context.filesDir, "covers"), context.cacheDir)
         .flatMap { directory -> directory.walkTopDown().asSequence() }
-        .filter { it.isFile && !it.name.startsWith(".") }
+        .filter { it.isFile }
         .fold(0L) { total, file ->
             if (Long.MAX_VALUE - total < file.length()) Long.MAX_VALUE else total + file.length()
         }
@@ -312,7 +312,9 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
         val name = metadata?.first ?: "Untitled"
         val expectedSize = metadata?.second
         val budgetEstimate = expectedSize ?: 512L * 1024L * 1024L
-        when (StorageBudgetPolicy.evaluate(currentDevicePayloadBytes(), budgetEstimate)) {
+        // Capture the resident baseline before staging so the staged bytes are not double-counted.
+        val residentPayloadBytes = currentDevicePayloadBytes()
+        when (StorageBudgetPolicy.evaluate(residentPayloadBytes, budgetEstimate)) {
             StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD ->
                 return@withLock "Import blocked: this book could take local originals to 1 GiB or more. Back up or offload other books first."
             StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION -> if (!allowOverBudget) {
@@ -335,6 +337,15 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             } }
             val size = copied.size
             val hash = copied.sha256
+            // Content providers can lie or omit DISPLAY_NAME/SIZE. Enforce the hard
+            // protection threshold against the bytes actually copied, not just metadata.
+            when (StorageBudgetPolicy.evaluate(residentPayloadBytes, size)) {
+                StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD ->
+                    error("Import blocked: the actual file size would reach the 1 GiB device protection limit. The staged copy was retained for recovery.")
+                StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION -> if (!allowOverBudget)
+                    error("Storage confirmation required: the actual file exceeds the 200 MiB default local budget.")
+                StorageBudgetPolicy.Decision.ALLOW_WITHIN_BUDGET -> Unit
+            }
             ImportStateLog.write(root, id, ImportState.VERIFYING)
             onProgress("Verifying source")
             val sizeAfter = sourceSize(uri)

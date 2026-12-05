@@ -277,15 +277,19 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
         }
     }
 
-    private fun currentOriginalBytes(): Long = root.walkTopDown()
+    /** Counts resident originals plus cached document payloads against the same phone budget. */
+    private fun currentDevicePayloadBytes(): Long = sequenceOf(root, context.cacheDir)
+        .flatMap { directory -> directory.walkTopDown().asSequence() }
         .filter { it.isFile && !it.name.startsWith(".") }
-        .fold(0L) { total, file -> if (Long.MAX_VALUE - total < file.length()) Long.MAX_VALUE else total + file.length() }
+        .fold(0L) { total, file ->
+            if (Long.MAX_VALUE - total < file.length()) Long.MAX_VALUE else total + file.length()
+        }
 
     suspend fun assessBudget(uri: Uri, alreadySelectedBytes: Long = 0L): ImportBudgetAssessment = withContext(Dispatchers.IO) {
         ImportLock.mutex.withLock {
             val size = sourceSize(uri)
             val estimate = size ?: 512L * 1024L * 1024L
-            val current = currentOriginalBytes()
+            val current = currentDevicePayloadBytes()
             val selected = alreadySelectedBytes.coerceAtLeast(0L)
             val projectedBase = if (Long.MAX_VALUE - current < selected) Long.MAX_VALUE else current + selected
             ImportBudgetAssessment(StorageBudgetPolicy.evaluate(projectedBase, estimate), size)

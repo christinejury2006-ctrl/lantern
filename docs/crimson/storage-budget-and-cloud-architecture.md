@@ -17,7 +17,7 @@ These are product targets, not claims about the current build:
 - **Covers and thumbnails:** use bounded, regenerable caches. Do not retain full-resolution duplicates without need.
 - **Reader caches and temporary files:** bounded, cleaned after safe use, and included in storage accounting.
 
-The 200 MiB budget is the default target for all device-resident book/audio payloads, not a promise that every user's selected offline pins can fit. If the user explicitly pins more content, Crimson must show the projected size and ask before exceeding the normal budget. It must not cross 1 GiB without a clear, explicit user override and a prominent storage warning.
+The 200 MiB budget is the default target for all device-resident book/audio payloads. Crossing it requires explicit confirmation. The 1 GiB threshold is a hard automatic-payload protection limit: imports, restores and cloud-cache downloads are blocked if they would reach it. There is no silent or routine override path.
 
 ## Storage classes
 
@@ -50,7 +50,7 @@ A cloud upload by itself does not free phone space. Space is reclaimed only when
 - **Keep offline** is an explicit pin. Pinned items are never silently evicted.
 - Unpinned transient cache may be evicted using least-recently-used policy when the budget is approached.
 - Before an offline pin exceeds the 200 MiB budget, show current usage, requested size and projected usage; ask the user to choose what to unpin or explicitly accept the larger footprint.
-- At 1 GiB, stop automatic payload downloads and show a blocking storage-management prompt. Only an explicit, informed user override can continue.
+- At 1 GiB, block payload imports, restores and cloud-cache downloads. The user must first free space or use a different storage path; do not offer an override that defeats the hard protection limit.
 - Never evict a file while a reader/player is actively using it. Never evict the only remaining copy of a book.
 - Audio streaming must not silently pre-download an entire audiobook. Buffering is bounded and cleaned after playback.
 
@@ -82,20 +82,29 @@ Do not couple the catalogue or reader to one cloud vendor. Define a provider-neu
 
 ## Implementation status (December 2026)
 
-The first Google Drive transport increment is now present in Crimson's development branch:
+The development branch now contains a substantial Google Drive and storage-management foundation. These are implemented code paths, not yet a production-ready cloud service:
 
-- OAuth uses the `drive.file` scope and keeps the short-lived access token in activity memory.
-- A Drive v3 gateway creates a Crimson Library folder and stores object identity/checksum metadata in Drive `appProperties`.
-- Uploads use 8 MiB resumable chunks. The upload-session URI is retained in app-private preferences so an interrupted transfer can query the server's acknowledged byte range after the app restarts.
-- Upload completion is not accepted on size alone. Crimson streams the remote object back through SHA-256 verification before marking the provider result verified.
-- Repeated uploads look up the stable object key; an existing remote copy is reused only after its bytes are rechecked. A changed copy is replaced only after the new upload verifies.
-- Room schema v9 stores verified cloud-copy metadata against the book record, including provider, remote object ID, object key, size and SHA-256. The book-details screen exposes an individual **Back up to Drive** action and displays the verified remote copy state.
-- Storage Overview separates the size of verified remote copies known to the device from the phone's local footprint.
-- Failed or unverified downloads are removed from their destination rather than left looking complete.
+- OAuth requests the `drive.file` scope. The short-lived access token is held in activity memory and is not written to Room.
+- Drive v3 stores stable Crimson object keys, checksums and object types in `appProperties`. Large uploads use 8 MiB resumable chunks, with the upload-session URI retained in app-private preferences.
+- Uploads and downloads verify byte size and SHA-256. Remote verification streams and hashes the Drive object without making a second local book copy.
+- Room schema v9 records verified cloud copies. A versioned JSON manifest stores the original identity/checksum/size/format, catalogue metadata, series, collections, bookmarks and reading/listening progress. Covers are separate, optional remote objects.
+- Drive discovery paginates remote originals and downloads only bounded manifest files for catalogue reconstruction. It does not download book payloads during discovery.
+- Explicit restore validates the original and manifest identity, format, size and checksum, then commits the local file and catalogue state. A cover is restored only when its own size and checksum pass the checks and it fits the local budget.
+- A verified cloud-only document can be opened by downloading it to a temporary cache and checking its checksum. A previously verified cache can be reused offline. This is temporary full-file caching, not true remote streaming.
+- Explicit **Remove local copy** verifies the local original, re-hashes the remote original, uploads and verifies the latest manifest, re-checks the local file, and only then deletes the local original. The catalogue entry and reading state remain.
+- The 200 MiB default and 1 GiB hard protection are connected to import preflight, actual streamed import bytes, restore and cloud-open decisions. The import stream is capped against the remaining space below 1 GiB, even if a document provider understates its file size. Covers and cache payloads are included in resident-payload accounting.
 
-Still not implemented: automatic cloud-first import from the document picker, persistent transfer queue UI, cloud-library discovery on a new device, restore-to-reader flow, remote-only book opening/streaming integration, device budget enforcement across all import/cache paths, and user-confirmed removal of a verified local copy. No local original is automatically removed. The 200 MiB and 1 GiB policies remain targets/helpers until enforcement is connected throughout the app.
+Still outstanding:
+- Cloud-first document-picker import that streams to Drive before creating a local permanent copy. Current import remains local-first; backup is a separate explicit action.
+- A durable transfer queue with retry/resume UI and explicit pending/failed states.
+- Automatic manifest refresh when metadata, bookmarks or reading state changes, rather than on backup/offload.
+- True range-based cloud streaming for large PDFs/EPUBs and bounded cache eviction/size controls.
+- Explicit offline pin/unpin management and an LRU cache policy.
+- Cloud-only audiobook playback, grouped-track backup/restore and multi-file listening-state migration. Audiobook single-file backup/offload is deliberately blocked to avoid incomplete books.
+- A live authorised Google Drive account test covering upload, discovery, restore, cloud-only open, offload and migration to a second device.
+- Real-device checks for network loss, backgrounding, Android versions and reader/player lifecycle.
 
-Verification note: the gateway and UI changes have been committed, but no successful Android build or live Google Drive upload has yet been recorded for this increment. The Drive transport must be build-verified and exercised with a real authorized account before it is considered production-ready.
+The second provider remains deferred. Do not claim cloud storage is production-verified or that the 200 MiB target is guaranteed across every path until the remaining paths and live-account tests pass.
 
 ## Migration from today's local-only implementation
 
@@ -124,17 +133,9 @@ Migration must be additive and recoverable:
 - Storage accounting reports local and remote usage separately.
 
 
-## Implementation progress: cloud discovery and explicit restore
+## Acceptance and verification gate
 
-The current Crimson branch now exposes paginated Google Drive discovery through the provider-neutral cloud storage contract. The Storage screen can list Crimson-owned remote originals without downloading their payloads. Each discovered item offers an explicit restore action.
+A phase is not complete merely because its source files exist. The Google Drive phase must pass a live-account journey for upload, remote verification, discovery, manifest reconstruction, restore, cloud-only open, explicit offload and second-device recovery. The storage-protection phase must pass tests for under-reported source sizes, concurrent/serial multi-file imports, the 200 MiB confirmation boundary, the 1 GiB hard stop, cache accounting and no deletion while a reader is active.
 
-Import now preflights the combined selected-file sizes against current local originals. Imports within 200 MiB proceed; selections exceeding that default require an explicit confirmation; selections projected to reach 1 GiB are blocked. Unknown source sizes use a conservative 512 MiB estimate for preflight and retain the existing bounded-copy verification.
+The current development branch has passed a debug build and JVM test job on an earlier commit. A later foundation instrumentation run failed because the emulator disappeared during execution and a Compose test timed out. Changes made after that run are awaiting a fresh full verification. No live Google Drive account journey has been recorded yet.
 
-Restore currently:
-- Requires an authorised Drive session and a Crimson-owned object key.
-- Refuses to overwrite an existing local path or duplicate an existing catalogue ID.
-- Applies the local-original storage policy before downloading: restore is blocked when projected originals reach 1 GiB; a restore above the 200 MiB default budget requires an explicit confirmation.
-- Downloads to a private temporary destination path, checks remote size and SHA-256 through the provider adapter, and only then inserts the local book, file record and verified cloud-copy record in one Room transaction.
-- Removes the downloaded file if the transfer or catalogue transaction fails.
-
-New backups now include the original Crimson format in Drive appProperties so restore does not have to infer it from the MIME type. Older backups without this metadata use MIME fallback. Known limitation: restored catalogue metadata is currently reconstructed from the remote display name, with author set to “Unknown author”. Full metadata, bookmarks, collections, series and reading/listening progress require a versioned cloud manifest and synchronisation workflow. Reader opening from remote-only storage and safe local-copy offloading are not yet implemented. Live Google-account discovery/restore and Android build verification remain outstanding.

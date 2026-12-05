@@ -88,6 +88,7 @@ object MobiDocument {
             }
         }
         val paragraphs = mutableListOf<DocxDocument.Paragraph>()
+        val anchors = mutableMapOf<String, Int>()
         fun paragraph(element: Element) {
             val runs = mutableListOf<DocxDocument.Run>()
             fun visit(node: Node, bold: Boolean, italic: Boolean, underline: Boolean, href: String?, depth: Int) {
@@ -95,7 +96,9 @@ object MobiDocument {
                 if (node is TextNode) { val value = node.wholeText; if (value.isNotEmpty()) runs += DocxDocument.Run(value,bold,italic,underline,link=href); return }
                 if (node !is Element) return
                 val tag = node.normalName(); if (tag == "br") { runs += DocxDocument.Run("\n",bold,italic,underline,link=href); return }
-                val link = if (tag == "a") node.attr("href").takeIf(SafeExternalLink::isAllowed) else href
+                val link = if (tag == "a") node.attr("href").takeIf {
+                    (it.startsWith("#") && it.length in 2..257 && it.drop(1).none { c -> c.isISOControl() }) || SafeExternalLink.isAllowed(it)
+                } else href
                 node.childNodes().forEach { visit(it, bold || tag in listOf("b","strong"), italic || tag in listOf("i","em"), underline || tag == "u", link, depth + 1) }
             }
             visit(element,false,false,false,null,0)
@@ -104,6 +107,12 @@ object MobiDocument {
             if (str.isBlank() && refs.isEmpty()) return
             require(paragraphs.size < 50000) { "MOBI contains too many paragraphs" }
             val tag = element.normalName(); val heading = if (tag.matches(Regex("h[1-6]"))) tag.substring(1).toInt() else 0
+            val paragraphIndex = paragraphs.size
+            (listOf(element) + element.select("[id], a[name]")).forEach { target ->
+                listOf(target.id(), if (target.normalName() == "a") target.attr("name") else "").forEach { name ->
+                    if (name.isNotBlank() && name.length <= 256) anchors.putIfAbsent(name, paragraphIndex)
+                }
+            }
             paragraphs += DocxDocument.Paragraph(str,heading,if (tag == "li") 0 else null,if (tag == "li") "•" else null,runs,images=refs)
         }
         fun walk(node: Element, depth: Int) {
@@ -131,6 +140,6 @@ object MobiDocument {
                 cursor += size
             }
         }
-        return DocxDocument.Document(paragraphs,title,author,images=images)
+        return DocxDocument.Document(paragraphs,title,author,images=images,anchors=anchors)
     }
 }

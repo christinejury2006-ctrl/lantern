@@ -7,8 +7,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 class MobiDocumentTest {
-    private fun fixture(version: Int = 6, encryption: Int = 0, compression: Int = 1): File {
-        val html = "<html><body><h1>Chapter One</h1><p>Hello <b>world</b>.</p></body></html>".toByteArray()
+    private fun fixture(version: Int = 6, encryption: Int = 0, compression: Int = 1, markup: String = "<html><body><h1>Chapter One</h1><p>Hello <b>world</b>.</p></body></html>"): File {
+        val html = markup.toByteArray()
         val header = ByteArray(280); val h = ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN)
         h.putShort(0,compression.toShort()); h.putInt(4,html.size); h.putShort(8,1); h.putShort(12,encryption.toShort())
         System.arraycopy("MOBI".toByteArray(),0,header,16,4); h.putInt(20,232); h.putInt(28,65001); h.putInt(36,version)
@@ -49,6 +49,13 @@ class MobiDocumentTest {
         val bad = fixture(); val data = bad.readBytes()
         ByteBuffer.wrap(data).order(ByteOrder.BIG_ENDIAN).putInt(86, 5); bad.writeBytes(data)
         assertThrows(IllegalArgumentException::class.java) { KindleContainer.inspect(bad) }
+    }
+
+    @Test fun legacyMobiSupportsSimpleFragmentLinksWithoutAllowingScripts() {
+        val doc = MobiDocument.read(fixture(markup = "<html><body><p><a href='#chapter'>Jump</a> <a href='javascript:alert(1)'>Bad</a></p><h1 id='chapter'>Destination</h1></body></html>"))
+        assertEquals("#chapter", doc.paragraphs[0].runs.first().link)
+        assertNull(doc.paragraphs[0].runs.last().link)
+        assertEquals(1, doc.anchors["chapter"])
     }
 
 }

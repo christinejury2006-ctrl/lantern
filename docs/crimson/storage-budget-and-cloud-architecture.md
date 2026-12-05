@@ -95,8 +95,8 @@ The development branch now contains a substantial Google Drive and storage-manag
 - The 200 MiB default and 1 GiB hard protection are connected to import preflight, actual streamed import bytes, restore and cloud-open decisions. The import stream is capped against the remaining space below 1 GiB, even if a document provider understates its file size. Covers and cache payloads are included in resident-payload accounting.
 
 Still outstanding:
-- Cloud-first document-picker import that streams to Drive before creating a local permanent copy. Current import remains local-first; backup is a separate explicit action.
-- A durable transfer queue with retry/resume UI and explicit pending/failed states.
+- Cloud-first document-picker import is now wired as a separate **Import to Drive** action for supported document formats. It stages the selected source in a temporary cache file, verifies the source, uploads and independently re-hashes the remote original, uploads and verifies a catalogue manifest (and an optional cover), then atomically creates a cloud-only catalogue entry without publishing a permanent local original. The ordinary **Import books** path remains local-first. This is not direct source-stream-to-Drive: the provider gateway currently requires a seekable `File`, so the full selected document temporarily occupies cache space (up to the 512 MiB per-import staging cap). Interrupted `.partial` staging files are cleaned on next launch.
+- A durable transfer queue with retry/resume UI and explicit pending/failed states. Resumable Drive upload-session metadata exists, but cloud-first imports do not yet persist a durable source/transfer record across process death; an interrupted import must currently be selected again.
 - Automatic manifest refresh when metadata, bookmarks or reading state changes, rather than on backup/offload.
 - True range-based cloud streaming for large PDFs/EPUBs and bounded cache eviction/size controls.
 - Explicit offline pin/unpin management and an LRU cache policy.
@@ -125,8 +125,8 @@ Migration must be additive and recoverable:
 - A library can contain substantially more content than the device budget.
 - Default background payload downloads are disabled.
 - Offline pins are explicit and accurately size-estimated.
-- The 200 MiB default budget is enforced for automatic local payload retention.
-- Automatic activity stops at the 1 GiB protection threshold unless the user explicitly overrides it.
+- The 200 MiB default budget is enforced for automatic local payload retention and temporary cloud-first staging requires confirmation when it crosses the default.
+- Automatic payload activity is blocked at the 1 GiB protection threshold; there is no override that bypasses this hard stop.
 - Removing an offline copy never removes its remote original, catalogue entry, bookmarks or progress.
 - Airplane mode clearly distinguishes downloaded books from cloud-only books.
 - Failed or interrupted uploads never appear as backed up.

@@ -61,7 +61,7 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
         Choice("Sort", sorting, listOf("Recent", "Last opened", "Title", "Author", "Series", "Progress")) { sorting = it }
         Choice("Format", filter, listOf("All", "EPUB", "PDF", "DOCX", "MOBI", "AZW3", "AUDIO", "TXT", "HTML", "HTML_BUNDLE")) { filter = it }
         TextButton(onClick = { listMode = !listMode }) { Text(if (listMode) "Grid" else "List") }
-        TextButton(onClick = { selectionMode = !selectionMode; selectedIds = emptySet() }) { Text(if (selectionMode) "Done" else "Select") }
+        TextButton(onClick = { selectionMode = !selectionMode; selectedIds = emptySet() }, modifier = Modifier.testTag("shelf-select-mode")) { Text(if (selectionMode) "Done" else "Select") }
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Choice("Status", readingState, listOf("All", "Unread", "Reading", "Finished")) { readingState = it }
@@ -72,7 +72,7 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
     if (selectionMode) {
         val selectedBooks = visible.filter { it.id in selectedIds }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(selectedBooks.size.toString() + " selected", style = MaterialTheme.typography.labelSmall, color = rose)
+            Text(selectedBooks.size.toString() + " selected", modifier = Modifier.testTag("bulk-selected-count"), style = MaterialTheme.typography.labelSmall, color = rose)
             when (shelfView) {
                 "Archive" -> {
                     TextButton(onClick = { onBulkAction(selectedBooks, "COLLECTIONS"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty(), modifier = Modifier.testTag("bulk-collections")) { Text("Collections") }
@@ -113,7 +113,7 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(visible, key = { it.id }) { book ->
                     val isSelected = book.id in selectedIds
-                    Card(Modifier.fillMaxWidth().clickable {
+                    Card(Modifier.fillMaxWidth().testTag("book-card-${book.id}").clickable {
                         if (selectionMode) selectedIds = if (isSelected) selectedIds - book.id else selectedIds + book.id
                         else onSelect(book)
                     }, shape = RoundedCornerShape(12.dp),

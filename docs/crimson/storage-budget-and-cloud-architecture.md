@@ -122,3 +122,17 @@ Migration must be additive and recoverable:
 - Airplane mode clearly distinguishes downloaded books from cloud-only books.
 - Failed or interrupted uploads never appear as backed up.
 - Storage accounting reports local and remote usage separately.
+
+
+## Implementation progress: cloud discovery and explicit restore
+
+The current Crimson branch now exposes paginated Google Drive discovery through the provider-neutral cloud storage contract. The Storage screen can list Crimson-owned remote originals without downloading their payloads. Each discovered item offers an explicit restore action.
+
+Restore currently:
+- Requires an authorised Drive session and a Crimson-owned object key.
+- Refuses to overwrite an existing local path or duplicate an existing catalogue ID.
+- Applies the local-original storage policy before downloading: restore is blocked when projected originals reach 1 GiB; a restore above the 200 MiB default budget requires an explicit confirmation.
+- Downloads to a private temporary destination path, checks remote size and SHA-256 through the provider adapter, and only then inserts the local book, file record and verified cloud-copy record in one Room transaction.
+- Removes the downloaded file if the transfer or catalogue transaction fails.
+
+Known limitation: restored catalogue metadata is currently reconstructed from the remote display name and MIME type, with author set to “Unknown author”. Full metadata, bookmarks, collections, series and reading/listening progress require a versioned cloud manifest and synchronisation workflow. Reader opening from remote-only storage and safe local-copy offloading are not yet implemented. Live Google-account discovery/restore and Android build verification remain outstanding.

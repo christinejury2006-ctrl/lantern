@@ -360,7 +360,17 @@ fun GoogleBooksDiscoveryDialog(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { prefs.edit().putString(KEY_SUBJECTS, subjectsText).apply(); refresh() }, enabled = !loading && subjects.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                prefs.edit().putString(KEY_SUBJECTS, subjectsText).apply()
+                                candidatePool = emptyList()
+                                books = emptyList()
+                                pageGeneration = 0
+                                prefs.edit().putInt(KEY_PAGE_GENERATION, 0).apply()
+                                refresh(replacePool = true)
+                            },
+                            enabled = !loading && subjects.isNotEmpty()
+                        ) {
                             Text("Refresh picks")
                         }
                         TextButton(

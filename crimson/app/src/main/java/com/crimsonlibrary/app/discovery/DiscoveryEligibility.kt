@@ -4,6 +4,21 @@ import java.util.Locale
 
 /** Keeps discovery separate from the owned catalogue, wishlist and dismissed recommendations. */
 object DiscoveryEligibility {
+    /**
+     * Interleaves subject result groups so the first subject cannot occupy the entire visible shelf.
+     * Duplicate volume IDs are retained only at their first position.
+     */
+    fun interleave(subjectResults: List<List<GoogleBook>>): List<GoogleBook> {
+        val unique = LinkedHashMap<String, GoogleBook>()
+        val longestGroup = subjectResults.maxOfOrNull { it.size } ?: 0
+        for (index in 0 until longestGroup) {
+            subjectResults.forEach { group ->
+                group.getOrNull(index)?.let { book -> unique.putIfAbsent(book.id, book) }
+            }
+        }
+        return unique.values.toList()
+    }
+
     fun filter(
         books: List<GoogleBook>,
         excludedTitles: Collection<String>,

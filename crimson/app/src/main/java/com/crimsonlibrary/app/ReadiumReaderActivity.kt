@@ -88,6 +88,7 @@ class ReadiumReaderActivity : FragmentActivity() {
         root.addView(footer)
         setContentView(root)
         val id = intent.getStringExtra("bookId") ?: run { finish(); return }
+        getSharedPreferences("reader-state", MODE_PRIVATE).edit().putString("activeBookId", id).apply()
         lifecycleScope.launch {
             try {
                 val row = withContext(Dispatchers.IO) { dao.getBook(id) } ?: error("Book no longer exists")
@@ -154,6 +155,8 @@ class ReadiumReaderActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
+        val active = getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null)
+        if (active == intent.getStringExtra("bookId")) getSharedPreferences("reader-state", MODE_PRIVATE).edit().remove("activeBookId").apply()
         temporaryPayload?.delete()
         temporaryPayload = null
         super.onDestroy()

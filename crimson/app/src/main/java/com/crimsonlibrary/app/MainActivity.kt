@@ -190,17 +190,17 @@ class MainActivity : ComponentActivity() {
                                             else -> error("Crimson cannot identify this book format safely.")
                                         }
                                         val title = remote.displayName.substringBeforeLast('.', remote.displayName).ifBlank { remote.displayName }
-                                        dao.add(
+                                        dao.addRestoredBook(
                                             Book(id = remote.objectKey, title = title, author = "Unknown author"),
-                                            BookFile(UUID.randomUUID().toString(), remote.objectKey, format, remote.objectKey, downloaded.sizeBytes, downloaded.sha256!!)
+                                            BookFile(UUID.randomUUID().toString(), remote.objectKey, format, remote.objectKey, downloaded.sizeBytes, downloaded.sha256!!),
+                                            CloudCopy(
+                                                bookId = remote.objectKey, providerId = downloaded.providerId,
+                                                objectId = downloaded.objectId, objectKey = downloaded.objectKey,
+                                                displayName = downloaded.displayName, mimeType = downloaded.mimeType,
+                                                sizeBytes = downloaded.sizeBytes, sha256 = downloaded.sha256,
+                                                verified = true, updatedAt = downloaded.createdAtEpochMillis ?: System.currentTimeMillis()
+                                            )
                                         )
-                                        dao.saveCloudCopy(CloudCopy(
-                                            bookId = remote.objectKey, providerId = downloaded.providerId,
-                                            objectId = downloaded.objectId, objectKey = downloaded.objectKey,
-                                            displayName = downloaded.displayName, mimeType = downloaded.mimeType,
-                                            sizeBytes = downloaded.sizeBytes, sha256 = downloaded.sha256,
-                                            verified = true, updatedAt = downloaded.createdAtEpochMillis ?: System.currentTimeMillis()
-                                        ))
                                         driveStatus = "Restored and verified: " + remote.displayName
                                     }
                                 }

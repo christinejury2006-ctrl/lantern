@@ -296,7 +296,7 @@ fun GoogleBooksDiscoveryDialog(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = { refresh() }, enabled = !loading && subjects.isNotEmpty()) {
+                        TextButton(onClick = { prefs.edit().putString(KEY_SUBJECTS, subjectsText).apply(); refresh() }, enabled = !loading && subjects.isNotEmpty()) {
                             Text("Refresh picks")
                         }
                         TextButton(

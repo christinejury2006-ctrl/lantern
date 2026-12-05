@@ -111,6 +111,7 @@ class GoogleBooksClient(
         require(accessToken.isNotBlank()) { "Connect Google Books to load personalized recommendations." }
         requestVolumes(
             query = "",
+            maxResults = 40,
             language = "en",
             endpoint = "volumes/recommended",
             bearerToken = accessToken,

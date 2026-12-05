@@ -128,6 +128,8 @@ Migration must be additive and recoverable:
 
 The current Crimson branch now exposes paginated Google Drive discovery through the provider-neutral cloud storage contract. The Storage screen can list Crimson-owned remote originals without downloading their payloads. Each discovered item offers an explicit restore action.
 
+Import now preflights the combined selected-file sizes against current local originals. Imports within 200 MiB proceed; selections exceeding that default require an explicit confirmation; selections projected to reach 1 GiB are blocked. Unknown source sizes use a conservative 512 MiB estimate for preflight and retain the existing bounded-copy verification.
+
 Restore currently:
 - Requires an authorised Drive session and a Crimson-owned object key.
 - Refuses to overwrite an existing local path or duplicate an existing catalogue ID.
@@ -135,4 +137,4 @@ Restore currently:
 - Downloads to a private temporary destination path, checks remote size and SHA-256 through the provider adapter, and only then inserts the local book, file record and verified cloud-copy record in one Room transaction.
 - Removes the downloaded file if the transfer or catalogue transaction fails.
 
-Known limitation: restored catalogue metadata is currently reconstructed from the remote display name and MIME type, with author set to “Unknown author”. Full metadata, bookmarks, collections, series and reading/listening progress require a versioned cloud manifest and synchronisation workflow. Reader opening from remote-only storage and safe local-copy offloading are not yet implemented. Live Google-account discovery/restore and Android build verification remain outstanding.
+New backups now include the original Crimson format in Drive appProperties so restore does not have to infer it from the MIME type. Older backups without this metadata use MIME fallback. Known limitation: restored catalogue metadata is currently reconstructed from the remote display name, with author set to “Unknown author”. Full metadata, bookmarks, collections, series and reading/listening progress require a versioned cloud manifest and synchronisation workflow. Reader opening from remote-only storage and safe local-copy offloading are not yet implemented. Live Google-account discovery/restore and Android build verification remain outstanding.

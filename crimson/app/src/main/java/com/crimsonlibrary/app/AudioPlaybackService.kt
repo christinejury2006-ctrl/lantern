@@ -20,6 +20,9 @@ class AudioPlaybackService : MediaSessionService() {
     private val dao by lazy { LibraryDatabase.get(applicationContext).library() }
     private val preferences by lazy { getSharedPreferences("audio-session", MODE_PRIVATE) }
     private var restoring = false
+    private var pendingSelection = false
+    private val sleepPrefs by lazy { getSharedPreferences("audio-sleep", MODE_PRIVATE) }
+    private fun clearSleep() { sleepPrefs.edit().clear().apply() }
 
     override fun onCreate() {
         super.onCreate()
@@ -27,18 +30,24 @@ class AudioPlaybackService : MediaSessionService() {
             AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(), true
         ).setHandleAudioBecomingNoisy(true).build()
         session = MediaSession.Builder(this, player).build()
+        clearSleep() // a timer from a previous process or boot is not silently resumed
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                if (mediaItem != null && !restoring) preferences.edit().putString("activeFile", mediaItem.mediaId).apply()
+                if (mediaItem != null && !restoring) {
+                    preferences.edit().putString("activeFile", AudioItems.sourceId(mediaItem.mediaId)).apply()
+                    if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) pendingSelection = true
+                    if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && sleepPrefs.getString("mode", null) == "track") { player.pause(); clearSleep() }
+                    if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) checkpoint()
+                }
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) checkpoint() }
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
                 // A media-item transition can momentarily expose position zero before the saved
                 // seek is applied. Only persist real seek events, not that transient transition.
-                if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) checkpoint()
+                if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) { pendingSelection = false; checkpoint() }
             }
             override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) { checkpoint() }
-            override fun onPlaybackStateChanged(playbackState: Int) { if (playbackState == Player.STATE_ENDED) checkpoint() }
+            override fun onPlaybackStateChanged(playbackState: Int) { if (playbackState == Player.STATE_ENDED) { checkpoint(); if (sleepPrefs.getString("mode", null) == "track") clearSleep() } }
         })
         scope.launch {
             val active = preferences.getString("activeFile", null)
@@ -47,45 +56,53 @@ class AudioPlaybackService : MediaSessionService() {
                 val book = record?.let { withContext(Dispatchers.IO) { dao.getBook(it.bookId) } }
                 val saved = withContext(Dispatchers.IO) { dao.listeningPosition(active) }
                 if (saved != null) PositionClock.next(saved.revision)
-                val local = record?.let { File(filesDir, "originals/${it.relativePath}") }
-                if (record?.format == "AUDIO" && book != null && local?.isFile == true && player.mediaItemCount == 0) {
-                    restoring = true
-                    player.setMediaItem(MediaItem.Builder().setMediaId(record.id).setUri(android.net.Uri.fromFile(local))
-                        .setMediaMetadata(MediaMetadata.Builder().setTitle(book.title).setArtist(book.author)
-                            .setArtworkUri(book.coverPath?.let { android.net.Uri.fromFile(File(filesDir, it)) }).build()).build())
-                    player.prepare()
-                    player.seekTo(saved?.positionMs?.coerceAtLeast(0) ?: 0)
-                    player.setPlaybackSpeed(saved?.speed?.coerceIn(0.5f, 3f) ?: 1f)
-                    restoring = false
+                if (record?.format in listOf("AUDIO", "AUDIO_BUNDLE") && record != null && book != null && player.mediaItemCount == 0) {
+                    val items = try { withContext(Dispatchers.IO) { AudioItems.create(applicationContext, book, record) } } catch (_: Exception) { emptyList() }
+                    if (items.isNotEmpty() && player.mediaItemCount == 0) {
+                        restoring = true
+                        player.setMediaItems(items)
+                        player.prepare()
+                        player.seekTo((saved?.trackIndex ?: 0).coerceIn(0, items.lastIndex), saved?.positionMs?.coerceAtLeast(0) ?: 0)
+                        player.setPlaybackSpeed(saved?.speed?.coerceIn(0.5f, 3f) ?: 1f)
+                        restoring = false
+                    }
                 }
             }
         }
         scope.launch { while (isActive) { delay(10_000); if (player.isPlaying) checkpoint() } }
+        scope.launch { while (isActive) {
+            delay(500)
+            if (sleepPrefs.getString("mode", null) == "time" && android.os.SystemClock.elapsedRealtime() >= sleepPrefs.getLong("deadline", Long.MAX_VALUE)) {
+                player.pause(); clearSleep()
+            }
+        } }
     }
 
     private fun checkpoint() {
-        if (restoring || player.playerError != null) return
-        val id = player.currentMediaItem?.mediaId?.takeIf { it.isNotEmpty() } ?: return
+        if (restoring || pendingSelection || player.playerError != null) return
+        val id = player.currentMediaItem?.mediaId?.takeIf { it.isNotEmpty() }?.let(AudioItems::sourceId) ?: return
         val position = player.currentPosition.coerceAtLeast(0)
         val duration = player.duration.takeIf { it > 0 && it != C.TIME_UNSET } ?: 0L
         val speed = player.playbackParameters.speed
+        val trackIndex = player.currentMediaItemIndex.coerceAtLeast(0)
         val completed = player.playbackState == Player.STATE_ENDED
         val revision = PositionClock.next(System.currentTimeMillis() * 1000)
-        scope.launch(Dispatchers.IO) { saveSnapshot(id, position, duration, speed, completed, revision) }
+        scope.launch(Dispatchers.IO) { saveSnapshot(id, position, duration, speed, completed, revision, trackIndex) }
     }
-    private suspend fun saveSnapshot(id: String, position: Long, duration: Long, speed: Float, completed: Boolean, revision: Long) {
+    private suspend fun saveSnapshot(id: String, position: Long, duration: Long, speed: Float, completed: Boolean, revision: Long, trackIndex: Int) {
         val file = dao.fileById(id) ?: return
-        if (file.format != "AUDIO") return
-        dao.saveListeningPosition(ListeningPosition(id, position, duration, speed, System.currentTimeMillis(), completed, revision))
+        if (file.format !in listOf("AUDIO", "AUDIO_BUNDLE")) return
+        dao.saveListeningPosition(ListeningPosition(id, position, duration, speed, System.currentTimeMillis(), completed, revision, trackIndex))
     }
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
     override fun onDestroy() {
-        val id = player.currentMediaItem?.mediaId
+        val id = player.currentMediaItem?.mediaId?.let(AudioItems::sourceId)
         val position = player.currentPosition.coerceAtLeast(0)
         val duration = player.duration.takeIf { it > 0 && it != C.TIME_UNSET } ?: 0L
         val speed = player.playbackParameters.speed
+        val trackIndex = player.currentMediaItemIndex.coerceAtLeast(0)
         val completed = player.playbackState == Player.STATE_ENDED
-        if (id != null && player.playerError == null) runBlocking(Dispatchers.IO) { runCatching { saveSnapshot(id, position, duration, speed, completed, PositionClock.next(System.currentTimeMillis() * 1000)) } }
+        if (id != null && !pendingSelection && player.playerError == null) runBlocking(Dispatchers.IO) { runCatching { saveSnapshot(id, position, duration, speed, completed, PositionClock.next(System.currentTimeMillis() * 1000), trackIndex) } }
         scope.cancel(); session?.release(); session = null; player.release()
         super.onDestroy()
     }

@@ -25,7 +25,7 @@ object FileInspector {
                 when {
                     zip.getEntry("META-INF/container.xml") != null -> "EPUB"
                     zip.getEntry("[Content_Types].xml") != null && zip.getEntry("word/document.xml") != null -> "DOCX"
-                    else -> { HtmlBundle.inspect(file); "HTML_BUNDLE" }
+                    else -> if (AudioBundle.isAudioZip(file)) "AUDIO_BUNDLE" else { HtmlBundle.inspect(file); "HTML_BUNDLE" }
                 }
             }
         }

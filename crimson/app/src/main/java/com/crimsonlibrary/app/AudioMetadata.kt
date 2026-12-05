@@ -15,8 +15,16 @@ object AudioMetadata {
             val track = (0 until extractor.trackCount).map { extractor.getTrackFormat(it) }
                 .firstOrNull { it.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
             requireNotNull(track) { "No supported audio track found" }
+            val index = (0 until extractor.trackCount).first { extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
+            extractor.selectTrack(index)
+            require(!extractor.getSampleCryptoInfo(android.media.MediaCodec.CryptoInfo())) { "Encrypted audio is not supported" }
             require(track.containsKey(MediaFormat.KEY_DURATION) && track.getLong(MediaFormat.KEY_DURATION) > 0) { "Audio duration is unavailable" }
         } finally { extractor.release() }
+    }
+    fun title(file: File): String? {
+        val retriever = MediaMetadataRetriever()
+        return try { retriever.setDataSource(file.path); retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.trim()?.take(200)?.takeIf { it.isNotEmpty() } }
+        finally { retriever.release() }
     }
     fun extract(file: File, root: File, id: String): ExtractedMetadata {
         val metadata = MediaMetadataRetriever()

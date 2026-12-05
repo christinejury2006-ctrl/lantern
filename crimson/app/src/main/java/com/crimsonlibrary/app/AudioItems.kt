@@ -1,0 +1,28 @@
+package com.crimsonlibrary.app
+
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import java.io.File
+
+object AudioItems {
+    /** Call on an IO dispatcher. Cached track files live for at least the current media session. */
+    fun create(context: Context, book: Book, record: BookFile): List<MediaItem> {
+        val source = File(context.filesDir, "originals/${record.relativePath}")
+        require(source.isFile) { "Private audiobook source is missing" }
+        val tracks = when (record.format) {
+            "AUDIO" -> listOf(AudioBundle.Track(book.title, source))
+            "AUDIO_BUNDLE" -> AudioBundle.prepare(context, source, record.id)
+            else -> throw IllegalArgumentException("Not an audiobook")
+        }
+        return tracks.mapIndexed { index, track ->
+            val extras = Bundle().apply { putString("crimsonTrackTitle", track.title); putInt("crimsonTrackIndex", index); putInt("crimsonTrackCount", tracks.size) }
+            MediaItem.Builder().setMediaId(if (record.format == "AUDIO") record.id else "${record.id}:$index").setUri(Uri.fromFile(track.file))
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(book.title).setArtist(book.author).setExtras(extras)
+                    .setArtworkUri(book.coverPath?.let { Uri.fromFile(File(context.filesDir, it)) }).build()).build()
+        }
+    }
+    fun sourceId(mediaId: String) = mediaId.substringBefore(':')
+}

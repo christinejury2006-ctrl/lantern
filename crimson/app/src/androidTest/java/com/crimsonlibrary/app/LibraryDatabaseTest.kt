@@ -127,7 +127,7 @@ class LibraryDatabaseTest {
             raw.execSQL("INSERT INTO book_files VALUES ('f','b','TXT','b',3,'hash')")
             raw.version = 2
         } finally { raw.close() }
-        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7).build()
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8).build()
         try {
             val dao = migrated.library()
             assertEquals(12, dao.getBook("b")!!.position)
@@ -152,7 +152,7 @@ class LibraryDatabaseTest {
             raw.execSQL("INSERT INTO bookmarks VALUES ('m','b',10003,'Old mark',1)")
             raw.version = 4
         } finally { raw.close() }
-        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7).build()
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8).build()
         try {
             val dao = migrated.library()
             val old = dao.getBook("b")!!
@@ -245,7 +245,7 @@ class LibraryDatabaseTest {
             raw.execSQL("INSERT INTO bookmarks VALUES ('m','b',7,'Mark',1,'bookmark-locator')")
             raw.version = 5
         } finally { raw.close() }
-        val db = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7).build()
+        val db = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8).build()
         try {
             val dao = db.library(); val book = dao.getBook("b")!!
             assertEquals("Existing", book.title); assertEquals("covers/old.png", book.coverPath)
@@ -278,7 +278,7 @@ class LibraryDatabaseTest {
         } finally { first.close() }
         val raw = android.database.sqlite.SQLiteDatabase.openDatabase(app.getDatabasePath(name).path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE)
         try { raw.execSQL("DROP TABLE listening_positions"); raw.execSQL("DROP TABLE IF EXISTS room_master_table"); raw.version = 6 } finally { raw.close() }
-        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_6_7).build()
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8).build()
         try {
             assertEquals("old-passage", migrated.library().getBook("b")!!.epubLocator)
             assertEquals(45, migrated.library().getBook("b")!!.progressPercent)
@@ -286,4 +286,29 @@ class LibraryDatabaseTest {
         } finally { migrated.close(); app.deleteDatabase(name) }
     }
 
+    @Test fun versionSevenMigrationPreservesListeningAndAddsTrackIndex() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val name = "audio-v7-" + java.util.UUID.randomUUID() + ".db"
+        val initial = Room.databaseBuilder(app, LibraryDatabase::class.java, name).build()
+        try {
+            initial.library().add(Book("a", "Audio", "Author"), BookFile("f", "a", "AUDIO", "a", 10, "hash"))
+            initial.library().saveListeningPosition(ListeningPosition("f", 12000, 90000, 1.25f, 42, false, 11, 0))
+            initial.library().savePosition("a", 44, 42, 5)
+        } finally { initial.close() }
+        val raw = android.database.sqlite.SQLiteDatabase.openDatabase(app.getDatabasePath(name).path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE)
+        try {
+            raw.execSQL("ALTER TABLE listening_positions RENAME TO listening_v8")
+            raw.execSQL("CREATE TABLE listening_positions (fileId TEXT NOT NULL PRIMARY KEY, positionMs INTEGER NOT NULL, durationMs INTEGER NOT NULL, speed REAL NOT NULL, lastPlayed INTEGER NOT NULL, completed INTEGER NOT NULL, revision INTEGER NOT NULL, FOREIGN KEY(fileId) REFERENCES book_files(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+            raw.execSQL("INSERT INTO listening_positions SELECT fileId,positionMs,durationMs,speed,lastPlayed,completed,revision FROM listening_v8")
+            raw.execSQL("DROP TABLE listening_v8"); raw.execSQL("DROP TABLE IF EXISTS room_master_table"); raw.version = 7
+        } finally { raw.close() }
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_7_8).build()
+        try {
+            val dao = migrated.library(); val saved = dao.listeningPosition("f")!!
+            assertEquals(12000L, saved.positionMs); assertEquals(1.25f, saved.speed, 0.001f); assertEquals(0, saved.trackIndex); assertEquals(44, dao.getBook("a")!!.position)
+            assertTrue(dao.saveListeningPosition(saved.copy(positionMs = 3000, trackIndex = 2, revision = 12)))
+            assertEquals(false, dao.saveListeningPosition(saved.copy(positionMs = 1000, trackIndex = 0, revision = 11)))
+            assertEquals(2, dao.listeningPosition("f")!!.trackIndex)
+        } finally { migrated.close(); app.deleteDatabase(name) }
+    }
 }

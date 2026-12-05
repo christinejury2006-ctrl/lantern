@@ -890,7 +890,7 @@ class MainActivity : ComponentActivity() {
                             Text("YOUR PRIVATE LIBRARY", style = MaterialTheme.typography.labelSmall, color = Color(0xFFDA9AA3))
                             Spacer(Modifier.height(20.dp))
                             Text(when (shelfView) { "Archive" -> "Your Archive"; "Trash" -> "Your Trash"; else -> "Your reading shelf" }, style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif)
-                            OutlinedTextField(query, { query = it }, label = { Text("Search titles or authors") },
+                            OutlinedTextField(query, { query = it }, label = { Text("Search titles, authors, series or details") },
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("shelf-search"), singleLine = true,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                 keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }))

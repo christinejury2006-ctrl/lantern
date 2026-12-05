@@ -211,6 +211,7 @@ class MainActivity : ComponentActivity() {
                                             require(verified.verified) { "Manifest integrity verification failed." }
                                             val parsed = CloudLibraryManifest.fromJson(temp.readText(Charsets.UTF_8))
                                             require(remoteManifest.objectKey == "manifest:" + parsed.originalObjectKey)
+                                            require(parsed.bookId == parsed.originalObjectKey) { "Manifest book identity does not match its original object key." }
                                             parsed.bookId to parsed
                                         } finally { temp.delete() }
                                     }.getOrNull()

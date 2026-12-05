@@ -4,6 +4,15 @@ import java.io.File
 import java.util.UUID
 import java.security.MessageDigest
 
+/** Removes abandoned partial payloads left by force-stop or process death. */
+fun cleanupInterruptedCloudPayloads(cacheRoot: File): Int {
+    val directory = File(cacheRoot, "cloud-payloads")
+    if (!directory.isDirectory) return 0
+    return directory.listFiles().orEmpty()
+        .filter { it.isFile && it.name.endsWith(".partial") }
+        .count { it.delete() }
+}
+
 /**
  * Resolves a cloud-only original into an integrity-checked, disposable local cache file.
  * The catalogue's canonical original path is never rewritten and is never deleted here.

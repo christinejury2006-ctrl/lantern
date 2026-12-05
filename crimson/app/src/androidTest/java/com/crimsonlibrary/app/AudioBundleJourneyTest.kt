@@ -47,12 +47,12 @@ class AudioBundleJourneyTest {
                 compose.waitUntil(20000) { compose.onAllNodesWithText("Tracks (3)").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("Listen").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("Pause").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithText("Next track").performScrollTo().performClick()
+                compose.onNodeWithText("Next chapter").performScrollTo().performClick()
                 compose.waitUntil(20000) { runBlocking { dao.listeningPosition(file.id)?.trackIndex == 1 } }
-                compose.onNodeWithText("Sleep").performScrollTo().performClick(); compose.onNodeWithText("End of track").performClick()
+                compose.onNodeWithText("Sleep").performScrollTo().performClick(); compose.onNodeWithText("End of chapter").performClick()
                 compose.onNodeWithText("+15s").performScrollTo().performClick()
                 compose.waitUntil(20000) { compose.onAllNodesWithText("Play").fetchSemanticsNodes().isNotEmpty() && runBlocking { dao.listeningPosition(file.id)?.trackIndex == 2 } }
-                compose.onNodeWithText("Previous track").performScrollTo().performClick()
+                compose.onNodeWithText("Previous chapter").performScrollTo().performClick()
                 compose.waitUntil(20000) { runBlocking { dao.listeningPosition(file.id)?.trackIndex == 1 } }
                 compose.onNodeWithText("Sleep").performScrollTo().performClick(); compose.onNodeWithText("15 minutes").performClick()
                 // Simulate a near deadline after exercising the actual 15-minute UI selection.

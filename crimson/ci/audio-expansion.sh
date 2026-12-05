@@ -19,6 +19,10 @@ echo '::notice::Grouped WAV, track sleep, migration and force-stop restoration p
 adb shell am instrument -w -r -e class com.crimsonlibrary.app.AudioQueueTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-queue.log 2>&1 || true
 grep -q 'OK (1 test)' /tmp/audio-queue.log || { tail -100 /tmp/audio-queue.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Queue: /'; exit 1; }
 echo '::notice::Two-book queue and independent progress passed'
+adb shell "run-as com.crimsonlibrary.app sh -c 'cat > cache/chaptered.mp3'" < /tmp/crimson-audio/chaptered.mp3 || { echo '::error::Could not seed chaptered MP3'; exit 1; }
+adb shell am instrument -w -r -e class com.crimsonlibrary.app.AudioChapterJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-chapters.log 2>&1 || true
+grep -q 'OK (1 test)' /tmp/audio-chapters.log || { tail -100 /tmp/audio-chapters.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Chapters: /'; exit 1; }
+echo '::notice::MP3 ID3 chapters navigation and sleep boundary passed'
 failed=0
 for ext in mp3 m4a m4b aac flac ogg; do
   adb shell "run-as com.crimsonlibrary.app sh -c 'cat > cache/format.$ext'" < "/tmp/crimson-audio/format.$ext" || { echo "::error::Could not seed $ext"; failed=1; continue; }

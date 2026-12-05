@@ -13,6 +13,7 @@ import kotlinx.coroutines.*
 import java.io.File
 
 /** A local Media3 session, shared by the shelf UI and system media notification. */
+@androidx.media3.common.util.UnstableApi
 class AudioPlaybackService : MediaSessionService() {
     private lateinit var player: ExoPlayer
     private var session: MediaSession? = null
@@ -84,8 +85,12 @@ class AudioPlaybackService : MediaSessionService() {
         scope.launch { while (isActive) { delay(10_000); if (player.isPlaying) checkpoint() } }
         scope.launch { while (isActive) {
             delay(500)
-            if (sleepPrefs.getString("mode", null) == "time" && android.os.SystemClock.elapsedRealtime() >= sleepPrefs.getLong("deadline", Long.MAX_VALUE)) {
+            val mode = sleepPrefs.getString("mode", null)
+            if (mode == "time" && android.os.SystemClock.elapsedRealtime() >= sleepPrefs.getLong("deadline", Long.MAX_VALUE)) {
                 player.pause(); clearSleep()
+            } else if (mode == "chapter") {
+                if (player.currentMediaItem?.mediaId != sleepPrefs.getString("mediaId", null)) clearSleep()
+                else if (player.currentPosition >= sleepPrefs.getLong("chapterEnd", Long.MAX_VALUE)) { player.pause(); clearSleep() }
             }
         } }
     }

@@ -49,6 +49,20 @@ jobs:
             esac
             ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=44100' -t 8 -ac 1 $args "/tmp/crimson-audio/format.$ext"
           done
+          cat > /tmp/crimson-audio/chapters.txt <<'CHAPTERS'
+          ;FFMETADATA1
+          [CHAPTER]
+          TIMEBASE=1/1000
+          START=0
+          END=4000
+          title=First chapter
+          [CHAPTER]
+          TIMEBASE=1/1000
+          START=4000
+          END=8000
+          title=Second chapter
+          CHAPTERS
+          ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=44100' -f ffmetadata -i /tmp/crimson-audio/chapters.txt -map_metadata 1 -t 8 -ac 1 -c:a libmp3lame -id3v2_version 3 /tmp/crimson-audio/chaptered.mp3
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

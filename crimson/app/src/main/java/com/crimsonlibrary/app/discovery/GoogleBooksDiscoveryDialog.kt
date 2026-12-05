@@ -99,7 +99,7 @@ private fun loadStoredBooks(
 }
 
 private fun recommendationWorkKey(book: GoogleBook): String {
-    val isbn = book.isbn?.filter(Char::isLetterOrDigit)?.uppercase().orEmpty()
+    val isbn = book.isbn?.filter { it.isLetterOrDigit() }?.uppercase().orEmpty()
     if (isbn.isNotBlank()) return "isbn:$isbn"
     val title = book.title.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
     val author = book.authors.firstOrNull().orEmpty().lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()

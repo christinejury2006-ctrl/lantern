@@ -26,7 +26,7 @@ class AudioBundleRestartTest {
                 compose.waitUntil(30000) { compose.onAllNodesWithText("✿  chapters").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("✿  chapters").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("2 / 3", substring = true).fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithTag("audio-position").assertTextContains("0:1")
+                compose.onNodeWithTag("audio-position").assertTextContains("0:1", substring = true)
             }
         } finally {
             app.stopService(android.content.Intent(app,AudioPlaybackService::class.java))

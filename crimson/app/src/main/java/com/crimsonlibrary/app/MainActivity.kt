@@ -276,6 +276,8 @@ class MainActivity : ComponentActivity() {
                 var importing by remember { mutableStateOf(false) }
                 var importStage by remember { mutableStateOf("") }
                 var message by remember { mutableStateOf("") }
+                var pendingImportUris by remember { mutableStateOf<List<android.net.Uri>>(emptyList()) }
+                var pendingImportBytes by remember { mutableLongStateOf(0L) }
                 var saveError by remember { mutableStateOf<String?>(null) }
                 var latestRequested by remember { mutableLongStateOf(0L) }
                 val positionSaver = remember(dao) { PositionSaver { id, pos, opened, rev -> dao.savePosition(id, pos, opened, rev) } }
@@ -291,20 +293,35 @@ class MainActivity : ComponentActivity() {
                         message = "Library recovery failed; no files were removed. Restart to retry: ${e.message ?: "unknown error"}"
                     }
                 }
-                val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                val executeImports: (List<android.net.Uri>, Boolean) -> Unit = { uris, allowOverBudget ->
                     if (uris.isNotEmpty()) scope.launch {
                         importing = true
                         val results = mutableListOf<String>()
                         try {
                             uris.forEachIndexed { index, uri ->
                                 message = "Importing ${index + 1} of ${uris.size}…"
-                                results += importer.importFile(uri) { stage ->
+                                results += importer.importFile(uri, allowOverBudget) { stage ->
                                     withContext(Dispatchers.Main) { importStage = "${index + 1} of ${uris.size} · $stage" }
                                 }
                             }
                             damaged = importer.auditFiles()
                             message = results.joinToString("\n")
                         } finally { importing = false; importStage = "" }
+                    }
+                }
+                val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                    if (uris.isNotEmpty()) scope.launch {
+                        val assessments = uris.map { importer.assessBudget(it) }
+                        val blocked = assessments.any { it.decision == StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD }
+                        val needsConfirmation = assessments.any { it.decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION }
+                        if (blocked) {
+                            message = "One or more selected books would reach the 1 GiB local protection threshold. Back up or offload books before importing them."
+                        } else if (needsConfirmation) {
+                            pendingImportUris = uris
+                            pendingImportBytes = assessments.sumOf { it.estimatedAdditionalBytes ?: 0L }
+                        } else {
+                            executeImports(uris, false)
+                        }
                     }
                 }
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -496,6 +513,20 @@ class MainActivity : ComponentActivity() {
                 if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook) { showCollections = false; collectionBook = null }
                 if (showDiscovery) GoogleBooksDiscoveryDialog(allBookTitles) { showDiscovery = false }
                 if (showStorage) StorageOverviewDialog(storageSnapshot, storageLoading, storageError, driveStatus, !driveAccessToken.isNullOrBlank(), cloudCopies.filter { it.verified }.sumOf { it.sizeBytes }, driveRemoteObjects, driveDiscoveryBusy, requestDriveAuthorization, refreshDriveLibrary, { remote -> restoreRemoteBook(remote, false) }) { showStorage = false }
+                if (pendingImportUris.isNotEmpty()) {
+                    AlertDialog(
+                        onDismissRequest = { pendingImportUris = emptyList(); pendingImportBytes = 0L },
+                        title = { Text("Use more local storage?") },
+                        text = { Text("These selected books are estimated at ${pendingImportBytes / (1024L * 1024L)} MiB. Importing them would exceed Crimson's 200 MiB default local budget. Crimson will still block imports that would reach 1 GiB. Continue?") },
+                        confirmButton = { TextButton(onClick = {
+                            val uris = pendingImportUris
+                            pendingImportUris = emptyList()
+                            pendingImportBytes = 0L
+                            executeImports(uris, true)
+                        }) { Text("Import anyway") } },
+                        dismissButton = { TextButton(onClick = { pendingImportUris = emptyList(); pendingImportBytes = 0L }) { Text("Cancel") } }
+                    )
+                }
                 pendingRemoteRestore?.let { remote ->
                     AlertDialog(
                         onDismissRequest = { pendingRemoteRestore = null },

@@ -41,16 +41,42 @@ class GoogleDriveStorageProviderTest {
         assertEquals("a".repeat(64), verified.sha256)
     }
 
-    private class FakeGateway : GoogleDriveGateway {
+    @Test
+    fun remoteVerificationRejectsDifferentChecksum() = runTest {
+        val gateway = FakeGateway(remoteHash = "b".repeat(64))
+        try {
+            GoogleDriveStorageProvider(gateway).verifyRemote("drive-object-123", "a".repeat(64))
+            throw AssertionError("Expected checksum mismatch to be rejected")
+        } catch (_: IllegalStateException) {
+            assertTrue(true)
+        }
+    }
+
+    @Test
+    fun manifestUploadRejectsChangedLocalFileBeforeCallingDrive() = runTest {
+        val gateway = FakeGateway()
+        val local = File.createTempFile("crimson-manifest", ".json").apply { writeText("{\"schemaVersion\":1}") }
+        try {
+            try {
+                GoogleDriveStorageProvider(gateway).uploadManifest(local, "book-123", "a".repeat(64))
+                throw AssertionError("Expected checksum mismatch to be rejected")
+            } catch (_: IllegalArgumentException) {
+                assertFalse(gateway.uploadCalled)
+            }
+        } finally { local.delete() }
+    }
+
+    private class FakeGateway(private val remoteHash: String? = null) : GoogleDriveGateway {
         var listCalled = false
+        var uploadCalled = false
         override suspend fun verifyRemote(objectId: String, expectedSha256: String): RemoteObject =
             RemoteObject("gateway", objectId, "book-123", "A Test Book", "application/epub+zip",
-                4096L, expectedSha256, true, 1L)
+                4096L, remoteHash ?: expectedSha256, true, 1L)
 
         override suspend fun upload(
             file: File, objectKey: String, displayName: String, mimeType: String,
             expectedSha256: String, bookFormat: String?, onProgress: (Long, Long) -> Unit, objectType: String
-        ): RemoteObject = error("Not used in this test")
+        ): RemoteObject { uploadCalled = true; return error("Not used in this test") }
 
         override suspend fun download(
             objectId: String, destination: File, onProgress: (Long, Long?) -> Unit

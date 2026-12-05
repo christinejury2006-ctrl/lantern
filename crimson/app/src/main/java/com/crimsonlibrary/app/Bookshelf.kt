@@ -138,7 +138,7 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
                             Column(Modifier.fillMaxWidth().padding(10.dp)) {
                                 Cover(book, filesDir, Modifier.fillMaxWidth().height(180.dp))
                                 Spacer(Modifier.height(10.dp))
-                                BookText(book, book.id in damaged, book.id in duplicateIds)
+                                BookText(book, book.id in damaged, duplicateEvidence[book.id])
                             }
                         }
                     }

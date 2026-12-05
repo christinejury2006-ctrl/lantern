@@ -29,7 +29,6 @@ class DiscoveryEligibilityTest {
         assertEquals(listOf("same", "next"), eligible.map { it.id })
     }
 
-
     @Test fun replenishesTwelveVisibleSlotsFromTheRemainingCandidatePool() {
         val candidates = (1..15).map { book("volume-$it", "Discovery $it") }
         val initial = DiscoveryEligibility.filter(candidates, emptyList(), emptySet(), emptySet()).take(12)
@@ -51,5 +50,25 @@ class DiscoveryEligibilityTest {
             listOf("The Glass Garden"), emptySet(), emptySet()
         )
         assertEquals(listOf("fresh"), eligible.map { it.id })
+    }
+
+    @Test fun interleavesSubjectResultsInsteadOfLettingTheFirstGenreDominate() {
+        val fiction = listOf(book("f1", "Fiction 1"), book("f2", "Fiction 2"), book("f3", "Fiction 3"))
+        val fantasy = listOf(book("a1", "Fantasy 1"), book("a2", "Fantasy 2"))
+        val mystery = listOf(book("m1", "Mystery 1"))
+
+        val mixed = DiscoveryEligibility.interleave(listOf(fiction, fantasy, mystery))
+
+        assertEquals(listOf("f1", "a1", "m1", "f2", "a2", "f3"), mixed.map { it.id })
+    }
+
+    @Test fun interleaveDeduplicatesVolumesAcrossSubjectsWithoutChangingFirstSeenOrder() {
+        val first = listOf(book("shared", "Shared"), book("first", "First"))
+        val second = listOf(book("shared", "Shared copy"), book("second", "Second"))
+
+        val mixed = DiscoveryEligibility.interleave(listOf(first, second))
+
+        assertEquals(listOf("shared", "first", "second"), mixed.map { it.id })
+        assertEquals("Shared", mixed.first().title)
     }
 }

@@ -112,7 +112,8 @@ fun DocxReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?
             val position = content?.anchors?.get(target.drop(1))
             if (position == null) info = "Document link target not found"
             else scope.launch { list.scrollToItem(blockFor(position)) }
-        } else link = target
+        } else if (SafeExternalLink.isAllowed(target)) link = target
+        else info = "Unsafe document link blocked"
     }
     fun currentPosition() = content?.blocks?.getOrNull(list.firstVisibleItemIndex)?.start ?: book.position.coerceAtLeast(0)
     fun checkpoint(position: Int) {
@@ -187,6 +188,6 @@ fun DocxReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?
         }
     }, confirmButton = { TextButton(onClick = { headingsOpen = false }) { Text("Close") } })
     link?.let { url -> AlertDialog(onDismissRequest = { link = null }, title = { Text("Open external link?") }, text = { Text(url.take(500)) },
-        confirmButton = { TextButton(onClick = { link = null; runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure { info = "No app can open this link" } }) { Text("Open") } },
+        confirmButton = { TextButton(onClick = { link = null; if (!SafeExternalLink.isAllowed(url)) info = "Unsafe document link blocked" else runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure { info = "No app can open this link" } }) { Text("Open") } },
         dismissButton = { TextButton(onClick = { link = null }) { Text("Cancel") } }) }
 }

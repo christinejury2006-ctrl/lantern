@@ -113,7 +113,7 @@ object DocxDocument {
                     val anchor = hyperlink?.let { attr(it, "anchor") }.orEmpty()
                     val target = if (anchor.isNotBlank() && anchor.length <= 256 && hyperlink?.let { attr(it, "id") }.isNullOrBlank()) "#$anchor" else
                         hyperlink?.let { relations[attr(it, "id")] }?.takeIf { it.second }?.first
-                            ?.takeIf { runCatching { java.net.URI(it).scheme?.lowercase() in setOf("http", "https", "mailto") }.getOrDefault(false) }
+                            ?.takeIf(SafeExternalLink::isAllowed)
                     Run(runText.toString(), enabled(properties, "b"), enabled(properties, "i"), underline, size, target)
                 }
             }

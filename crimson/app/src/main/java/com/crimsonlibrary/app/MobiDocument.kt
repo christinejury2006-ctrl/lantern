@@ -7,7 +7,6 @@ import org.jsoup.nodes.TextNode
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.charset.Charset
-import java.util.Locale
 
 /** Limited, bounded KF7/PalmDOC reader. KF8, encryption and HUFF/CDIC are explicitly rejected. */
 object MobiDocument {
@@ -96,7 +95,7 @@ object MobiDocument {
                 if (node is TextNode) { val value = node.wholeText; if (value.isNotEmpty()) runs += DocxDocument.Run(value,bold,italic,underline,link=href); return }
                 if (node !is Element) return
                 val tag = node.normalName(); if (tag == "br") { runs += DocxDocument.Run("\n",bold,italic,underline,link=href); return }
-                val link = if (tag == "a") node.attr("href").takeIf { runCatching { java.net.URI(it).scheme?.lowercase(Locale.ROOT) in setOf("https","http","mailto") }.getOrDefault(false) } else href
+                val link = if (tag == "a") node.attr("href").takeIf(SafeExternalLink::isAllowed) else href
                 node.childNodes().forEach { visit(it, bold || tag in listOf("b","strong"), italic || tag in listOf("i","em"), underline || tag == "u", link, depth + 1) }
             }
             visit(element,false,false,false,null,0)

@@ -48,11 +48,35 @@ object LibraryCatalogue {
         }
     }
 
-    /** Candidate duplicates are advisory only; distinct editions are never merged automatically. */
-    fun possibleDuplicateGroups(books: List<ShelfItem>): List<List<ShelfItem>> =
-        books.groupBy { normaliseIdentity(it.title) to normaliseIdentity(it.author) }
-            .values.filter { group -> group.size > 1 }
-            .map { it.sortedBy { book -> book.importedAt } }
+    /**
+     * Candidate duplicates are advisory only. Valid ISBN/ASIN matches take precedence;
+     * title/author fallback is used only when neither record has an edition identifier.
+     * Two different known identifiers are never collapsed just because title and author match.
+     */
+    fun possibleDuplicateGroups(books: List<ShelfItem>): List<List<ShelfItem>> {
+        val identified = books.mapNotNull { book ->
+            val isbn = book.isbn?.let(CatalogueRules::normaliseIsbn)
+            val asin = book.asin?.let(CatalogueRules::normaliseAsin)
+            val key = when {
+                isbn != null -> "isbn:$isbn"
+                asin != null -> "asin:$asin"
+                else -> null
+            }
+            key?.let { it to book }
+        }.groupBy({ it.first }, { it.second }).values.filter { it.size > 1 }
+
+        val unidentified = books.filter { book ->
+            book.isbn?.let(CatalogueRules::normaliseIsbn) == null &&
+                book.asin?.let(CatalogueRules::normaliseAsin) == null
+        }
+        val titleAuthorCandidates = unidentified.groupBy {
+            normaliseIdentity(it.title) to normaliseIdentity(it.author)
+        }.values.filter { it.size > 1 }
+
+        return (identified + titleAuthorCandidates)
+            .map { group -> group.sortedBy { it.importedAt } }
+            .sortedBy { group -> group.first().title.lowercase(Locale.ROOT) }
+    }
 
     private fun normaliseIdentity(value: String): String = value.trim().lowercase(Locale.ROOT)
         .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().replace(Regex("\\s+"), " ")

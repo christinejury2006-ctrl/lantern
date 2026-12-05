@@ -108,7 +108,7 @@ fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: S
                             }
                             if (remoteObjects.size > 30) Text("${remoteObjects.size - 30} more cloud items not shown here.", style = MaterialTheme.typography.labelSmall)
                         }
-                        Text("You can back up individual books from their details. Crimson verifies the remote copy before recording it. Restore and safe local-copy removal are still being built; local originals remain on this device.", style = MaterialTheme.typography.bodySmall)
+                        Text("You can back up individual books from their details. Crimson verifies the remote copy before recording it. Cloud discovery and verified restore are now available for recognised formats. Safe local-copy removal is still being built; local originals remain on this device.", style = MaterialTheme.typography.bodySmall)
                         Text("Imported originals remain in private app storage until you explicitly remove a verified local copy. Backups start from book details; Crimson never removes the local original automatically.", style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(16.dp))
                         StorageLine("Verified Google Drive copies", verifiedCloudBytes, "Remote storage, not counted against phone storage")

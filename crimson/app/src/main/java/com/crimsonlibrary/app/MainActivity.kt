@@ -1077,7 +1077,8 @@ class MainActivity : ComponentActivity() {
                 }
                 if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook, onDismiss = { showCollections = false; collectionBook = null; collectionBooks = emptyList() }, selectedBooks = collectionBooks)
                 if (showDiscovery) GoogleBooksDiscoveryDialog(
-                    allBookTitles,
+                    dao = dao,
+                    excludedTitles = allBookTitles,
                     excludedBooks = (books.orEmpty() + archivedBooks.orEmpty() + trashedBooks.orEmpty()).distinctBy { it.id },
                     personalizedAccessToken = booksAccessToken,
                     personalizedStatus = booksStatus,

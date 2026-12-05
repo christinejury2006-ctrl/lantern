@@ -216,6 +216,7 @@ class MainActivity : ComponentActivity() {
                                 "The local original changed during verification. It was retained."
                             }
                             check(localFile.delete()) { "The cloud backup is verified, but the local original could not be removed." }
+                            CloudPayloadCache(cacheDir, provider, gateway::sha256).discard(book.id)
                             val latest = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
                             storageSnapshot = latest
                             driveStatus = "Local original offloaded. Google Drive original and latest catalogue manifest were independently verified. The book remains in your cloud library."

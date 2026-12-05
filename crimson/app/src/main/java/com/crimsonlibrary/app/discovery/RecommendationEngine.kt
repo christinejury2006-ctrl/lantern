@@ -28,7 +28,9 @@ object RecommendationEngine {
         savedIds: Set<String>,
         dismissedIds: Set<String>,
         avoidIds: Set<String> = emptySet(),
-        limit: Int = SHELF_SIZE
+        limit: Int = SHELF_SIZE,
+        savedWorks: Collection<GoogleBook> = emptyList(),
+        dismissedWorks: Collection<GoogleBook> = emptyList()
     ): List<GoogleBook> {
         // Full title/author/ISBN identities are more precise. Keep title-only exclusion as a
         // startup fallback until Room has emitted its catalogue rows.
@@ -37,6 +39,7 @@ object RecommendationEngine {
         candidates.forEach { candidate ->
             if (candidate.id.isBlank() || candidate.title.isBlank()) return@forEach
             if (candidate.id in savedIds || candidate.id in dismissedIds) return@forEach
+            if (savedWorks.any { sameWork(candidate, it) } || dismissedWorks.any { sameWork(candidate, it) }) return@forEach
             if (normalise(candidate.title) in ownedTitles) return@forEach
             if (library.any { sameWork(candidate, it) }) return@forEach
             if (unique.any { sameWork(candidate, it) }) return@forEach

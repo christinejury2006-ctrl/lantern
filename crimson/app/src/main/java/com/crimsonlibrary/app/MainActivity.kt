@@ -419,6 +419,8 @@ class MainActivity : ComponentActivity() {
                                 title = book.title,
                                 author = book.author,
                                 description = book.description,
+                                isbn = book.isbn, asin = book.asin, publisher = book.publisher,
+                                publicationDate = book.publicationDate, language = book.language,
                                 series = book.series,
                                 seriesNumber = book.seriesNumber,
                                 collections = collections,
@@ -531,6 +533,8 @@ class MainActivity : ComponentActivity() {
                                     title = book.title,
                                     author = book.author,
                                     description = book.description,
+                                    isbn = book.isbn, asin = book.asin, publisher = book.publisher,
+                                    publicationDate = book.publicationDate, language = book.language,
                                     series = book.series,
                                     seriesNumber = book.seriesNumber,
                                     collections = collections,
@@ -749,7 +753,11 @@ class MainActivity : ComponentActivity() {
                                             epubScrollOffset = restoredManifest?.readingProgress?.epubScrollOffset ?: 0,
                                             epubLocator = restoredManifest?.readingProgress?.epubLocator,
                                             series = restoredManifest?.series.orEmpty(),
-                                            seriesNumber = restoredManifest?.seriesNumber
+                                            seriesNumber = restoredManifest?.seriesNumber,
+                                            isbn = restoredManifest?.isbn, asin = restoredManifest?.asin,
+                                            publisher = restoredManifest?.publisher,
+                                            publicationDate = restoredManifest?.publicationDate,
+                                            language = restoredManifest?.language
                                         )
                                         dao.addRestoredBook(
                                             restoredBook,

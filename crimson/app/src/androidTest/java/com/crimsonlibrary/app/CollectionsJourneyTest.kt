@@ -52,6 +52,9 @@ class CollectionsJourneyTest {
                 compose.onNodeWithTag("edit-series-number").performTextInput("2")
                 compose.onNodeWithText("Save").performClick()
                 compose.waitUntil(10000) { runBlocking { dao.getBook(ids[0])?.series == "Moon Cycle" } }
+                compose.onNodeWithTag("shelf-search").performTextInput("Blossom shelf")
+                compose.waitUntil(10000) { compose.onAllNodesWithText("Collection Book 1").fetchSemanticsNodes().isNotEmpty() && compose.onAllNodesWithText("Collection Book 2").fetchSemanticsNodes().isEmpty() }
+                compose.onNodeWithTag("shelf-search").performTextClearance()
                 compose.onNodeWithTag("collection-filter").performClick()
                 compose.onNodeWithText("Blossom shelf").performClick()
                 compose.waitUntil(10000) { compose.onAllNodesWithText("Collection Book 1").fetchSemanticsNodes().isNotEmpty() }

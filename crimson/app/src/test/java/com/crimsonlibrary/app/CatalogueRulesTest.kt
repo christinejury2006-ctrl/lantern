@@ -19,4 +19,11 @@ class CatalogueRulesTest {
         assertFalse(CatalogueRules.validSeriesNumber("Moon", "abc"))
         assertFalse(CatalogueRules.validSeriesNumber("Moon", "99999999999999"))
     }
+    @Test fun catalogueSearchIncludesFormatsAndCollections() {
+        fun matches(query: String) = CatalogueRules.matchesSearch(query, "A book", "An author", "Moon cycle", "AUDIO_BUNDLE", listOf("Winter shelf"))
+        listOf("book", "AUTHOR", "moon", "audiobook", "WINTER", "  ").forEach { assertTrue(it, matches(it)) }
+        assertFalse(matches("summer"))
+        assertTrue(CatalogueRules.matchesSearch("html", "Title", "Author", "", "HTML_BUNDLE", emptyList()))
+    }
+
 }

@@ -46,7 +46,9 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
     var filter by rememberSaveable { mutableStateOf("All") }
     var collectionId by rememberSaveable { mutableStateOf("") }
     val selectedCollection = collections.firstOrNull { it.id == collectionId }
-    val visible = books.filter { (it.title.contains(query.trim(), true) || it.author.contains(query.trim(), true) || it.series.contains(query.trim(), true)) &&
+    val collectionNames = collections.associate { it.id to it.name }
+    val namesByBook = memberships.groupBy { it.bookId }.mapValues { (_, members) -> members.mapNotNull { collectionNames[it.collectionId] } }
+    val visible = books.filter { CatalogueRules.matchesSearch(query, it.title, it.author, it.series, it.format, namesByBook[it.id].orEmpty()) &&
         (selectedCollection == null || memberships.any { member -> member.bookId == it.id && member.collectionId == selectedCollection.id }) &&
         (filter == "All" || (filter == "Reading" && it.status == "READING") || it.format == filter) }
         .let { filtered -> when (sorting) {

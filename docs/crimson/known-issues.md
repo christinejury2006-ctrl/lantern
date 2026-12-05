@@ -12,8 +12,8 @@ Last updated: Assignment 08H. This is a working register, not an acceptance decl
 
 - EPUB image-only content has approximate progression/bookmark fallback, explicitly labelled; exact legacy chapter/offset mapping is unavailable. No promise is made for all complex text layouts or changed EPUB contents.
 - Collections are local named groups, and series metadata is manually entered per book. No sync, collection rename/reorder, automated series discovery or fractional series numbering yet. Removing a collection does not delete books.
-- Local audiobook playback exists; only generated PCM WAV has been verified end-to-end on the API 29 emulator. MP3/M4A/M4B/AAC/FLAC/OGG are candidates, not proven supported codecs. Imports remain limited to 512 MiB. Embedded chapters and sleep timer are not implemented. Multi-file audiobooks, real-world codec/container diversity and API 33+ notification permission behavior remain unverified.
-- MOBI/AZW3/DOCX support is not implemented; catalogue format labels are not a claim of reader support. PDF zoom, text selection and annotations remain unimplemented.
+- Audiobook coverage is limited to generated samples on API 29; broad codec/container diversity and API 33+ notification permission behavior remain unverified. See Assignment 10 below.
+- AZW3 is unsupported; MOBI and DOCX have bounded readers with substantial limitations described below. PDF zoom is button-driven; text selection and annotations remain unimplemented.
 - Readium runtime license declarations and notices require pinned provenance, shipping/NOTICE review and legal sign-off before release; see assignment 08E. Media3 adds transitive dependencies; refresh the runtime inventory and distribution notices before release.
 
 ## Unverified behaviour / acceptance gates
@@ -34,3 +34,9 @@ Last updated: Assignment 08H. This is a working register, not an acceptance decl
 ### Assignment 09 partial reader expansion
 - This supersedes the earlier DOCX note that said images/table layout were wholly absent: simple rows/cells and bounded embedded images now render, but rich Word fidelity and real-world DOCX compatibility remain unproven. Headers/footers, merged/nested table fidelity, page navigation, complex numbering and style inheritance remain incomplete.
 - An independently authored legacy MOBI sample passed an offline emulator journey, but the custom reader is intentionally limited to unencrypted KF7 BOOKMOBI with uncompressed/PalmDOC text and UTF-8/CP1252. HUFF/CDIC and AZW3/KF8 are unsupported. Do not interpret one sample as broad Kindle compatibility. See `format-capabilities.md` and `assignment-09.md`.
+
+### Assignment 10 audiobook increment
+- MP3 ID3 CHAP and MP4 Nero `chpl` embedded chapter lists are supported; QuickTime chapter tracks, chapters in other containers and complex metadata remain unverified. Unsupported chapter metadata falls back to file-track navigation. Chapter sleep checks the boundary periodically, so it may pause slightly after it. Track-end sleep pauses after the next track transition, not sample-exactly at the boundary.
+- Queue state is in memory: force-stop restores the active book and position, not the complete queue. Added books start at their beginning. Progress is per file-track, not an independently persisted chapter record; chapter is derived from current position.
+- MediaExtractor checks the first sample for encryption, but this is not proof that every encrypted/partially encrypted file is rejected; no DRM circumvention is implemented. Container acceptance does not prove the audio decoder can play every encoding.
+- No real-device, actual wired headset/Bluetooth control, lock-screen interaction, API 33+ notification permission, or diverse independently authored audiobook verification. The API 29 emulator exercises notification presence/background/screen-off and generated files, not a hardware route. No general book deletion UI exists. See `assignment-10.md`.

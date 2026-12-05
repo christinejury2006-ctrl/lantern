@@ -68,6 +68,8 @@ object BookMetadata {
         } finally { bitmap.recycle() }
     }
     fun extract(file: File, format: String, root: File, id: String): ExtractedMetadata = when (format) {
+        "HTML" -> TextMetadata.html(file)
+        "TXT" -> TextMetadata.plainText(file)
         "PDF" -> {
             val bitmap = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
                 PdfRenderer(descriptor).use { renderer ->

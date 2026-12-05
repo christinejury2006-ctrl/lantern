@@ -90,6 +90,20 @@ class GoogleDriveStorageProviderTest {
         } finally { local.delete() }
     }
 
+    @Test
+    fun coverUploadRejectsChangedLocalImageBeforeCallingDrive() = runTest {
+        val gateway = FakeGateway()
+        val local = File.createTempFile("crimson-cover", ".png").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        try {
+            try {
+                GoogleDriveStorageProvider(gateway).uploadCover(local, "book-123", "a".repeat(64))
+                throw AssertionError("Expected cover checksum mismatch to be rejected")
+            } catch (_: IllegalArgumentException) {
+                assertFalse(gateway.uploadCalled)
+            }
+        } finally { local.delete() }
+    }
+
     private class FakeGateway(private val remoteHash: String? = null) : GoogleDriveGateway {
         var listCalled = false
         var uploadCalled = false

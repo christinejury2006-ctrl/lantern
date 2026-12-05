@@ -45,7 +45,7 @@ class LibraryBulkActionsJourneyTest {
                 compose.onNodeWithText("Bulk Shelf Book 1").performClick()
                 compose.onNodeWithText("Bulk Shelf Book 2").performClick()
                 compose.onNodeWithText("2 selected").assertExists()
-                compose.onNodeWithText("Archive").performClick()
+                compose.onNodeWithTag("bulk-archive").performClick()
                 compose.waitUntil(10000) {
                     runBlocking { dao.archivedShelf().first().count { it.id in ids } == 2 }
                 }

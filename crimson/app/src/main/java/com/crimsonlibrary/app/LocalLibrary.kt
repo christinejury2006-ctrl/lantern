@@ -454,7 +454,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
         val maxCopyBytes = minOf(512L * 1024L * 1024L, hardRemaining)
         if (maxCopyBytes <= 0L) return@withLock "Import blocked: the device is already at Crimson's 1 GiB protection threshold."
         val id = UUID.randomUUID().toString()
-        val stagingRoot = File(context.cacheDir, "cloud-imports").apply { mkdirs() }
+        val stagingRoot = File(context.cacheDir, "cloud-payloads").apply { mkdirs() }
         val stage = File(stagingRoot, ".$id.partial")
         var uploadedOriginalId: String? = null
         var uploadedManifestId: String? = null
@@ -503,9 +503,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
                 else -> "application/octet-stream"
             }
             onProgress("Uploading original to Google Drive")
-            val uploaded = provider.upload(stage, id, name, mime, hash, format) { sent, total ->
-                onProgress("Uploading ${(sent * 100L / total.coerceAtLeast(1L)).coerceIn(0L, 100L)}%")
-            }
+            val uploaded = provider.upload(stage, id, name, mime, hash, format) { _, _ -> }
             uploadedOriginalId = uploaded.objectId
             val verifiedOriginal = provider.verifyRemote(uploaded.objectId, hash)
             require(verifiedOriginal.objectType == "original" && verifiedOriginal.objectKey == id &&
@@ -514,7 +512,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             }
             var coverObjectKey: String? = null
             var coverSha256: String? = null
-            val coverFile = extracted.coverPath?.let(::File)?.takeIf { it.isFile }
+            val coverFile = extracted.coverPath?.let { File(it) }?.takeIf { it.isFile }
             if (coverFile != null && provider is GoogleDriveStorageProvider) {
                 runCatching {
                     val coverHash = sha256File(coverFile)
@@ -531,7 +529,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
                 description = extracted.description.orEmpty(), coverObjectKey = coverObjectKey,
                 coverSha256 = coverSha256, updatedAtEpochMillis = System.currentTimeMillis()
             )
-            val manifestFile = File(stagingRoot, "$id.crimson.json")
+            val manifestFile = File(stagingRoot, "$id.crimson.json.partial")
             try {
                 manifestFile.writeText(manifest.toJson(), Charsets.UTF_8)
                 require(manifestFile.length() in 1L..(2L * 1024L * 1024L)) { "The catalogue manifest exceeds its size limit." }

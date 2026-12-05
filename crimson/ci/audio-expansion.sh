@@ -16,9 +16,12 @@ adb shell am force-stop com.crimsonlibrary.app
 adb shell am instrument -w -r -e class com.crimsonlibrary.app.AudioBundleRestartTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-bundle-restart.log 2>&1 || true
 grep -q 'OK (1 test)' /tmp/audio-bundle-restart.log || { tail -100 /tmp/audio-bundle-restart.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Bundle restart: /'; exit 1; }
 echo '::notice::Grouped WAV, track sleep, migration and force-stop restoration passed'
-adb shell am instrument -w -r -e class com.crimsonlibrary.app.AudioQueueTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-queue.log 2>&1 || true
+adb shell am instrument -w -r -e class 'com.crimsonlibrary.app.AudioQueueTest#queuesSecondBookWithoutReplacingFirstAndSavesItsOwnPosition' com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-queue.log 2>&1 || true
 grep -q 'OK (1 test)' /tmp/audio-queue.log || { tail -100 /tmp/audio-queue.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Queue: /'; exit 1; }
 echo '::notice::Two-book queue and independent progress passed'
+adb shell am instrument -w -r -e class 'com.crimsonlibrary.app.AudioQueueTest#competingAudioFocusPausesAndResumesOnlyAfterTransientLoss' com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-focus.log 2>&1 || true
+grep -q 'OK (1 test)' /tmp/audio-focus.log || { tail -100 /tmp/audio-focus.log | tail -c 3500 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Audio focus: /'; exit 1; }
+echo '::notice::Repeated transient and permanent competing audio focus passed'
 queue_test() {
   adb shell am instrument -w -r -e queueRecovery true -e missingKind "${2:-track}" -e class "com.crimsonlibrary.app.AudioQueueRecoveryTest#$1" com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-queue-recovery.log 2>&1 || true
   grep -q 'OK (1 test)' /tmp/audio-queue-recovery.log || { tail -100 /tmp/audio-queue-recovery.log | tail -c 3500 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Queue recovery: /'; exit 1; }

@@ -90,6 +90,110 @@ class MainActivity : ComponentActivity() {
                         driveStatus = "Google Drive authorization was cancelled."
                     }
                 }
+                val requestDriveAuthorization: () -> Unit = {
+                    driveStatus = "Requesting Google Drive access…"
+                    driveAuthorizationClient.authorize(GoogleDriveAuthorization.request())
+                        .addOnSuccessListener { authorization ->
+                            if (authorization.hasResolution()) {
+                                val pendingIntent = authorization.pendingIntent
+                                if (pendingIntent == null) driveStatus = "Google Drive authorization needs another attempt."
+                                else driveAuthorizationLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+                            } else {
+                                runCatching { GoogleDriveAuthorization.accessToken(authorization) }
+                                    .onSuccess { token ->
+                                        driveAccessToken = token
+                                        driveStatus = "Drive permission granted for this session. Transfers are not connected yet."
+                                    }
+                                    .onFailure { error -> driveStatus = "Google Drive authorization failed: " + (error.message ?: "unknown error") }
+                            }
+                        }
+                        .addOnFailureListener { error -> driveStatus = "Google Drive authorization failed: " + (error.message ?: "unknown error") }
+                }
+                val books by dao.shelf().collectAsState(initial = null)
+                val archivedBooks by dao.archivedShelf().collectAsState(initial = null)
+                val trashedBooks by dao.trashShelf().collectAsState(initial = null)
+                var shelfView by remember { mutableStateOf("Library") }
+                var lifecycleConfirmation by remember { mutableStateOf<Pair<ShelfItem, String>?>(null) }
+                val collections by dao.collections().collectAsState(initial = emptyList())
+                val allBookTitles by dao.allBookTitles().collectAsState(initial = emptyList())
+                val cloudCopies by dao.cloudCopies().collectAsState(initial = emptyList())
+                val memberships by dao.collectionMemberships().collectAsState(initial = emptyList())
+                var query by remember { mutableStateOf("") }
+                val focusManager = LocalFocusManager.current
+                val shelfState = rememberSaveableStateHolder()
+                var selected by remember { mutableStateOf<ShelfItem?>(null) }
+                var reading by remember { mutableStateOf<ShelfItem?>(null) }
+                var resolvedCloudFiles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+                var pendingCloudOpen by remember { mutableStateOf<ShelfItem?>(null) }
+                var pendingOffload by remember { mutableStateOf<ShelfItem?>(null) }
+                var offloadBusy by remember { mutableStateOf(false) }
+                var cloudOpenBusy by remember { mutableStateOf(false) }
+                val closeReader: () -> Unit = {
+                    reading?.let { current ->
+                        resolvedCloudFiles[current.id]?.let { File(it).delete() }
+                        resolvedCloudFiles = resolvedCloudFiles - current.id
+                    }
+                    reading = null
+                }
+                var editing by remember { mutableStateOf<ShelfItem?>(null) }
+                var collectionBook by remember { mutableStateOf<ShelfItem?>(null) }
+                var showCollections by remember { mutableStateOf(false) }
+                var showStorage by remember { mutableStateOf(false) }
+                var showDiscovery by remember { mutableStateOf(false) }
+                var storageSnapshot by remember { mutableStateOf<StorageSnapshot?>(null) }
+                var storageLoading by remember { mutableStateOf(false) }
+                var storageError by remember { mutableStateOf<String?>(null) }
+                LaunchedEffect(showStorage) {
+                    if (showStorage) {
+                        storageLoading = true
+                        storageError = null
+                        try {
+                            storageSnapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
+                        } catch (error: Exception) {
+                            storageSnapshot = null
+                            storageError = error.message ?: "Unknown storage measurement error"
+                        } finally {
+                            storageLoading = false
+                        }
+                    }
+                }
+                var importing by remember { mutableStateOf(false) }
+                var importStage by remember { mutableStateOf("") }
+                var message by remember { mutableStateOf("") }
+                var pendingImportUris by remember { mutableStateOf<List<android.net.Uri>>(emptyList()) }
+                var pendingImportBytes by remember { mutableLongStateOf(0L) }
+                var saveError by remember { mutableStateOf<String?>(null) }
+                var latestRequested by remember { mutableLongStateOf(0L) }
+                val positionSaver = remember(dao) { PositionSaver { id, pos, opened, rev -> dao.savePosition(id, pos, opened, rev) } }
+                var recoveryComplete by remember { mutableStateOf(false) }
+                var damaged by remember { mutableStateOf<Set<String>>(emptySet()) }
+                LaunchedEffect(Unit) {
+                    try {
+                        withContext(Dispatchers.IO) { cleanupInterruptedCloudPayloads(cacheDir) }
+                        val issues = importer.recover()
+                        damaged = importer.auditFiles()
+                        message = (issues + if (damaged.isNotEmpty()) listOf("${damaged.size} book file(s) are missing or changed; originals were not deleted.") else emptyList()).joinToString("\n")
+                        recoveryComplete = true
+                    } catch (e: Exception) {
+                        message = "Library recovery failed; no files were removed. Restart to retry: ${e.message ?: "unknown error"}"
+                    }
+                }
+                val executeImports: (List<android.net.Uri>, Boolean) -> Unit = { uris, allowOverBudget ->
+                    if (uris.isNotEmpty()) scope.launch {
+                        importing = true
+                        val results = mutableListOf<String>()
+                        try {
+                            uris.forEachIndexed { index, uri ->
+                                message = "Importing ${index + 1} of ${uris.size}…"
+                                results += importer.importFile(uri, allowOverBudget) { stage ->
+                                    withContext(Dispatchers.Main) { importStage = "${index + 1} of ${uris.size} · $stage" }
+                                }
+                            }
+                            damaged = importer.auditFiles()
+                            message = results.joinToString("\n")
+                        } finally { importing = false; importStage = "" }
+                    }
+                }
                 val openBook: (ShelfItem, Boolean) -> Unit = { book, confirmedOverBudget ->
                     if (!cloudOpenBusy && !importing && !offloadBusy && !driveRestoreBusy && !driveUploadBusy) scope.launch {
                         cloudOpenBusy = true
@@ -324,7 +428,6 @@ class MainActivity : ComponentActivity() {
                                         revision = state.revision
                                     )
                                 }
-                                val (coverObjectKey, coverSha256) = ensureCloudCover(book, provider, gateway)
                                 val manifest = CloudLibraryManifest(
                                     bookId = book.id,
                                     originalObjectKey = remote.objectKey,
@@ -336,8 +439,6 @@ class MainActivity : ComponentActivity() {
                                     mimeType = remote.mimeType,
                                     format = book.format,
                                     title = book.title,
-                                    author = book.author,
-                                    description = book.description,
                                     coverObjectKey = coverObjectKey,
                                     coverSha256 = coverSha256,
                                     series = book.series,
@@ -576,110 +677,6 @@ class MainActivity : ComponentActivity() {
                                 driveStatus = failure.message ?: "The cloud book could not be restored."
                             } finally { driveRestoreBusy = false }
                         }
-                    }
-                }
-                val requestDriveAuthorization: () -> Unit = {
-                    driveStatus = "Requesting Google Drive access…"
-                    driveAuthorizationClient.authorize(GoogleDriveAuthorization.request())
-                        .addOnSuccessListener { authorization ->
-                            if (authorization.hasResolution()) {
-                                val pendingIntent = authorization.pendingIntent
-                                if (pendingIntent == null) driveStatus = "Google Drive authorization needs another attempt."
-                                else driveAuthorizationLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
-                            } else {
-                                runCatching { GoogleDriveAuthorization.accessToken(authorization) }
-                                    .onSuccess { token ->
-                                        driveAccessToken = token
-                                        driveStatus = "Drive permission granted for this session. Transfers are not connected yet."
-                                    }
-                                    .onFailure { error -> driveStatus = "Google Drive authorization failed: " + (error.message ?: "unknown error") }
-                            }
-                        }
-                        .addOnFailureListener { error -> driveStatus = "Google Drive authorization failed: " + (error.message ?: "unknown error") }
-                }
-                val books by dao.shelf().collectAsState(initial = null)
-                val archivedBooks by dao.archivedShelf().collectAsState(initial = null)
-                val trashedBooks by dao.trashShelf().collectAsState(initial = null)
-                var shelfView by remember { mutableStateOf("Library") }
-                var lifecycleConfirmation by remember { mutableStateOf<Pair<ShelfItem, String>?>(null) }
-                val collections by dao.collections().collectAsState(initial = emptyList())
-                val allBookTitles by dao.allBookTitles().collectAsState(initial = emptyList())
-                val cloudCopies by dao.cloudCopies().collectAsState(initial = emptyList())
-                val memberships by dao.collectionMemberships().collectAsState(initial = emptyList())
-                var query by remember { mutableStateOf("") }
-                val focusManager = LocalFocusManager.current
-                val shelfState = rememberSaveableStateHolder()
-                var selected by remember { mutableStateOf<ShelfItem?>(null) }
-                var reading by remember { mutableStateOf<ShelfItem?>(null) }
-                var resolvedCloudFiles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-                var pendingCloudOpen by remember { mutableStateOf<ShelfItem?>(null) }
-                var pendingOffload by remember { mutableStateOf<ShelfItem?>(null) }
-                var offloadBusy by remember { mutableStateOf(false) }
-                var cloudOpenBusy by remember { mutableStateOf(false) }
-                val closeReader: () -> Unit = {
-                    reading?.let { current ->
-                        resolvedCloudFiles[current.id]?.let { File(it).delete() }
-                        resolvedCloudFiles = resolvedCloudFiles - current.id
-                    }
-                    reading = null
-                }
-                var editing by remember { mutableStateOf<ShelfItem?>(null) }
-                var collectionBook by remember { mutableStateOf<ShelfItem?>(null) }
-                var showCollections by remember { mutableStateOf(false) }
-                var showStorage by remember { mutableStateOf(false) }
-                var showDiscovery by remember { mutableStateOf(false) }
-                var storageSnapshot by remember { mutableStateOf<StorageSnapshot?>(null) }
-                var storageLoading by remember { mutableStateOf(false) }
-                var storageError by remember { mutableStateOf<String?>(null) }
-                LaunchedEffect(showStorage) {
-                    if (showStorage) {
-                        storageLoading = true
-                        storageError = null
-                        try {
-                            storageSnapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
-                        } catch (error: Exception) {
-                            storageSnapshot = null
-                            storageError = error.message ?: "Unknown storage measurement error"
-                        } finally {
-                            storageLoading = false
-                        }
-                    }
-                }
-                var importing by remember { mutableStateOf(false) }
-                var importStage by remember { mutableStateOf("") }
-                var message by remember { mutableStateOf("") }
-                var pendingImportUris by remember { mutableStateOf<List<android.net.Uri>>(emptyList()) }
-                var pendingImportBytes by remember { mutableLongStateOf(0L) }
-                var saveError by remember { mutableStateOf<String?>(null) }
-                var latestRequested by remember { mutableLongStateOf(0L) }
-                val positionSaver = remember(dao) { PositionSaver { id, pos, opened, rev -> dao.savePosition(id, pos, opened, rev) } }
-                var recoveryComplete by remember { mutableStateOf(false) }
-                var damaged by remember { mutableStateOf<Set<String>>(emptySet()) }
-                LaunchedEffect(Unit) {
-                    try {
-                        withContext(Dispatchers.IO) { cleanupInterruptedCloudPayloads(cacheDir) }
-                        val issues = importer.recover()
-                        damaged = importer.auditFiles()
-                        message = (issues + if (damaged.isNotEmpty()) listOf("${damaged.size} book file(s) are missing or changed; originals were not deleted.") else emptyList()).joinToString("\n")
-                        recoveryComplete = true
-                    } catch (e: Exception) {
-                        message = "Library recovery failed; no files were removed. Restart to retry: ${e.message ?: "unknown error"}"
-                    }
-                }
-                val executeImports: (List<android.net.Uri>, Boolean) -> Unit = { uris, allowOverBudget ->
-                    if (uris.isNotEmpty()) scope.launch {
-                        importing = true
-                        val results = mutableListOf<String>()
-                        try {
-                            uris.forEachIndexed { index, uri ->
-                                message = "Importing ${index + 1} of ${uris.size}…"
-                                results += importer.importFile(uri, allowOverBudget) { stage ->
-                                    withContext(Dispatchers.Main) { importStage = "${index + 1} of ${uris.size} · $stage" }
-                                }
-                            }
-                            damaged = importer.auditFiles()
-                            message = results.joinToString("\n")
-                        } finally { importing = false; importStage = "" }
                     }
                 }
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->

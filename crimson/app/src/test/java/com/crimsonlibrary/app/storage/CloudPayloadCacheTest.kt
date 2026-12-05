@@ -30,6 +30,32 @@ class CloudPayloadCacheTest {
         assertFalse(resolved.exists())
     }
 
+    @Test fun verifiedCloudCacheIsReusedWithoutAnotherDownload() = runBlocking {
+        val payload = "cached book".toByteArray()
+        val expected = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
+        val provider = FakeProvider(payload)
+        val cache = CloudPayloadCache(temp.root, provider) { file -> hash(file) }
+        val original = File(temp.root, "missing/book.epub")
+        val first = cache.resolve("book-cache", "remote-cache", expected, original)
+        val second = cache.resolve("book-cache", "remote-cache", expected, original)
+        assertEquals(first.canonicalPath, second.canonicalPath)
+        assertEquals(1, provider.downloadCount)
+    }
+
+    @Test fun distinctBookIdsDoNotShareCacheFiles() = runBlocking {
+        val firstPayload = "first".toByteArray()
+        val secondPayload = "second".toByteArray()
+        fun digest(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        val firstCache = CloudPayloadCache(temp.root, FakeProvider(firstPayload)) { file -> hash(file) }
+        val secondProvider = FakeProvider(secondPayload)
+        val secondCache = CloudPayloadCache(temp.root, secondProvider) { file -> hash(file) }
+        val first = firstCache.resolve("a/b", "remote-a", digest(firstPayload), File(temp.root, "missing-a"))
+        val second = secondCache.resolve("a_b", "remote-b", digest(secondPayload), File(temp.root, "missing-b"))
+        assertFalse(first.canonicalPath == second.canonicalPath)
+        assertEquals("first", first.readText())
+        assertEquals("second", second.readText())
+    }
+
     @Test fun damagedLocalOriginalFallsBackToVerifiedCloudCacheAndIsPreserved() = runBlocking {
         val payload = "good remote book".toByteArray()
         val expected = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
@@ -53,9 +79,11 @@ class CloudPayloadCacheTest {
     }
 
     private class FakeProvider(private val bytes: ByteArray) : CloudStorageProvider {
+        var downloadCount = 0
         override val providerId = "fake"
         override suspend fun upload(localFile: File, objectKey: String, displayName: String, mimeType: String, sha256: String, bookFormat: String?, onProgress: (Long, Long) -> Unit) = error("unused")
         override suspend fun download(objectId: String, destination: File, onProgress: (Long, Long?) -> Unit): RemoteObject {
+            downloadCount++
             destination.parentFile?.mkdirs()
             destination.writeBytes(bytes)
             return RemoteObject("fake", objectId, "key", "book", "application/octet-stream", bytes.size.toLong(), null, false, null)

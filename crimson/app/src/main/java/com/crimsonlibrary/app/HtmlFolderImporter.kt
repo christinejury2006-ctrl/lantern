@@ -38,14 +38,18 @@ object HtmlFolderImporter {
                     rows.use { cursor ->
                         while (cursor.moveToNext()) {
                             require(++count <= 1024) { "Too many folder entries" }
-                            val documentId = cursor.getString(0) ?: error("Missing document ID")
-                            val name = cursor.getString(1) ?: error("Missing filename")
-                            val mime = cursor.getString(2).orEmpty()
+                            val idColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                            val nameColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                            val mimeColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                            val sizeColumn = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                            val documentId = cursor.getString(idColumn) ?: error("Missing document ID")
+                            val name = cursor.getString(nameColumn) ?: error("Missing filename")
+                            val mime = cursor.getString(mimeColumn).orEmpty()
                             require(name.length in 1..255 && name != "." && name != ".." && name.none { it == '/' || it == '\\' || it == ':' || it.code < 32 }) { "Unsafe folder name" }
                             val path = prefix + name; require(path.length <= 1024 && seen.add(path.lowercase(Locale.ROOT))) { "Duplicate or oversized folder path" }
                             if (mime == DocumentsContract.Document.MIME_TYPE_DIR) walk(documentId, "$path/", depth + 1)
                             else {
-                                val size = if (cursor.isNull(3)) -1 else cursor.getLong(3)
+                                val size = if (sizeColumn < 0 || cursor.isNull(sizeColumn)) -1 else cursor.getLong(sizeColumn)
                                 require(size in 1..(16L * 1024 * 1024)) { "A file is empty, too large or has unknown size" }
                                 total += size; require(total <= 128L * 1024 * 1024) { "Folder is too large" }
                                 val uri = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
@@ -54,7 +58,8 @@ object HtmlFolderImporter {
                                 val copied = first.use { ImportBytes.copy(it, zip, 16L * 1024 * 1024) }
                                 zip.closeEntry()
                                 val after = resolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_SIZE), null, null, null)?.use {
-                                    if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null
+                                    val index = it.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                                    if (index >= 0 && it.moveToFirst() && !it.isNull(index)) it.getLong(index) else null
                                 }
                                 val second = resolver.openInputStream(uri) ?: error("Cannot verify $name")
                                 SourceVerification.verify(size, after, copied, second, 16L * 1024 * 1024)

@@ -233,7 +233,7 @@ class MainActivity : ComponentActivity() {
                                         "The cloud copy does not match this book's saved catalogue checksum."
                                     }
                                     val snapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
-                                    val currentPayload = snapshot.originalsBytes + snapshot.cacheBytes
+                                    val currentPayload = snapshot.originalsBytes + snapshot.coversBytes + snapshot.cacheBytes
                                     val decision = StorageBudgetPolicy.evaluate(currentPayload, cloudCopy.sizeBytes)
                                     if (decision == StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD) {
                                         error("Opening this book would reach the 1 GiB device protection limit. Clear local cache or offload another verified copy first.")
@@ -534,7 +534,7 @@ class MainActivity : ComponentActivity() {
                                     driveStatus = "This book is already present in your local catalogue."
                                 } else {
                                     val snapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
-                                    val decision = StorageBudgetPolicy.evaluate(snapshot.originalsBytes + snapshot.cacheBytes, remote.sizeBytes)
+                                    val decision = StorageBudgetPolicy.evaluate(snapshot.originalsBytes + snapshot.coversBytes + snapshot.cacheBytes, remote.sizeBytes)
                                     if (decision == StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD) {
                                         driveStatus = "Restore blocked: this book would take local originals to 1 GiB or more. Remove other local copies first."
                                     } else if (decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION && !confirmedOverBudget) {

@@ -30,6 +30,9 @@ interface CloudStorageProvider {
 
     suspend fun inspect(objectId: String): RemoteObject?
 
+    /** Lists remote originals without downloading their payloads. */
+    suspend fun listObjects(): List<RemoteObject>
+
     suspend fun delete(objectId: String)
 
     suspend fun openDownload(objectId: String, sink: OutputStream)

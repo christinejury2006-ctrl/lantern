@@ -156,11 +156,21 @@ class LibraryJourneyTest {
                 compose.onNodeWithText("EPUB", useUnmergedTree = true).performClick()
                 compose.onNodeWithText("Sort: Recent ▾").performClick()
                 compose.onNodeWithText("Title", useUnmergedTree = true).performClick()
-                compose.waitUntil(10000) { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() && compose.onAllNodesWithText("Quiet Book").fetchSemanticsNodes().isNotEmpty() }
-                assertTrue(compose.onNodeWithText("Petal Library").fetchSemanticsNode().boundsInRoot.top < compose.onNodeWithText("Quiet Book").fetchSemanticsNode().boundsInRoot.top)
+                // Both cards need not be composed simultaneously in a lazy list. Compare
+                // their scroll positions and viewport offsets after bringing each into view.
+                fun assertOrder(first: String, second: String) {
+                    fun location(title: String): Pair<Float, Float> {
+                        compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText(title))
+                        val scroll = compose.onNodeWithTag("shelf-grid").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value()
+                        return scroll to compose.onNodeWithText(title).fetchSemanticsNode().boundsInRoot.top
+                    }
+                    val a = location(first); val b = location(second)
+                    assertTrue("Expected $first before $second: $a versus $b", a.first < b.first || (a.first == b.first && a.second < b.second))
+                }
+                assertOrder("Petal Library", "Quiet Book")
                 compose.onNodeWithText("Sort: Title ▾").performClick()
                 compose.onNodeWithText("Author", useUnmergedTree = true).performClick()
-                compose.waitUntil(10000) { compose.onNodeWithText("Quiet Book").fetchSemanticsNode().boundsInRoot.top < compose.onNodeWithText("Petal Library").fetchSemanticsNode().boundsInRoot.top }
+                assertOrder("Quiet Book", "Petal Library")
                 compose.onNodeWithText("Filter: EPUB ▾").performClick()
                 compose.onNodeWithText("PDF", useUnmergedTree = true).performClick()
                 compose.waitUntil(10000) { compose.onAllNodesWithText("sample").fetchSemanticsNodes().isNotEmpty() && compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isEmpty() }

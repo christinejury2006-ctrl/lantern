@@ -64,7 +64,7 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
     val visible = if (duplicatesOnly) catalogued.filter { it.id in duplicateIds } else catalogued
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Choice("Sort", sorting, listOf("Recent", "Last opened", "Title", "Author", "Series", "Progress")) { sorting = it }
+        Choice("Sort", sorting, listOf("Recent", "Last opened", "Title", "Author", "Publisher", "Language", "Series", "Progress")) { sorting = it }
         Choice("Format", filter, listOf("All", "EPUB", "PDF", "DOCX", "MOBI", "AZW3", "AUDIO", "TXT", "HTML", "HTML_BUNDLE")) { filter = it }
         TextButton(onClick = { listMode = !listMode }) { Text(if (listMode) "Grid" else "List") }
         TextButton(onClick = { selectionMode = !selectionMode; selectedIds = emptySet() }, modifier = Modifier.testTag("shelf-select-mode")) { Text(if (selectionMode) "Done" else "Select") }

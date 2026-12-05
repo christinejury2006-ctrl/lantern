@@ -109,25 +109,36 @@ class MainActivity : ComponentActivity() {
                             var resolved = original
                             if (cloudCopy != null) {
                                 val token = authorizedToken?.takeIf { it.isNotBlank() }
-                                    ?: error("Authorize Google Drive to open this cloud-only book.")
-                                val snapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
-                                val currentPayload = snapshot.originalsBytes + snapshot.cacheBytes
-                                val decision = StorageBudgetPolicy.evaluate(currentPayload, cloudCopy.sizeBytes)
-                                if (decision == StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD) {
-                                    error("Opening this book would reach the 1 GiB device protection limit. Clear local cache or offload another verified copy first.")
+                                val gateway = GoogleDriveV3Gateway(applicationContext) {
+                                    token ?: error("Authorize Google Drive to download this cloud-only book.")
                                 }
-                                if (decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION && !confirmedOverBudget) {
-                                    pendingCloudOpen = book
-                                    return@launch
-                                }
-                                val gateway = GoogleDriveV3Gateway(applicationContext) { token }
                                 val provider = GoogleDriveStorageProvider(gateway)
-                                val remote = provider.inspect(cloudCopy.objectId) ?: error("The Google Drive copy is no longer available.")
-                                require(remote.objectType == "original" && remote.objectKey == book.id && remote.sha256.equals(book.sha256, true)) {
-                                    "The cloud copy does not match this book's saved catalogue checksum."
-                                }
                                 val cache = CloudPayloadCache(cacheDir, provider, gateway::sha256)
-                                resolved = cache.resolve(book.id, cloudCopy.objectId, book.sha256, original)
+                                // A previously verified cache is already on-device. Reusing it adds
+                                // zero bytes and should work offline without demanding Drive auth.
+                                val cached = cache.existingVerified(book.id, book.sha256)
+                                if (cached != null) {
+                                    resolved = cached
+                                } else {
+                                    if (token == null) error("Authorize Google Drive to download this cloud-only book.")
+                                    val remote = provider.inspect(cloudCopy.objectId)
+                                        ?: error("The Google Drive copy is no longer available.")
+                                    require(remote.objectType == "original" && remote.objectKey == book.id &&
+                                        remote.sha256.equals(book.sha256, true)) {
+                                        "The cloud copy does not match this book's saved catalogue checksum."
+                                    }
+                                    val snapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
+                                    val currentPayload = snapshot.originalsBytes + snapshot.cacheBytes
+                                    val decision = StorageBudgetPolicy.evaluate(currentPayload, cloudCopy.sizeBytes)
+                                    if (decision == StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD) {
+                                        error("Opening this book would reach the 1 GiB device protection limit. Clear local cache or offload another verified copy first.")
+                                    }
+                                    if (decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION && !confirmedOverBudget) {
+                                        pendingCloudOpen = book
+                                        return@launch
+                                    }
+                                    resolved = cache.resolve(book.id, cloudCopy.objectId, book.sha256, original)
+                                }
                                 resolvedCloudFiles = resolvedCloudFiles + (book.id to resolved.absolutePath)
                             }
                             selected = null

@@ -62,4 +62,13 @@ class LibraryCatalogueTest {
         assertEquals(setOf("a", "b"), groups.single().map { it.id }.toSet())
         assertEquals(2, LibraryCatalogue.possibleDuplicateGroups(listOf(editionOne, editionTwo, distinctAuthor)).flatten().size)
     }
+    @Test fun seriesSortKeepsUnassignedBooksAfterOrderedVolumes() {
+        val unassigned = book("a", "Standalone", "Writer", series = "")
+        val volumeTwo = book("b", "Second", "Writer", series = "Moon Cycle", seriesNumber = 2)
+        val volumeOne = book("c", "First", "Writer", series = "Moon Cycle", seriesNumber = 1)
+        assertEquals(listOf("c", "b", "a"), LibraryCatalogue.filterAndSort(
+            listOf(unassigned, volumeTwo, volumeOne), sorting = "Series"
+        ).map { it.id })
+    }
+
 }

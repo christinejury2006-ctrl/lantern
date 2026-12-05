@@ -14,6 +14,7 @@ import com.crimsonlibrary.app.storage.GoogleDriveAuthorization
 import com.crimsonlibrary.app.storage.GoogleDriveStorageProvider
 import com.crimsonlibrary.app.storage.GoogleDriveV3Gateway
 import com.crimsonlibrary.app.storage.CloudLibraryManifest
+import com.crimsonlibrary.app.storage.CloudPayloadCache
 import com.crimsonlibrary.app.storage.ManifestCollection
 import com.crimsonlibrary.app.storage.ManifestBookmark
 import com.crimsonlibrary.app.storage.ManifestReadingProgress
@@ -85,6 +86,58 @@ class MainActivity : ComponentActivity() {
                             .onFailure { error -> driveStatus = "Google Drive authorization failed: " + (error.message ?: "unknown error") }
                     } else {
                         driveStatus = "Google Drive authorization was cancelled."
+                    }
+                }
+                val openBook: (ShelfItem, Boolean) -> Unit = { book, confirmedOverBudget ->
+                    if (!cloudOpenBusy) scope.launch {
+                        cloudOpenBusy = true
+                        try {
+                            val originalsRoot = File(filesDir, "originals").canonicalFile
+                            val original = File(originalsRoot, book.relativePath).canonicalFile
+                            require(original.parentFile == originalsRoot) { "Invalid local book path." }
+                            val authorizedToken = driveAccessToken
+                            val cloudCopy = if (original.isFile) null else dao.cloudCopy(book.id)
+                                ?: error("This book has no verified Google Drive backup. Reconnect or restore it first.")
+                            if (book.format == "AUDIO" && !original.isFile) {
+                                error("Cloud-only audiobook playback is not enabled yet. Restore this audiobook locally for now.")
+                            }
+                            var resolved = original
+                            if (cloudCopy != null) {
+                                require(authorizedToken?.isNotBlank() == true) { "Authorize Google Drive to open this cloud-only book." }
+                                val snapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
+                                val currentPayload = snapshot.originalsBytes + snapshot.cacheBytes
+                                val decision = StorageBudgetPolicy.evaluate(currentPayload, cloudCopy.sizeBytes)
+                                if (decision == StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD) {
+                                    error("Opening this book would reach the 1 GiB device protection limit. Clear local cache or offload another verified copy first.")
+                                }
+                                if (decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION && !confirmedOverBudget) {
+                                    pendingCloudOpen = book
+                                    return@launch
+                                }
+                                val gateway = GoogleDriveV3Gateway(applicationContext) { authorizedToken }
+                                val provider = GoogleDriveStorageProvider(gateway)
+                                val remote = provider.inspect(cloudCopy.objectId) ?: error("The Google Drive copy is no longer available.")
+                                require(remote.objectKey == book.id && remote.sha256.equals(book.sha256, true)) {
+                                    "The cloud copy does not match this book's saved catalogue checksum."
+                                }
+                                val cache = CloudPayloadCache(cacheDir, provider, gateway::sha256)
+                                resolved = cache.resolve(book.id, cloudCopy.objectId, book.sha256, original)
+                                resolvedCloudFiles = resolvedCloudFiles + (book.id to resolved.absolutePath)
+                            }
+                            selected = null
+                            latestRequested = 0L
+                            saveError = null
+                            if (book.format == "EPUB") {
+                                startActivity(android.content.Intent(this@MainActivity, ReadiumReaderActivity::class.java)
+                                    .putExtra("bookId", book.id)
+                                    .putExtra("payloadPath", if (cloudCopy != null) resolved.absolutePath else ""))
+                            } else if (book.format == "AUDIO") {
+                                if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                audioClient.open(book); audioExpanded = true
+                            } else reading = book
+                        } catch (failure: Exception) {
+                            message = failure.message ?: "Could not open this book."
+                        } finally { cloudOpenBusy = false }
                     }
                 }
                 val uploadBookToDrive: (ShelfItem) -> Unit = { book ->
@@ -380,6 +433,9 @@ class MainActivity : ComponentActivity() {
                 val shelfState = rememberSaveableStateHolder()
                 var selected by remember { mutableStateOf<ShelfItem?>(null) }
                 var reading by remember { mutableStateOf<ShelfItem?>(null) }
+                var resolvedCloudFiles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+                var pendingCloudOpen by remember { mutableStateOf<ShelfItem?>(null) }
+                var cloudOpenBusy by remember { mutableStateOf(false) }
                 var editing by remember { mutableStateOf<ShelfItem?>(null) }
                 var collectionBook by remember { mutableStateOf<ShelfItem?>(null) }
                 var showCollections by remember { mutableStateOf(false) }
@@ -463,7 +519,7 @@ class MainActivity : ComponentActivity() {
                     val current = reading
                     if (current != null) {
                         if (current.format == "EPUB") {
-                            EpubReader(current, File(filesDir, "originals/${current.relativePath}"), dao, saveError,
+                            EpubReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), dao, saveError,
                                 onPosition = { position, percent, scrollOffset ->
                                     val revision = PositionClock.next(current.positionRevision)
                                     latestRequested = revision
@@ -617,10 +673,7 @@ class MainActivity : ComponentActivity() {
                             if (names.isNotBlank()) Text("Collections: $names", style = MaterialTheme.typography.bodySmall)
                             if (book.format == "EPUB" || book.format == "PDF") Text("Reading progress: ${book.progressPercent}%", style = MaterialTheme.typography.bodySmall)
                         } },
-                        confirmButton = { TextButton(onClick = { selected = null; latestRequested = 0L; saveError = null; if (book.format == "EPUB") startActivity(android.content.Intent(this@MainActivity, ReadiumReaderActivity::class.java).putExtra("bookId", book.id)) else if (book.format == "AUDIO") {
-                            if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                            audioClient.open(book); audioExpanded = true
-                        } else reading = book }, enabled = book.id !in damaged) { Text(if (book.id in damaged) "File unavailable" else if (book.format == "AUDIO") "Listen" else "Read") } },
+                        confirmButton = { TextButton(onClick = { openBook(book, false) }, enabled = book.id !in damaged && !cloudOpenBusy) { Text(if (cloudOpenBusy) "Opening…" else if (book.format == "AUDIO") "Listen" else "Read") } },
                         dismissButton = { Column {
                             Row(horizontalArrangement = Arrangement.End) {
                                 if (driveAccessToken != null && shelfView != "Trash") {
@@ -660,6 +713,18 @@ class MainActivity : ComponentActivity() {
                             executeImports(uris, true)
                         }) { Text("Import anyway") } },
                         dismissButton = { TextButton(onClick = { pendingImportUris = emptyList(); pendingImportBytes = 0L }) { Text("Cancel") } }
+                    )
+                }
+                pendingCloudOpen?.let { book ->
+                    AlertDialog(
+                        onDismissRequest = { pendingCloudOpen = null },
+                        title = { Text("Use temporary storage to open this book?") },
+                        text = { Text("Opening ${book.title} requires a verified temporary download. This exceeds the 200 MiB default device budget, but remains below the 1 GiB protection limit. The temporary copy will be cleared when you leave the reader.") },
+                        confirmButton = { TextButton(onClick = {
+                            pendingCloudOpen = null
+                            openBook(book, true)
+                        }) { Text("Download and open") } },
+                        dismissButton = { TextButton(onClick = { pendingCloudOpen = null }) { Text("Cancel") } }
                     )
                 }
                 pendingRemoteRestore?.let { remote ->

@@ -144,7 +144,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val offloadBook: (ShelfItem) -> Unit = { book ->
-                    if (!offloadBusy && reading?.id != book.id && getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null) != book.id) scope.launch {
+                    if (!offloadBusy && !cloudOpenBusy && !driveUploadBusy && !driveRestoreBusy && reading?.id != book.id && getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null) != book.id) scope.launch {
                         offloadBusy = true
                         try {
                             require(book.format != "AUDIO") { "Audiobook offloading is held until multi-file listening state is fully supported." }
@@ -311,6 +311,7 @@ class MainActivity : ComponentActivity() {
                                 val manifestFile = File(cacheDir, "manifest-" + book.id + ".json")
                                 try {
                                     manifestFile.writeText(manifest.toJson(), Charsets.UTF_8)
+                                    require(manifestFile.length() <= 2L * 1024L * 1024L) { "The catalogue manifest is too large to safely discover on another device." }
                                     val manifestHash = gateway.sha256(manifestFile)
                                     provider.uploadManifest(manifestFile, book.id, manifestHash)
                                 } finally {
@@ -776,7 +777,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                     if (cloudCopies.any { it.bookId == book.id && it.verified } && hasLocalPayload && book.format != "AUDIO") {
                                         TextButton(onClick = { pendingOffload = book; selected = null },
-                                            enabled = !offloadBusy && reading?.id != book.id) { Text("Remove local copy") }
+                                            enabled = !offloadBusy && !cloudOpenBusy && !driveUploadBusy && !driveRestoreBusy && reading?.id != book.id) { Text("Remove local copy") }
                                     } else if (cloudCopies.any { it.bookId == book.id && it.verified } && !hasLocalPayload) {
                                         Text("Cloud-only copy", style = MaterialTheme.typography.labelSmall)
                                     }

@@ -250,7 +250,10 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
         ImportLock.mutex.withLock {
             val size = sourceSize(uri)
             val estimate = size ?: 512L * 1024L * 1024L
-            ImportBudgetAssessment(StorageBudgetPolicy.evaluate(currentOriginalBytes() + alreadySelectedBytes.coerceAtLeast(0L), estimate), size)
+            val current = currentOriginalBytes()
+            val selected = alreadySelectedBytes.coerceAtLeast(0L)
+            val projectedBase = if (Long.MAX_VALUE - current < selected) Long.MAX_VALUE else current + selected
+            ImportBudgetAssessment(StorageBudgetPolicy.evaluate(projectedBase, estimate), size)
         }
     }
 

@@ -29,6 +29,7 @@ private const val PREFS = "crimson_google_books_discovery"
 private const val KEY_SUBJECTS = "subjects"
 private const val KEY_SAVED = "saved_ids"
 private const val KEY_DISMISSED = "dismissed_ids"
+private const val KEY_OWNED = "owned_ids"
 private const val KEY_CACHE = "cached_books"
 private const val KEY_CACHE_SUBJECTS = "cached_subjects"
 private const val KEY_CACHE_UPDATED_AT = "cached_updated_at"
@@ -36,6 +37,7 @@ private const val KEY_PAGE_GENERATION = "page_generation"
 private const val CACHE_TTL_MS = 24L * 60L * 60L * 1000L
 private const val KEY_SAVED_BOOK_PREFIX = "saved_book_"
 private const val KEY_DISMISSED_BOOK_PREFIX = "dismissed_book_"
+private const val KEY_OWNED_BOOK_PREFIX = "owned_book_"
 private const val CANDIDATE_POOL_LIMIT = 48
 private const val VISIBLE_RECOMMENDATIONS = 12
 
@@ -118,8 +120,10 @@ fun GoogleBooksDiscoveryDialog(
     var pageGeneration by remember { mutableIntStateOf(prefs.getInt(KEY_PAGE_GENERATION, 0)) }
     var savedIds by remember { mutableStateOf(prefs.getStringSet(KEY_SAVED, emptySet()).orEmpty()) }
     var dismissedIds by remember { mutableStateOf(prefs.getStringSet(KEY_DISMISSED, emptySet()).orEmpty()) }
+    var ownedIds by remember { mutableStateOf(prefs.getStringSet(KEY_OWNED, emptySet()).orEmpty()) }
     var savedBooks by remember { mutableStateOf(loadStoredBooks(prefs, savedIds, KEY_SAVED_BOOK_PREFIX)) }
     var dismissedBooks by remember { mutableStateOf(loadStoredBooks(prefs, dismissedIds, KEY_DISMISSED_BOOK_PREFIX)) }
+    var ownedBooks by remember { mutableStateOf(loadStoredBooks(prefs, ownedIds, KEY_OWNED_BOOK_PREFIX)) }
     var wishlist by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -145,7 +149,8 @@ fun GoogleBooksDiscoveryDialog(
             dismissedIds = dismissedIds,
             limit = CANDIDATE_POOL_LIMIT,
             savedWorks = savedBooks,
-            dismissedWorks = dismissedBooks
+            dismissedWorks = dismissedBooks,
+            ownedWorks = ownedBooks
         )
 
     fun refresh(replacePool: Boolean = false) {
@@ -239,31 +244,38 @@ fun GoogleBooksDiscoveryDialog(
         }
     }
 
-    fun removeFromDiscover(book: GoogleBook, save: Boolean) {
-        if (save) {
-            savedIds = savedIds + book.id
-            savedBooks = savedBooks.filterNot { it.id == book.id } + book
-            persistIds(KEY_SAVED, savedIds)
-            prefs.edit().putString(KEY_SAVED_BOOK_PREFIX + book.id, book.toJson().toString()).apply()
-        } else {
-            dismissedIds = dismissedIds + book.id
-            dismissedBooks = dismissedBooks.filterNot { it.id == book.id } + book
-            persistIds(KEY_DISMISSED, dismissedIds)
-            prefs.edit().putString(KEY_DISMISSED_BOOK_PREFIX + book.id, book.toJson().toString()).apply()
+    fun removeFromDiscover(book: GoogleBook, save: Boolean, owned: Boolean = false) {
+        val rating = when {
+            save -> {
+                savedIds = savedIds + book.id
+                savedBooks = savedBooks.filterNot { it.id == book.id } + book
+                persistIds(KEY_SAVED, savedIds)
+                prefs.edit().putString(KEY_SAVED_BOOK_PREFIX + book.id, book.toJson().toString()).apply()
+                null // Wishlist is not the same as ownership, so do not send HAVE_IT.
+            }
+            owned -> {
+                ownedIds = ownedIds + book.id
+                ownedBooks = ownedBooks.filterNot { it.id == book.id } + book
+                persistIds(KEY_OWNED, ownedIds)
+                prefs.edit().putString(KEY_OWNED_BOOK_PREFIX + book.id, book.toJson().toString()).apply()
+                "HAVE_IT"
+            }
+            else -> {
+                dismissedIds = dismissedIds + book.id
+                dismissedBooks = dismissedBooks.filterNot { it.id == book.id } + book
+                persistIds(KEY_DISMISSED, dismissedIds)
+                prefs.edit().putString(KEY_DISMISSED_BOOK_PREFIX + book.id, book.toJson().toString()).apply()
+                "NOT_INTERESTED"
+            }
         }
-        personalizedAccessToken?.let { token ->
+        if (rating != null) personalizedAccessToken?.let { token ->
             scope.launch {
                 try {
-                    client.rateRecommendation(
-                        accessToken = token,
-                        volumeId = book.id,
-                        rating = if (save) "HAVE_IT" else "NOT_INTERESTED",
-                        locale = "en_NG"
-                    )
+                    client.rateRecommendation(token, book.id, rating, locale = "en_NG")
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    // Local wishlist and exclusion state remain authoritative when Google is offline.
+                    // Local ownership/exclusion state remains authoritative when Google is offline.
                 }
             }
         }
@@ -442,6 +454,7 @@ fun GoogleBooksDiscoveryDialog(
                                             }) { Text("Remove") }
                                         } else {
                                             TextButton(onClick = { removeFromDiscover(book, save = true) }) { Text("Save") }
+                                            TextButton(onClick = { removeFromDiscover(book, save = false, owned = true) }) { Text("I own this") }
                                             TextButton(onClick = { removeFromDiscover(book, save = false) }) { Text("Not interested") }
                                         }
                                     }

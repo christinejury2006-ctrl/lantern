@@ -76,7 +76,7 @@ class GoogleBooksClient(
         if (resultsBySubject.isEmpty() && failures.isNotEmpty()) {
             throw GoogleBooksException("Could not load Google Books results. Check your connection and try again.", failures.first())
         }
-        DiscoveryEligibility.interleave(resultsBySubject.flatten())
+        DiscoveryEligibility.interleave(resultsBySubject)
     }
 
     suspend fun search(query: String, maxResults: Int = 20, language: String = "en"): List<GoogleBook> =

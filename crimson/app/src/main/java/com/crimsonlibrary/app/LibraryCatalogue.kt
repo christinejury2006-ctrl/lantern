@@ -23,7 +23,7 @@ object LibraryCatalogue {
             .filter { it.collectionId == collectionId }.map { it.bookId }.toSet()
 
         val filtered = books.filter { book ->
-            val haystack = listOf(book.title, book.author, book.description, book.series, book.format)
+            val haystack = listOf(book.title, book.author, book.description, book.series, book.format, book.isbn.orEmpty(), book.asin.orEmpty(), book.publisher.orEmpty(), book.publicationDate.orEmpty(), book.language.orEmpty())
                 .joinToString(" ").lowercase(Locale.ROOT)
             val matchesQuery = terms.all { it in haystack }
             val matchesFormat = format == ALL || book.format.equals(format, ignoreCase = true)
@@ -39,6 +39,8 @@ object LibraryCatalogue {
         return when (sorting) {
             "Title" -> filtered.sortedWith(compareBy<ShelfItem> { it.title.trim().lowercase(Locale.ROOT) }.thenBy { it.author.lowercase(Locale.ROOT) })
             "Author" -> filtered.sortedWith(compareBy<ShelfItem> { it.author.trim().lowercase(Locale.ROOT) }.thenBy { it.title.lowercase(Locale.ROOT) })
+            "Publisher" -> filtered.sortedWith(compareBy<ShelfItem> { it.publisher.orEmpty().trim().lowercase(Locale.ROOT).ifBlank { "\uffff" } }.thenBy { it.title.lowercase(Locale.ROOT) })
+            "Language" -> filtered.sortedWith(compareBy<ShelfItem> { it.language.orEmpty().trim().lowercase(Locale.ROOT).ifBlank { "\uffff" } }.thenBy { it.title.lowercase(Locale.ROOT) })
             "Series" -> filtered.sortedWith(compareBy<ShelfItem> { it.series.isBlank() }
                 .thenBy { it.series.lowercase(Locale.ROOT) }
                 .thenBy { it.seriesNumber ?: Int.MAX_VALUE }.thenBy { it.title.lowercase(Locale.ROOT) })

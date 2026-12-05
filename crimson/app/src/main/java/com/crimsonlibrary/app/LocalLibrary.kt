@@ -104,6 +104,14 @@ abstract class LibraryDao {
     abstract suspend fun moveBookToTrash(id: String, now: Long = System.currentTimeMillis()): Int
     @Query("UPDATE books SET libraryState = CASE WHEN archivedAt IS NULL THEN 'ACTIVE' ELSE 'ARCHIVED' END, trashedAt = NULL WHERE id = :id AND libraryState = 'TRASHED'")
     abstract suspend fun restoreTrashedBook(id: String): Int
+    @Query("UPDATE books SET libraryState = 'ARCHIVED', archivedAt = :now WHERE id IN (:ids) AND libraryState = 'ACTIVE'")
+    abstract suspend fun archiveBooks(ids: List<String>, now: Long = System.currentTimeMillis()): Int
+    @Query("UPDATE books SET libraryState = 'ACTIVE', archivedAt = NULL WHERE id IN (:ids) AND libraryState = 'ARCHIVED'")
+    abstract suspend fun restoreArchivedBooks(ids: List<String>): Int
+    @Query("UPDATE books SET libraryState = 'TRASHED', trashedAt = :now WHERE id IN (:ids) AND libraryState IN ('ACTIVE', 'ARCHIVED')")
+    abstract suspend fun moveBooksToTrash(ids: List<String>, now: Long = System.currentTimeMillis()): Int
+    @Query("UPDATE books SET libraryState = CASE WHEN archivedAt IS NULL THEN 'ACTIVE' ELSE 'ARCHIVED' END, trashedAt = NULL WHERE id IN (:ids) AND libraryState = 'TRASHED'")
+    abstract suspend fun restoreTrashedBooks(ids: List<String>): Int
     @Query("SELECT * FROM cloud_copies WHERE bookId = :bookId LIMIT 1") abstract suspend fun cloudCopy(bookId: String): CloudCopy?
     @Query("SELECT * FROM cloud_copies ORDER BY updatedAt DESC") abstract fun cloudCopies(): Flow<List<CloudCopy>>
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun saveCloudCopy(copy: CloudCopy)

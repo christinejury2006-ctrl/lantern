@@ -391,7 +391,12 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
         } catch (e: ImportLimitExceededException) {
             stage.delete()
             runCatching { ImportStateLog.write(root, id, ImportState.FAILED) }
-            return@withLock "Import blocked: the actual file would reach the 1 GiB device protection limit. No local copy was published."
+            val reason = if (maxCopyBytes < 512L * 1024L * 1024L) {
+                "the actual file would reach the 1 GiB device protection limit"
+            } else {
+                "the file exceeds the current 512 MiB per-import staging limit"
+            }
+            return@withLock "Import blocked: $reason. No local copy was published."
         } catch (e: Exception) {
             // An interrupted database commit may have succeeded: never delete a published copy here.
             // An orphan can be reconciled later; the source selected by the user is never touched.

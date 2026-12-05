@@ -196,7 +196,15 @@ abstract class LibraryDao {
         return true
     }
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun addToCollection(member: CollectionBook): Long
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun addToCollections(members: List<CollectionBook>): List<Long>
     @Query("DELETE FROM collection_books WHERE collectionId = :collectionId AND bookId = :bookId") abstract suspend fun removeFromCollection(collectionId: String, bookId: String): Int
+    @Query("DELETE FROM collection_books WHERE collectionId = :collectionId AND bookId IN (:bookIds)") abstract suspend fun removeBooksFromCollection(collectionId: String, bookIds: List<String>): Int
+    @Transaction open suspend fun setBooksInCollection(collectionId: String, bookIds: List<String>, included: Boolean) {
+        val uniqueIds = bookIds.distinct()
+        if (uniqueIds.isEmpty()) return
+        if (included) addToCollections(uniqueIds.map { CollectionBook(collectionId, it) })
+        else removeBooksFromCollection(collectionId, uniqueIds)
+    }
     @Query("DELETE FROM collections WHERE id = :id") abstract suspend fun deleteCollection(id: String): Int
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun addBookmark(bookmark: Bookmark)
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertManifestBookmark(bookmark: Bookmark)

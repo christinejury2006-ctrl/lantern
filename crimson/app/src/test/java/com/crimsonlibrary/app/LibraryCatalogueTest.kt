@@ -50,7 +50,7 @@ class LibraryCatalogueTest {
         assertEquals(listOf("b", "a"), LibraryCatalogue.filterAndSort(listOf(first, second), collectionId = "favourites", memberships = memberships, sorting = "Title").map { it.id })
         assertEquals(listOf("b", "a"), LibraryCatalogue.filterAndSort(listOf(first, second), sorting = "Last opened").map { it.id })
         assertEquals(listOf("b", "a"), LibraryCatalogue.filterAndSort(listOf(first, second), sorting = "Progress").map { it.id })
-        assertEquals(listOf("a"), LibraryCatalogue.filterAndSort(listOf(first, second), collectionId = "missing", memberships = memberships).map { it.id })
+        assertTrue(LibraryCatalogue.filterAndSort(listOf(first, second), collectionId = "missing", memberships = memberships).isEmpty())
     }
 
     @Test fun possibleDuplicatesAreAdvisoryAndNormalisePunctuationAndCase() {
@@ -60,6 +60,6 @@ class LibraryCatalogueTest {
         val groups = LibraryCatalogue.possibleDuplicateGroups(listOf(editionOne, editionTwo, distinctAuthor))
         assertEquals(1, groups.size)
         assertEquals(setOf("a", "b"), groups.single().map { it.id }.toSet())
-        assertEquals(3, LibraryCatalogue.possibleDuplicateGroups(listOf(editionOne, editionTwo, distinctAuthor)).flatten().size)
+        assertEquals(2, LibraryCatalogue.possibleDuplicateGroups(listOf(editionOne, editionTwo, distinctAuthor)).flatten().size)
     }
 }

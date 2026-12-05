@@ -768,12 +768,17 @@ class MainActivity : ComponentActivity() {
                         dismissButton = { Column {
                             Row(horizontalArrangement = Arrangement.End) {
                                 if (driveAccessToken != null && shelfView != "Trash") {
-                                    TextButton(onClick = { uploadBookToDrive(book) }, enabled = !driveUploadBusy && !offloadBusy) {
-                                        Text(if (driveUploadBusy) "Backing up…" else "Back up to Drive")
+                                    val hasLocalPayload = File(filesDir, "originals/" + book.relativePath).isFile
+                                    if (hasLocalPayload) {
+                                        TextButton(onClick = { uploadBookToDrive(book) }, enabled = !driveUploadBusy && !offloadBusy) {
+                                            Text(if (driveUploadBusy) "Backing up…" else "Back up to Drive")
+                                        }
                                     }
-                                    if (cloudCopies.any { it.bookId == book.id && it.verified } && book.format != "AUDIO") {
+                                    if (cloudCopies.any { it.bookId == book.id && it.verified } && hasLocalPayload && book.format != "AUDIO") {
                                         TextButton(onClick = { pendingOffload = book; selected = null },
                                             enabled = !offloadBusy && reading?.id != book.id) { Text("Remove local copy") }
+                                    } else if (cloudCopies.any { it.bookId == book.id && it.verified } && !hasLocalPayload) {
+                                        Text("Cloud-only copy", style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                                 if (shelfView == "Library") {

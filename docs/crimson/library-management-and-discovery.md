@@ -1,0 +1,50 @@
+# Crimson library management and discovery
+
+## Catalogue browsing
+
+The active shelf, Archive and Trash use the same non-destructive catalogue query pipeline. Search terms are ANDed and currently match title, author, description, series and format. Search is local and works offline.
+
+Available filters:
+- Format: EPUB, PDF, DOCX, MOBI, AZW3, AUDIO, TXT, HTML and HTML_BUNDLE.
+- Reading state: Unread, Reading and Finished.
+- Collection membership.
+
+Available sort orders:
+- Recently imported.
+- Last opened.
+- Title.
+- Author.
+- Series, then series volume number, with books outside a series after named series.
+- Reading progress.
+
+The result count reflects the current filtered view. Changing a filter never mutates a book or its original file.
+
+## Duplicate review
+
+Possible duplicate candidates are grouped by normalized title and author. This is a review aid, not an identity decision: distinct editions can legitimately share both fields. Crimson does not merge, overwrite or delete candidate editions automatically. ISBN/ASIN and publisher-level edition comparison remain future work.
+
+## Collections and bulk actions
+
+Collections are references to catalogue book IDs. They do not copy, move or delete original files. A single book or a multi-selection can be assigned to or removed from a collection. Multi-selection also supports bulk archive, restore and move-to-trash. Bulk lifecycle changes use one Room update statement per action and retain book files, bookmarks and progress.
+
+## Metadata and covers
+
+EPUB metadata is read from its package document; DOCX metadata from core properties; HTML and TXT use bounded best-effort extraction. Standalone HTML metadata prefers Open Graph/title and standard author/description fields, then falls back to document title, heading and body text. TXT uses a short first non-empty line as a possible title and the following opening text as a description.
+
+HTML/TXT metadata reads are limited to a 2 MiB prefix. This avoids loading a very large imported document solely to populate the catalogue. PDF currently receives a generated first-page cover, but embedded PDF title/author metadata is not yet extracted. MOBI/AZW3 metadata extraction also remains outstanding.
+
+Users can replace a cover from an image picker. Cover input is limited to 8 MiB, must decode as a raster image, is checked against an 80-megapixel ceiling, downsampled to at most 1200×1800 and atomically stored in private app storage. A previous Crimson-owned cover is removed only after the database points to the replacement.
+
+## Reading Nook
+
+Reading Nook is a separate discovery surface, not part of the owned-books shelf. Saving a recommendation removes it from the current recommendation list and triggers replenishment. The target remains 12 visible recommendations where the source can provide enough results. Wishlist and dismissed states remain distinct from owned-book catalogue records.
+
+## Remaining work
+
+- ISBN/ASIN, publisher, publication date, language and edition-level metadata.
+- Better MOBI/AZW3 metadata extraction and PDF document metadata.
+- More robust cover recovery, including embedded HTML bundle covers and cloud manifest cover repair.
+- Explicit edition comparison for possible duplicates.
+- Bulk collection assignment and shelf lifecycle emulator acceptance.
+- Reading Nook replenishment acceptance across empty, exhausted and offline result sets.
+- Accessibility and narrow-screen acceptance for the expanded shelf controls.

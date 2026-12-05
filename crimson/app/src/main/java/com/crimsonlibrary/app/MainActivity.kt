@@ -305,21 +305,7 @@ class MainActivity : ComponentActivity() {
                                     verified = remote.verified
                                 ))
                                 driveStatus = "Book verified. Preparing its cover and library manifest…"
-                                val coverRemote = book.coverPath?.let { relative ->
-                                    runCatching {
-                                        require(relative.startsWith("covers/")) { "The saved cover path is invalid." }
-                                        val coversRoot = File(filesDir, "covers").canonicalFile
-                                        val coverFile = File(filesDir, relative).canonicalFile
-                                        require(coverFile.parentFile == coversRoot && coverFile.isFile) {
-                                            "The saved cover is missing or outside the covers directory."
-                                        }
-                                        val coverHash = gateway.sha256(coverFile)
-                                        provider.uploadCover(coverFile, book.id, coverHash)
-                                    }.onFailure { coverFailure ->
-                                        driveStatus = "Book upload is safe; cover backup was skipped: " +
-                                            (coverFailure.message ?: "cover unavailable")
-                                    }.getOrNull()
-                                }
+                                val (coverObjectKey, coverSha256) = ensureCloudCover(book, provider, gateway)
                                 val bookmarks = dao.manifestBookmarks(book.id).map {
                                     ManifestBookmark(it.id, it.position, it.label, it.createdAt, it.locator)
                                 }
@@ -351,8 +337,8 @@ class MainActivity : ComponentActivity() {
                                     title = book.title,
                                     author = book.author,
                                     description = book.description,
-                                    coverObjectKey = coverRemote?.objectKey,
-                                    coverSha256 = coverRemote?.sha256,
+                                    coverObjectKey = coverObjectKey,
+                                    coverSha256 = coverSha256,
                                     series = book.series,
                                     seriesNumber = book.seriesNumber,
                                     collections = collections,

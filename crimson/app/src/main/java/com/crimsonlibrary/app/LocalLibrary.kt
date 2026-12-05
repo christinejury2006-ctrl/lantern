@@ -151,6 +151,9 @@ abstract class LibraryDao {
     @Query("DELETE FROM collections WHERE id = :id") abstract suspend fun deleteCollection(id: String): Int
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun addBookmark(bookmark: Bookmark)
     @Query("SELECT * FROM bookmarks WHERE bookId = :bookId ORDER BY createdAt DESC") abstract fun bookmarks(bookId: String): Flow<List<Bookmark>>
+    @Query("SELECT * FROM bookmarks WHERE bookId = :bookId ORDER BY createdAt DESC") abstract suspend fun manifestBookmarks(bookId: String): List<Bookmark>
+    @Query("SELECT collections.id, collections.name FROM collections JOIN collection_books ON collections.id = collection_books.collectionId WHERE collection_books.bookId = :bookId ORDER BY collections.name COLLATE NOCASE")
+    abstract suspend fun manifestCollections(bookId: String): List<LibraryCollection>
     @Query("DELETE FROM bookmarks WHERE id = :id AND bookId = :bookId") abstract suspend fun removeBookmark(id: String, bookId: String): Int
     @Query("UPDATE books SET position = :position, progressPercent = :percent, epubScrollOffset = :scrollOffset, lastOpened = :opened, positionRevision = :revision, status = 'READING' WHERE id = :id AND positionRevision < :revision")
     abstract suspend fun saveEpubPosition(id: String, position: Int, percent: Int, scrollOffset: Int, opened: Long, revision: Long): Int

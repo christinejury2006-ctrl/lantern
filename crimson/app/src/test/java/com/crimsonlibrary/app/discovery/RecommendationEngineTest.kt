@@ -101,7 +101,7 @@ class RecommendationEngineTest {
 
     @Test fun candidatePoolCanHoldMoreThanTheVisibleTwelve() {
         val candidates = (1..60).map { index ->
-            book("volume-$index", title = "Fantasy Book $index", author = "Author Name $index")
+            book("volume-$index", title = "Fantasy Book $index", author = "Writer $index Family $index")
         }
 
         val pool = RecommendationEngine.filterAndRank(

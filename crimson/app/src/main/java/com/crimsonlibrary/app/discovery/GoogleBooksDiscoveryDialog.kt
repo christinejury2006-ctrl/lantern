@@ -31,6 +31,9 @@ private const val KEY_SAVED = "saved_ids"
 private const val KEY_DISMISSED = "dismissed_ids"
 private const val KEY_CACHE = "cached_books"
 private const val KEY_CACHE_SUBJECTS = "cached_subjects"
+private const val KEY_CACHE_UPDATED_AT = "cached_updated_at"
+private const val KEY_PAGE_GENERATION = "page_generation"
+private const val CACHE_TTL_MS = 24L * 60L * 60L * 1000L
 private const val KEY_SAVED_BOOK_PREFIX = "saved_book_"
 
 private fun GoogleBook.toJson(): JSONObject = JSONObject().apply {
@@ -73,7 +76,7 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, excludedBooks: List
     var candidatePool by remember { mutableStateOf(emptyList<GoogleBook>()) }
     var refreshJob by remember { mutableStateOf<Job?>(null) }
     var refreshVersion by remember { mutableIntStateOf(0) }
-    var pageGeneration by remember { mutableIntStateOf(0) }
+    var pageGeneration by remember { mutableIntStateOf(prefs.getInt(KEY_PAGE_GENERATION, 0)) }
     var savedIds by remember { mutableStateOf(prefs.getStringSet(KEY_SAVED, emptySet()).orEmpty()) }
     var dismissedIds by remember { mutableStateOf(prefs.getStringSet(KEY_DISMISSED, emptySet()).orEmpty()) }
     var wishlist by remember { mutableStateOf(false) }
@@ -98,8 +101,8 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, excludedBooks: List
             loading = true
             error = null
             try {
-                // Google Books permits up to 40 volumes per query. A wider pool gives
-                // the UI room to replace saved/dismissed cards without repeating them.
+                // Fetch one 20-volume page per subject. Later replenishment rotates pages and
+                // alternates relevance/newest ordering, matching Lore's refresh strategy.
                 val fetched = client.searchSubjects(
                     subjects, maxResultsPerSubject = 20, startIndex = (requestedPage % 3) * 20,
                     orderBy = if (requestedPage % 2 == 1) "newest" else "relevance"
@@ -114,6 +117,8 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, excludedBooks: List
                 books = fresh.take(12)
                 prefs.edit().putString(KEY_CACHE, JSONArray(fresh.map { it.toJson() }).toString())
                     .putString(KEY_CACHE_SUBJECTS, subjects.joinToString("|"))
+                    .putLong(KEY_CACHE_UPDATED_AT, System.currentTimeMillis())
+                    .putInt(KEY_PAGE_GENERATION, requestedPage)
                     .apply()
                 if (books.size < 12) error = "Only " + books.size + " eligible results are available for these subjects right now."
             } catch (cancelled: CancellationException) {
@@ -126,7 +131,10 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, excludedBooks: List
                         array.optJSONObject(index)?.let { parseGoogleBook(it) }
                     }
                 }.getOrDefault(emptyList()).let { cached ->
-                    RecommendationEngine.filterAndRank(cached, subjects, libraryIdentity, excludedTitles, savedIds, dismissedIds, limit = 48)
+                    val cacheSubjects = prefs.getString(KEY_CACHE_SUBJECTS, "").orEmpty().split("|").filter(String::isNotBlank)
+                    if (cacheSubjects == subjects) RecommendationEngine.filterAndRank(
+                        cached, subjects, libraryIdentity, excludedTitles, savedIds, dismissedIds, limit = 48
+                    ) else emptyList()
                 }
                 candidatePool = cached
                 books = cached.take(12)
@@ -169,7 +177,12 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, excludedBooks: List
         ) else emptyList()
         candidatePool = usableCache
         books = usableCache.take(12)
-        refresh()
+        val cacheAge = System.currentTimeMillis() - prefs.getLong(KEY_CACHE_UPDATED_AT, 0L)
+        if (usableCache.isNotEmpty() && cacheAge in 0 until CACHE_TTL_MS) {
+            loaded = true
+        } else {
+            refresh()
+        }
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -195,10 +208,13 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, excludedBooks: List
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { refresh() }, enabled = !loading && subjects.isNotEmpty()) { Text("Refresh picks") }
                         TextButton(onClick = {
                             prefs.edit().putString(KEY_SUBJECTS, subjectsText).apply()
                             candidatePool = emptyList()
                             books = emptyList()
+                            pageGeneration = 0
+                            prefs.edit().putInt(KEY_PAGE_GENERATION, 0).apply()
                             refresh(replacePool = true)
                         }, enabled = !loading && subjects.isNotEmpty()) { Text("Update recommendations") }
                     }

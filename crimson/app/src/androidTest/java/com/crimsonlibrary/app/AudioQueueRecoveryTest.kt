@@ -98,4 +98,45 @@ class AudioQueueRecoveryTest {
             app.getSharedPreferences("audio-session",0).edit().clear().commit()
         }
     }
+    @Test fun removeCurrentTrack() {
+        val book = runBlocking { dao.shelf().first().first { it.title == "recovery-two" } }
+        val file = runBlocking { dao.audioForBook(book.id)!! }
+        val original = File(app.filesDir,"originals/${file.relativePath}")
+        val bytes = java.util.zip.ZipFile(original).use { zip -> zip.getInputStream(zip.getEntry("1 Opening.wav")).readBytes() }
+        // The fixture is modified only in this destructive test to simulate a vanished archive member.
+        ZipOutputStream(original.outputStream()).use { zip -> zip.putNextEntry(ZipEntry("1 Opening.wav")); zip.write(bytes); zip.closeEntry() }
+    }
+    @Test fun removeCurrentBook() {
+        val book = runBlocking { dao.shelf().first().first { it.title == "recovery-two" } }
+        val file = runBlocking { dao.audioForBook(book.id)!! }
+        assertTrue(File(app.filesDir,"originals/${file.relativePath}").delete())
+    }
+    @Test fun verifyCurrentMissing() {
+        val shelf = runBlocking { dao.shelf().first() }
+        val books = listOf("recovery-one", "recovery-two").map { n -> shelf.first { it.title == n } }
+        val ids = books.map { runBlocking { dao.audioForBook(it.id)!! } }
+        val expected = InstrumentationRegistry.getArguments().getString("missingKind") ?: "track"
+        val saved = runBlocking { dao.listeningPosition(ids[1].id)!! }
+        assertEquals(1, saved.trackIndex); assertTrue(saved.positionMs >= 9000)
+        var client: AudioClient? = null
+        try {
+            inst.runOnMainSync { client = AudioClient(app) }
+            val count = if (expected == "track") 3 else 2
+            waitFor { client!!.controller?.mediaItemCount == count && client!!.error?.contains("current track is unavailable") == true }
+            inst.runOnMainSync {
+                val player = client!!.controller!!
+                val wanted = listOf("${ids[0].id}:0", "${ids[0].id}:1") + if (expected == "track") listOf("${ids[1].id}:0") else emptyList()
+                assertEquals(wanted, (0 until count).map { player.getMediaItemAt(it).mediaId })
+                assertEquals(wanted.first(),player.currentMediaItem!!.mediaId); assertEquals(0,player.currentPosition)
+                assertFalse(player.playWhenReady)
+            }
+            SystemClock.sleep(1500)
+            val after = runBlocking { dao.listeningPosition(ids[1].id)!! }
+            assertEquals(saved.trackIndex, after.trackIndex); assertEquals(saved.positionMs, after.positionMs)
+        } finally {
+            inst.runOnMainSync { client?.close() }; app.stopService(android.content.Intent(app,AudioPlaybackService::class.java))
+            books.zip(ids).forEach { (book,file) -> LibraryDatabase.get(app).openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?",arrayOf(book.id)); File(app.filesDir,"originals/${file.relativePath}").delete() }
+            app.getSharedPreferences("audio-session",0).edit().clear().commit()
+        }
+    }
 }

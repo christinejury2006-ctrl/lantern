@@ -46,7 +46,10 @@ class AudioPlaybackService : MediaSessionService() {
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { persistQueue() }
             override fun onRepeatModeChanged(repeatMode: Int) { persistQueue() }
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) { persistQueue() }
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { persistQueue() }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) pendingSelection = false
+                persistQueue()
+            }
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
                 // A media-item transition can momentarily expose position zero before the saved
                 // seek is applied. Only persist real seek events, not that transient transition.
@@ -80,9 +83,10 @@ class AudioPlaybackService : MediaSessionService() {
                 player.setPlaybackSpeed(result.speed)
                 player.prepare()
                 player.pause() // explicit user action is required after process restoration
+                if (result.missingCurrent) pendingSelection = true
             }
             restoring = false
-            if (result.missing) preferences.edit().putString("queueWarning", "Some audiobook tracks could not be restored because their files are unavailable.").apply()
+            if (result.missing) preferences.edit().putString("queueWarning", if (result.missingCurrent) "The current track is unavailable. The first available track is selected and paused; choose a track or press play to continue." else "Some audiobook tracks could not be restored because their files are unavailable.").apply()
             // Do not erase an unavailable active item by writing a replacement checkpoint.
             if (player.mediaItemCount > 0) persistQueue()
         }
@@ -100,7 +104,7 @@ class AudioPlaybackService : MediaSessionService() {
     }
 
     private data class RestoredQueue(val items: List<MediaItem>, val index: Int = 0, val position: Long = 0,
-        val speed: Float = 1f, val repeatMode: Int = Player.REPEAT_MODE_OFF, val shuffle: Boolean = false, val missing: Boolean = false)
+        val speed: Float = 1f, val repeatMode: Int = Player.REPEAT_MODE_OFF, val shuffle: Boolean = false, val missing: Boolean = false, val missingCurrent: Boolean = false)
 
     /** Queue snapshot is the only queue source of truth; Room retains independent listening checkpoints. */
     private fun persistQueue() {
@@ -149,7 +153,7 @@ class AudioPlaybackService : MediaSessionService() {
             RestoredQueue(rebuilt, index.coerceAtLeast(0), if (matched) (state?.optLong("position") ?: saved?.positionMs ?: 0).coerceAtLeast(0) else 0,
                 (state?.optDouble("speed", 1.0)?.toFloat() ?: saved?.speed ?: 1f).takeIf { it.isFinite() }?.coerceIn(.5f,3f) ?: 1f,
                 state?.optInt("repeat")?.takeIf { it in Player.REPEAT_MODE_OFF..Player.REPEAT_MODE_ALL } ?: Player.REPEAT_MODE_OFF,
-                state?.optBoolean("shuffle") ?: false, missing || !matched)
+                state?.optBoolean("shuffle") ?: false, missing || !matched, !matched)
         } catch (_: Exception) { RestoredQueue(emptyList(), missing = true) }
     }
 

@@ -20,7 +20,7 @@ adb shell am instrument -w -r -e class com.crimsonlibrary.app.AudioQueueTest com
 grep -q 'OK (1 test)' /tmp/audio-queue.log || { tail -100 /tmp/audio-queue.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Queue: /'; exit 1; }
 echo '::notice::Two-book queue and independent progress passed'
 queue_test() {
-  adb shell am instrument -w -r -e queueRecovery true -e class "com.crimsonlibrary.app.AudioQueueRecoveryTest#$1" com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-queue-recovery.log 2>&1 || true
+  adb shell am instrument -w -r -e queueRecovery true -e missingKind "${2:-track}" -e class "com.crimsonlibrary.app.AudioQueueRecoveryTest#$1" com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-queue-recovery.log 2>&1 || true
   grep -q 'OK (1 test)' /tmp/audio-queue-recovery.log || { tail -100 /tmp/audio-queue-recovery.log | tail -c 3500 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Queue recovery: /'; exit 1; }
 }
 queue_test seed
@@ -38,6 +38,16 @@ queue_test removeFirstOriginal
 adb shell am force-stop com.crimsonlibrary.app
 queue_test verifyMissing
 echo '::notice::Missing queue book preserves valid entries and position'
+queue_test seed
+queue_test removeCurrentTrack
+adb shell am force-stop com.crimsonlibrary.app
+queue_test verifyCurrentMissing track
+echo '::notice::Missing current track recovers paused without corrupting progress'
+queue_test seed
+queue_test removeCurrentBook
+adb shell am force-stop com.crimsonlibrary.app
+queue_test verifyCurrentMissing book
+echo '::notice::Missing current book and its tracks recover paused without corrupting progress'
 adb shell am instrument -w -r -e class com.crimsonlibrary.app.AudioChapterMalformedTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-chapter-malformed.log 2>&1 || true
 grep -q 'OK (2 tests)' /tmp/audio-chapter-malformed.log || { tail -80 /tmp/audio-chapter-malformed.log | tail -c 3500 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Malformed chapters: /'; exit 1; }
 echo '::notice::Absent and malformed chapter metadata safely falls back'

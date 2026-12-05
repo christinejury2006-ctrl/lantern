@@ -22,7 +22,7 @@ class CloudPayloadCacheTest {
         val provider = FakeProvider(payload)
         val cache = CloudPayloadCache(temp.root, provider) { file -> hash(file) }
         val original = File(temp.root, "originals/book.epub")
-        val resolved = cache.resolve("book-1", "remote-1", expected, original)
+        val resolved = cache.resolve("book-1", "remote-1", expected)
         assertTrue(resolved.isFile)
         assertEquals(expected, hash(resolved))
         assertFalse(original.exists())
@@ -39,7 +39,7 @@ class CloudPayloadCacheTest {
         }
         val provider = FakeProvider(payload)
         val cache = CloudPayloadCache(temp.root, provider) { file -> hash(file) }
-        val resolved = cache.resolve("book-safe", "remote-safe", expected, original)
+        val resolved = cache.resolve("book-safe", "remote-safe", expected)
         assertFalse(original.canonicalPath == resolved.canonicalPath)
         assertEquals(expected, hash(resolved))
         assertTrue(original.isFile)
@@ -52,7 +52,7 @@ class CloudPayloadCacheTest {
         val provider = FakeProvider(payload)
         val cache = CloudPayloadCache(temp.root, provider) { file -> hash(file) }
         val original = File(temp.root, "missing/book.epub")
-        val first = cache.resolve("book-cache", "remote-cache", expected, original)
+        val first = cache.resolve("book-cache", "remote-cache", expected)
         val second = cache.resolve("book-cache", "remote-cache", expected, original)
         assertEquals(first.canonicalPath, second.canonicalPath)
         assertEquals(1, provider.downloadCount)
@@ -65,8 +65,8 @@ class CloudPayloadCacheTest {
         val firstCache = CloudPayloadCache(temp.root, FakeProvider(firstPayload)) { file -> hash(file) }
         val secondProvider = FakeProvider(secondPayload)
         val secondCache = CloudPayloadCache(temp.root, secondProvider) { file -> hash(file) }
-        val first = firstCache.resolve("a/b", "remote-a", digest(firstPayload), File(temp.root, "missing-a"))
-        val second = secondCache.resolve("a_b", "remote-b", digest(secondPayload), File(temp.root, "missing-b"))
+        val first = firstCache.resolve("a/b", "remote-a", digest(firstPayload))
+        val second = secondCache.resolve("a_b", "remote-b", digest(secondPayload))
         assertFalse(first.canonicalPath == second.canonicalPath)
         assertEquals("first", first.readText())
         assertEquals("second", second.readText())
@@ -77,7 +77,7 @@ class CloudPayloadCacheTest {
         val expected = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
         val original = File(temp.root, "originals/book.epub").apply { parentFile?.mkdirs(); writeText("damaged local copy") }
         val cache = CloudPayloadCache(temp.root, FakeProvider(payload)) { file -> hash(file) }
-        val resolved = cache.resolve("book-3", "remote-3", expected, original)
+        val resolved = cache.resolve("book-3", "remote-3", expected)
         assertTrue(resolved.isFile)
         assertEquals(expected, hash(resolved))
         assertEquals("damaged local copy", original.readText())
@@ -87,7 +87,7 @@ class CloudPayloadCacheTest {
         val provider = FakeProvider("tampered".toByteArray())
         val cache = CloudPayloadCache(temp.root, provider, { "0".repeat(64) })
         try {
-            cache.resolve("book-2", "remote-2", "1".repeat(64), File(temp.root, "missing.epub"))
+            cache.resolve("book-2", "remote-2", "1".repeat(64))
             throw AssertionError("Expected checksum rejection")
         } catch (expected: IllegalArgumentException) {
             assertFalse(File(temp.root, "cloud-payloads/book-2.payload").exists())

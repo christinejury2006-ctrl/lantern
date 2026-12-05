@@ -42,6 +42,11 @@ class CloudLibraryManifestTest {
         assertThrows(IllegalArgumentException::class.java) { CloudLibraryManifest.fromJson(json) }
     }
 
+    @Test fun rejectsIncompleteCoverReference() {
+        assertThrows(IllegalArgumentException::class.java) { sample().copy(coverObjectKey = null) }
+        assertThrows(IllegalArgumentException::class.java) { sample().copy(coverObjectKey = "not-a-cover-key") }
+    }
+
     @Test fun rejectsInvalidChecksum() {
         assertThrows(IllegalArgumentException::class.java) { sample().copy(originalSha256 = "not-a-hash") }
     }

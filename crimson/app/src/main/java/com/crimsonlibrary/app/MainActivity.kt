@@ -436,6 +436,13 @@ class MainActivity : ComponentActivity() {
                 var resolvedCloudFiles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
                 var pendingCloudOpen by remember { mutableStateOf<ShelfItem?>(null) }
                 var cloudOpenBusy by remember { mutableStateOf(false) }
+                val closeReader: () -> Unit = {
+                    reading?.let { current ->
+                        resolvedCloudFiles[current.id]?.let { File(it).delete() }
+                        resolvedCloudFiles = resolvedCloudFiles - current.id
+                    }
+                    reading = null
+                }
                 var editing by remember { mutableStateOf<ShelfItem?>(null) }
                 var collectionBook by remember { mutableStateOf<ShelfItem?>(null) }
                 var showCollections by remember { mutableStateOf(false) }
@@ -535,7 +542,7 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     }
-                                }, onBack = { reading = null })
+                                }, onBack = closeReader)
                         } else if (current.format == "PDF") PdfReader(current, File(filesDir, "originals/${current.relativePath}"), dao, onBack = { reading = null })
                         else if (current.format == "HTML_BUNDLE") HtmlBundleReader(current, File(filesDir, "originals/${current.relativePath}"), saveError,
                             onPosition = { position ->

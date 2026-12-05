@@ -69,6 +69,26 @@ class AudioQueueRecoveryTest {
                 assertEquals(listOf("${ids[0].id}:0", "${ids[0].id}:1", "${ids[1].id}:0", "${ids[1].id}:1"), (0 until 4).map { player.getMediaItemAt(it).mediaId })
                 assertFalse(player.playWhenReady); assertTrue("position=${player.currentPosition}", player.currentPosition in 9000..10500)
             }
+        } finally { inst.runOnMainSync { client?.close() } }
+    }
+    @Test fun removeFirstOriginal() {
+        val book = runBlocking { dao.shelf().first().first { it.title == "recovery-one" } }
+        val file = runBlocking { dao.audioForBook(book.id)!! }
+        assertTrue(File(app.filesDir,"originals/${file.relativePath}").delete())
+    }
+    @Test fun verifyMissing() {
+        val shelf = runBlocking { dao.shelf().first() }
+        val books = listOf("recovery-one", "recovery-two").map { n -> shelf.first { it.title == n } }
+        val ids = books.map { runBlocking { dao.audioForBook(it.id)!! } }
+        var client: AudioClient? = null
+        try {
+            inst.runOnMainSync { client = AudioClient(app) }
+            waitFor { client!!.controller?.mediaItemCount == 2 && client!!.trackIndex == 1 }
+            inst.runOnMainSync {
+                val player = client!!.controller!!
+                assertEquals(listOf("${ids[1].id}:0", "${ids[1].id}:1"), (0 until 2).map { player.getMediaItemAt(it).mediaId })
+                assertFalse(player.playWhenReady); assertTrue(player.currentPosition in 9000..10500)
+            }
         } finally {
             inst.runOnMainSync { client?.close() }; app.stopService(android.content.Intent(app, AudioPlaybackService::class.java))
             books.zip(ids).forEach { (book,file) -> LibraryDatabase.get(app).openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?",arrayOf(book.id)); File(app.filesDir,"originals/${file.relativePath}").delete() }

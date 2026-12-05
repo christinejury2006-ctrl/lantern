@@ -137,7 +137,7 @@ class MainActivity : ComponentActivity() {
                                         pendingCloudOpen = book
                                         return@launch
                                     }
-                                    resolved = cache.resolve(book.id, cloudCopy.objectId, book.sha256, original)
+                                    resolved = cache.resolve(book.id, cloudCopy.objectId, book.sha256)
                                 }
                                 resolvedCloudFiles = resolvedCloudFiles + (book.id to resolved.absolutePath)
                             }

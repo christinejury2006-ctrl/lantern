@@ -192,8 +192,15 @@ class MainActivity : ComponentActivity() {
                                     // A provider may under-report SIZE. Ask again using the
                                     // measured byte count and retry only this and later files.
                                     pendingImportUris = uris.drop(index)
-                                    pendingImportBytes = Regex("actual size (\\d+) bytes").find(result)
+                                    var remainingEstimate = Regex("actual size (\\d+) bytes").find(result)
                                         ?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
+                                    uris.drop(index + 1).forEach { remainingUri ->
+                                        val assessment = importer.assessBudget(remainingUri, remainingEstimate)
+                                        val next = assessment.estimatedAdditionalBytes ?: (512L * 1024L * 1024L)
+                                        remainingEstimate = if (Long.MAX_VALUE - remainingEstimate < next) Long.MAX_VALUE
+                                            else remainingEstimate + next
+                                    }
+                                    pendingImportBytes = remainingEstimate
                                     message = results.joinToString("\n")
                                     break
                                 }

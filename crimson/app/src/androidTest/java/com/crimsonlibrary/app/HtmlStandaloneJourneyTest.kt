@@ -39,6 +39,20 @@ class HtmlStandaloneJourneyTest {
                 compose.onNodeWithText("Bookmark").performClick(); compose.waitUntil(10000) { runBlocking { dao.bookmarks(book.id).first().isNotEmpty() } }
                 compose.onNodeWithText("A+").performClick()
                 compose.waitUntil(10000) { var zoom = 0; scenario.onActivity { zoom = find(it.window.decorView)?.settings?.textZoom ?: 0 }; zoom == 110 }
+                compose.onNodeWithText("Theme: Light").performClick()
+                compose.onNodeWithText("Theme: Dark").assertExists()
+                compose.waitUntil(20000) {
+                    val image = inst.uiAutomation.takeScreenshot(); var darkPixels = 0
+                    if (image != null) {
+                        for (y in 0 until image.height step 8) for (x in 0 until image.width step 8) {
+                            val color = image.getPixel(x,y)
+                            if (kotlin.math.abs(android.graphics.Color.red(color)-25) < 5 && kotlin.math.abs(android.graphics.Color.green(color)-23) < 5 && kotlin.math.abs(android.graphics.Color.blue(color)-26) < 5) darkPixels++
+                        }
+                        image.recycle()
+                    }
+                    darkPixels > 100
+                }
+                compose.onNodeWithText("Theme: Dark").performClick(); compose.onNodeWithText("Theme: System").assertExists()
             }
         } finally {
             LibraryDatabase.get(app).openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(book.id))

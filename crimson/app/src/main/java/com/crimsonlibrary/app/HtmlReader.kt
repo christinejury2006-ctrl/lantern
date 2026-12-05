@@ -133,8 +133,10 @@ fun HtmlReader(
                             settings.allowUniversalAccessFromFileURLs = false
                             settings.blockNetworkLoads = true
                             settings.loadsImagesAutomatically = true
-                            settings.useWideViewPort = true
-                            settings.loadWithOverviewMode = true
+                            // Avoid shrinking the default desktop viewport to six-pixel text.
+                            // Render at the device viewport so native selection targets real glyphs.
+                            settings.useWideViewPort = false
+                            settings.loadWithOverviewMode = false
                             settings.setSupportZoom(true)
                             settings.builtInZoomControls = true
                             settings.displayZoomControls = false

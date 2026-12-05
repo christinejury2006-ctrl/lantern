@@ -34,6 +34,16 @@ interface CloudStorageProvider {
     /** Lists remote originals without downloading their payloads. */
     suspend fun listObjects(): List<RemoteObject>
 
+    /** Uploads a small JSON catalogue manifest as a separate Drive object. */
+    suspend fun uploadManifest(
+        localFile: File,
+        bookId: String,
+        sha256: String
+    ): RemoteObject
+
+    /** Discovers manifest records without treating them as book payloads. */
+    suspend fun listManifests(): List<RemoteObject>
+
     suspend fun delete(objectId: String)
 
     suspend fun openDownload(objectId: String, sink: OutputStream)
@@ -49,7 +59,8 @@ data class RemoteObject(
     val sha256: String?,
     val verified: Boolean,
     val createdAtEpochMillis: Long?,
-    val bookFormat: String? = null
+    val bookFormat: String? = null,
+    val objectType: String = "original"
 )
 
 enum class RemoteCopyState {

@@ -77,8 +77,9 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, onDismiss: () -> Un
             loading = true
             error = null
             try {
-                val existingTitles = excludedTitles.map { it.trim().lowercase() }.toSet()
-                val fresh = client.searchSubjects(subjects).filter { it.id !in dismissedIds && it.id !in savedIds && it.title.trim().lowercase() !in existingTitles }
+                val fresh = DiscoveryEligibility.filter(
+                    client.searchSubjects(subjects), excludedTitles, savedIds, dismissedIds
+                )
                 books = fresh.take(12)
                 prefs.edit().putString(KEY_CACHE, JSONArray(fresh.map { it.toJson() }).toString()).apply()
                 if (books.size < 12) error = "Only " + books.size + " eligible results are available for these subjects right now."
@@ -87,8 +88,10 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, onDismiss: () -> Un
                     val array = JSONArray(prefs.getString(KEY_CACHE, "[]"))
                     (0 until array.length()).mapNotNull { index ->
                         array.optJSONObject(index)?.let { parseGoogleBook(it) }
-                    }.filter { it.id !in dismissedIds && it.id !in savedIds }.take(12)
-                }.getOrDefault(emptyList())
+                    }
+                }.getOrDefault(emptyList()).let { cached ->
+                    DiscoveryEligibility.filter(cached, excludedTitles, savedIds, dismissedIds)
+                }.take(12)
                 books = cached
                 error = if (cached.isNotEmpty()) "You're offline or Google Books is unavailable. Showing cached discoveries." else
                     "Couldn't load recommendations. Check your connection and try again."
@@ -103,7 +106,9 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, onDismiss: () -> Un
         val cached = runCatching {
             val array = JSONArray(prefs.getString(KEY_CACHE, "[]"))
             (0 until array.length()).mapNotNull { i -> array.optJSONObject(i)?.let { parseGoogleBook(it) } }
-        }.getOrDefault(emptyList()).filter { it.id !in dismissedIds && it.id !in savedIds }
+        }.getOrDefault(emptyList()).let { cached ->
+            DiscoveryEligibility.filter(cached, excludedTitles, savedIds, dismissedIds)
+        }
         books = cached.take(12)
         refresh()
     }

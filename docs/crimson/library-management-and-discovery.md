@@ -25,7 +25,7 @@ Possible duplicate candidates are grouped by normalized title and author. This i
 
 ## Collections and bulk actions
 
-Collections are references to catalogue book IDs. They do not copy, move or delete original files. A single book or a multi-selection can be assigned to or removed from a collection. Multi-selection also supports bulk archive, restore and move-to-trash. Bulk lifecycle changes use one Room update statement per action and retain book files, bookmarks and progress.
+Collections are references to catalogue book IDs. They do not copy, move or delete original files. A single book or a multi-selection can be assigned to or removed from a collection. Multi-selection assignment is applied in one Room transaction. Multi-selection also supports bulk archive, restore and move-to-trash. Bulk lifecycle changes use one Room update statement per action and retain book files, bookmarks and progress.
 
 ## Metadata and covers
 
@@ -37,7 +37,7 @@ Users can replace a cover from an image picker. Cover input is limited to 8 MiB,
 
 ## Reading Nook
 
-Reading Nook is a separate discovery surface, not part of the owned-books shelf. Saving a recommendation removes it from the current recommendation list and triggers replenishment. The target remains 12 visible recommendations where the source can provide enough results. Wishlist and dismissed states remain distinct from owned-book catalogue records.
+Reading Nook is a separate discovery surface, not part of the owned-books shelf. Saving a recommendation removes it from the current recommendation list and triggers replenishment. The target remains 12 visible recommendations where the source can provide enough results. Wishlist and dismissed states remain distinct from owned-book catalogue records. Online and cached/offline results use the same eligibility rules: owned titles, saved wishlist items and dismissed recommendations are excluded, and duplicate Google Books volume IDs are collapsed.
 
 ## Remaining work
 
@@ -45,6 +45,6 @@ Reading Nook is a separate discovery surface, not part of the owned-books shelf.
 - Better MOBI/AZW3 metadata extraction and PDF document metadata.
 - More robust cover recovery, including embedded HTML bundle covers and cloud manifest cover repair.
 - Explicit edition comparison for possible duplicates.
-- Bulk collection assignment and shelf lifecycle emulator acceptance.
-- Reading Nook replenishment acceptance across empty, exhausted and offline result sets.
+- Full bulk collection assignment and shelf lifecycle emulator acceptance on the current branch.
+- Reading Nook replenishment acceptance across empty, exhausted and offline result sets, including the owned-title exclusion path.
 - Accessibility and narrow-screen acceptance for the expanded shelf controls.

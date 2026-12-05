@@ -158,6 +158,27 @@ class MainActivity : ComponentActivity() {
                         } finally { cloudOpenBusy = false }
                     }
                 }
+                val ensureCloudCover: suspend (ShelfItem, GoogleDriveStorageProvider, GoogleDriveV3Gateway) -> Pair<String?, String?> = { book, provider, gateway ->
+                    val relative = book.coverPath
+                    if (relative.isNullOrBlank()) null to null else {
+                        val coversRoot = File(filesDir, "covers").canonicalFile
+                        val cover = File(filesDir, relative).canonicalFile
+                        require(cover.parentFile == coversRoot && cover.isFile) {
+                            "The local cover path is invalid or missing; the book backup can still be retained without a cover."
+                        }
+                        val hash = gateway.sha256(cover)
+                        val existing = provider.listCovers().firstOrNull {
+                            it.objectKey == "cover:" + book.id && it.sha256.equals(hash, true)
+                        }
+                        val remote = if (existing != null) provider.verifyRemote(existing.objectId, hash)
+                            else provider.uploadCover(cover, book.id, hash)
+                        require(remote.objectType == "cover" && remote.objectKey == "cover:" + book.id &&
+                            remote.sha256.equals(hash, true) && remote.sizeBytes == cover.length()) {
+                            "The cloud cover could not be independently verified."
+                        }
+                        ("cover:" + book.id) to hash
+                    }
+                }
                 val offloadBook: (ShelfItem) -> Unit = { book ->
                     if (!offloadBusy && !cloudOpenBusy && !driveUploadBusy && !driveRestoreBusy && !importing && reading?.id != book.id && getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null) != book.id) scope.launch {
                         offloadBusy = true
@@ -190,9 +211,12 @@ class MainActivity : ComponentActivity() {
                                 ManifestListeningProgress(state.fileId, state.positionMs, state.durationMs,
                                     state.speed, state.lastPlayed, state.completed, state.revision)
                             }
+                            val (coverObjectKey, coverSha256) = ensureCloudCover(book, provider, gateway)
                             val manifest = CloudLibraryManifest(
                                 bookId = book.id,
                                 originalObjectKey = remote.objectKey,
+                                coverObjectKey = coverObjectKey,
+                                coverSha256 = coverSha256,
                                 originalSha256 = book.sha256,
                                 originalSizeBytes = remote.sizeBytes,
                                 displayName = remote.displayName,
@@ -307,9 +331,12 @@ class MainActivity : ComponentActivity() {
                                         revision = state.revision
                                     )
                                 }
+                                val (coverObjectKey, coverSha256) = ensureCloudCover(book, provider, gateway)
                                 val manifest = CloudLibraryManifest(
                                     bookId = book.id,
                                     originalObjectKey = remote.objectKey,
+                                    coverObjectKey = coverObjectKey,
+                                    coverSha256 = coverSha256,
                                     originalSha256 = checksum,
                                     originalSizeBytes = remote.sizeBytes,
                                     displayName = remote.displayName,

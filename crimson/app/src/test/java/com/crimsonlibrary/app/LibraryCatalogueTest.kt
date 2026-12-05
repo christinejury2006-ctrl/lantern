@@ -1,0 +1,65 @@
+package com.crimsonlibrary.app
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class LibraryCatalogueTest {
+    private fun book(
+        id: String,
+        title: String,
+        author: String,
+        format: String = "EPUB",
+        description: String = "",
+        status: String = "UNREAD",
+        progress: Int = 0,
+        importedAt: Long = 1,
+        lastOpened: Long = 0,
+        series: String = "",
+        seriesNumber: Int? = null
+    ) = ShelfItem(
+        id = id, title = title, author = author, description = description,
+        coverPath = null, status = status, position = 0, lastOpened = lastOpened,
+        positionRevision = 0, importedAt = importedAt, progressPercent = progress,
+        epubScrollOffset = 0, epubLocator = null, series = series, seriesNumber = seriesNumber,
+        format = format, relativePath = "$id.$format", bytes = 100, sha256 = id
+    )
+
+    @Test fun multiTermSearchIncludesDescriptionAndFormatButRequiresEveryTerm() {
+        val target = book("a", "The Glass Garden", "A. Writer", description = "botanical mystery")
+        val other = book("b", "Glass House", "B. Writer")
+        assertEquals(listOf("a"), LibraryCatalogue.filterAndSort(listOf(target, other), "glass botanical").map { it.id })
+        assertEquals(listOf("a"), LibraryCatalogue.filterAndSort(listOf(target, other), "garden EPUB").map { it.id })
+        assertTrue(LibraryCatalogue.filterAndSort(listOf(target, other), "glass missing").isEmpty())
+    }
+
+    @Test fun filtersByFormatAndReadingState() {
+        val unread = book("a", "Unread", "A", format = "MOBI")
+        val reading = book("b", "Reading", "B", format = "AZW3", status = "READING", progress = 42)
+        val finished = book("c", "Finished", "C", format = "PDF", status = "READING", progress = 100)
+        val books = listOf(unread, reading, finished)
+        assertEquals(listOf("a"), LibraryCatalogue.filterAndSort(books, format = "MOBI").map { it.id })
+        assertEquals(listOf("b"), LibraryCatalogue.filterAndSort(books, readingState = "Reading").map { it.id })
+        assertEquals(listOf("a"), LibraryCatalogue.filterAndSort(books, readingState = "Unread").map { it.id })
+        assertEquals(listOf("c"), LibraryCatalogue.filterAndSort(books, readingState = "Finished").map { it.id })
+    }
+
+    @Test fun collectionFilterAndSortAreDeterministic() {
+        val first = book("a", "Zebra", "Writer B", importedAt = 20, lastOpened = 5, progress = 30)
+        val second = book("b", "Apple", "Writer A", importedAt = 10, lastOpened = 30, progress = 80)
+        val memberships = listOf(CollectionBook("favourites", "a"), CollectionBook("favourites", "b"))
+        assertEquals(listOf("b", "a"), LibraryCatalogue.filterAndSort(listOf(first, second), collectionId = "favourites", memberships = memberships, sorting = "Title").map { it.id })
+        assertEquals(listOf("b", "a"), LibraryCatalogue.filterAndSort(listOf(first, second), sorting = "Last opened").map { it.id })
+        assertEquals(listOf("b", "a"), LibraryCatalogue.filterAndSort(listOf(first, second), sorting = "Progress").map { it.id })
+        assertEquals(listOf("a"), LibraryCatalogue.filterAndSort(listOf(first, second), collectionId = "missing", memberships = memberships).map { it.id })
+    }
+
+    @Test fun possibleDuplicatesAreAdvisoryAndNormalisePunctuationAndCase() {
+        val editionOne = book("a", "The Glass-Garden!", "A. WRITER")
+        val editionTwo = book("b", "the glass garden", "a writer")
+        val distinctAuthor = book("c", "The Glass Garden", "Different Author")
+        val groups = LibraryCatalogue.possibleDuplicateGroups(listOf(editionOne, editionTwo, distinctAuthor))
+        assertEquals(1, groups.size)
+        assertEquals(setOf("a", "b"), groups.single().map { it.id }.toSet())
+        assertEquals(3, LibraryCatalogue.possibleDuplicateGroups(listOf(editionOne, editionTwo, distinctAuthor)).flatten().size)
+    }
+}

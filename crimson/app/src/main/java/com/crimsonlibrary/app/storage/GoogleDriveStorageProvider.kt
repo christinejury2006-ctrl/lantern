@@ -101,7 +101,9 @@ class GoogleDriveStorageProvider(
         gateway.listManifests().map { it.copy(providerId = PROVIDER_ID, objectType = "manifest") }
 
     suspend fun uploadCover(localFile: File, bookId: String, sha256: String): RemoteObject {
-        require(bookId.isNotBlank() && localFile.isFile && localFile.length() > 0L)
+        require(bookId.isNotBlank() && localFile.isFile && localFile.length() in 1L..(8L * 1024L * 1024L)) {
+            "The cover is missing or exceeds the 8 MiB cover limit."
+        }
         require(gateway.sha256(localFile).equals(sha256, ignoreCase = true)) { "Cover changed before upload." }
         val mime = when (localFile.extension.lowercase()) {
             "png" -> "image/png"
@@ -111,8 +113,9 @@ class GoogleDriveStorageProvider(
         }
         val uploaded = gateway.upload(localFile, "cover:$bookId", "$bookId.cover.${localFile.extension}",
             mime, sha256, "cover-v1", { _, _ -> }, "cover")
-        check(uploaded.sizeBytes == localFile.length() && uploaded.sha256.equals(sha256, true)) {
-            "The cover failed remote integrity verification."
+        check(uploaded.objectKey == "cover:" + bookId && uploaded.objectType == "cover" &&
+            uploaded.sizeBytes == localFile.length() && uploaded.sha256.equals(sha256, true)) {
+            "The cover failed remote identity or integrity verification."
         }
         return uploaded.copy(providerId = PROVIDER_ID, verified = true, objectType = "cover")
     }

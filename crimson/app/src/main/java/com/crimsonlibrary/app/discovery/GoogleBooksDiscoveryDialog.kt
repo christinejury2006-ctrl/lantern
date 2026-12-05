@@ -174,7 +174,16 @@ fun GoogleBooksDiscoveryDialog(
                         }.getOrNull() ?: GoogleBook(
                             id = row.volumeId,
                             title = row.title,
-                            authors = row.author.split(",").map(String::trim).filter(String::isNotBlank)
+                            authors = row.author.split(",").map(String::trim).filter(String::isNotBlank),
+                            description = null,
+                            categories = emptyList(),
+                            publishedDate = null,
+                            language = null,
+                            thumbnailUrl = null,
+                            previewUrl = null,
+                            infoUrl = null,
+                            pageCount = null,
+                            isEbook = false
                         )
                     }
                 savedBooks = restore(saved, KEY_SAVED_BOOK_PREFIX)

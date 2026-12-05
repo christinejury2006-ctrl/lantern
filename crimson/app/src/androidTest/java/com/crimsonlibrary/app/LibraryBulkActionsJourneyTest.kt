@@ -41,10 +41,10 @@ class LibraryBulkActionsJourneyTest {
                 compose.waitUntil(20000) {
                     compose.onAllNodesWithText("Bulk Shelf Book 1").fetchSemanticsNodes().isNotEmpty()
                 }
-                compose.onNodeWithText("Select").performClick()
-                compose.onNodeWithText("Bulk Shelf Book 1").performClick()
-                compose.onNodeWithText("Bulk Shelf Book 2").performClick()
-                compose.onNodeWithText("2 selected").assertExists()
+                compose.onNodeWithTag("shelf-select-mode").performClick()
+                compose.onNodeWithTag("book-card-${ids[0]}").performClick()
+                compose.onNodeWithTag("book-card-${ids[1]}").performClick()
+                compose.onNodeWithTag("bulk-selected-count").assertTextEquals("2 selected")
                 compose.onNodeWithTag("bulk-archive").performClick()
                 compose.waitUntil(10000) {
                     runBlocking { dao.archivedShelf().first().count { it.id in ids } == 2 }

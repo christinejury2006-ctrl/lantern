@@ -17,7 +17,7 @@ object CoverStore {
     private const val MAX_WIDTH = 1200
     private const val MAX_HEIGHT = 1800
 
-    suspend fun import(context: Context, uri: Uri): String = withContext(Dispatchers.IO) {
+    suspend fun importCover(context: Context, uri: Uri): String = withContext(Dispatchers.IO) {
         val mime = context.contentResolver.getType(uri)
         require(mime?.startsWith("image/") == true && mime != "image/svg+xml") {
             "Choose a supported image file for the cover."

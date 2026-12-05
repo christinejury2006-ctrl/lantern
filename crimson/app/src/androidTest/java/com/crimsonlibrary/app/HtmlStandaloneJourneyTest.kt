@@ -38,7 +38,11 @@ class HtmlStandaloneJourneyTest {
                 val device = androidx.test.uiautomator.UiDevice.getInstance(inst)
                 val text = device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Select this passage")), 10000)
                 assertNotNull("HTML text was not exposed for selection", text)
-                text.longClick()
+                val bounds = text.visibleBounds
+                // WebView exposes a block-sized accessibility node; its center can be whitespace.
+                // Press on the left-aligned glyphs rather than the center of the whole block.
+                val x = bounds.left + 12; val y = bounds.centerY()
+                device.swipe(x, y, x, y, 120)
                 val copy = device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Copy")), 10000)
                 if (copy == null) {
                     val dump = File(app.cacheDir, "selection-window.xml"); device.dumpWindowHierarchy(dump)

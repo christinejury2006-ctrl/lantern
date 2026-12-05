@@ -104,6 +104,16 @@ class GoogleDriveV3Gateway(
         remote
     }
 
+    override suspend fun verifyRemote(objectId: String, expectedSha256: String): RemoteObject = withContext(Dispatchers.IO) {
+        require(expectedSha256.matches(Regex("(?i)^[a-f0-9]{64}$")))
+        val remote = fetchMetadata(objectId) ?: error("The Google Drive object no longer exists.")
+        require(remote.sha256.equals(expectedSha256, ignoreCase = true)) { "Drive metadata does not match the saved catalogue checksum." }
+        val actual = remoteSha256(objectId)
+        check(actual.equals(expectedSha256, ignoreCase = true)) { "The remote Drive payload failed SHA-256 verification." }
+        check(remote.sizeBytes > 0L) { "The remote Drive object is empty." }
+        remote.copy(sha256 = actual, verified = true)
+    }
+
     override suspend fun inspect(objectId: String): RemoteObject? = withContext(Dispatchers.IO) {
         fetchMetadata(objectId)
     }

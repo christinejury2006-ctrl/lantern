@@ -88,7 +88,7 @@ data class ListeningPosition(@PrimaryKey val fileId: String, val positionMs: Lon
 
 data class ShelfItem(val id: String, val title: String, val author: String, val description: String,
     val coverPath: String?, val status: String, val position: Int, val lastOpened: Long, val positionRevision: Long,
-    val importedAt: Long, val progressPercent: Int, val epubScrollOffset: Int, val epubLocator: String?, val series: String, val seriesNumber: Int?, val format: String, val relativePath: String, val bytes: Long, val sha256: String, val isbn: String?, val asin: String?, val publisher: String?, val publicationDate: String?, val language: String?)
+    val importedAt: Long, val progressPercent: Int, val epubScrollOffset: Int, val epubLocator: String?, val series: String, val seriesNumber: Int?, val format: String, val relativePath: String, val bytes: Long, val sha256: String, val isbn: String? = null, val asin: String? = null, val publisher: String? = null, val publicationDate: String? = null, val language: String? = null)
 
 @Dao
 abstract class LibraryDao {

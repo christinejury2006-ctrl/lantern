@@ -84,6 +84,10 @@ abstract class LibraryDao {
     @Query("UPDATE listening_positions SET positionMs = :positionMs, durationMs = :durationMs, speed = :speed, lastPlayed = :lastPlayed, completed = :completed, revision = :revision, trackIndex = :trackIndex WHERE fileId = :fileId AND revision < :revision")
     abstract suspend fun updateListeningPosition(fileId: String, positionMs: Long, durationMs: Long, speed: Float, lastPlayed: Long, completed: Boolean, revision: Long, trackIndex: Int): Int
     @Transaction open suspend fun saveListeningPosition(position: ListeningPosition): Boolean {
+        // Validate under the same transaction as the foreign-key insert: the book may
+        // disappear between the player's checkpoint and the database write.
+        val file = fileById(position.fileId) ?: return false
+        if (file.format !in listOf("AUDIO", "AUDIO_BUNDLE")) return false
         if (insertListeningPosition(position) != -1L) return true
         return updateListeningPosition(position.fileId, position.positionMs, position.durationMs, position.speed, position.lastPlayed, position.completed, position.revision, position.trackIndex) == 1
     }

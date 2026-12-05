@@ -6,8 +6,9 @@ Crimson must retain a Google Books-powered discovery area. This is separate from
 
 ## First-run and ongoing behavior
 
-- On the first opening of the discovery area, show 12 recommendations.
-- Keep the visible recommendation set at 12 where the provider has enough eligible results. When a user dismisses, saves, or marks a title as not interested, replenish the open slot rather than allowing the shelf to dwindle.
+- On the first opening of the discovery area, show 12 recommendations when at least 12 eligible results are available.
+- Keep a larger candidate pool behind the 12 visible cards. Saving or marking a title as not interested removes it from the candidate pool and immediately promotes the next eligible result. Fetch again only when the pool cannot fill all 12 slots.
+- Persist saved and not-interested volume IDs. Editing subjects must not silently erase previous not-interested decisions.
 - Include editable genre/subject preferences. Use them to guide discovery, without treating a single genre selection as a permanent restriction.
 - Keep recommendation cards visually distinct from the main library: use the Reading Nook floating-card treatment, book-cover-forward presentation, and clear title/author metadata.
 - Provide actions to open Google Books details/preview, save a recommendation to a Crimson wishlist, and dismiss/not-interested. Saving to a wishlist must not download the book or consume the device payload budget.
@@ -24,11 +25,14 @@ For public search, request only the metadata needed for cards and detail pages, 
 
 ## Implementation status
 
-- A public Google Books volumes client now exists in `com.crimsonlibrary.app.discovery.GoogleBooksClient`.
+- A public Google Books volumes client exists in `com.crimsonlibrary.app.discovery.GoogleBooksClient`.
 - It supports free-text search and subject-based discovery, requests English-language results by default, deduplicates results across selected subjects, and extracts volume IDs, title, authors, description, categories, publication date, language, cover thumbnail, preview/info links, page count and ebook flag.
-- The client runs network work on the IO dispatcher, applies connection/read timeouts, limits each query to 40 results, and reports HTTP/network failures without crashing the library.
+- The client runs network work on the IO dispatcher, applies connection/read timeouts, limits each subject query to 40 results, and reports HTTP/network failures without crashing the library.
+- Reading Nook presents 12 visible cards from a larger fetched candidate pool. Save and Not interested actions immediately refill from that pool; a new request is made only when fewer than 12 eligible candidates remain.
+- Saved and not-interested IDs persist locally. Subject edits no longer clear not-interested history. Overlapping refreshes are cancelled and stale responses are prevented from replacing newer results.
+- Recommendation metadata is cached locally and filtered again against current owned, saved and not-interested state when used offline.
 - It does not require Drive authorization and does not upload private library data.
-- The 12-card recommendation UI, persistent preferences/actions, local cache, catalogue deduplication and wishlist are still outstanding. The client is a discovery data layer, not yet a user-facing recommendations feature.
+- The feed is subject-based public Google Books discovery, not yet the authenticated personalized Books For You bookshelf.
 
 ## Data and privacy
 
@@ -42,7 +46,7 @@ For public search, request only the metadata needed for cards and detail pages, 
 ## Acceptance criteria
 
 - The first discovery visit can present 12 cards when at least 12 eligible results exist.
-- Dismissing or saving one card replenishes the visible set when another eligible result exists.
+- Saving or marking a card Not interested replenishes the visible set from the candidate pool when another eligible result exists.
 - Genre preferences can be edited and affect subject-based discovery.
 - Existing library items and dismissed titles do not reappear as fresh recommendations.
 - Offline mode shows cached cards or a clear offline state without breaking the library.

@@ -29,6 +29,9 @@ interface CloudStorageProvider {
         onProgress: (bytesReceived: Long, totalBytes: Long?) -> Unit = { _, _ -> }
     ): RemoteObject
 
+    /** Re-hashes a remote payload without writing a second local copy. */
+    suspend fun verifyRemote(objectId: String, expectedSha256: String): RemoteObject
+
     suspend fun inspect(objectId: String): RemoteObject?
 
     /** Lists remote originals without downloading their payloads. */

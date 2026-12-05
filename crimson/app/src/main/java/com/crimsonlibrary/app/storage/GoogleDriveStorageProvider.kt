@@ -173,7 +173,9 @@ interface GoogleDriveGateway {
     /** Returns every original in the Crimson Drive folder, following all pages. */
     suspend fun listObjects(): List<RemoteObject>
 
-    suspend fun listManifests(): List<RemoteObject> = emptyList()\n\n    suspend fun listCovers(): List<RemoteObject> = emptyList()
+    suspend fun listManifests(): List<RemoteObject> = emptyList()
+
+    suspend fun listCovers(): List<RemoteObject> = emptyList()
 
     suspend fun delete(objectId: String)
 

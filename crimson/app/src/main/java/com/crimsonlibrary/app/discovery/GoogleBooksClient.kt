@@ -39,13 +39,13 @@ class GoogleBooksClient(
         val cleanSubjects = subjects.map(String::trim).filter(String::isNotEmpty).distinct()
         if (cleanSubjects.isEmpty()) return@withContext emptyList()
         require(maxResultsPerSubject in 1..40) { "maxResultsPerSubject must be between 1 and 40" }
-        val results = LinkedHashMap<String, GoogleBook>()
-        cleanSubjects.forEach { subject ->
-            fetchSubject(subject, maxResultsPerSubject, language).forEach { book ->
-                results.putIfAbsent(book.id, book)
-            }
+
+        // Keep relevance order within each subject, but rotate between subjects. Without this,
+        // the first subject can fill all 12 visible cards before later preferences are considered.
+        val resultsBySubject = cleanSubjects.map { subject ->
+            fetchSubject(subject, maxResultsPerSubject, language)
         }
-        results.values.toList()
+        DiscoveryEligibility.interleave(resultsBySubject)
     }
 
     suspend fun search(query: String, maxResults: Int = 20, language: String = "en"): List<GoogleBook> =
@@ -57,7 +57,7 @@ class GoogleBooksClient(
         }
 
     private fun fetchSubject(subject: String, maxResults: Int, language: String): List<GoogleBook> =
-        requestVolumes("q=" + encode("subject:\"$subject\""), maxResults, language)
+        requestVolumes("q=" + encode("subject:\\"$subject\\""), maxResults, language)
 
     private fun requestVolumes(query: String, maxResults: Int, language: String): List<GoogleBook> {
         val url = URL(

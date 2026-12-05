@@ -35,7 +35,17 @@ object TextMetadata {
         val author = meta("author", "dc.creator", "article:author", "og:article:author")
         val description = meta("description", "og:description", "twitter:description", "dc.description")
             ?: clean(document.body()?.clone()?.apply { select("h1,h2").remove() }?.text())?.take(1200)
-        return ExtractedMetadata(title = title, author = author, description = description)
+        val rawIsbn = meta("isbn", "dc.identifier", "book:isbn", "citation_isbn")
+        val isbn = rawIsbn?.let(CatalogueRules::normaliseIsbn)
+        val asin = meta("asin", "amazon:asin")?.let(CatalogueRules::normaliseAsin)
+        val publisher = meta("publisher", "dc.publisher", "citation_publisher")
+        val publicationDate = meta("date", "dc.date", "article:published_time", "citation_publication_date")
+        val language = (meta("language", "dc.language") ?: document.selectFirst("html")?.attr("lang"))
+            ?.lowercase()?.takeIf { it.matches(Regex("[a-z]{2,3}(?:-[a-z0-9]{2,8})*")) }
+        return ExtractedMetadata(
+            title = title, author = author, description = description, isbn = isbn, asin = asin,
+            publisher = publisher, publicationDate = publicationDate, language = language
+        )
     }
 
     fun plainText(file: File): ExtractedMetadata {

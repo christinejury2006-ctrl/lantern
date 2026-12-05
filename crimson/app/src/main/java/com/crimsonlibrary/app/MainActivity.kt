@@ -423,6 +423,9 @@ class MainActivity : ComponentActivity() {
                                             it.objectKey == "manifest:" + remote.objectKey
                                         }
                                         if (manifestObject != null) {
+                                            require(manifestObject.sizeBytes in 1L..(2L * 1024L * 1024L)) {
+                                                "The catalogue manifest exceeds the safe metadata size limit."
+                                            }
                                             val manifestFile = File(cacheDir, "restore-manifest-" + java.util.UUID.randomUUID() + ".json")
                                             try {
                                                 val manifestDownload = provider.download(manifestObject.objectId, manifestFile)

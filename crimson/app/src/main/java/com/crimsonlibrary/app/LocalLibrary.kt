@@ -664,7 +664,9 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
                 if (p.format == "AUDIO") AudioMetadata.validate(dest)
                 val metadata = if (p.format == "AUDIO") AudioMetadata.extract(dest, context.filesDir, p.id) else BookMetadata.extract(dest, p.format, context.filesDir, p.id)
                 dao.add(Book(id = p.id, title = metadata.title ?: p.title, author = metadata.author ?: "Unknown author",
-                    description = metadata.description.orEmpty(), coverPath = metadata.coverPath),
+                    description = metadata.description.orEmpty(), coverPath = metadata.coverPath,
+                    isbn = metadata.isbn, asin = metadata.asin, publisher = metadata.publisher,
+                    publicationDate = metadata.publicationDate, language = metadata.language),
                     BookFile(UUID.randomUUID().toString(), p.id, p.format, p.id, p.size, p.sha256))
                 runCatching { ImportStateLog.write(root, p.id, ImportState.COMMITTED, recovery = true) }
                 journal.delete()

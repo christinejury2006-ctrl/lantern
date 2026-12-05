@@ -312,7 +312,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
         val name = metadata?.first ?: "Untitled"
         val expectedSize = metadata?.second
         val budgetEstimate = expectedSize ?: 512L * 1024L * 1024L
-        when (StorageBudgetPolicy.evaluate(currentOriginalBytes(), budgetEstimate)) {
+        when (StorageBudgetPolicy.evaluate(currentDevicePayloadBytes(), budgetEstimate)) {
             StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD ->
                 return@withLock "Import blocked: this book could take local originals to 1 GiB or more. Back up or offload other books first."
             StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION -> if (!allowOverBudget) {

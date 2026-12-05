@@ -334,7 +334,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
         // understates the source, the stream is stopped before the phone crosses 1 GiB.
         val hardRemaining = (StorageBudgetPolicy.PROTECTION_THRESHOLD_BYTES - residentPayloadBytes - 1L)
             .coerceAtLeast(0L)
-        val maxCopyBytes = hardRemaining
+        val maxCopyBytes = minOf(512L * 1024L * 1024L, hardRemaining)
         if (maxCopyBytes <= 0L) {
             return@withLock "Import blocked: the device is already at Crimson's 1 GiB protection threshold."
         }
@@ -451,7 +451,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             StorageBudgetPolicy.Decision.ALLOW_WITHIN_BUDGET -> Unit
         }
         val hardRemaining = (StorageBudgetPolicy.PROTECTION_THRESHOLD_BYTES - baselineBytes - 1L).coerceAtLeast(0L)
-        val maxCopyBytes = minOf(512L * 1024L * 1024L, hardRemaining)
+        val maxCopyBytes = hardRemaining
         if (maxCopyBytes <= 0L) return@withLock "Import blocked: the device is already at Crimson's 1 GiB protection threshold."
         val id = UUID.randomUUID().toString()
         val stagingRoot = File(context.cacheDir, "cloud-payloads").apply { mkdirs() }

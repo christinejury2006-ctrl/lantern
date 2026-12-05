@@ -1,5 +1,6 @@
 package com.crimsonlibrary.app.discovery
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -62,8 +63,12 @@ class GoogleBooksClient(
             val batch = coroutineScope {
                 group.map { subject ->
                     async {
-                        runCatching {
-                            fetchSubject(subject, maxResultsPerSubject, language, startIndex, orderBy)
+                        try {
+                            Result.success(fetchSubject(subject, maxResultsPerSubject, language, startIndex, orderBy))
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Exception) {
+                            Result.failure(failure)
                         }
                     }
                 }.awaitAll()
@@ -181,6 +186,8 @@ class GoogleBooksClient(
             }
         } catch (error: GoogleBooksException) {
             throw error
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             throw GoogleBooksException("Could not load Google Books results. Check your connection and try again.", error)
         } finally {

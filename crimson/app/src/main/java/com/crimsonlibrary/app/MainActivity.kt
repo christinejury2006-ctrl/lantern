@@ -185,12 +185,26 @@ class MainActivity : ComponentActivity() {
                         try {
                             uris.forEachIndexed { index, uri ->
                                 message = "Importing ${index + 1} of ${uris.size}…"
-                                results += importer.importFile(uri, allowOverBudget) { stage ->
+                                val result = importer.importFile(uri, allowOverBudget) { stage ->
                                     withContext(Dispatchers.Main) { importStage = "${index + 1} of ${uris.size} · $stage" }
                                 }
+                                if (result.startsWith("Storage confirmation required:")) {
+                                    // A provider may under-report SIZE. Ask again using the
+                                    // measured byte count and retry only this and later files.
+                                    pendingImportUris = uris.drop(index)
+                                    pendingImportBytes = Regex("actual size (\\d+) bytes").find(result)
+                                        ?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
+                                    message = results.joinToString("\n")
+                                    break
+                                }
+                                if (result.startsWith("Import blocked:")) {
+                                    results += result
+                                    break
+                                }
+                                results += result
                             }
                             damaged = importer.auditFiles()
-                            message = results.joinToString("\n")
+                            if (pendingImportUris.isEmpty()) message = results.joinToString("\n")
                         } finally { importing = false; importStage = "" }
                     }
                 }

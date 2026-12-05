@@ -162,6 +162,8 @@ class MainActivity : ComponentActivity() {
                 var message by remember { mutableStateOf("") }
                 var pendingImportUris by remember { mutableStateOf<List<android.net.Uri>>(emptyList()) }
                 var pendingImportBytes by remember { mutableLongStateOf(0L) }
+                var pendingImportCloudFirst by remember { mutableStateOf(false) }
+                var cloudFirstImportMode by remember { mutableStateOf(false) }
                 var saveError by remember { mutableStateOf<String?>(null) }
                 var latestRequested by remember { mutableLongStateOf(0L) }
                 val positionSaver = remember(dao) { PositionSaver { id, pos, opened, rev -> dao.savePosition(id, pos, opened, rev) } }
@@ -212,6 +214,48 @@ class MainActivity : ComponentActivity() {
                             }
                             damaged = importer.auditFiles()
                             if (pendingImportUris.isEmpty()) message = results.joinToString("\n")
+                        } finally { importing = false; importStage = "" }
+                    }
+                }
+                val executeCloudImports: (List<android.net.Uri>, Boolean) -> Unit = { uris, allowOverBudget ->
+                    if (uris.isNotEmpty()) scope.launch {
+                        importing = true
+                        val results = mutableListOf<String>()
+                        try {
+                            val token = driveAccessToken?.takeIf { it.isNotBlank() }
+                                ?: error("Authorize Google Drive in Storage before importing directly to your cloud library.")
+                            val gateway = GoogleDriveV3Gateway(applicationContext) { token }
+                            val provider = GoogleDriveStorageProvider(gateway)
+                            uris.forEachIndexed { index, uri ->
+                                message = "Cloud-importing ${index + 1} of ${uris.size}…"
+                                val result = importer.importCloudFirst(uri, provider, allowOverBudget) { stage ->
+                                    withContext(Dispatchers.Main) { importStage = "${index + 1} of ${uris.size} · $stage" }
+                                }
+                                if (result.startsWith("Storage confirmation required:")) {
+                                    pendingImportUris = uris.drop(index)
+                                    pendingImportCloudFirst = true
+                                    var remainingEstimate = Regex("actual size (\\d+) bytes").find(result)
+                                        ?.groupValues?.getOrNull(1)?.toLongOrNull()
+                                        ?: importer.assessBudget(uri).estimatedAdditionalBytes
+                                        ?: (512L * 1024L * 1024L)
+                                    uris.drop(index + 1).forEach { remainingUri ->
+                                        val next = importer.assessBudget(remainingUri, remainingEstimate).estimatedAdditionalBytes
+                                            ?: (512L * 1024L * 1024L)
+                                        remainingEstimate = if (Long.MAX_VALUE - remainingEstimate < next) Long.MAX_VALUE
+                                            else remainingEstimate + next
+                                    }
+                                    pendingImportBytes = remainingEstimate
+                                    results += "Waiting for confirmation before staging the remaining cloud-first imports."
+                                    break
+                                }
+                                results += result
+                                if (result.startsWith("Import blocked:") || result.startsWith("Cloud-first import failed:")) break
+                            }
+                            damaged = importer.auditFiles()
+                            message = (results).joinToString("\\n")
+                            if (showStorage) storageSnapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
+                        } catch (failure: Exception) {
+                            message = failure.message ?: "Cloud-first import could not be completed."
                         } finally { importing = false; importStage = "" }
                     }
                 }
@@ -712,7 +756,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-                    if (uris.isNotEmpty()) scope.launch {
+                    val cloudFirst = cloudFirstImportMode
+                    cloudFirstImportMode = false
+                    if (uris.isNotEmpty() && cloudFirst) {
+                        executeCloudImports(uris, false)
+                    } else if (uris.isNotEmpty()) scope.launch {
                         var selectedBytes = 0L
                         val assessments = uris.map { uri ->
                             val assessment = importer.assessBudget(uri, selectedBytes)
@@ -852,6 +900,14 @@ class MainActivity : ComponentActivity() {
                                     Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream", "application/zip", "audio/*", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")) }, enabled = !importing && recoveryComplete) {
                                         Text(if (importing) "Importing…" else "Import books")
                                     }
+                                    if (!driveAccessToken.isNullOrBlank()) {
+                                        TextButton(onClick = {
+                                            cloudFirstImportMode = true
+                                            picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream", "application/zip", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+                                        }, enabled = !importing && recoveryComplete && !driveUploadBusy && !driveRestoreBusy) {
+                                            Text("Import to Drive")
+                                        }
+                                    }
                                     TextButton(onClick = { collectionBook = null; showCollections = true }, modifier = Modifier.testTag("manage-collections")) { Text("✿ Collections") }
                                 }
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
@@ -936,15 +992,17 @@ class MainActivity : ComponentActivity() {
                 if (pendingImportUris.isNotEmpty()) {
                     AlertDialog(
                         onDismissRequest = { pendingImportUris = emptyList(); pendingImportBytes = 0L },
-                        title = { Text("Use more local storage?") },
-                        text = { Text("These selected books are estimated at ${pendingImportBytes / (1024L * 1024L)} MiB. Importing them would exceed Crimson's 200 MiB default local budget. Crimson will still block imports that would reach 1 GiB. Continue?") },
+                        title = { Text(if (pendingImportCloudFirst) "Use temporary staging for cloud import?" else "Use more local storage?") },
+                        text = { Text("These selected books are estimated at ${pendingImportBytes / (1024L * 1024L)} MiB. This exceeds Crimson's 200 MiB default device-resident payload budget. Cloud-first import uses a temporary staging copy, uploads and verifies the Drive original and catalogue manifest, then removes the staging file. Crimson still blocks staging that would reach 1 GiB. Continue?") },
                         confirmButton = { TextButton(onClick = {
                             val uris = pendingImportUris
+                            val cloudFirst = pendingImportCloudFirst
                             pendingImportUris = emptyList()
                             pendingImportBytes = 0L
-                            executeImports(uris, true)
-                        }) { Text("Import anyway") } },
-                        dismissButton = { TextButton(onClick = { pendingImportUris = emptyList(); pendingImportBytes = 0L }) { Text("Cancel") } }
+                            pendingImportCloudFirst = false
+                            if (cloudFirst) executeCloudImports(uris, true) else executeImports(uris, true)
+                        }) { Text(if (pendingImportCloudFirst) "Upload to Drive" else "Import anyway") } },
+                        dismissButton = { TextButton(onClick = { pendingImportUris = emptyList(); pendingImportBytes = 0L; pendingImportCloudFirst = false }) { Text("Cancel") } }
                     )
                 }
                 pendingOffload?.let { book ->

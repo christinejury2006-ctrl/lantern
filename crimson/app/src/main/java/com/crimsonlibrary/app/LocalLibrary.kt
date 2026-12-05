@@ -175,6 +175,8 @@ abstract class LibraryDao {
     }
     @Query("UPDATE books SET title = :title, author = :author, description = :description WHERE id = :id")
     abstract suspend fun updateMetadata(id: String, title: String, author: String, description: String): Int
+    @Query("UPDATE books SET coverPath = :coverPath WHERE id = :id")
+    abstract suspend fun updateCoverPath(id: String, coverPath: String?): Int
     @Query("UPDATE books SET title = :title, author = :author, description = :description, series = :series, seriesNumber = :number WHERE id = :id")
     abstract suspend fun updateCatalogueMetadata(id: String, title: String, author: String, description: String, series: String, number: Int?): Int
     @Query("SELECT title FROM books") abstract fun allBookTitles(): Flow<List<String>>

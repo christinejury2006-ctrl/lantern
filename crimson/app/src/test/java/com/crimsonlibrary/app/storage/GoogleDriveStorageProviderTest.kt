@@ -2,6 +2,7 @@ package com.crimsonlibrary.app.storage
 
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -18,6 +19,8 @@ class GoogleDriveStorageProviderTest {
         assertEquals(1, objects.size)
         assertEquals(GoogleDriveStorageProvider.PROVIDER_ID, objects.single().providerId)
         assertEquals("book-123", objects.single().objectKey)
+        // Drive appProperties are discovery hints, not proof that the payload was rehashed.
+        assertFalse(objects.single().verified)
         assertTrue(gateway.listCalled)
     }
 

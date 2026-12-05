@@ -56,11 +56,14 @@ jobs:
             adb shell svc data disable
             adb install -r crimson/app/build/outputs/apk/debug/app-debug.apk
             adb install -r crimson/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell am instrument -w -r -e class com.crimsonlibrary.app.HtmlBundleJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/html.log 2>&1
+            adb shell am instrument -w -r -e retainHtmlForRestart true -e class com.crimsonlibrary.app.HtmlBundleJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/html.log 2>&1
             mkdir -p crimson/screenshots
             adb pull /sdcard/html-debug.png crimson/screenshots/html-debug.png || true
             grep -q 'OK (2 tests)' /tmp/html.log || { tail -100 /tmp/html.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::HTML journey: /'; exit 1; }
-            echo '::notice::Offline HTML CSS, image, retained ZIP, position and journal recovery passed'
+            adb shell am force-stop com.crimsonlibrary.app
+            adb shell am instrument -w -r -e verifyHtmlRestart true -e class com.crimsonlibrary.app.HtmlBundleRestartTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/html-restart.log 2>&1 || true
+            grep -q 'OK (1 test)' /tmp/html-restart.log || { tail -100 /tmp/html-restart.log | tail -c 3500 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::HTML force-stop: /'; exit 1; }
+            echo '::notice::Offline HTML CSS, image, position, bookmarks and force-stop recovery passed'
       - name: Export diagnostic screenshot
         if: always()
         run: |

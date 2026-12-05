@@ -48,6 +48,7 @@ class HtmlBundleJourneyTest {
         val result = runBlocking { LocalImporter(app, dao).importFile(Uri.parse("content://com.crimsonlibrary.app.test.fixtures/html-bundle.zip")) }
         assertTrue(result, result.startsWith("Imported:"))
         val book = runBlocking { dao.shelf().first().first { it.title == "Offline garden" } }
+        var success = false
         try {
             assertTrue(source.delete()); assertTrue(File(app.filesDir,"originals/${book.relativePath}").exists())
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -93,9 +94,13 @@ class HtmlBundleJourneyTest {
                 compose.waitUntil(20000) { var y = 0; scenario.onActivity { y = find(it.window.decorView)?.scrollY ?: 0 }; y >= 500 }
                 assertNoInternetNetwork(app)
             }
+            success = true
         } finally {
-            LibraryDatabase.get(app).openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(book.id))
-            File(app.filesDir, "originals/${book.relativePath}").delete(); source.delete()
+            if (!success || InstrumentationRegistry.getArguments().getString("retainHtmlForRestart") != "true") {
+                LibraryDatabase.get(app).openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(book.id))
+                File(app.filesDir, "originals/${book.relativePath}").delete()
+            }
+            source.delete()
         }
     }
     @Test fun recoveryReconstructsFromJournaledVerifiedZip() {

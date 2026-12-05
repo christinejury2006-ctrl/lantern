@@ -433,6 +433,7 @@ class MainActivity : ComponentActivity() {
                         scope.launch {
                             driveRestoreBusy = true
                             var destination: File? = null
+                            var restoredCoverFile: File? = null
                             try {
                                 val existing = dao.getBook(remote.objectKey)
                                 if (existing != null) {
@@ -494,6 +495,38 @@ class MainActivity : ComponentActivity() {
                                             remote.displayName.endsWith(".azw3", true) -> "AZW3"
                                             else -> error("Crimson cannot identify this book format safely.")
                                         }
+                                        var restoredCoverPath: String? = null
+                                        val manifestCoverKey = restoredManifest?.coverObjectKey
+                                        val manifestCoverHash = restoredManifest?.coverSha256
+                                        if (manifestCoverKey != null && manifestCoverHash != null) {
+                                            runCatching {
+                                                val coverRemote = provider.listCovers().firstOrNull { it.objectKey == manifestCoverKey }
+                                                    ?: error("The backed-up cover is unavailable.")
+                                                require(coverRemote.sha256.equals(manifestCoverHash, ignoreCase = true)) {
+                                                    "The cloud cover checksum does not match its manifest."
+                                                }
+                                                val coverExtension = when (coverRemote.mimeType) {
+                                                    "image/png" -> "png"
+                                                    "image/webp" -> "webp"
+                                                    "image/gif" -> "gif"
+                                                    else -> "jpg"
+                                                }
+                                                val coversRoot = File(filesDir, "covers").canonicalFile
+                                                coversRoot.mkdirs()
+                                                val coverFile = File(coversRoot, UUID.randomUUID().toString() + "." + coverExtension).canonicalFile
+                                                require(coverFile.parentFile == coversRoot && !coverFile.exists())
+                                                restoredCoverFile = coverFile
+                                                val coverDownloaded = provider.download(coverRemote.objectId, coverFile)
+                                                require(coverDownloaded.verified && coverDownloaded.sha256.equals(manifestCoverHash, true)) {
+                                                    "The restored cover failed integrity verification."
+                                                }
+                                                restoredCoverPath = "covers/" + coverFile.name
+                                            }.onFailure {
+                                                restoredCoverFile?.delete()
+                                                restoredCoverFile = null
+                                                restoredCoverPath = null
+                                            }
+                                        }
                                         val title = restoredManifest?.title
                                             ?: remote.displayName.substringBeforeLast('.', remote.displayName).ifBlank { remote.displayName }
                                         val restoredFile = BookFile(
@@ -505,6 +538,7 @@ class MainActivity : ComponentActivity() {
                                             title = title,
                                             author = restoredManifest?.author ?: "Unknown author",
                                             description = restoredManifest?.description.orEmpty(),
+                                            coverPath = restoredCoverPath,
                                             status = restoredManifest?.readingProgress?.status ?: "UNREAD",
                                             position = restoredManifest?.readingProgress?.position ?: 0,
                                             lastOpened = restoredManifest?.readingProgress?.lastOpenedEpochMillis ?: 0L,
@@ -536,6 +570,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             } catch (failure: Exception) {
                                 destination?.delete()
+                                restoredCoverFile?.delete()
                                 driveStatus = failure.message ?: "The cloud book could not be restored."
                             } finally { driveRestoreBusy = false }
                         }

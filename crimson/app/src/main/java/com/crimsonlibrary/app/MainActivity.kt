@@ -943,15 +943,13 @@ class MainActivity : ComponentActivity() {
                                     collectionBooks = selectedBooks
                                     showCollections = true
                                 } else scope.launch {
-                                    var changed = 0
-                                    selectedBooks.forEach { item ->
-                                        changed += when (action) {
-                                            "ARCHIVE" -> dao.archiveBook(item.id)
-                                            "TRASH" -> dao.moveBookToTrash(item.id)
-                                            "RESTORE_ARCHIVE" -> dao.restoreArchivedBook(item.id)
-                                            "RESTORE_TRASH" -> dao.restoreTrashedBook(item.id)
-                                            else -> 0
-                                        }
+                                    val ids = selectedBooks.map { it.id }
+                                    val changed = when (action) {
+                                        "ARCHIVE" -> dao.archiveBooks(ids)
+                                        "TRASH" -> dao.moveBooksToTrash(ids)
+                                        "RESTORE_ARCHIVE" -> dao.restoreArchivedBooks(ids)
+                                        "RESTORE_TRASH" -> dao.restoreTrashedBooks(ids)
+                                        else -> 0
                                     }
                                     message = "$changed of ${selectedBooks.size} book(s) updated."
                                 }

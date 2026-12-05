@@ -125,6 +125,11 @@ abstract class LibraryDao {
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertBook(book: Book)
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertFile(file: BookFile)
     @Transaction open suspend fun add(book: Book, file: BookFile) { insertBook(book); insertFile(file) }
+    @Transaction open suspend fun addRestoredBook(book: Book, file: BookFile, copy: CloudCopy) {
+        insertBook(book)
+        insertFile(file)
+        saveCloudCopy(copy)
+    }
     @Query("UPDATE books SET title = :title, author = :author, description = :description WHERE id = :id")
     abstract suspend fun updateMetadata(id: String, title: String, author: String, description: String): Int
     @Query("UPDATE books SET title = :title, author = :author, description = :description, series = :series, seriesNumber = :number WHERE id = :id")

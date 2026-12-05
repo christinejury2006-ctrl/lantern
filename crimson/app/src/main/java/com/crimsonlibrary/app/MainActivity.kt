@@ -13,6 +13,11 @@ import androidx.activity.result.IntentSenderRequest
 import com.crimsonlibrary.app.storage.GoogleDriveAuthorization
 import com.crimsonlibrary.app.storage.GoogleDriveStorageProvider
 import com.crimsonlibrary.app.storage.GoogleDriveV3Gateway
+import com.crimsonlibrary.app.storage.CloudLibraryManifest
+import com.crimsonlibrary.app.storage.ManifestCollection
+import com.crimsonlibrary.app.storage.ManifestBookmark
+import com.crimsonlibrary.app.storage.ManifestReadingProgress
+import com.crimsonlibrary.app.storage.ManifestListeningProgress
 import com.crimsonlibrary.app.storage.RemoteObject
 import com.crimsonlibrary.app.storage.StorageBudgetPolicy
 import com.crimsonlibrary.app.discovery.GoogleBooksDiscoveryDialog
@@ -123,7 +128,60 @@ class MainActivity : ComponentActivity() {
                                     sha256 = checksum,
                                     verified = remote.verified
                                 ))
-                                driveStatus = "Verified backup stored in Google Drive: " + book.title + ". Local original retained."
+                                driveStatus = "Book verified. Preparing its library manifest…"
+                                val bookmarks = dao.manifestBookmarks(book.id).map {
+                                    ManifestBookmark(it.id, it.position, it.label, it.createdAt, it.locator)
+                                }
+                                val collections = dao.manifestCollections(book.id).map {
+                                    ManifestCollection(it.id, it.name)
+                                }
+                                val audioState = dao.manifestListeningPositions(book.id).map { state ->
+                                    ManifestListeningProgress(
+                                        fileKey = state.fileId,
+                                        positionMs = state.positionMs,
+                                        durationMs = state.durationMs,
+                                        speed = state.speed,
+                                        lastPlayedEpochMillis = state.lastPlayed,
+                                        completed = state.completed,
+                                        revision = state.revision
+                                    )
+                                }
+                                val manifest = CloudLibraryManifest(
+                                    bookId = book.id,
+                                    originalObjectKey = remote.objectKey,
+                                    originalSha256 = checksum,
+                                    originalSizeBytes = remote.sizeBytes,
+                                    displayName = remote.displayName,
+                                    mimeType = remote.mimeType,
+                                    format = book.format,
+                                    title = book.title,
+                                    author = book.author,
+                                    description = book.description,
+                                    series = book.series,
+                                    seriesNumber = book.seriesNumber,
+                                    collections = collections,
+                                    bookmarks = bookmarks,
+                                    readingProgress = ManifestReadingProgress(
+                                        position = book.position,
+                                        progressPercent = book.progressPercent,
+                                        epubScrollOffset = book.epubScrollOffset,
+                                        epubLocator = book.epubLocator,
+                                        status = book.status,
+                                        lastOpenedEpochMillis = book.lastOpened,
+                                        revision = book.positionRevision
+                                    ),
+                                    listeningProgress = audioState,
+                                    updatedAtEpochMillis = System.currentTimeMillis()
+                                )
+                                val manifestFile = File(cacheDir, "manifest-" + book.id + ".json")
+                                try {
+                                    manifestFile.writeText(manifest.toJson(), Charsets.UTF_8)
+                                    val manifestHash = gateway.sha256(manifestFile)
+                                    provider.uploadManifest(manifestFile, book.id, manifestHash)
+                                } finally {
+                                    manifestFile.delete()
+                                }
+                                driveStatus = "Verified book and catalogue manifest backed up to Google Drive: " + book.title + ". Local original retained."
                             } catch (failure: Exception) {
                                 driveStatus = failure.message ?: "Google Drive upload failed. Local original retained."
                             } finally { driveUploadBusy = false }

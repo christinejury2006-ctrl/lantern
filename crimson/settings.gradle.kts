@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "Crimson"
-include(":app")
+include(":app", ":focus-fixture")

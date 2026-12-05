@@ -8,6 +8,7 @@ adb shell svc wifi disable
 adb shell svc data disable
 adb install -r crimson/app/build/outputs/apk/debug/app-debug.apk
 adb install -r crimson/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb install -r crimson/focus-fixture/build/outputs/apk/debug/focus-fixture-debug.apk
 adb shell am instrument -w -r -e class 'com.crimsonlibrary.app.LibraryDatabaseTest#versionSevenMigrationPreservesListeningAndAddsTrackIndex' com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-migration.log 2>&1 || true
 grep -q 'OK (1 test)' /tmp/audio-migration.log || { tail -100 /tmp/audio-migration.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Migration: /'; exit 1; }
 adb shell am instrument -w -r -e retainBundle true -e class com.crimsonlibrary.app.AudioBundleJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-bundle.log 2>&1 || true
@@ -19,7 +20,7 @@ echo '::notice::Grouped WAV, track sleep, migration and force-stop restoration p
 adb shell am instrument -w -r -e class 'com.crimsonlibrary.app.AudioQueueTest#queuesSecondBookWithoutReplacingFirstAndSavesItsOwnPosition' com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-queue.log 2>&1 || true
 grep -q 'OK (1 test)' /tmp/audio-queue.log || { tail -100 /tmp/audio-queue.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Queue: /'; exit 1; }
 echo '::notice::Two-book queue and independent progress passed'
-adb shell am instrument -w -r -e class 'com.crimsonlibrary.app.AudioQueueTest#competingAudioFocusPausesAndResumesOnlyAfterTransientLoss' com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-focus.log 2>&1 || true
+adb shell am instrument -w -r -e externalFocusFixture true -e class 'com.crimsonlibrary.app.AudioQueueTest#competingAudioFocusPausesAndResumesOnlyAfterTransientLoss' com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-focus.log 2>&1 || true
 grep -q 'OK (1 test)' /tmp/audio-focus.log || { tail -100 /tmp/audio-focus.log | tail -c 3500 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Audio focus: /'; exit 1; }
 echo '::notice::Repeated transient and permanent competing audio focus passed'
 queue_test() {

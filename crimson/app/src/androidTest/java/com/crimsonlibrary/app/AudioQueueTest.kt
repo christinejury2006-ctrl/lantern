@@ -66,6 +66,7 @@ class AudioQueueTest {
         }
     }
     @Test fun competingAudioFocusPausesAndResumesOnlyAfterTransientLoss() {
+        org.junit.Assume.assumeTrue("Requires independently installed focus fixture", InstrumentationRegistry.getArguments().getString("externalFocusFixture") == "true")
         val inst = InstrumentationRegistry.getInstrumentation(); val app = inst.targetContext; assertNoInternetNetwork(app)
         val source = File(app.cacheDir,"queue-one.wav"); wav(source, 440)
         val dao = LibraryDatabase.get(app).library()
@@ -73,6 +74,11 @@ class AudioQueueTest {
         assertTrue(result,result.startsWith("Imported:")); source.delete()
         val book = runBlocking { dao.shelf().first().first { it.title == "queue-one" } }
         val manager = app.getSystemService(android.media.AudioManager::class.java)
+        assertNotEquals(app.applicationInfo.uid, app.packageManager.getApplicationInfo("com.crimsonlibrary.focusfixture", 0).uid)
+        fun external(action: String) {
+            val command = "am broadcast -n com.crimsonlibrary.focusfixture/.FocusReceiver -a test.$action"
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
+        }
         val listener = android.media.AudioManager.OnAudioFocusChangeListener { }
         var client: AudioClient? = null
         fun waitFor(condition: () -> Boolean) {
@@ -84,13 +90,11 @@ class AudioQueueTest {
             inst.runOnMainSync { client = AudioClient(app) }; waitFor { client!!.controller != null }
             inst.runOnMainSync { client!!.open(book) }; waitFor { client!!.playing }
             repeat(2) {
-                assertEquals(android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED, manager.requestAudioFocus(listener, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT))
-                waitFor { !client!!.playing }
-                manager.abandonAudioFocus(listener); waitFor { client!!.playing }
+                external("TRANSIENT"); waitFor { !client!!.playing }
+                external("ABANDON"); waitFor { client!!.playing }
             }
-            assertEquals(android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED, manager.requestAudioFocus(listener, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN))
-            waitFor { !client!!.playing && !client!!.controller!!.playWhenReady }
-            manager.abandonAudioFocus(listener); SystemClock.sleep(1500)
+            external("PERMANENT"); waitFor { !client!!.playing && !client!!.controller!!.playWhenReady }
+            external("ABANDON"); SystemClock.sleep(1500)
             inst.runOnMainSync { assertFalse(client!!.playing); assertFalse(client!!.controller!!.playWhenReady); client!!.controller!!.play() }
             waitFor { client!!.playing }
             assertEquals(android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED, manager.requestAudioFocus(listener, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT))
@@ -101,7 +105,7 @@ class AudioQueueTest {
             waitFor { client!!.controller?.mediaItemCount == 1 }
             inst.runOnMainSync { assertFalse(client!!.playing); assertFalse(client!!.controller!!.playWhenReady) }
         } finally {
-            manager.abandonAudioFocus(listener)
+            manager.abandonAudioFocus(listener); external("ABANDON")
             inst.runOnMainSync { client?.close() }; app.stopService(android.content.Intent(app,AudioPlaybackService::class.java))
             LibraryDatabase.get(app).openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?",arrayOf(book.id)); File(app.filesDir,"originals/${book.relativePath}").delete()
             app.getSharedPreferences("audio-session",0).edit().clear().commit(); source.delete()

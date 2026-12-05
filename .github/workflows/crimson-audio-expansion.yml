@@ -31,7 +31,7 @@ jobs:
       - name: Unit tests and builds
         run: |
           set -o pipefail
-          crimson/ci/gradle-retry.sh :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee /tmp/gradle.log || {
+          crimson/ci/gradle-retry.sh :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :focus-fixture:assembleDebug 2>&1 | tee /tmp/gradle.log || {
             tail -120 /tmp/gradle.log | tail -c 3500 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Gradle: /'
             exit 1
           }

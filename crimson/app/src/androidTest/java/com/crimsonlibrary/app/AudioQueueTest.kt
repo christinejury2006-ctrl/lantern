@@ -42,6 +42,12 @@ class AudioQueueTest {
             waitFor(15000) { client!!.controller != null }
             inst.runOnMainSync { client!!.open(one) }
             waitFor(30000) { client!!.playing }
+            // Emulate the platform noisy-route broadcast. This is not a physical unplug test.
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand("am broadcast -a android.media.AUDIO_BECOMING_NOISY")).use { it.readBytes() }
+            waitFor(10000) { !client!!.playing }
+            SystemClock.sleep(1000)
+            inst.runOnMainSync { assertFalse(client!!.controller!!.playWhenReady); client!!.controller!!.play() }
+            waitFor(10000) { client!!.playing }
             inst.runOnMainSync { client!!.enqueue(two) }
             waitFor(20000) { client!!.controller!!.mediaItemCount == 2 }
             inst.runOnMainSync { client!!.enqueue(two) }

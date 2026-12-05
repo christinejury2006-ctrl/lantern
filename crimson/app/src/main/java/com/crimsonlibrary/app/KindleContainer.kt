@@ -31,6 +31,7 @@ object KindleContainer {
         val compression = input.readUnsignedShort()
         input.seek(offsets[0] + 12)
         val encrypted = input.readUnsignedShort() != 0
+        input.seek(offsets[0] + 16)
         val mobi = ByteArray(4); input.readFully(mobi)
         require(mobi.contentEquals("MOBI".toByteArray(Charsets.US_ASCII))) { "Kindle MOBI header missing" }
         val mobiLength = input.readInt().toLong() and 0xffffffffL

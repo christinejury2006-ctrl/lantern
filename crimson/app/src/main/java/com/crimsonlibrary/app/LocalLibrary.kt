@@ -19,6 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.Transaction
 import kotlinx.coroutines.CancellationException
 import com.crimsonlibrary.app.storage.StorageBudgetPolicy
+import com.crimsonlibrary.app.storage.CloudLibraryManifest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -129,10 +130,32 @@ abstract class LibraryDao {
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertBook(book: Book)
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertFile(file: BookFile)
     @Transaction open suspend fun add(book: Book, file: BookFile) { insertBook(book); insertFile(file) }
-    @Transaction open suspend fun addRestoredBook(book: Book, file: BookFile, copy: CloudCopy) {
+    @Transaction open suspend fun addRestoredBook(
+        book: Book, file: BookFile, copy: CloudCopy, manifest: CloudLibraryManifest? = null
+    ) {
         insertBook(book)
         insertFile(file)
         saveCloudCopy(copy)
+        if (manifest != null) {
+            manifest.collections.forEach { item ->
+                val collection = collectionByName(item.name) ?: LibraryCollection(item.id, item.name).also {
+                    insertManifestCollection(it)
+                }
+                addToCollection(CollectionBook(collection.id, book.id))
+            }
+            manifest.bookmarks.forEach { item ->
+                insertManifestBookmark(Bookmark(item.id, book.id, item.position, item.label, item.createdAtEpochMillis, item.locator))
+            }
+            if (file.format == "AUDIO") {
+                manifest.listeningProgress.firstOrNull()?.let { state ->
+                    insertListeningPosition(ListeningPosition(
+                        fileId = file.id, positionMs = state.positionMs, durationMs = state.durationMs,
+                        speed = state.speed, lastPlayed = state.lastPlayedEpochMillis,
+                        completed = state.completed, revision = state.revision
+                    ))
+                }
+            }
+        }
     }
     @Query("UPDATE books SET title = :title, author = :author, description = :description WHERE id = :id")
     abstract suspend fun updateMetadata(id: String, title: String, author: String, description: String): Int
@@ -143,6 +166,9 @@ abstract class LibraryDao {
     @Query("SELECT * FROM collection_books") abstract fun collectionMemberships(): Flow<List<CollectionBook>>
     @Query("SELECT COUNT(*) FROM collections WHERE name = :name COLLATE NOCASE") abstract suspend fun collectionNameCount(name: String): Int
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertCollection(collection: LibraryCollection)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertManifestCollection(collection: LibraryCollection)
+    @Query("SELECT * FROM collections WHERE name = :name COLLATE NOCASE LIMIT 1")
+    abstract suspend fun collectionByName(name: String): LibraryCollection?
     @Transaction open suspend fun createCollection(name: String): Boolean {
         val clean = CatalogueRules.collectionName(name) ?: return false
         if (collectionNameCount(clean) != 0) return false
@@ -153,6 +179,7 @@ abstract class LibraryDao {
     @Query("DELETE FROM collection_books WHERE collectionId = :collectionId AND bookId = :bookId") abstract suspend fun removeFromCollection(collectionId: String, bookId: String): Int
     @Query("DELETE FROM collections WHERE id = :id") abstract suspend fun deleteCollection(id: String): Int
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun addBookmark(bookmark: Bookmark)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertManifestBookmark(bookmark: Bookmark)
     @Query("SELECT * FROM bookmarks WHERE bookId = :bookId ORDER BY createdAt DESC") abstract fun bookmarks(bookId: String): Flow<List<Bookmark>>
     @Query("SELECT * FROM bookmarks WHERE bookId = :bookId ORDER BY createdAt DESC") abstract suspend fun manifestBookmarks(bookId: String): List<Bookmark>
     @Query("SELECT collections.id, collections.name FROM collections JOIN collection_books ON collections.id = collection_books.collectionId WHERE collection_books.bookId = :bookId ORDER BY collections.name COLLATE NOCASE")

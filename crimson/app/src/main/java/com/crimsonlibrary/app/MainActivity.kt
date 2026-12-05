@@ -13,6 +13,7 @@ import androidx.activity.result.IntentSenderRequest
 import com.crimsonlibrary.app.storage.GoogleDriveAuthorization
 import com.crimsonlibrary.app.storage.GoogleDriveStorageProvider
 import com.crimsonlibrary.app.storage.GoogleDriveV3Gateway
+import com.crimsonlibrary.app.storage.RemoteObject
 import com.crimsonlibrary.app.discovery.GoogleBooksDiscoveryDialog
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.KeyboardOptions
@@ -63,6 +64,8 @@ class MainActivity : ComponentActivity() {
                 var driveAccessToken by remember { mutableStateOf<String?>(null) }
                 var driveStatus by remember { mutableStateOf("Not authorized") }
                 var driveUploadBusy by remember { mutableStateOf(false) }
+                var driveDiscoveryBusy by remember { mutableStateOf(false) }
+                var driveRemoteObjects by remember { mutableStateOf<List<RemoteObject>>(emptyList()) }
                 val driveAuthorizationClient = remember { GoogleDriveAuthorization.client(this@MainActivity) }
                 val driveAuthorizationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
                     if (result.resultCode == android.app.Activity.RESULT_OK && result.data != null) {
@@ -118,6 +121,26 @@ class MainActivity : ComponentActivity() {
                             } catch (failure: Exception) {
                                 driveStatus = failure.message ?: "Google Drive upload failed. Local original retained."
                             } finally { driveUploadBusy = false }
+                        }
+                    }
+                }
+                val refreshDriveLibrary: () -> Unit = {
+                    val authorizedToken = driveAccessToken
+                    if (authorizedToken.isNullOrBlank()) {
+                        driveStatus = "Authorize Google Drive before discovering your cloud library."
+                    } else if (!driveDiscoveryBusy) {
+                        scope.launch {
+                            driveDiscoveryBusy = true
+                            driveStatus = "Discovering your Crimson books in Google Drive…"
+                            try {
+                                val provider = GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { authorizedToken })
+                                val discovered = provider.listObjects()
+                                driveRemoteObjects = discovered.sortedBy { it.displayName.lowercase() }
+                                driveStatus = if (discovered.isEmpty()) "No Crimson book backups were found in this Drive folder."
+                                    else "Found ${discovered.size} Crimson cloud book(s). They have not been downloaded."
+                            } catch (failure: Exception) {
+                                driveStatus = failure.message ?: "Could not discover the Google Drive library."
+                            } finally { driveDiscoveryBusy = false }
                         }
                     }
                 }
@@ -398,7 +421,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook) { showCollections = false; collectionBook = null }
                 if (showDiscovery) GoogleBooksDiscoveryDialog(allBookTitles) { showDiscovery = false }
-                if (showStorage) StorageOverviewDialog(storageSnapshot, storageLoading, storageError, driveStatus, !driveAccessToken.isNullOrBlank(), cloudCopies.filter { it.verified }.sumOf { it.sizeBytes }, requestDriveAuthorization) { showStorage = false }
+                if (showStorage) StorageOverviewDialog(storageSnapshot, storageLoading, storageError, driveStatus, !driveAccessToken.isNullOrBlank(), cloudCopies.filter { it.verified }.sumOf { it.sizeBytes }, driveRemoteObjects, driveDiscoveryBusy, requestDriveAuthorization, refreshDriveLibrary) { showStorage = false }
                 lifecycleConfirmation?.let { (book, action) ->
                     val movingToTrash = action == "TRASH"
                     val heading = when (action) { "ARCHIVE" -> "Archive this book?"; "TRASH" -> "Move this book to Trash?"; else -> "Restore this book?" }

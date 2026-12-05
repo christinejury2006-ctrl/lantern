@@ -31,7 +31,8 @@ data class GoogleBook(
     val ratingsCount: Int = 0,
     val isbn: String? = null,
     val canonicalUrl: String? = null,
-    val publicDomain: Boolean = false
+    val publicDomain: Boolean = false,
+    val recommendationExplanation: String? = null
 )
 
 class GoogleBooksException(message: String, cause: Throwable? = null) : IOException(message, cause)
@@ -92,6 +93,63 @@ class GoogleBooksClient(
             requestVolumes("q=" + encode(cleanQuery), maxResults, language)
         }
 
+    /** Uses Google's account-specific Books For You recommendation feed. */
+    suspend fun personalizedRecommendations(
+        accessToken: String,
+        locale: String = "en_NG"
+    ): List<GoogleBook> = withContext(Dispatchers.IO) {
+        require(accessToken.isNotBlank()) { "Connect Google Books to load personalized recommendations." }
+        requestVolumes(
+            query = "",
+            maxResults = 40,
+            language = "en",
+            endpoint = "volumes/recommended",
+            bearerToken = accessToken,
+            locale = locale
+        )
+    }
+
+    /** Sends Google's supported feedback signal so future recommendations can learn from it. */
+    suspend fun rateRecommendation(
+        accessToken: String,
+        volumeId: String,
+        rating: String,
+        locale: String = "en_NG"
+    ) = withContext(Dispatchers.IO) {
+        require(accessToken.isNotBlank())
+        require(volumeId.isNotBlank())
+        require(rating == "HAVE_IT" || rating == "NOT_INTERESTED")
+        val url = URL(
+            "https://www.googleapis.com/books/v1/volumes/recommended/rate?" +
+                "rating=" + encode(rating) +
+                "&volumeId=" + encode(volumeId) +
+                "&locale=" + encode(locale)
+        )
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = connectTimeoutMillis
+            readTimeout = readTimeoutMillis
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Authorization", "Bearer " + accessToken)
+            setRequestProperty("User-Agent", "CrimsonLibrary/1.0")
+        }
+        try {
+            val status = connection.responseCode
+            if (status !in 200..299) {
+                val message = connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                throw GoogleBooksException("Google Books feedback failed (HTTP " + status + "). " + message.take(240))
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: GoogleBooksException) {
+            throw failure
+        } catch (failure: Exception) {
+            throw GoogleBooksException("Could not send Google Books recommendation feedback.", failure)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     private fun fetchSubject(
         subject: String,
         maxResults: Int,
@@ -111,21 +169,27 @@ class GoogleBooksClient(
         maxResults: Int,
         language: String,
         startIndex: Int = 0,
-        orderBy: String = "relevance"
+        orderBy: String = "relevance",
+        endpoint: String = "volumes",
+        bearerToken: String? = null,
+        locale: String = "en_US"
     ): List<GoogleBook> {
-        val url = URL(
-            "https://www.googleapis.com/books/v1/volumes?" + query +
-                "&maxResults=" + maxResults +
+        val parameters = if (endpoint == "volumes/recommended") {
+            "locale=" + encode(locale) + "&maxResults=" + maxResults
+        } else {
+            query + "&maxResults=" + maxResults +
                 "&startIndex=" + startIndex.coerceAtLeast(0) +
                 "&orderBy=" + encode(orderBy) +
                 "&printType=books&langRestrict=" + encode(language)
-        )
+        }
+        val url = URL("https://www.googleapis.com/books/v1/" + endpoint + "?" + parameters)
         val connection = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = connectTimeoutMillis
             readTimeout = readTimeoutMillis
             setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", "CrimsonLibrary/1.0")
+            bearerToken?.let { setRequestProperty("Authorization", "Bearer " + it) }
         }
         return try {
             val status = connection.responseCode
@@ -180,7 +244,9 @@ class GoogleBooksClient(
                         ratingsCount = volume.optInt("ratingsCount", 0),
                         isbn = isbn,
                         canonicalUrl = volume.optString("canonicalVolumeLink").takeIf(String::isNotBlank)?.let(::https),
-                        publicDomain = accessInfo?.optBoolean("publicDomain", false) == true
+                        publicDomain = accessInfo?.optBoolean("publicDomain", false) == true,
+                        recommendationExplanation = item.optJSONObject("recommendedInfo")
+                            ?.optString("explanation")?.takeIf(String::isNotBlank)
                     ))
                 }
             }

@@ -137,6 +137,7 @@ class MainActivity : ComponentActivity() {
                 }
                 var editing by remember { mutableStateOf<ShelfItem?>(null) }
                 var collectionBook by remember { mutableStateOf<ShelfItem?>(null) }
+                var collectionBooks by remember { mutableStateOf<List<ShelfItem>>(emptyList()) }
                 var showCollections by remember { mutableStateOf(false) }
                 var showStorage by remember { mutableStateOf(false) }
                 var showDiscovery by remember { mutableStateOf(false) }
@@ -937,16 +938,22 @@ class MainActivity : ComponentActivity() {
                             val shelf = when (shelfView) { "Archive" -> archivedBooks; "Trash" -> trashedBooks; else -> books }
                             if (!recoveryComplete || shelf == null) Text("Checking library and retained imports…", modifier = Modifier.padding(top = 20.dp))
                             else LibraryShelf(shelf, query, damaged, filesDir, collections, memberships, onSelect = { selected = it }, shelfView = shelfView, onBulkAction = { selectedBooks, action ->
-                                scope.launch {
+                                if (action == "COLLECTIONS") {
+                                    collectionBook = null
+                                    collectionBooks = selectedBooks
+                                    showCollections = true
+                                } else scope.launch {
+                                    var changed = 0
                                     selectedBooks.forEach { item ->
-                                        when (action) {
+                                        changed += when (action) {
                                             "ARCHIVE" -> dao.archiveBook(item.id)
                                             "TRASH" -> dao.moveBookToTrash(item.id)
                                             "RESTORE_ARCHIVE" -> dao.restoreArchivedBook(item.id)
                                             "RESTORE_TRASH" -> dao.restoreTrashedBook(item.id)
+                                            else -> 0
                                         }
                                     }
-                                    message = selectedBooks.size.toString() + " book(s) updated."
+                                    message = "$changed of ${selectedBooks.size} book(s) updated."
                                 }
                             }, emptyMessage = when (shelfView) { "Archive" -> "Your Archive is empty."; "Trash" -> "Your Trash is empty."; else -> "Your shelf is empty. Import books from your device to begin." })
                         }
@@ -998,7 +1005,7 @@ class MainActivity : ComponentActivity() {
                             }
                         } })
                 }
-                if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook) { showCollections = false; collectionBook = null }
+                if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook, onDismiss = { showCollections = false; collectionBook = null; collectionBooks = emptyList() }, selectedBooks = collectionBooks)
                 if (showDiscovery) GoogleBooksDiscoveryDialog(allBookTitles) { showDiscovery = false }
                 if (showStorage) StorageOverviewDialog(storageSnapshot, storageLoading, storageError, driveStatus, !driveAccessToken.isNullOrBlank(), cloudCopies.filter { it.verified }.sumOf { it.sizeBytes }, driveRemoteObjects, driveDiscoveryBusy, requestDriveAuthorization, refreshDriveLibrary, { remote -> restoreRemoteBook(remote, false) }) { showStorage = false }
                 if (pendingImportUris.isNotEmpty()) {

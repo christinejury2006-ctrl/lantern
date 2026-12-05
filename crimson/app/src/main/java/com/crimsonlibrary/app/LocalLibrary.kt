@@ -422,7 +422,9 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             check(ImportJournal.matches(dest, pending)) { "Saved copy failed integrity verification" }
             onProgress("Saving to library")
             dao.add(Book(id = id, title = title, author = extracted.author ?: "Unknown author",
-                description = extracted.description.orEmpty(), coverPath = extracted.coverPath),
+                description = extracted.description.orEmpty(), coverPath = extracted.coverPath,
+                isbn = extracted.isbn, asin = extracted.asin, publisher = extracted.publisher,
+                publicationDate = extracted.publicationDate, language = extracted.language),
                 BookFile(UUID.randomUUID().toString(), id, format, id, size, hash))
             runCatching { ImportStateLog.write(root, id, ImportState.COMMITTED) }
             ImportJournal.path(root, id).delete() // journal only; never the user's original
@@ -561,7 +563,9 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
                 bookId = id, originalObjectKey = id, originalSha256 = hash,
                 originalSizeBytes = size, displayName = name, mimeType = mime, format = format,
                 title = title, author = extracted.author ?: "Unknown author",
-                description = extracted.description.orEmpty(), coverObjectKey = coverObjectKey,
+                description = extracted.description.orEmpty(), isbn = extracted.isbn, asin = extracted.asin,
+                publisher = extracted.publisher, publicationDate = extracted.publicationDate,
+                language = extracted.language, coverObjectKey = coverObjectKey,
                 coverSha256 = coverSha256, updatedAtEpochMillis = System.currentTimeMillis()
             )
             val manifestFile = File(stagingRoot, "$id.crimson.json.partial")
@@ -586,7 +590,9 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             )
             dao.addCloudImportedBook(
                 Book(id = id, title = title, author = extracted.author ?: "Unknown author",
-                    description = extracted.description.orEmpty(), coverPath = extracted.coverPath),
+                    description = extracted.description.orEmpty(), coverPath = extracted.coverPath,
+                    isbn = extracted.isbn, asin = extracted.asin, publisher = extracted.publisher,
+                    publicationDate = extracted.publicationDate, language = extracted.language),
                 file, copy
             )
             "Imported to Google Drive (cloud-only): $name"

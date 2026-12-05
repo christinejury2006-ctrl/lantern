@@ -306,14 +306,19 @@ class MainActivity : ComponentActivity() {
                                 ))
                                 driveStatus = "Book verified. Preparing its cover and library manifest…"
                                 val coverRemote = book.coverPath?.let { relative ->
-                                    require(relative.startsWith("covers/")) { "The saved cover path is invalid." }
-                                    val coversRoot = File(filesDir, "covers").canonicalFile
-                                    val coverFile = File(filesDir, relative).canonicalFile
-                                    require(coverFile.parentFile == coversRoot && coverFile.isFile) {
-                                        "The saved cover is missing or outside the covers directory."
-                                    }
-                                    val coverHash = gateway.sha256(coverFile)
-                                    provider.uploadCover(coverFile, book.id, coverHash)
+                                    runCatching {
+                                        require(relative.startsWith("covers/")) { "The saved cover path is invalid." }
+                                        val coversRoot = File(filesDir, "covers").canonicalFile
+                                        val coverFile = File(filesDir, relative).canonicalFile
+                                        require(coverFile.parentFile == coversRoot && coverFile.isFile) {
+                                            "The saved cover is missing or outside the covers directory."
+                                        }
+                                        val coverHash = gateway.sha256(coverFile)
+                                        provider.uploadCover(coverFile, book.id, coverHash)
+                                    }.onFailure { coverFailure ->
+                                        driveStatus = "Book upload is safe; cover backup was skipped: " +
+                                            (coverFailure.message ?: "cover unavailable")
+                                    }.getOrNull()
                                 }
                                 val bookmarks = dao.manifestBookmarks(book.id).map {
                                     ManifestBookmark(it.id, it.position, it.label, it.createdAt, it.locator)

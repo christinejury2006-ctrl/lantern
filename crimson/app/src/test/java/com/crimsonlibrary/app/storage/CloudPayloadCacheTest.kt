@@ -90,7 +90,7 @@ class CloudPayloadCacheTest {
             cache.resolve("book-2", "remote-2", "1".repeat(64))
             throw AssertionError("Expected checksum rejection")
         } catch (expected: IllegalArgumentException) {
-            assertFalse(File(temp.root, "cloud-payloads/book-2.payload").exists())
+            assertTrue(File(temp.root, "cloud-payloads").listFiles().orEmpty().none { it.isFile })
         }
     }
 

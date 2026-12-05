@@ -78,6 +78,18 @@ object LibraryCatalogue {
             .sortedBy { group -> group.first().title.lowercase(Locale.ROOT) }
     }
 
+    fun duplicateEvidenceLabel(group: List<ShelfItem>): String {
+        val isbns = group.mapNotNull { it.isbn?.let(CatalogueRules::normaliseIsbn) }.toSet()
+        if (isbns.size == 1 && group.all { it.isbn?.let(CatalogueRules::normaliseIsbn) == isbns.first() }) {
+            return "matching ISBN"
+        }
+        val asins = group.mapNotNull { it.asin?.let(CatalogueRules::normaliseAsin) }.toSet()
+        if (asins.size == 1 && group.all { it.asin?.let(CatalogueRules::normaliseAsin) == asins.first() }) {
+            return "matching ASIN"
+        }
+        return "title and author match; verify edition"
+    }
+
     private fun normaliseIdentity(value: String): String = value.trim().lowercase(Locale.ROOT)
         .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().replace(Regex("\\s+"), " ")
 }

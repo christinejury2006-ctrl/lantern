@@ -1126,7 +1126,13 @@ class MainActivity : ComponentActivity() {
                     var description by remember(book.id) { mutableStateOf(book.description) }
                     var series by remember(book.id) { mutableStateOf(book.series) }
                     var seriesNumber by remember(book.id) { mutableStateOf(book.seriesNumber?.toString() ?: "") }
+                    var isbn by remember(book.id) { mutableStateOf(book.isbn.orEmpty()) }
+                    var asin by remember(book.id) { mutableStateOf(book.asin.orEmpty()) }
+                    var publisher by remember(book.id) { mutableStateOf(book.publisher.orEmpty()) }
+                    var publicationDate by remember(book.id) { mutableStateOf(book.publicationDate.orEmpty()) }
+                    var language by remember(book.id) { mutableStateOf(book.language.orEmpty()) }
                     val numberValid = CatalogueRules.validSeriesNumber(series, seriesNumber)
+                    val identifiersValid = CatalogueRules.validEditionIdentifiers(isbn, asin)
                     var saving by remember(book.id) { mutableStateOf(false) }
                     var editError by remember(book.id) { mutableStateOf<String?>(null) }
                     AlertDialog(
@@ -1138,16 +1144,29 @@ class MainActivity : ComponentActivity() {
                             OutlinedTextField(description, { description = it }, label = { Text("Description") }, maxLines = 3)
                             OutlinedTextField(series, { series = it }, label = { Text("Series (optional)") }, modifier = Modifier.testTag("edit-series"), singleLine = true)
                             OutlinedTextField(seriesNumber, { seriesNumber = it }, label = { Text("Series number (optional)") }, modifier = Modifier.testTag("edit-series-number"), singleLine = true, isError = !numberValid, keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+                            OutlinedTextField(isbn, { isbn = it }, label = { Text("ISBN (optional)") }, singleLine = true, isError = isbn.isNotBlank() && CatalogueRules.normaliseIsbn(isbn) == null)
+                            OutlinedTextField(asin, { asin = it }, label = { Text("ASIN (optional)") }, singleLine = true, isError = asin.isNotBlank() && CatalogueRules.normaliseAsin(asin) == null)
+                            OutlinedTextField(publisher, { publisher = it }, label = { Text("Publisher (optional)") }, singleLine = true)
+                            OutlinedTextField(publicationDate, { publicationDate = it }, label = { Text("Publication date (optional)") }, singleLine = true)
+                            OutlinedTextField(language, { language = it }, label = { Text("Language (optional)") }, singleLine = true)
                             if (!numberValid) Text("Enter a positive number and series name.", color = MaterialTheme.colorScheme.error)
+                            if (!identifiersValid) Text("Enter a valid ISBN-10/13 or a 10-character ASIN.", color = MaterialTheme.colorScheme.error)
                             if (editError != null) Text(editError.orEmpty(), color = MaterialTheme.colorScheme.error)
                         } },
-                        confirmButton = { TextButton(enabled = !saving && title.isNotBlank() && numberValid, onClick = {
+                        confirmButton = { TextButton(enabled = !saving && title.isNotBlank() && numberValid && identifiersValid, onClick = {
                             saving = true
                             val cleanTitle = title.trim()
                             val cleanAuthor = author.trim().ifBlank { "Unknown author" }
                             scope.launch {
                                 try {
-                                    if (dao.updateCatalogueMetadata(book.id, cleanTitle, cleanAuthor, description.trim(), series.trim(), seriesNumber.toIntOrNull()) == 1) {
+                                    if (dao.updateCatalogueMetadata(
+                                        book.id, cleanTitle, cleanAuthor, description.trim(), series.trim(),
+                                        seriesNumber.toIntOrNull(), isbn.takeIf { it.isNotBlank() }?.let(CatalogueRules::normaliseIsbn),
+                                        asin.takeIf { it.isNotBlank() }?.let(CatalogueRules::normaliseAsin),
+                                        publisher.trim().takeIf { it.isNotEmpty() },
+                                        publicationDate.trim().takeIf { it.isNotEmpty() },
+                                        language.trim().lowercase().takeIf { it.isNotEmpty() }
+                                    ) == 1) {
                                         editing = null
                                         message = "Book details saved."
                                     } else editError = "Book no longer exists."

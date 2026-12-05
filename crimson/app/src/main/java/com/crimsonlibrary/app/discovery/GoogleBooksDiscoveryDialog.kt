@@ -120,7 +120,7 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, onDismiss: () -> Un
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !wishlist, onTextButton(onClick = { wishlist = false }, label = { Text("Discover") })
+                    FilterChip(selected = !wishlist, onClick = { wishlist = false }, label = { Text("Discover") })
                     FilterChip(selected = wishlist, onClick = { wishlist = true }, label = { Text("Wishlist (" + savedIds.size + ")") })
                 }
                 if (!wishlist) {

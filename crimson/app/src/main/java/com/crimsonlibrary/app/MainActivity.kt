@@ -70,6 +70,28 @@ class MainActivity : ComponentActivity() {
                 var audioExpanded by remember { mutableStateOf(false) }
                 DisposableEffect(audioClient) { onDispose { audioClient.close() } }
                 val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+                var coverTarget by remember { mutableStateOf<ShelfItem?>(null) }
+                val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                    val target = coverTarget
+                    coverTarget = null
+                    if (uri != null && target != null) scope.launch {
+                        var replacementPath: String? = null
+                        try {
+                            replacementPath = CoverStore.import(applicationContext, uri)
+                            val changed = dao.updateCoverPath(target.id, replacementPath)
+                            if (changed == 1) {
+                                CoverStore.deleteOwned(applicationContext, target.coverPath)
+                                message = "Cover updated for ${target.title}."
+                            } else {
+                                CoverStore.deleteOwned(applicationContext, replacementPath)
+                                message = "The book changed before its cover could be saved. Try again."
+                            }
+                        } catch (error: Exception) {
+                            replacementPath?.let { CoverStore.deleteOwned(applicationContext, it) }
+                            message = "Could not update cover: ${error.message ?: "unsupported image"}"
+                        }
+                    }
+                }
                 var driveAccessToken by remember { mutableStateOf<String?>(null) }
                 var driveStatus by remember { mutableStateOf("Not authorized") }
                 var driveUploadBusy by remember { mutableStateOf(false) }
@@ -997,6 +1019,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = { coverTarget = book; coverPicker.launch("image/*") }) { Text("Change cover") }
                                 TextButton(onClick = { selected = null; collectionBook = book; showCollections = true }) { Text("Collections") }
                                 TextButton(onClick = { selected = null; editing = book }) { Text("Edit details") }
                                 TextButton(onClick = { selected = null }) { Text("Close") }

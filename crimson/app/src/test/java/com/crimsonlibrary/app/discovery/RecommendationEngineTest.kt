@@ -1,0 +1,79 @@
+package com.crimsonlibrary.app.discovery
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class RecommendationEngineTest {
+    private fun book(
+        id: String,
+        title: String = "Fantasy $id",
+        author: String = "Author $id",
+        isbn: String? = null,
+        rating: Float = 0f,
+        ratings: Int = 0,
+        published: String? = "2025",
+        categories: List<String> = listOf("Fantasy")
+    ) = GoogleBook(
+        id = id, title = title, authors = listOf(author), description = null,
+        categories = categories, publishedDate = published, language = "en",
+        thumbnailUrl = null, previewUrl = null, infoUrl = null, pageCount = null,
+        isEbook = false, averageRating = rating, ratingsCount = ratings, isbn = isbn
+    )
+
+    @Test fun excludesLibraryWorksByIsbnAndByNormalisedTitleAndAuthor() {
+        val candidates = listOf(
+            book("same-isbn", title = "A Different Edition", isbn = "9780306406157"),
+            book("same-work", title = "The Glass Garden", author = "Jane Example"),
+            book("fresh", title = "A New Fantasy", author = "Other Writer")
+        )
+        val library = listOf(
+            LibraryWorkIdentity("Owned Book", "Someone Else", "9780306406157"),
+            LibraryWorkIdentity("The Glass-Garden!", "Jane Example")
+        )
+
+        val result = RecommendationEngine.filterAndRank(
+            candidates, listOf("Fantasy"), library, emptyList(), emptySet(), emptySet()
+        )
+
+        assertEquals(listOf("fresh"), result.map { it.id })
+    }
+
+    @Test fun sameWorkRecognisesDifferentVolumeIdsForSameIsbn() {
+        val first = book("volume-a", isbn = "9780306406157")
+        val second = book("volume-b", isbn = "9780306406157")
+        assertTrue(RecommendationEngine.sameWork(first, second))
+    }
+
+    @Test fun rankingCapsRepeatedAuthorsAndKeepsAvoidedBooksBehindFreshOnes() {
+        val candidates = (1..24).map { index ->
+            val author = "Writer ${(index - 1) / 3 + 1}"
+            book(
+                id = "book-$index",
+                title = "Fantasy Story $index",
+                author = author,
+                rating = if (index <= 4) 4.9f else 3.8f,
+                ratings = if (index <= 4) 2_000 else 120,
+                published = if (index % 2 == 0) "2026" else "2023"
+            )
+        }
+        val avoided = setOf("book-1", "book-2", "book-3", "book-4")
+
+        val result = RecommendationEngine.rank(candidates, listOf("Fantasy"), avoided)
+
+        assertEquals(12, result.size)
+        assertTrue(result.none { it.id in avoided })
+        val authorCounts = result.groupingBy { it.authors.first() }.eachCount()
+        assertTrue(authorCounts.values.all { it <= 2 })
+    }
+
+    @Test fun savedAndDismissedVolumeIdsAreNeverRecommended() {
+        val candidates = (1..15).map { book("book-$it") }
+        val result = RecommendationEngine.filterAndRank(
+            candidates, listOf("Fantasy"), emptyList(), emptyList(),
+            savedIds = setOf("book-1", "book-2"),
+            dismissedIds = setOf("book-3")
+        )
+        assertEquals(12, result.size)
+        assertTrue(result.none { it.id in setOf("book-1", "book-2", "book-3") })
+    }
+}

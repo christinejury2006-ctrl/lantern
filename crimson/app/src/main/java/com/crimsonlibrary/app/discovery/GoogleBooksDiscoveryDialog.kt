@@ -35,6 +35,7 @@ private const val KEY_CACHE_UPDATED_AT = "cached_updated_at"
 private const val KEY_PAGE_GENERATION = "page_generation"
 private const val CACHE_TTL_MS = 24L * 60L * 60L * 1000L
 private const val KEY_SAVED_BOOK_PREFIX = "saved_book_"
+private const val KEY_DISMISSED_BOOK_PREFIX = "dismissed_book_"
 
 private fun GoogleBook.toJson(): JSONObject = JSONObject().apply {
     put("id", id); put("title", title); put("authors", JSONArray(authors))
@@ -79,6 +80,8 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, excludedBooks: List
     var pageGeneration by remember { mutableIntStateOf(prefs.getInt(KEY_PAGE_GENERATION, 0)) }
     var savedIds by remember { mutableStateOf(prefs.getStringSet(KEY_SAVED, emptySet()).orEmpty()) }
     var dismissedIds by remember { mutableStateOf(prefs.getStringSet(KEY_DISMISSED, emptySet()).orEmpty()) }
+    var savedBooks by remember { mutableStateOf(loadSavedBooks(prefs, savedIds, KEY_SAVED_BOOK_PREFIX)) }
+    var dismissedBooks by remember { mutableStateOf(loadSavedBooks(prefs, dismissedIds, KEY_DISMISSED_BOOK_PREFIX)) }
     var wishlist by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -111,7 +114,7 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, excludedBooks: List
                 val avoid = if (requestedPage > 0) books.map { it.id }.toSet() else emptySet()
                 val source = if (replacePool) fetched else candidatePool + fetched
                 val fresh = RecommendationEngine.filterAndRank(
-                    source, subjects, libraryIdentity, excludedTitles, savedIds, dismissedIds, avoid, limit = 48
+                    source, subjects, libraryIdentity, excludedTitles, savedIds, dismissedIds, avoid, limit = 48,\n                    savedWorks = savedBooks, dismissedWorks = dismissedBooks
                 )
                 candidatePool = fresh
                 books = fresh.take(12)
@@ -153,7 +156,7 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, excludedBooks: List
         if (save) {
             savedIds = savedIds + book.id
             persistIds(KEY_SAVED, savedIds)
-            prefs.edit().putString(KEY_SAVED_BOOK_PREFIX + book.id, book.toJson().toString()).apply()
+            savedBooks = savedBooks.filterNot { it.id == book.id } + book\n            prefs.edit().putString(KEY_SAVED_BOOK_PREFIX + book.id, book.toJson().toString()).apply()
         } else {
             dismissedIds = dismissedIds + book.id
             persistIds(KEY_DISMISSED, dismissedIds)

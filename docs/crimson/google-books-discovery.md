@@ -38,12 +38,12 @@ For public search, request only the metadata needed for cards and detail pages. 
 - When connected, the client calls Google's authenticated `volumes/recommended.list` endpoint using locale `en_NG`, then supplements a short personalized response with subject-based results to help fill the 12-card shelf. Cards can display Google's recommendation explanation when supplied.
 - Save adds a title to Crimson's wishlist and deliberately does not send `HAVE_IT`: saving a book is not proof of ownership. The separate **I own this** action stores an edition-aware owned-work identity and sends Google's `HAVE_IT` signal. **Not interested** stores a dismissed-work identity and sends `NOT_INTERESTED`. Feedback is best-effort: local state is not rolled back if Google's service is unavailable.
 - Without an explicit Google Books connection, Reading Nook continues to use public subject-based search. It does not require Drive authorization.
-- Saved, not-interested and explicitly-owned IDs plus recommendation metadata are currently stored in app-private SharedPreferences, not Room. They remain on this device and are not uploaded to Google Books except for the explicit per-volume feedback signal. A future catalogue-sync migration can move this state into Room if cross-device wishlist continuity is required.
+- A Room-backed `recommendation_decisions` table has now been introduced in database schema version 11. Each row records the Google volume ID, normalized work key, title, author, one of `SAVED`, `OWNED` or `DISMISSED`, and an update timestamp. The v10-to-v11 migration creates indexed work-key and update-time columns, and DAO operations expose durable reads/writes/removal. An instrumentation migration/reopen test has been added. The dialog still currently reads and writes its legacy SharedPreferences state; wiring it to this Room table and migrating existing preferences is the next integration step. The Drive manifest does not yet include recommendation decisions, so cross-device continuity is not complete.
 
 ## Data and privacy
 
 - Store the Google Books volume ID as the external recommendation identity.
-- Store local user actions (saved, dismissed, not interested, explicitly owned) in Crimson app-private storage. Current implementation uses SharedPreferences; it does not claim Room-backed persistence.
+- Store local user actions in Crimson's Room `recommendation_decisions` table. During transition, the dialog still uses legacy SharedPreferences until the UI-to-DAO migration is completed. Cloud manifest synchronization is a separate pending step.
 - Keep genre preferences and local action history on this device initially; synchronize them only through a future explicit library backup/catalogue sync feature.
 - Do not require Google Drive authorization merely to browse public Google Books results.
 - Never upload the user's private library contents to Google Books to generate recommendations.

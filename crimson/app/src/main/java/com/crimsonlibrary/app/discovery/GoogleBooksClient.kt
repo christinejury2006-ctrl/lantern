@@ -69,7 +69,7 @@ class GoogleBooksClient(
                 }.awaitAll()
             }
             batch.forEach { result ->
-                result.onSuccess { resultsBySubject += listOf(it) }
+                result.onSuccess { resultsBySubject.add(it) }
                     .onFailure { failures += it }
             }
         }

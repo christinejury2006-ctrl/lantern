@@ -12,6 +12,7 @@ class CloudLibraryManifestTest {
         displayName = "Example.epub", mimeType = "application/epub+zip", format = "EPUB",
         title = "Example", author = "A. Writer", description = "A description",
         language = "en", identifiers = mapOf("isbn" to "9780000000000"),
+        isbn = "9780000000000", asin = "B012345678", publisher = "Example Press", publicationDate = "2024-03-12",
         coverObjectKey = "cover:book-1", coverSha256 = "b".repeat(64),
         series = "The Examples", seriesNumber = 2,
         collections = listOf(ManifestCollection("c1", "Favorites")),
@@ -26,12 +27,30 @@ class CloudLibraryManifestTest {
         assertEquals(sample(), restored)
     }
 
+
+    @Test fun versionOneManifestRemainsReadableWithoutEditionFields() {
+        val legacy = sample().toJson()
+            .replace("\"schemaVersion\":2", "\"schemaVersion\":1")
+            .replace(",\"isbn\":\"9780000000000\"", "")
+            .replace(",\"asin\":\"B012345678\"", "")
+            .replace(",\"publisher\":\"Example Press\"", "")
+            .replace(",\"publicationDate\":\"2024-03-12\"", "")
+        val restored = CloudLibraryManifest.fromJson(legacy)
+        assertNull(restored.isbn)
+        assertNull(restored.asin)
+        assertNull(restored.publisher)
+        assertNull(restored.publicationDate)
+    }
     @Test fun nullableFieldsRemainNull() {
         val original = sample().copy(language = null, coverObjectKey = null, coverSha256 = null,
             seriesNumber = null, collections = emptyList(), bookmarks = emptyList(),
             readingProgress = null, listeningProgress = emptyList())
         val restored = CloudLibraryManifest.fromJson(original.toJson())
         assertNull(restored.language)
+        assertNull(restored.isbn)
+        assertNull(restored.asin)
+        assertNull(restored.publisher)
+        assertNull(restored.publicationDate)
         assertNull(restored.coverObjectKey)
         assertNull(restored.readingProgress)
         assertEquals(emptyList<ManifestBookmark>(), restored.bookmarks)

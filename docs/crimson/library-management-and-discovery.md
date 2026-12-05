@@ -21,7 +21,7 @@ The result count reflects the current filtered view. Changing a filter never mut
 
 ## Duplicate review
 
-Possible duplicate candidates are grouped by normalized title and author. This is a review aid, not an identity decision: distinct editions can legitimately share both fields. Crimson does not merge, overwrite or delete candidate editions automatically. ISBN/ASIN and publisher-level edition comparison remain future work.
+Possible duplicate candidates use validated ISBN/ASIN matches first. When neither record has an edition identifier, normalized title/author is a conservative fallback. Records with different known identifiers are not grouped merely because their titles and authors match. This is a review aid, not an identity decision: Crimson never merges, overwrites or deletes candidates automatically.
 
 ## Collections and bulk actions
 
@@ -29,7 +29,7 @@ Collections are references to catalogue book IDs. They do not copy, move or dele
 
 ## Metadata and covers
 
-EPUB metadata is read from its package document, including best-effort ISBN/ASIN identifiers, publisher, publication date and language; DOCX metadata from core properties; HTML and TXT use bounded best-effort extraction. Edition fields are stored separately from title/author and are included in version 2 cloud manifests. Version 1 manifests remain readable, with absent edition fields left null. Standalone HTML metadata prefers Open Graph/title and standard author/description fields, then falls back to document title, heading and body text. TXT uses a short first non-empty line as a possible title and the following opening text as a description.
+EPUB metadata is read from its package document, including ISBN/ASIN identifiers validated where possible, publisher, publication date and language. HTML reads bounded standard/Open Graph metadata including edition identifiers, publisher, publication date and language. DOCX metadata currently reads title/author from core properties; TXT uses bounded best-effort extraction. Edition fields are stored separately from title/author and are included in version 2 cloud manifests. Version 1 manifests remain readable, with absent edition fields left null. Standalone HTML metadata prefers Open Graph/title and standard author/description fields, then falls back to document title, heading and body text. TXT uses a short first non-empty line as a possible title and the following opening text as a description.
 
 HTML/TXT metadata reads are limited to a 2 MiB prefix. This avoids loading a very large imported document solely to populate the catalogue. PDF currently receives a generated first-page cover, but embedded PDF title/author metadata is not yet extracted. MOBI/AZW3 metadata extraction also remains outstanding.
 
@@ -41,10 +41,10 @@ Reading Nook is a separate discovery surface, not part of the owned-books shelf.
 
 ## Remaining work
 
-- Extend ISBN/ASIN, publisher, publication date and language extraction to DOCX, PDF, MOBI/AZW3 and HTML metadata sources; validate ISBN check digits and normalize publisher/date values.
+- Extend edition metadata extraction to DOCX, PDF, MOBI/AZW3; validate additional identifier schemes and normalize publisher/date values.
 - Better MOBI/AZW3 metadata extraction and PDF document metadata.
 - More robust cover recovery, including embedded HTML bundle covers and cloud manifest cover repair.
-- Explicit edition comparison for possible duplicates.
+- Add an explicit duplicate-review detail view showing the exact ISBN/ASIN/title-author evidence before the user takes any action.
 - Full bulk collection assignment and shelf lifecycle emulator acceptance on the current branch.
 - Reading Nook replenishment acceptance across empty, exhausted and offline result sets, including the owned-title exclusion path.
 - Accessibility and narrow-screen acceptance for the expanded shelf controls.

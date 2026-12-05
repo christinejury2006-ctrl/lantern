@@ -1,0 +1,31 @@
+package com.crimsonlibrary.app.discovery
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class DiscoveryEligibilityTest {
+    private fun book(id: String, title: String) = GoogleBook(
+        id = id, title = title, authors = emptyList(), description = null, categories = emptyList(),
+        publishedDate = null, language = "en", thumbnailUrl = null, previewUrl = null,
+        infoUrl = null, pageCount = null, isEbook = false
+    )
+
+    @Test fun excludesOwnedTitlesSavedBooksAndDismissedBooksCaseInsensitively() {
+        val results = listOf(
+            book("owned", "The Glass Garden"),
+            book("saved", "A Saved Book"),
+            book("dismissed", "A Dismissed Book"),
+            book("fresh", "A Fresh Discovery")
+        )
+        val eligible = DiscoveryEligibility.filter(
+            results, listOf("  THE   GLASS GARDEN "), setOf("saved"), setOf("dismissed")
+        )
+        assertEquals(listOf("fresh"), eligible.map { it.id })
+    }
+
+    @Test fun removesDuplicateVolumeIdsAndIgnoresBlankOwnedTitles() {
+        val results = listOf(book("same", "One"), book("same", "One"), book("next", "Two"))
+        val eligible = DiscoveryEligibility.filter(results, listOf("", "  "), emptySet(), emptySet())
+        assertEquals(listOf("same", "next"), eligible.map { it.id })
+    }
+}

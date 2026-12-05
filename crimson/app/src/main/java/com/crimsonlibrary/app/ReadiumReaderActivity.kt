@@ -157,8 +157,11 @@ class ReadiumReaderActivity : FragmentActivity() {
     override fun onDestroy() {
         val active = getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null)
         if (active == intent.getStringExtra("bookId")) getSharedPreferences("reader-state", MODE_PRIVATE).edit().remove("activeBookId").apply()
-        temporaryPayload?.delete()
-        temporaryPayload = null
+        // Keep the verified payload through rotation/recreation; delete it only on final close.
+        if (isFinishing && !isChangingConfigurations) {
+            temporaryPayload?.delete()
+            temporaryPayload = null
+        }
         super.onDestroy()
     }
 

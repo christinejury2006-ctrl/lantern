@@ -15,6 +15,7 @@ import com.crimsonlibrary.app.storage.GoogleDriveStorageProvider
 import com.crimsonlibrary.app.storage.GoogleDriveV3Gateway
 import com.crimsonlibrary.app.storage.CloudLibraryManifest
 import com.crimsonlibrary.app.storage.CloudPayloadCache
+import com.crimsonlibrary.app.storage.cleanupInterruptedCloudPayloads
 import com.crimsonlibrary.app.storage.ManifestCollection
 import com.crimsonlibrary.app.storage.ManifestBookmark
 import com.crimsonlibrary.app.storage.ManifestReadingProgress
@@ -648,6 +649,7 @@ class MainActivity : ComponentActivity() {
                 var damaged by remember { mutableStateOf<Set<String>>(emptySet()) }
                 LaunchedEffect(Unit) {
                     try {
+                        withContext(Dispatchers.IO) { cleanupInterruptedCloudPayloads(cacheDir) }
                         val issues = importer.recover()
                         damaged = importer.auditFiles()
                         message = (issues + if (damaged.isNotEmpty()) listOf("${damaged.size} book file(s) are missing or changed; originals were not deleted.") else emptyList()).joinToString("\n")

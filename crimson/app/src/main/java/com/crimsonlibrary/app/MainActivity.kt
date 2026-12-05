@@ -1042,7 +1042,10 @@ class MainActivity : ComponentActivity() {
                         } })
                 }
                 if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook, onDismiss = { showCollections = false; collectionBook = null; collectionBooks = emptyList() }, selectedBooks = collectionBooks)
-                if (showDiscovery) GoogleBooksDiscoveryDialog(allBookTitles) { showDiscovery = false }
+                if (showDiscovery) GoogleBooksDiscoveryDialog(
+                    allBookTitles,
+                    excludedBooks = (books.orEmpty() + archivedBooks.orEmpty() + trashedBooks.orEmpty()).distinctBy { it.id }
+                ) { showDiscovery = false }
                 if (showStorage) StorageOverviewDialog(storageSnapshot, storageLoading, storageError, driveStatus, !driveAccessToken.isNullOrBlank(), cloudCopies.filter { it.verified }.sumOf { it.sizeBytes }, driveRemoteObjects, driveDiscoveryBusy, requestDriveAuthorization, refreshDriveLibrary, { remote -> restoreRemoteBook(remote, false) }) { showStorage = false }
                 if (pendingImportUris.isNotEmpty()) {
                     AlertDialog(

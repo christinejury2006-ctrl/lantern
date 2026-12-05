@@ -27,7 +27,8 @@ object RecommendationEngine {
         excludedTitles: Collection<String>,
         savedIds: Set<String>,
         dismissedIds: Set<String>,
-        avoidIds: Set<String> = emptySet()
+        avoidIds: Set<String> = emptySet(),
+        limit: Int = SHELF_SIZE
     ): List<GoogleBook> {
         // Full title/author/ISBN identities are more precise. Keep title-only exclusion as a
         // startup fallback until Room has emitted its catalogue rows.
@@ -41,7 +42,7 @@ object RecommendationEngine {
             if (unique.any { sameWork(candidate, it) }) return@forEach
             unique += candidate
         }
-        return rank(unique, subjects, avoidIds)
+        return rank(unique, subjects, avoidIds, limit)
     }
 
     fun rank(

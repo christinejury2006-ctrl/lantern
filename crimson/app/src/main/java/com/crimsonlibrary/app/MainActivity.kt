@@ -814,13 +814,19 @@ class MainActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("shelf-search"), singleLine = true,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                 keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }))
-                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream", "application/zip", "audio/*", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")) }, enabled = !importing && recoveryComplete) {
-                                    Text(if (importing) "Importing…" else "Import books")
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream", "application/zip", "audio/*", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")) }, enabled = !importing && recoveryComplete) {
+                                        Text(if (importing) "Importing…" else "Import books")
+                                    }
+                                    TextButton(onClick = { collectionBook = null; showCollections = true }, modifier = Modifier.testTag("manage-collections")) { Text("✿ Collections") }
                                 }
-                                TextButton(onClick = { collectionBook = null; showCollections = true }, modifier = Modifier.testTag("manage-collections")) { Text("✿  Collections") }
-                                TextButton(onClick = { showDiscovery = true }, modifier = Modifier.testTag("open-reading-nook")) { Text("Reading Nook") }
-                                TextButton(onClick = { showStorage = true }, modifier = Modifier.testTag("manage-storage")) { Text("Storage") }
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    TextButton(onClick = { showDiscovery = true }, modifier = Modifier.testTag("open-reading-nook")) { Text("Reading Nook") }
+                                    TextButton(onClick = { showStorage = true }, modifier = Modifier.testTag("manage-storage")) { Text("Storage") }
+                                }
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("Library", "Archive", "Trash").forEach { destination ->

@@ -29,9 +29,9 @@ For public search, request only the metadata needed for cards and detail pages, 
 - It supports free-text search and subject-based discovery, requests English-language results by default, deduplicates results across selected subjects, and extracts volume IDs, title, authors, description, categories, publication date, language, cover thumbnail, preview/info links, page count and ebook flag.
 - The client runs network work on the IO dispatcher, applies connection/read timeouts, and fetches subject queries in concurrent waves of three. Each query is limited to 20 results per page; refreshes rotate through three pages and alternate relevance/newest ordering. A failed subject does not discard successful subjects. Results are interleaved across selected subjects so the first genre cannot monopolize the visible shelf.
 - Reading Nook presents 12 visible cards from a larger ranked candidate pool of up to 48. Save and Not interested actions immediately refill from that pool; a new paged request is made only when fewer than 12 eligible candidates remain. A manual Refresh picks action advances the page.
-- Saved and not-interested IDs persist locally. Subject edits no longer clear not-interested history. Overlapping refreshes are cancelled and stale responses are prevented from replacing newer results.
+- Saved and not-interested IDs and their work metadata persist locally, so alternate Google volume IDs for the same ISBN or title/author are also excluded. Subject edits no longer clear not-interested history. Overlapping refreshes are cancelled and stale responses are prevented from replacing newer results.
 - Recommendation metadata, including ratings and ISBN identifiers, is cached locally with its subject key and refresh timestamp. A matching cache remains usable offline and is refreshed after 24 hours. A failed request never overwrites a good cache with an empty result.
-- The active ranking engine is adapted from Lore's Reading Nook: it mixes relevant core, popular, recent and discovery lanes, limits repeated authors, deprioritizes recently visible IDs during refresh, and deduplicates by volume ID, ISBN, or normalized title/author.
+- The active ranking engine is adapted from Lore's Reading Nook: it mixes relevant core, popular, recent and discovery lanes, limits repeated authors, deprioritizes recently visible IDs during refresh, and deduplicates by volume ID, ISBN, or normalized title/author. A 48-candidate ranked pool sits behind the 12 visible cards.
 - Active, archived and trashed Crimson catalogue entries are passed into discovery exclusion. Matching ISBNs and title/author identities are excluded so alternate Google volume IDs do not re-recommend an owned work.
 - It does not require Drive authorization and does not upload private library data.
 - The feed is subject-based public Google Books discovery, not yet the authenticated personalized Books For You bookshelf.
@@ -50,7 +50,7 @@ For public search, request only the metadata needed for cards and detail pages, 
 - The first discovery visit can present 12 cards when at least 12 eligible results exist.
 - Saving or marking a card Not interested replenishes the visible set from the candidate pool when another eligible result exists.
 - Genre preferences can be edited and affect subject-based discovery.
-- Existing active, archived and trashed library works, saved recommendations and not-interested recommendations do not reappear as fresh recommendations.
+- Existing active, archived and trashed library works, saved recommendations and not-interested recommendations do not reappear as fresh recommendations, including when Google assigns another volume ID to the same work.
 - Offline mode shows cached cards or a clear offline state without breaking the library.
 - A recommendation can be saved without downloading a payload or exceeding the 200 MiB local payload budget.
 - Preview and purchase availability are accurately labelled; no unsupported download promise is made.

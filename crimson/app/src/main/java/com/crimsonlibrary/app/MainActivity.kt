@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val openBook: (ShelfItem, Boolean) -> Unit = { book, confirmedOverBudget ->
-                    if (!cloudOpenBusy) scope.launch {
+                    if (!cloudOpenBusy && !importing && !offloadBusy && !driveRestoreBusy && !driveUploadBusy) scope.launch {
                         cloudOpenBusy = true
                         try {
                             val originalsRoot = File(filesDir, "originals").canonicalFile
@@ -148,7 +148,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val offloadBook: (ShelfItem) -> Unit = { book ->
-                    if (!offloadBusy && !cloudOpenBusy && !driveUploadBusy && !driveRestoreBusy && reading?.id != book.id && getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null) != book.id) scope.launch {
+                    if (!offloadBusy && !cloudOpenBusy && !driveUploadBusy && !driveRestoreBusy && !importing && reading?.id != book.id && getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null) != book.id) scope.launch {
                         offloadBusy = true
                         try {
                             require(book.format != "AUDIO") { "Audiobook offloading is held until multi-file listening state is fully supported." }

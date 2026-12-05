@@ -66,7 +66,7 @@ private fun Long.asStorageSize(): String {
 }
 
 @Composable
-fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: String?, driveStatus: String, driveAuthorized: Boolean, verifiedCloudBytes: Long, remoteObjects: List<com.crimsonlibrary.app.storage.RemoteObject>, discoveryLoading: Boolean, onConnectDrive: () -> Unit, onRefreshDrive: () -> Unit, onDismiss: () -> Unit) {
+fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: String?, driveStatus: String, driveAuthorized: Boolean, verifiedCloudBytes: Long, remoteObjects: List<com.crimsonlibrary.app.storage.RemoteObject>, discoveryLoading: Boolean, onConnectDrive: () -> Unit, onRefreshDrive: () -> Unit, onRestoreRemote: (com.crimsonlibrary.app.storage.RemoteObject) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Storage used on this device") },
@@ -103,6 +103,7 @@ fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: S
                                 Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                                     Text(remote.displayName, style = MaterialTheme.typography.bodyMedium)
                                     Text("${remote.sizeBytes.asStorageSize()} · ${remote.mimeType} · not restored", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    TextButton(onClick = { onRestoreRemote(remote) }) { Text("Restore to this phone") }
                                 }
                             }
                             if (remoteObjects.size > 30) Text("${remoteObjects.size - 30} more cloud items not shown here.", style = MaterialTheme.typography.labelSmall)

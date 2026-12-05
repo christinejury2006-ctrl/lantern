@@ -92,6 +92,7 @@ fun HtmlBundleReader(book: ShelfItem, file: File, saveStatus: String?, onPositio
             TextButton(onClick = close) { Text("← Library", color = Color(0xFFE1A0AA)) }
             Text(book.title, Modifier.weight(1f).padding(top = 14.dp), color = Color(0xFFFFE9D7), maxLines = 1)
         }
+        HtmlControls(book, web) { zoom -> web?.settings?.textZoom = zoom }
         saveStatus?.let { Text(it, Modifier.padding(horizontal = 12.dp), color = Color(0xFF753E48), style = MaterialTheme.typography.bodySmall) }
         val data = extracted
         when {

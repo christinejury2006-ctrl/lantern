@@ -81,9 +81,15 @@ class HtmlBundleJourneyTest {
                 SystemClock.sleep(800)
                 scenario.onActivity { web!!.scrollTo(0, 800) }
                 compose.waitUntil(20000) { runBlocking { dao.getBook(book.id)!!.position >= 500 } }
+                compose.onNodeWithText("Bookmark").performClick()
+                compose.waitUntil(10000) { runBlocking { dao.bookmarks(book.id).first().isNotEmpty() } }
                 compose.onNodeWithText("← Library").performClick()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 open()
+                compose.waitUntil(20000) { var y = 0; scenario.onActivity { y = find(it.window.decorView)?.scrollY ?: 0 }; y >= 500 }
+                scenario.onActivity { find(it.window.decorView)?.scrollTo(0,0) }
+                compose.onNodeWithText("Bookmarks").performClick()
+                compose.onNodeWithText("Position ", substring = true).performClick()
                 compose.waitUntil(20000) { var y = 0; scenario.onActivity { y = find(it.window.decorView)?.scrollY ?: 0 }; y >= 500 }
                 assertNoInternetNetwork(app)
             }

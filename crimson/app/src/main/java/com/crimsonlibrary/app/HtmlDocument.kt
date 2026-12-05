@@ -9,16 +9,16 @@ data class PreparedHtml(val html: String, val baseUrl: String)
 object HtmlDocument {
     const val MAX_DOCUMENT_BYTES = 8L * 1024 * 1024
 
-    fun prepare(file: File, originalsRoot: File): PreparedHtml {
+    fun prepare(file: File, originalsRoot: File, resourceRoot: File = File(originalsRoot, ".html-resources/${file.name}")): PreparedHtml {
         val root = originalsRoot.canonicalFile
         val source = file.canonicalFile
         require(source.isFile && source.path.startsWith(root.path + File.separator)) {
             "HTML document must be inside Crimson's private originals folder"
         }
         require(source.length() in 1..MAX_DOCUMENT_BYTES) { "HTML document is empty or exceeds the 8 MB reader limit" }
-        val baseUrl = root.toURI().toString().let { if (it.endsWith("/")) it else "$it/" }
+        val baseUrl = resourceRoot.toURI().toString().let { if (it.endsWith("/")) it else "$it/" }
         val document = Jsoup.parse(source, "UTF-8", baseUrl)
-        document.select("script, iframe, object, embed, applet, form, meta[http-equiv=refresh]").remove()
+        document.select("script, iframe, object, embed, applet, form, base, meta[http-equiv=refresh]").remove()
         document.allElements.forEach { element ->
             element.attributes().asList().forEach { attribute ->
                 val key = attribute.key

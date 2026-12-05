@@ -51,11 +51,12 @@ fun HtmlReader(
     var scrollPosition by remember(book.id) { mutableIntStateOf(book.position.coerceAtLeast(0)) }
     var ready by remember(book.id) { mutableStateOf(false) }
     var textZoom by remember(book.id) { mutableIntStateOf(100) }
+    val resourceRoot = remember(book.id) { File(originalsRoot, ".html-resources/${book.id}") }
     var webView by remember(book.id) { mutableStateOf<CheckpointHtmlWebView?>(null) }
 
     LaunchedEffect(book.id) {
         try {
-            document = withContext(Dispatchers.IO) { HtmlDocument.prepare(file, originalsRoot) }
+            document = withContext(Dispatchers.IO) { HtmlDocument.prepare(file, originalsRoot, resourceRoot) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -99,15 +100,8 @@ fun HtmlReader(
                 Text(book.title, maxLines = 1, color = Color(0xFFFFE9D7))
                 Text("HTML · OFFLINE", color = Color(0xFFE1A0AA), style = MaterialTheme.typography.labelSmall)
             }
-            TextButton(onClick = {
-                textZoom = (textZoom - 10).coerceAtLeast(70)
-                webView?.settings?.textZoom = textZoom
-            }, enabled = textZoom > 70) { Text("A−") }
-            TextButton(onClick = {
-                textZoom = (textZoom + 10).coerceAtMost(160)
-                webView?.settings?.textZoom = textZoom
-            }, enabled = textZoom < 160) { Text("A+") }
         }
+        HtmlControls(book, webView) { textZoom = it; webView?.settings?.textZoom = it }
         saveError?.let { Text(it, Modifier.padding(horizontal = 14.dp), color = Color(0xFFE1A0AA), style = MaterialTheme.typography.labelSmall) }
         when {
             error != null -> Text(error.orEmpty(), Modifier.padding(20.dp), color = Color(0xFFFFA5A5))
@@ -137,11 +131,11 @@ fun HtmlReader(
                             webViewClient = object : WebViewClient() {
                                 override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                                     val url = request?.url?.toString() ?: return blockedHtmlResource()
-                                    return if (HtmlDocument.isAllowedResource(url, originalsRoot)) null else blockedHtmlResource()
+                                    return if (HtmlDocument.isAllowedResource(url, resourceRoot)) null else blockedHtmlResource()
                                 }
                                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                                     val url = request?.url?.toString() ?: return true
-                                    return !HtmlDocument.isAllowedResource(url, originalsRoot)
+                                    return !url.startsWith(prepared.baseUrl + "#")
                                 }
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     super.onPageFinished(view, url)

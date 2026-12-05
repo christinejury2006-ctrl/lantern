@@ -14,6 +14,8 @@ class HtmlDocumentTest {
                 <script>fetch('https://example.invalid')</script><iframe src="https://example.invalid"></iframe>
                 <a href="javascript:alert(1)">unsafe</a></body></html>""")
             val prepared = HtmlDocument.prepare(source, root)
+            assertTrue(prepared.baseUrl.contains(".html-resources"))
+            assertFalse(HtmlDocument.isAllowedResource(File(root, "another-book").toURI().toString(), File(root, ".html-resources/article.html")))
             assertTrue(prepared.html.contains("color: #64283f"))
             assertTrue(prepared.html.contains("data:image/png;base64,AAAA"))
             assertTrue(prepared.html.contains("Styled chapter"))

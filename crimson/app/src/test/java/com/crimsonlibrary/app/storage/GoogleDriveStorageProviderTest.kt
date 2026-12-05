@@ -1,0 +1,59 @@
+package com.crimsonlibrary.app.storage
+
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.io.OutputStream
+
+class GoogleDriveStorageProviderTest {
+    @Test
+    fun discoveryReturnsOnlyGatewayObjectsWithProviderIdentity() = runTest {
+        val gateway = FakeGateway()
+        val provider = GoogleDriveStorageProvider(gateway)
+
+        val objects = provider.listObjects()
+
+        assertEquals(1, objects.size)
+        assertEquals(GoogleDriveStorageProvider.PROVIDER_ID, objects.single().providerId)
+        assertEquals("book-123", objects.single().objectKey)
+        assertTrue(gateway.listCalled)
+    }
+
+    private class FakeGateway : GoogleDriveGateway {
+        var listCalled = false
+
+        override suspend fun upload(
+            file: File, objectKey: String, displayName: String, mimeType: String,
+            expectedSha256: String, onProgress: (Long, Long) -> Unit
+        ): RemoteObject = error("Not used in this test")
+
+        override suspend fun download(
+            objectId: String, destination: File, onProgress: (Long, Long?) -> Unit
+        ): RemoteObject = error("Not used in this test")
+
+        override suspend fun inspect(objectId: String): RemoteObject? = null
+
+        override suspend fun listObjects(): List<RemoteObject> {
+            listCalled = true
+            return listOf(
+                RemoteObject(
+                    providerId = "gateway",
+                    objectId = "drive-object-123",
+                    objectKey = "book-123",
+                    displayName = "A Test Book",
+                    mimeType = "application/epub+zip",
+                    sizeBytes = 4096L,
+                    sha256 = "abc123",
+                    verified = false,
+                    createdAtEpochMillis = 1L
+                )
+            )
+        }
+
+        override suspend fun delete(objectId: String) = Unit
+        override suspend fun stream(objectId: String, sink: OutputStream) = Unit
+        override suspend fun sha256(file: File): String = "abc123"
+    }
+}

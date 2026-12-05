@@ -74,4 +74,22 @@ class DocxDocumentTest {
         assertEquals(1, doc.anchors["chapter"])
     }
 
+    @Test fun rejectsOversizedDocumentXmlBeforeParsing() {
+        val file = makeDoc("x".repeat(8 * 1024 * 1024 + 1))
+        val error = assertThrows(IllegalArgumentException::class.java) { DocxDocument.read(file) }
+        assertTrue(error.message.orEmpty().contains("large"))
+    }
+    @Test fun externalRelationshipRequiresSafeAbsoluteUrl() {
+        val file = File.createTempFile("docx-links", ".docx").apply { deleteOnExit() }
+        ZipOutputStream(file.outputStream()).use { zip ->
+            fun add(name: String, text: String) { zip.putNextEntry(ZipEntry(name)); zip.write(text.toByteArray()); zip.closeEntry() }
+            add("[Content_Types].xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml")
+            add("word/_rels/document.xml.rels", """<Relationships><Relationship Id="good" Target="https://example.org/" TargetMode="External"/><Relationship Id="bad" Target="https://user@example.org/" TargetMode="External"/><Relationship Id="local" Target="file:///private" TargetMode="External"/></Relationships>""")
+            add("word/document.xml", """<w:document xmlns:w="urn:w" xmlns:r="urn:r"><w:body><w:p><w:hyperlink r:id="good"><w:r><w:t>Good</w:t></w:r></w:hyperlink><w:hyperlink r:id="bad"><w:r><w:t>Bad</w:t></w:r></w:hyperlink><w:hyperlink r:id="local"><w:r><w:t>Local</w:t></w:r></w:hyperlink></w:p></w:body></w:document>""")
+        }
+        val runs = DocxDocument.read(file).paragraphs.single().runs
+        assertEquals("https://example.org/", runs[0].link)
+        assertNull(runs[1].link); assertNull(runs[2].link)
+    }
+
 }

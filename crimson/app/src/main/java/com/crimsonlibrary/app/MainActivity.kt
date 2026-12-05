@@ -168,7 +168,7 @@ class MainActivity : ComponentActivity() {
                     if (uri != null && target != null) scope.launch {
                         var replacementPath: String? = null
                         try {
-                            replacementPath = CoverStore.import(applicationContext, uri)
+                            replacementPath = CoverStore.importCover(applicationContext, uri)
                             val changed = dao.updateCoverPath(target.id, replacementPath)
                             if (changed == 1) {
                                 CoverStore.deleteOwned(applicationContext, target.coverPath)

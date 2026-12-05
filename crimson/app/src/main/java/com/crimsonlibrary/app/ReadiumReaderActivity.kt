@@ -54,6 +54,7 @@ class ReadiumReaderActivity : FragmentActivity() {
     private var closing = false
     private var reflowInProgress = false
     private var settingsJob: Job? = null
+    private var temporaryPayload: File? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Fragment constructors require a live Publication. Reopen it from the durable book ID
@@ -91,7 +92,14 @@ class ReadiumReaderActivity : FragmentActivity() {
             try {
                 val row = withContext(Dispatchers.IO) { dao.getBook(id) } ?: error("Book no longer exists")
                 val record = withContext(Dispatchers.IO) { dao.allFiles().firstOrNull { it.bookId == id && it.format == "EPUB" } } ?: error("EPUB file not found")
-                val file = File(filesDir, "originals/${record.relativePath}")
+                val requestedPayload = intent.getStringExtra("payloadPath").orEmpty()
+                val file = if (requestedPayload.isNotBlank()) File(requestedPayload).canonicalFile
+                    else File(filesDir, "originals/${record.relativePath}").canonicalFile
+                val cacheRoot = File(cacheDir, "cloud-payloads").canonicalFile
+                if (requestedPayload.isNotBlank()) {
+                    require(file.parentFile == cacheRoot) { "Invalid temporary cloud payload path." }
+                    temporaryPayload = file
+                }
                 require(file.isFile) { "EPUB file is unavailable" }
                 val http = DefaultHttpClient()
                 val retriever = AssetRetriever(contentResolver, http)
@@ -143,6 +151,12 @@ class ReadiumReaderActivity : FragmentActivity() {
             } catch (e: CancellationException) { throw e }
               catch (e: Exception) { status.text = "Unable to open EPUB: ${e.message ?: "unknown error"}" }
         }
+    }
+
+    override fun onDestroy() {
+        temporaryPayload?.delete()
+        temporaryPayload = null
+        super.onDestroy()
     }
 
     private fun parseLocator(value: String): Locator? = runCatching { Locator.fromJSON(JSONObject(value)) }.getOrNull()

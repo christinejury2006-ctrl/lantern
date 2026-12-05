@@ -764,7 +764,7 @@ class MainActivity : ComponentActivity() {
                             if (names.isNotBlank()) Text("Collections: $names", style = MaterialTheme.typography.bodySmall)
                             if (book.format == "EPUB" || book.format == "PDF") Text("Reading progress: ${book.progressPercent}%", style = MaterialTheme.typography.bodySmall)
                         } },
-                        confirmButton = { TextButton(onClick = { openBook(book, false) }, enabled = book.id !in damaged && !cloudOpenBusy) { Text(if (cloudOpenBusy) "Opening…" else if (book.format == "AUDIO") "Listen" else "Read") } },
+                        confirmButton = { TextButton(onClick = { openBook(book, false) }, enabled = (book.id !in damaged || cloudCopies.any { it.bookId == book.id && it.verified }) && !cloudOpenBusy) { Text(if (cloudOpenBusy) "Opening…" else if (book.format == "AUDIO") "Listen" else "Read") } },
                         dismissButton = { Column {
                             Row(horizontalArrangement = Arrangement.End) {
                                 if (driveAccessToken != null && shelfView != "Trash") {

@@ -33,8 +33,19 @@ class GoogleDriveStorageProviderTest {
         assertEquals("manifest:book-123", manifests.single().objectKey)
     }
 
+    @Test
+    fun remoteVerificationRequiresMatchingCatalogueChecksum() = runTest {
+        val gateway = FakeGateway()
+        val verified = GoogleDriveStorageProvider(gateway).verifyRemote("drive-object-123", "a".repeat(64))
+        assertTrue(verified.verified)
+        assertEquals("a".repeat(64), verified.sha256)
+    }
+
     private class FakeGateway : GoogleDriveGateway {
         var listCalled = false
+        override suspend fun verifyRemote(objectId: String, expectedSha256: String): RemoteObject =
+            RemoteObject("gateway", objectId, "book-123", "A Test Book", "application/epub+zip",
+                4096L, expectedSha256, true, 1L)
 
         override suspend fun upload(
             file: File, objectKey: String, displayName: String, mimeType: String,

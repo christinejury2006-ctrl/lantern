@@ -11,7 +11,7 @@ import java.net.URI
 import java.util.zip.ZipFile
 
 /** Bounded, best-effort metadata; validation is deliberately not a guarantee of a complete book. */
-data class ExtractedMetadata(val title: String? = null, val author: String? = null, val description: String? = null, val coverPath: String? = null)
+data class ExtractedMetadata(val title: String? = null, val author: String? = null, val description: String? = null, val coverPath: String? = null, val isbn: String? = null, val asin: String? = null, val publisher: String? = null, val publicationDate: String? = null, val language: String? = null)
 
 object BookMetadata {
     private const val XML_LIMIT = 1024 * 1024
@@ -111,7 +111,21 @@ object BookMetadata {
                     saveCover(root, id, coverBitmap(image))
                 }.getOrNull()
             }
-            ExtractedMetadata(text("title"), text("creator"), text("description"), coverPath)
+            val identifiers = doc.allElements.asSequence()
+                .filter { it.tagName().substringAfter(':') == "identifier" }
+                .map { it.text().trim().take(256) }
+                .filter { it.isNotBlank() }.toList()
+            fun cleanIdentifier(value: String): String = value.filter { it.isLetterOrDigit() }.uppercase()
+            val isbn = identifiers.asSequence().map { cleanIdentifier(it.removePrefix("urn:isbn:")) }
+                .firstOrNull { it.length == 10 || it.length == 13 }
+            val asin = identifiers.asSequence().map(::cleanIdentifier)
+                .firstOrNull { it.length == 10 && it != isbn && it.all { ch -> ch.isLetterOrDigit() } }
+            val language = text("language")?.lowercase()?.takeIf { it.length in 2..12 }
+            ExtractedMetadata(
+                title = text("title"), author = text("creator"), description = text("description"),
+                coverPath = coverPath, isbn = isbn, asin = asin, publisher = text("publisher"),
+                publicationDate = text("date"), language = language
+            )
         }
         else -> ExtractedMetadata()
     }

@@ -39,7 +39,7 @@ class HtmlBundleJourneyTest {
         val dao = LibraryDatabase.get(app).library(); val source = File(app.cacheDir, "html-bundle.zip")
         ZipOutputStream(source.outputStream()).use { zip ->
             fun add(name: String, bytes: ByteArray) { zip.putNextEntry(ZipEntry(name)); zip.write(bytes); zip.closeEntry() }
-            val html = """<html><head><title>Offline garden</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="assets/style.css"></head><body><h1>Offline garden</h1><img src="assets/picture.png"><a href="https://example.invalid/">External blocked</a><a href="chapters/second.htm">Go to chapter</a><div class="long">Keep reading offline</div></body></html>"""
+            val html = """<html><head><title>Offline garden</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="assets/style.css"></head><body><h1>Offline garden</h1><img src="assets/picture.png"><a style="display:block" href="https://example.invalid/">External blocked</a><a style="display:block" href="chapters/second.htm">Go to chapter</a><div class="long">Keep reading offline</div></body></html>"""
             add("site/index.html", html.toByteArray())
             add("site/chapters/second.htm", "<html><head><title>Chapter Two</title><link rel='stylesheet' href='../assets/style.css'></head><body><h1>Second chapter</h1><img src='../assets/picture.png'><div class='long'>More offline reading</div></body></html>".toByteArray())
             val font = File("/system/fonts/Roboto-Regular.ttf")
@@ -89,7 +89,7 @@ class HtmlBundleJourneyTest {
                 val external = device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("External blocked")), 10000)
                 assertNotNull("External link not visible", external); external.click()
                 SystemClock.sleep(500)
-                scenario.onActivity { assertTrue(find(it.window.decorView)?.url.orEmpty().contains("index.html")) }
+                scenario.onActivity { val url = find(it.window.decorView)?.url.orEmpty(); assertTrue("External navigation changed page to $url", url.contains("index.html")) }
                 val link = device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Go to chapter")), 10000)
                 assertNotNull("Internal link not visible", link); link.click()
                 compose.waitUntil(30000) { var url = ""; scenario.onActivity { url = find(it.window.decorView)?.url.orEmpty() }; url.contains("second.htm") }

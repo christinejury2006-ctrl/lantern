@@ -115,11 +115,8 @@ object BookMetadata {
                 .filter { it.tagName().substringAfter(':') == "identifier" }
                 .map { it.text().trim().take(256) }
                 .filter { it.isNotBlank() }.toList()
-            fun cleanIdentifier(value: String): String = value.filter { it.isLetterOrDigit() }.uppercase()
-            val isbn = identifiers.asSequence().map { cleanIdentifier(it.removePrefix("urn:isbn:")) }
-                .firstOrNull { it.length == 10 || it.length == 13 }
-            val asin = identifiers.asSequence().map(::cleanIdentifier)
-                .firstOrNull { it.length == 10 && it != isbn && it.all { ch -> ch.isLetterOrDigit() } }
+            val isbn = identifiers.asSequence().mapNotNull(CatalogueRules::normaliseIsbn).firstOrNull()
+            val asin = identifiers.asSequence().mapNotNull(CatalogueRules::normaliseAsin).firstOrNull { it != isbn }
             val language = text("language")?.lowercase()?.takeIf { it.length in 2..12 }
             ExtractedMetadata(
                 title = text("title"), author = text("creator"), description = text("description"),

@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.crimsonlibrary.app.ShelfItem
+import com.crimsonlibrary.app.LibraryDao
+import com.crimsonlibrary.app.RecommendationDecision
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -96,8 +98,17 @@ private fun loadStoredBooks(
     }.getOrNull()
 }
 
+private fun recommendationWorkKey(book: GoogleBook): String {
+    val isbn = book.isbn?.filter(Char::isLetterOrDigit)?.uppercase().orEmpty()
+    if (isbn.isNotBlank()) return "isbn:$isbn"
+    val title = book.title.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+    val author = book.authors.firstOrNull().orEmpty().lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+    return "title-author:$title|$author"
+}
+
 @Composable
 fun GoogleBooksDiscoveryDialog(
+    dao: LibraryDao,
     excludedTitles: List<String>,
     excludedBooks: List<ShelfItem> = emptyList(),
     personalizedAccessToken: String? = null,
@@ -109,6 +120,8 @@ fun GoogleBooksDiscoveryDialog(
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     val client = remember { GoogleBooksClient() }
     val scope = rememberCoroutineScope()
+    val roomDecisions by dao.recommendationDecisions().collectAsState(initial = emptyList())
+    var roomDecisionsLoaded by remember { mutableStateOf(false) }
 
     var subjectsText by remember {
         mutableStateOf(prefs.getString(KEY_SUBJECTS, "Fiction, Fantasy, Mystery, Romance, Science") ?: "")
@@ -129,6 +142,62 @@ fun GoogleBooksDiscoveryDialog(
     var error by remember { mutableStateOf<String?>(null) }
     var recommendationSource by remember { mutableStateOf("Subject-based discoveries") }
     var loaded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(roomDecisions) {
+        if (!roomDecisionsLoaded) {
+            if (roomDecisions.isEmpty()) {
+                val legacy = buildList {
+                    savedBooks.forEach { add(it to "SAVED") }
+                    ownedBooks.forEach { add(it to "OWNED") }
+                    dismissedBooks.forEach { add(it to "DISMISSED") }
+                }.map { (book, decision) ->
+                    RecommendationDecision(
+                        volumeId = book.id,
+                        workKey = recommendationWorkKey(book),
+                        title = book.title,
+                        author = book.authors.joinToString(),
+                        decision = decision
+                    )
+                }
+                if (legacy.isNotEmpty()) dao.saveRecommendationDecisions(legacy)
+            } else {
+                val saved = roomDecisions.filter { it.decision == "SAVED" }
+                val owned = roomDecisions.filter { it.decision == "OWNED" }
+                val dismissed = roomDecisions.filter { it.decision == "DISMISSED" }
+                savedIds = saved.map { it.volumeId }.toSet()
+                ownedIds = owned.map { it.volumeId }.toSet()
+                dismissedIds = dismissed.map { it.volumeId }.toSet()
+                fun restore(rows: List<RecommendationDecision>, prefix: String): List<GoogleBook> =
+                    rows.map { row ->
+                        runCatching {
+                            prefs.getString(prefix + row.volumeId, null)?.let { parseGoogleBook(JSONObject(it)) }
+                        }.getOrNull() ?: GoogleBook(
+                            id = row.volumeId,
+                            title = row.title,
+                            authors = row.author.split(",").map(String::trim).filter(String::isNotBlank)
+                        )
+                    }
+                savedBooks = restore(saved, KEY_SAVED_BOOK_PREFIX)
+                ownedBooks = restore(owned, KEY_OWNED_BOOK_PREFIX)
+                dismissedBooks = restore(dismissed, KEY_DISMISSED_BOOK_PREFIX)
+                prefs.edit()
+                    .putStringSet(KEY_SAVED, savedIds)
+                    .putStringSet(KEY_OWNED, ownedIds)
+                    .putStringSet(KEY_DISMISSED, dismissedIds)
+                    .apply()
+            }
+            roomDecisionsLoaded = true
+        } else {
+            val saved = roomDecisions.filter { it.decision == "SAVED" }
+            val owned = roomDecisions.filter { it.decision == "OWNED" }
+            val dismissed = roomDecisions.filter { it.decision == "DISMISSED" }
+            if (roomDecisions.isNotEmpty()) {
+                savedIds = saved.map { it.volumeId }.toSet()
+                ownedIds = owned.map { it.volumeId }.toSet()
+                dismissedIds = dismissed.map { it.volumeId }.toSet()
+            }
+        }
+    }
 
     val subjects = subjectsText.split(",").map(String::trim).filter(String::isNotEmpty).distinct()
     val libraryIdentity = remember(excludedBooks) {
@@ -252,6 +321,7 @@ fun GoogleBooksDiscoveryDialog(
                 savedBooks = savedBooks.filterNot { it.id == book.id } + book
                 persistIds(KEY_SAVED, savedIds)
                 prefs.edit().putString(KEY_SAVED_BOOK_PREFIX + book.id, book.toJson().toString()).apply()
+                scope.launch { dao.saveRecommendationDecision(RecommendationDecision(book.id, recommendationWorkKey(book), book.title, book.authors.joinToString(), "SAVED")) }
                 null // Wishlist is not the same as ownership, so do not send HAVE_IT.
             }
             owned -> {
@@ -259,6 +329,7 @@ fun GoogleBooksDiscoveryDialog(
                 ownedBooks = ownedBooks.filterNot { it.id == book.id } + book
                 persistIds(KEY_OWNED, ownedIds)
                 prefs.edit().putString(KEY_OWNED_BOOK_PREFIX + book.id, book.toJson().toString()).apply()
+                scope.launch { dao.saveRecommendationDecision(RecommendationDecision(book.id, recommendationWorkKey(book), book.title, book.authors.joinToString(), "OWNED")) }
                 "HAVE_IT"
             }
             else -> {
@@ -266,6 +337,7 @@ fun GoogleBooksDiscoveryDialog(
                 dismissedBooks = dismissedBooks.filterNot { it.id == book.id } + book
                 persistIds(KEY_DISMISSED, dismissedIds)
                 prefs.edit().putString(KEY_DISMISSED_BOOK_PREFIX + book.id, book.toJson().toString()).apply()
+                scope.launch { dao.saveRecommendationDecision(RecommendationDecision(book.id, recommendationWorkKey(book), book.title, book.authors.joinToString(), "DISMISSED")) }
                 "NOT_INTERESTED"
             }
         }
@@ -462,6 +534,7 @@ fun GoogleBooksDiscoveryDialog(
                                                 savedBooks = savedBooks.filterNot { it.id == book.id }
                                                 persistIds(KEY_SAVED, savedIds)
                                                 prefs.edit().remove(KEY_SAVED_BOOK_PREFIX + book.id).apply()
+                                                scope.launch { dao.removeRecommendationDecision(book.id) }
                                             }) { Text("Remove") }
                                         } else {
                                             TextButton(onClick = { removeFromDiscover(book, save = true) }) { Text("Save") }

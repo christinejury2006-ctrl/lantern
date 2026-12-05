@@ -108,7 +108,7 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, excludedBooks: List
                     orderBy = if (requestedPage % 2 == 1) "newest" else "relevance"
                 )
                 if (requestVersion != refreshVersion) return@launch
-                val avoid = if (replacePool) books.map { it.id }.toSet() else emptySet()
+                val avoid = if (requestedPage > 0) books.map { it.id }.toSet() else emptySet()
                 val source = if (replacePool) fetched else candidatePool + fetched
                 val fresh = RecommendationEngine.filterAndRank(
                     source, subjects, libraryIdentity, excludedTitles, savedIds, dismissedIds, avoid, limit = 48
@@ -178,7 +178,7 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, excludedBooks: List
         candidatePool = usableCache
         books = usableCache.take(12)
         val cacheAge = System.currentTimeMillis() - prefs.getLong(KEY_CACHE_UPDATED_AT, 0L)
-        if (usableCache.isNotEmpty() && cacheAge in 0 until CACHE_TTL_MS) {
+        if (usableCache.isNotEmpty() && cacheAge >= 0L && cacheAge < CACHE_TTL_MS) {
             loaded = true
         } else {
             refresh()

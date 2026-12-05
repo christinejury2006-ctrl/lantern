@@ -322,6 +322,14 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             }
             StorageBudgetPolicy.Decision.ALLOW_WITHIN_BUDGET -> Unit
         }
+        // Leave one byte below the hard threshold while staging. If provider metadata
+        // understates the source, the stream is stopped before the phone crosses 1 GiB.
+        val hardRemaining = (StorageBudgetPolicy.PROTECTION_THRESHOLD_BYTES - residentPayloadBytes - 1L)
+            .coerceAtLeast(0L)
+        val maxCopyBytes = minOf(512L * 1024L * 1024L, hardRemaining)
+        if (maxCopyBytes <= 0L) {
+            return@withLock "Import blocked: the device is already at Crimson's 1 GiB protection threshold."
+        }
         val id = UUID.randomUUID().toString()
         val stage = File(root, ".$id.partial")
         var publishedId: String? = null
@@ -331,7 +339,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             onProgress("Copying original")
             val stream = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected file")
             val copied = stream.use { input -> stage.outputStream().use { output ->
-                val result = ImportBytes.copy(input, output, 512L * 1024 * 1024)
+                val result = ImportBytes.copy(input, output, maxCopyBytes)
                 output.fd.sync()
                 result
             } }
@@ -380,6 +388,10 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             runCatching { ImportStateLog.write(root, id, ImportState.COMMITTED) }
             ImportJournal.path(root, id).delete() // journal only; never the user's original
             "Imported: $name"
+        } catch (e: ImportLimitExceededException) {
+            stage.delete()
+            runCatching { ImportStateLog.write(root, id, ImportState.FAILED) }
+            return@withLock "Import blocked: the actual file would reach the 1 GiB device protection limit. No local copy was published."
         } catch (e: Exception) {
             // An interrupted database commit may have succeeded: never delete a published copy here.
             // An orphan can be reconciled later; the source selected by the user is never touched.

@@ -1,0 +1,58 @@
+package com.crimsonlibrary.app
+
+import java.util.Locale
+
+/**
+ * Deterministic catalogue query pipeline shared by the shelf UI and JVM tests.
+ * Filtering is deliberately non-destructive: it never changes library state or files.
+ */
+object LibraryCatalogue {
+    const val ALL = "All"
+
+    fun filterAndSort(
+        books: List<ShelfItem>,
+        query: String = "",
+        format: String = ALL,
+        readingState: String = ALL,
+        collectionId: String = "",
+        memberships: List<CollectionBook> = emptyList(),
+        sorting: String = "Recent"
+    ): List<ShelfItem> {
+        val terms = query.trim().lowercase(Locale.ROOT).split(Regex("\\s+")).filter(String::isNotBlank)
+        val memberIds = if (collectionId.isBlank()) null else memberships.asSequence()
+            .filter { it.collectionId == collectionId }.map { it.bookId }.toSet()
+
+        val filtered = books.filter { book ->
+            val haystack = listOf(book.title, book.author, book.description, book.series, book.format)
+                .joinToString(" ").lowercase(Locale.ROOT)
+            val matchesQuery = terms.all { it in haystack }
+            val matchesFormat = format == ALL || book.format.equals(format, ignoreCase = true)
+            val matchesState = when (readingState) {
+                "Unread" -> book.progressPercent <= 0 && book.status != "READING"
+                "Reading" -> book.status == "READING" && book.progressPercent < 100
+                "Finished" -> book.progressPercent >= 100
+                else -> true
+            }
+            matchesQuery && matchesFormat && matchesState && (memberIds == null || book.id in memberIds)
+        }
+
+        return when (sorting) {
+            "Title" -> filtered.sortedWith(compareBy<ShelfItem> { it.title.trim().lowercase(Locale.ROOT) }.thenBy { it.author.lowercase(Locale.ROOT) })
+            "Author" -> filtered.sortedWith(compareBy<ShelfItem> { it.author.trim().lowercase(Locale.ROOT) }.thenBy { it.title.lowercase(Locale.ROOT) })
+            "Series" -> filtered.sortedWith(compareBy<ShelfItem> { it.series.ifBlank { "\\uffff" }.lowercase(Locale.ROOT) }
+                .thenBy { it.seriesNumber ?: Int.MAX_VALUE }.thenBy { it.title.lowercase(Locale.ROOT) })
+            "Last opened" -> filtered.sortedWith(compareByDescending<ShelfItem> { it.lastOpened }.thenBy { it.title.lowercase(Locale.ROOT) })
+            "Progress" -> filtered.sortedWith(compareByDescending<ShelfItem> { it.progressPercent }.thenBy { it.title.lowercase(Locale.ROOT) })
+            else -> filtered.sortedWith(compareByDescending<ShelfItem> { it.importedAt }.thenBy { it.title.lowercase(Locale.ROOT) })
+        }
+    }
+
+    /** Candidate duplicates are advisory only; distinct editions are never merged automatically. */
+    fun possibleDuplicateGroups(books: List<ShelfItem>): List<List<ShelfItem>> =
+        books.groupBy { normaliseIdentity(it.title) to normaliseIdentity(it.author) }
+            .values.filter { group -> group.size > 1 }
+            .map { it.sortedBy { book -> book.importedAt } }
+
+    private fun normaliseIdentity(value: String): String = value.trim().lowercase(Locale.ROOT)
+        .replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().replace(Regex("\\s+"), " ")
+}

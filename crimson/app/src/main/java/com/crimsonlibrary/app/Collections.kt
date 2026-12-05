@@ -59,10 +59,7 @@ fun CollectionsDialog(
                         busy = true
                         scope.launch {
                             try {
-                                targets.forEach { target ->
-                                    if (checked) dao.addToCollection(CollectionBook(collection.id, target.id))
-                                    else dao.removeFromCollection(collection.id, target.id)
-                                }
+                                dao.setBooksInCollection(collection.id, targets.map { it.id }, checked)
                             } catch (e: Exception) { error = "Could not update collection." }
                             finally { busy = false }
                         }

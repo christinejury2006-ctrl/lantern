@@ -100,6 +100,26 @@ class GoogleDriveStorageProvider(
     override suspend fun listManifests(): List<RemoteObject> =
         gateway.listManifests().map { it.copy(providerId = PROVIDER_ID, objectType = "manifest") }
 
+    suspend fun uploadCover(localFile: File, bookId: String, sha256: String): RemoteObject {
+        require(bookId.isNotBlank() && localFile.isFile && localFile.length() > 0L)
+        require(gateway.sha256(localFile).equals(sha256, ignoreCase = true)) { "Cover changed before upload." }
+        val mime = when (localFile.extension.lowercase()) {
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            else -> "image/jpeg"
+        }
+        val uploaded = gateway.upload(localFile, "cover:$bookId", "$bookId.cover.${localFile.extension}",
+            mime, sha256, "cover-v1", { _, _ -> }, "cover")
+        check(uploaded.sizeBytes == localFile.length() && uploaded.sha256.equals(sha256, true)) {
+            "The cover failed remote integrity verification."
+        }
+        return uploaded.copy(providerId = PROVIDER_ID, verified = true, objectType = "cover")
+    }
+
+    suspend fun listCovers(): List<RemoteObject> =
+        gateway.listCovers().map { it.copy(providerId = PROVIDER_ID, objectType = "cover") }
+
     override suspend fun delete(objectId: String) {
         require(objectId.isNotBlank())
         gateway.delete(objectId)
@@ -147,7 +167,7 @@ interface GoogleDriveGateway {
     /** Returns every original in the Crimson Drive folder, following all pages. */
     suspend fun listObjects(): List<RemoteObject>
 
-    suspend fun listManifests(): List<RemoteObject> = emptyList()
+    suspend fun listManifests(): List<RemoteObject> = emptyList()\n\n    suspend fun listCovers(): List<RemoteObject> = emptyList()
 
     suspend fun delete(objectId: String)
 

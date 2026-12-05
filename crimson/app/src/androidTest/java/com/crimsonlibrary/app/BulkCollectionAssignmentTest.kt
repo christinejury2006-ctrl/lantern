@@ -18,7 +18,6 @@ class BulkCollectionAssignmentTest {
         val db = LibraryDatabase.get(app)
         val dao = db.library()
         val collectionName = "Bulk test " + UUID.randomUUID().toString().take(8)
-        val collectionId = UUID.randomUUID().toString()
         val ids = (1..3).map { UUID.randomUUID().toString() }
         val originals = ids.mapIndexed { index, id ->
             val file = File(app.filesDir, "originals/$id").apply {
@@ -40,6 +39,10 @@ class BulkCollectionAssignmentTest {
             val members = dao.collectionMemberships().first().filter { it.collectionId == collection.id }
             assertEquals(ids.toSet(), members.map { it.bookId }.toSet())
             assertTrue(originals.all { it.isFile && it.length() > 0L })
+            assertEquals(ids.size, dao.archiveBooks(ids))
+            assertEquals(ids.toSet(), dao.archivedShelf().first().filter { it.id in ids }.map { it.id }.toSet())
+            assertEquals(ids.size, dao.restoreArchivedBooks(ids))
+            assertTrue(dao.shelf().first().filter { it.id in ids }.all { it.id in ids })
             ids.forEach { dao.removeFromCollection(collection.id, it) }
             assertFalse(dao.collectionMemberships().first().any { it.collectionId == collection.id })
         } finally {

@@ -112,6 +112,9 @@ abstract class LibraryDao {
     @Query("SELECT * FROM book_files WHERE id = :id LIMIT 1") abstract suspend fun fileById(id: String): BookFile?
     @Query("SELECT * FROM book_files WHERE bookId = :bookId AND format = 'AUDIO' LIMIT 1") abstract suspend fun audioForBook(bookId: String): BookFile?
     @Query("SELECT * FROM listening_positions WHERE fileId = :fileId LIMIT 1") abstract suspend fun listeningPosition(fileId: String): ListeningPosition?
+    @Query("SELECT * FROM listening_positions WHERE fileId IN (SELECT id FROM book_files WHERE bookId = :bookId) ORDER BY lastPlayed DESC")
+    abstract suspend fun manifestListeningPositions(bookId: String): List<ListeningPosition>
+    @Query("SELECT * FROM book_files WHERE bookId = :bookId") abstract suspend fun filesForBook(bookId: String): List<BookFile>
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertListeningPosition(position: ListeningPosition): Long
     @Query("UPDATE listening_positions SET positionMs = :positionMs, durationMs = :durationMs, speed = :speed, lastPlayed = :lastPlayed, completed = :completed, revision = :revision WHERE fileId = :fileId AND revision < :revision")
     abstract suspend fun updateListeningPosition(fileId: String, positionMs: Long, durationMs: Long, speed: Float, lastPlayed: Long, completed: Boolean, revision: Long): Int

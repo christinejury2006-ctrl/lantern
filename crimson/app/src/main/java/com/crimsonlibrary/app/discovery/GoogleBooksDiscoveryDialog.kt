@@ -251,6 +251,10 @@ fun GoogleBooksDiscoveryDialog(
         val cachedSubjects = prefs.getString(KEY_CACHE_SUBJECTS, "")
             .orEmpty().split("|").filter(String::isNotBlank)
         val usableCache = if (cachedSubjects == subjects) filterPool(cached) else emptyList()
+        if (cachedSubjects.isNotEmpty() && cachedSubjects != subjects) {
+            pageGeneration = 0
+            prefs.edit().putInt(KEY_PAGE_GENERATION, 0).apply()
+        }
         candidatePool = usableCache
         books = usableCache.take(VISIBLE_RECOMMENDATIONS)
 

@@ -120,7 +120,7 @@ class MainActivity : ComponentActivity() {
                                 val gateway = GoogleDriveV3Gateway(applicationContext) { authorizedToken }
                                 val provider = GoogleDriveStorageProvider(gateway)
                                 val remote = provider.inspect(cloudCopy.objectId) ?: error("The Google Drive copy is no longer available.")
-                                require(remote.objectKey == book.id && remote.sha256.equals(book.sha256, true)) {
+                                require(remote.objectType == "original" && remote.objectKey == book.id && remote.sha256.equals(book.sha256, true)) {
                                     "The cloud copy does not match this book's saved catalogue checksum."
                                 }
                                 val cache = CloudPayloadCache(cacheDir, provider, gateway::sha256)
@@ -162,7 +162,7 @@ class MainActivity : ComponentActivity() {
                             val localHash = gateway.sha256(localFile)
                             require(localHash.equals(book.sha256, true)) { "The local original changed. It was retained." }
                             val remote = provider.verifyRemote(cloudCopy.objectId, book.sha256)
-                            require(remote.objectKey == book.id && remote.sizeBytes == localFile.length()) {
+                            require(remote.objectType == "original" && remote.objectKey == book.id && remote.sizeBytes == localFile.length()) {
                                 "The remote original does not match this local book. It was retained."
                             }
                             val bookmarks = dao.manifestBookmarks(book.id).map {

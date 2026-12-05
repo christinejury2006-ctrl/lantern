@@ -62,7 +62,8 @@ class MobiJourneyTest {
         assertNoInternetNetwork(app)
         val source = File(app.cacheDir, "navigation.mobi")
         val body = "<html><body><p><a href='#destination'>Jump to destination</a></p>" +
-            (1..30).joinToString("") { "<p>Filler passage $it</p>" } + "<h1 id='destination'>Destination chapter</h1></body></html>"
+            (1..30).joinToString("") { "<p>Filler passage $it</p>" } + "<h1 id='destination'>Destination chapter</h1>" +
+            (1..20).joinToString("") { "<p>Following passage $it</p>" } + "</body></html>"
         val text = body.toByteArray(Charsets.UTF_8)
         val header = ByteArray(280); val h = java.nio.ByteBuffer.wrap(header).order(java.nio.ByteOrder.BIG_ENDIAN)
         h.putShort(0, 1); h.putInt(4, text.size); h.putShort(8, 1)

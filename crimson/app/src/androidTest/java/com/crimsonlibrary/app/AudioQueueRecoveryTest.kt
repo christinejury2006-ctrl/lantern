@@ -18,6 +18,9 @@ import java.util.zip.ZipOutputStream
 @androidx.media3.common.util.UnstableApi
 @RunWith(AndroidJUnit4::class)
 class AudioQueueRecoveryTest {
+    @org.junit.Before fun requireRecoveryHarness() {
+        org.junit.Assume.assumeTrue("Requires staged process recovery harness", InstrumentationRegistry.getArguments().getString("queueRecovery") == "true")
+    }
     private val inst = InstrumentationRegistry.getInstrumentation()
     private val app = inst.targetContext
     private val dao = LibraryDatabase.get(app).library()

@@ -33,9 +33,7 @@ class HtmlBundleJourneyTest {
     }
     @Test fun offlineBundleRendersAssetsAndRestoresPosition() {
         val inst = InstrumentationRegistry.getInstrumentation(); val app = inst.targetContext
-        assertNoInternetNetwork(app)
-        val permissions = app.packageManager.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
-        assertFalse("Crimson must not have INTERNET permission", permissions.contains("android.permission.INTERNET"))
+        assertNoInternetNetwork(app) // Drive permission is present, but this journey must work with no network.
         val dao = LibraryDatabase.get(app).library(); val source = File(app.cacheDir, "html-bundle.zip")
         ZipOutputStream(source.outputStream()).use { zip ->
             fun add(name: String, bytes: ByteArray) { zip.putNextEntry(ZipEntry(name)); zip.write(bytes); zip.closeEntry() }

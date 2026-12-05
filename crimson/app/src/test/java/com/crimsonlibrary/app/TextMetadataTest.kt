@@ -14,12 +14,20 @@ class TextMetadataTest {
                 <meta property="og:title" content="The Glass Garden">
                 <meta name="author" content="A. Writer">
                 <meta name="description" content="A botanical mystery.">
+                <meta name="isbn" content="978-0-306-40615-7">
+                <meta name="publisher" content="Example Press">
+                <meta name="date" content="2024-03-12">
+                <meta name="language" content="en">
                 </head><body><h1>Chapter One</h1></body></html>
             """.trimIndent())
             val metadata = TextMetadata.html(file)
             assertEquals("The Glass Garden", metadata.title)
             assertEquals("A. Writer", metadata.author)
             assertEquals("A botanical mystery.", metadata.description)
+            assertEquals("9780306406157", metadata.isbn)
+            assertEquals("Example Press", metadata.publisher)
+            assertEquals("2024-03-12", metadata.publicationDate)
+            assertEquals("en", metadata.language)
         } finally { file.delete() }
     }
 
@@ -52,6 +60,15 @@ class TextMetadataTest {
             val metadata = TextMetadata.plainText(file)
             assertNull(metadata.title)
             assertTrue(metadata.description!!.startsWith(opening))
+        } finally { file.delete() }
+    }
+
+    @Test fun htmlRejectsInvalidEditionIdentifiers() {
+        val file = File.createTempFile("crimson-metadata", ".html")
+        try {
+            file.writeText("<html><head><meta name=\"isbn\" content=\"9780306406158\"></head><body>Text</body></html>")
+            val metadata = TextMetadata.html(file)
+            assertNull(metadata.isbn)
         } finally { file.delete() }
     }
 }

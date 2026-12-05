@@ -1,0 +1,48 @@
+package com.crimsonlibrary.app.storage
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class CloudLibraryManifestTest {
+    private fun sample() = CloudLibraryManifest(
+        bookId = "book-1", originalObjectKey = "book-1",
+        originalSha256 = "a".repeat(64), originalSizeBytes = 4096L,
+        displayName = "Example.epub", mimeType = "application/epub+zip", format = "EPUB",
+        title = "Example", author = "A. Writer", description = "A description",
+        language = "en", identifiers = mapOf("isbn" to "9780000000000"),
+        coverObjectKey = "covers/book-1.jpg", coverSha256 = "b".repeat(64),
+        series = "The Examples", seriesNumber = 2,
+        collections = listOf(ManifestCollection("c1", "Favorites")),
+        bookmarks = listOf(ManifestBookmark("m1", 12, "A note", 100L, "epubcfi(/6/4)")),
+        readingProgress = ManifestReadingProgress(12, 35, 1200, "epubcfi(/6/4)", "READING", 200L, 3L),
+        listeningProgress = listOf(ManifestListeningProgress("audio-1", 3000, 9000, 1.25f, 250L, false, 4L)),
+        updatedAtEpochMillis = 500L
+    )
+
+    @Test fun roundTripPreservesCatalogueAndProgress() {
+        val restored = CloudLibraryManifest.fromJson(sample().toJson())
+        assertEquals(sample(), restored)
+    }
+
+    @Test fun nullableFieldsRemainNull() {
+        val original = sample().copy(language = null, coverObjectKey = null, coverSha256 = null,
+            seriesNumber = null, collections = emptyList(), bookmarks = emptyList(),
+            readingProgress = null, listeningProgress = emptyList())
+        val restored = CloudLibraryManifest.fromJson(original.toJson())
+        assertNull(restored.language)
+        assertNull(restored.coverObjectKey)
+        assertNull(restored.readingProgress)
+        assertEquals(emptyList<ManifestBookmark>(), restored.bookmarks)
+    }
+
+    @Test fun rejectsUnknownSchemaVersion() {
+        val json = sample().toJson().replace("\"schemaVersion\":1", "\"schemaVersion\":99")
+        assertThrows(IllegalArgumentException::class.java) { CloudLibraryManifest.fromJson(json) }
+    }
+
+    @Test fun rejectsInvalidChecksum() {
+        assertThrows(IllegalArgumentException::class.java) { sample().copy(originalSha256 = "not-a-hash") }
+    }
+}

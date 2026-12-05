@@ -76,4 +76,40 @@ class RecommendationEngineTest {
         assertEquals(12, result.size)
         assertTrue(result.none { it.id in setOf("book-1", "book-2", "book-3") })
     }
+    @Test fun savedAndRejectedWorksStayExcludedWhenGoogleReturnsAnotherVolumeId() {
+        val savedEdition = book("saved-edition", title = "The Glass Garden", author = "Jane Example")
+        val rejectedEdition = book("rejected-edition", title = "The Dark Orchard", author = "Alex Writer")
+        val alternateIds = listOf(
+            book("new-saved-id", title = "The Glass-Garden!", author = "Jane Example"),
+            book("new-rejected-id", title = "The Dark Orchard", author = "A. Writer"),
+            book("fresh", title = "A Different Fantasy", author = "New Author")
+        )
+
+        val result = RecommendationEngine.filterAndRank(
+            candidates = alternateIds,
+            subjects = listOf("Fantasy"),
+            library = emptyList(),
+            excludedTitles = emptyList(),
+            savedIds = emptySet(),
+            dismissedIds = emptySet(),
+            savedWorks = listOf(savedEdition),
+            dismissedWorks = listOf(rejectedEdition)
+        )
+
+        assertEquals(listOf("fresh"), result.map { it.id })
+    }
+
+    @Test fun candidatePoolCanHoldMoreThanTheVisibleTwelve() {
+        val candidates = (1..60).map { index ->
+            book("volume-$index", title = "Fantasy Book $index", author = "Author Name $index")
+        }
+
+        val pool = RecommendationEngine.filterAndRank(
+            candidates, listOf("Fantasy"), emptyList(), emptyList(),
+            emptySet(), emptySet(), limit = 48
+        )
+
+        assertEquals(48, pool.size)
+    }
+
 }

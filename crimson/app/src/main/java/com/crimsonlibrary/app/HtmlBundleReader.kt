@@ -32,7 +32,7 @@ private fun mime(path: String): String = when (path.substringAfterLast('.', "").
     else -> "application/octet-stream"
 }
 /** Resolves only HTML documents inside the extracted book, never another private file. */
-private fun bundleDocument(root: File, uri: Uri): File? = runCatching {
+internal fun bundleDocument(root: File, uri: Uri): File? = runCatching {
     require(uri.scheme.equals("file", true) && uri.authority.isNullOrEmpty())
     val file = File(requireNotNull(uri.path)).canonicalFile
     require(file.path.startsWith(root.canonicalPath + File.separator) && file.isFile)
@@ -40,7 +40,7 @@ private fun bundleDocument(root: File, uri: Uri): File? = runCatching {
     file
 }.getOrNull()
 
-private class BundleClient(private val root: File, private val dark: java.util.concurrent.atomic.AtomicBoolean,
+internal class BundleClient(private val root: File, private val dark: java.util.concurrent.atomic.AtomicBoolean,
     private val start: (WebView, String) -> Unit, private val ready: (WebView, String) -> Unit) : WebViewClient() {
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
         request.method != "GET" || bundleDocument(root, request.url) == null

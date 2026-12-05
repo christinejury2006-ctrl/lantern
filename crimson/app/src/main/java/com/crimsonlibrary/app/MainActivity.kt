@@ -526,7 +526,7 @@ class MainActivity : ComponentActivity() {
                     val current = reading
                     if (current != null) {
                         if (current.format == "EPUB") {
-                            EpubReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), dao, saveError,
+                            EpubReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), dao, saveError,
                                 onPosition = { position, percent, scrollOffset ->
                                     val revision = PositionClock.next(current.positionRevision)
                                     latestRequested = revision
@@ -543,8 +543,8 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }, onBack = closeReader)
-                        } else if (current.format == "PDF") PdfReader(current, File(filesDir, "originals/${current.relativePath}"), dao, onBack = { reading = null })
-                        else if (current.format == "HTML_BUNDLE") HtmlBundleReader(current, File(filesDir, "originals/${current.relativePath}"), saveError,
+                        } else if (current.format == "PDF") PdfReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), dao, onBack = { reading = null })
+                        else if (current.format == "HTML_BUNDLE") HtmlBundleReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), saveError,
                             onPosition = { position ->
                                 val revision = PositionClock.next(current.positionRevision)
                                 latestRequested = revision
@@ -560,7 +560,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }, onBack = { reading = null })
-                        else if (current.format == "HTML") HtmlReader(current, File(filesDir, "originals/${current.relativePath}"), File(filesDir, "originals"), saveError,
+                        else if (current.format == "HTML") HtmlReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), File(filesDir, "originals"), saveError,
                             onPosition = { position ->
                                 val revision = PositionClock.next(current.positionRevision)
                                 latestRequested = revision
@@ -576,7 +576,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }, onBack = { reading = null })
-                        else if (current.format == "DOCX") DocxReader(current, File(filesDir, "originals/${current.relativePath}"), saveError,
+                        else if (current.format == "DOCX") DocxReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), saveError,
                             onPosition = { position ->
                                 val revision = PositionClock.next(current.positionRevision)
                                 latestRequested = revision
@@ -592,7 +592,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }, onBack = { reading = null })
-                        else if (current.format == "TXT") TextReader(current, File(filesDir, "originals/${current.relativePath}"), saveError,
+                        else if (current.format == "TXT") TextReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), saveError,
                             onPosition = { position ->
                                 val revision = PositionClock.next(current.positionRevision)
                                 latestRequested = revision
@@ -608,7 +608,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }, onBack = { reading = null })
-                        else Reader(current, File(filesDir, "originals/${current.relativePath}"), saveError,
+                        else Reader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), saveError,
                             onPosition = { position ->
                                 val revision = PositionClock.next(current.positionRevision)
                                 latestRequested = revision

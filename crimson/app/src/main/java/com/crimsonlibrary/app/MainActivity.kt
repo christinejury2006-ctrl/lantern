@@ -98,6 +98,9 @@ class MainActivity : ComponentActivity() {
                             val authorizedToken = driveAccessToken
                             val cloudCopy = if (original.isFile) null else dao.cloudCopy(book.id)
                                 ?: error("This book has no verified Google Drive backup. Reconnect or restore it first.")
+                            if (cloudCopy != null) require(cloudCopy.verified && cloudCopy.providerId == GoogleDriveStorageProvider.PROVIDER_ID) {
+                                "Only a verified Google Drive copy can be used for cloud-only opening."
+                            }
                             if (book.format == "AUDIO" && !original.isFile) {
                                 error("Cloud-only audiobook playback is not enabled yet. Restore this audiobook locally for now.")
                             }
@@ -560,7 +563,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }, onBack = closeReader)
-                        else if (current.format == "HTML") HtmlReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), File(filesDir, "originals"), saveError,
+                        else if (current.format == "HTML") HtmlReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), (resolvedCloudFiles[current.id]?.let { File(it).parentFile } ?: File(filesDir, "originals")), saveError,
                             onPosition = { position ->
                                 val revision = PositionClock.next(current.positionRevision)
                                 latestRequested = revision

@@ -45,6 +45,22 @@ data class CloudLibraryManifest(
         require(seriesNumber == null || seriesNumber > 0)
     }
 
+    /** Rejects cross-book, stale-size and unsupported-format manifest pairings. */
+    fun validateFor(remote: RemoteObject): CloudLibraryManifest {
+        require(remote.objectType == "original") { "A catalogue manifest can only describe an original book object." }
+        require(bookId == remote.objectKey && originalObjectKey == remote.objectKey) {
+            "The catalogue manifest belongs to a different book."
+        }
+        require(originalSizeBytes == remote.sizeBytes) {
+            "The catalogue manifest size does not match the remote original."
+        }
+        require(remote.sha256?.let { originalSha256.equals(it, ignoreCase = true) } == true) {
+            "The catalogue manifest checksum does not match the remote original."
+        }
+        require(format.uppercase() in SUPPORTED_FORMATS) { "The catalogue manifest declares an unsupported book format." }
+        return this
+    }
+
     fun toJson(): String = JSONObject().apply {
         put("schemaVersion", schemaVersion)
         put("bookId", bookId)
@@ -94,6 +110,7 @@ data class CloudLibraryManifest(
 
     companion object {
         const val CURRENT_VERSION = 1
+        private val SUPPORTED_FORMATS = setOf("EPUB", "PDF", "HTML", "HTML_BUNDLE", "MOBI", "AZW3", "DOCX", "TXT", "AUDIO")
 
         fun fromJson(source: String): CloudLibraryManifest {
             val root = JSONObject(source)

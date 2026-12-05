@@ -86,6 +86,22 @@ data class CollectionBook(val collectionId: String, val bookId: String)
 data class ListeningPosition(@PrimaryKey val fileId: String, val positionMs: Long, val durationMs: Long,
     val speed: Float, val lastPlayed: Long, val completed: Boolean, val revision: Long)
 
+/** A user's explicit Google Books decision, retained independently of the current recommendation feed. */
+@Entity(tableName = "recommendation_decisions", indices = [Index("workKey"), Index("updatedAt")])
+data class RecommendationDecision(
+    @PrimaryKey val volumeId: String,
+    val workKey: String,
+    val title: String,
+    val author: String,
+    val decision: String,
+    val updatedAt: Long = System.currentTimeMillis()
+) {
+    init {
+        require(volumeId.isNotBlank() && workKey.isNotBlank() && title.isNotBlank())
+        require(decision in setOf("SAVED", "OWNED", "DISMISSED"))
+    }
+}
+
 data class ShelfItem(val id: String, val title: String, val author: String, val description: String,
     val coverPath: String?, val status: String, val position: Int, val lastOpened: Long, val positionRevision: Long,
     val importedAt: Long, val progressPercent: Int, val epubScrollOffset: Int, val epubLocator: String?, val series: String, val seriesNumber: Int?, val format: String, val relativePath: String, val bytes: Long, val sha256: String, val isbn: String? = null, val asin: String? = null, val publisher: String? = null, val publicationDate: String? = null, val language: String? = null)
@@ -181,6 +197,18 @@ abstract class LibraryDao {
     abstract suspend fun updateCoverPath(id: String, coverPath: String?): Int
     @Query("UPDATE books SET title = :title, author = :author, description = :description, series = :series, seriesNumber = :number, isbn = :isbn, asin = :asin, publisher = :publisher, publicationDate = :publicationDate, language = :language WHERE id = :id")
     abstract suspend fun updateCatalogueMetadata(id: String, title: String, author: String, description: String, series: String, number: Int?, isbn: String?, asin: String?, publisher: String?, publicationDate: String?, language: String?): Int
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun saveRecommendationDecision(decision: RecommendationDecision)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun saveRecommendationDecisions(decisions: List<RecommendationDecision>)
+    @Query("SELECT * FROM recommendation_decisions ORDER BY updatedAt DESC")
+    abstract fun recommendationDecisions(): Flow<List<RecommendationDecision>>
+    @Query("SELECT * FROM recommendation_decisions ORDER BY updatedAt DESC")
+    abstract suspend fun allRecommendationDecisions(): List<RecommendationDecision>
+    @Query("SELECT * FROM recommendation_decisions WHERE decision = :decision ORDER BY updatedAt DESC")
+    abstract suspend fun recommendationDecisions(decision: String): List<RecommendationDecision>
+    @Query("DELETE FROM recommendation_decisions WHERE volumeId = :volumeId")
+    abstract suspend fun removeRecommendationDecision(volumeId: String): Int
     @Query("SELECT title FROM books") abstract fun allBookTitles(): Flow<List<String>>
     @Query("SELECT * FROM collections ORDER BY name COLLATE NOCASE") abstract fun collections(): Flow<List<LibraryCollection>>
     @Query("SELECT * FROM collection_books") abstract fun collectionMemberships(): Flow<List<CollectionBook>>
@@ -225,7 +253,7 @@ abstract class LibraryDao {
     abstract suspend fun savePosition(id: String, position: Int, opened: Long, revision: Long): Int
 }
 
-@Database(entities = [Book::class, BookFile::class, Bookmark::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class, CloudCopy::class], version = 10, exportSchema = false)
+@Database(entities = [Book::class, BookFile::class, Bookmark::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class, CloudCopy::class, RecommendationDecision::class], version = 11, exportSchema = false)
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
     companion object {
@@ -289,13 +317,20 @@ abstract class LibraryDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_books_asin ON books(asin)")
             }
         }
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS recommendation_decisions (volumeId TEXT NOT NULL PRIMARY KEY, workKey TEXT NOT NULL, title TEXT NOT NULL, author TEXT NOT NULL, decision TEXT NOT NULL, updatedAt INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_recommendation_decisions_workKey ON recommendation_decisions(workKey)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_recommendation_decisions_updatedAt ON recommendation_decisions(updatedAt)")
+            }
+        }
         fun get(context: Context): LibraryDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, "crimson-library.db")
                 .addMigrations(object : Migration(1, 2) {
                     override fun migrate(db: SupportSQLiteDatabase) {
                         db.execSQL("ALTER TABLE books ADD COLUMN positionRevision INTEGER NOT NULL DEFAULT 0")
                     }
-                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build().also { INSTANCE = it }
+                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11).build().also { INSTANCE = it }
         }
     }
 }

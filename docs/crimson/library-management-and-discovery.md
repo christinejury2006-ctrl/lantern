@@ -2,7 +2,7 @@
 
 ## Catalogue browsing
 
-The active shelf, Archive and Trash use the same non-destructive catalogue query pipeline. Search terms are ANDed and currently match title, author, description, series and format. Search is local and works offline.
+The active shelf, Archive and Trash use the same non-destructive catalogue query pipeline. Search terms are ANDed and match title, author, description, series, format, ISBN, ASIN, publisher, publication date and language. Search is local and works offline.
 
 Available filters:
 - Format: EPUB, PDF, DOCX, MOBI, AZW3, AUDIO, TXT, HTML and HTML_BUNDLE.
@@ -16,12 +16,13 @@ Available sort orders:
 - Author.
 - Series, then series volume number, with books outside a series after named series.
 - Reading progress.
+- Publisher and language.
 
 The result count reflects the current filtered view. Changing a filter never mutates a book or its original file.
 
 ## Duplicate review
 
-Possible duplicate candidates use validated ISBN/ASIN matches first. When neither record has an edition identifier, normalized title/author is a conservative fallback. Records with different known identifiers are not grouped merely because their titles and authors match. This is a review aid, not an identity decision: Crimson never merges, overwrites or deletes candidates automatically.
+Possible duplicate candidates use validated ISBN/ASIN matches first. When neither record has an edition identifier, normalized title/author is a conservative fallback. Records with different known identifiers are not grouped merely because their titles and authors match. The shelf labels the evidence as a matching ISBN, matching ASIN, or title/author-only match so users know why a pair was flagged. This is a review aid, not an identity decision: Crimson never merges, overwrites or deletes candidates automatically.
 
 ## Collections and bulk actions
 

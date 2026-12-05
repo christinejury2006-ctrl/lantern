@@ -439,8 +439,6 @@ class MainActivity : ComponentActivity() {
                                     mimeType = remote.mimeType,
                                     format = book.format,
                                     title = book.title,
-                                    coverObjectKey = coverObjectKey,
-                                    coverSha256 = coverSha256,
                                     series = book.series,
                                     seriesNumber = book.seriesNumber,
                                     collections = collections,

@@ -27,7 +27,7 @@ For public search, request only the metadata needed for cards and detail pages, 
 
 - A public Google Books volumes client exists in `com.crimsonlibrary.app.discovery.GoogleBooksClient`.
 - It supports free-text search and subject-based discovery, requests English-language results by default, deduplicates results across selected subjects, and extracts volume IDs, title, authors, description, categories, publication date, language, cover thumbnail, preview/info links, page count and ebook flag.
-- The client runs network work on the IO dispatcher, applies connection/read timeouts, limits each subject query to 40 results, and reports HTTP/network failures without crashing the library.
+- The client runs network work on the IO dispatcher, applies connection/read timeouts, limits each subject query to 40 results, and reports HTTP/network failures without crashing the library. Results are interleaved across selected subjects so the first genre cannot monopolize the visible shelf; duplicate volume IDs are removed while preserving first-seen order.
 - Reading Nook presents 12 visible cards from a larger fetched candidate pool. Save and Not interested actions immediately refill from that pool; a new request is made only when fewer than 12 eligible candidates remain.
 - Saved and not-interested IDs persist locally. Subject edits no longer clear not-interested history. Overlapping refreshes are cancelled and stale responses are prevented from replacing newer results.
 - Recommendation metadata is cached locally and filtered again against current owned, saved and not-interested state when used offline.

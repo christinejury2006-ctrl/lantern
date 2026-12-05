@@ -21,6 +21,10 @@ data class CloudLibraryManifest(
     val description: String = "",
     val language: String? = null,
     val identifiers: Map<String, String> = emptyMap(),
+    val isbn: String? = null,
+    val asin: String? = null,
+    val publisher: String? = null,
+    val publicationDate: String? = null,
     val coverObjectKey: String? = null,
     val coverSha256: String? = null,
     val series: String = "",
@@ -32,7 +36,7 @@ data class CloudLibraryManifest(
     val updatedAtEpochMillis: Long
 ) {
     init {
-        require(schemaVersion == CURRENT_VERSION) { "Unsupported Crimson manifest version: $schemaVersion" }
+        require(schemaVersion in 1..CURRENT_VERSION) { "Unsupported Crimson manifest version: $schemaVersion" }
         require(bookId.isNotBlank() && originalObjectKey.isNotBlank())
         require(originalSha256.matches(Regex("(?i)^[a-f0-9]{64}$"))) { "A SHA-256 checksum is required." }
         require(originalSizeBytes > 0L)
@@ -78,6 +82,10 @@ data class CloudLibraryManifest(
             put("description", description)
             putNullable("language", language)
             put("identifiers", JSONObject().apply { identifiers.toSortedMap().forEach { (key, value) -> put(key, value) } })
+            putNullable("isbn", isbn)
+            putNullable("asin", asin)
+            putNullable("publisher", publisher)
+            putNullable("publicationDate", publicationDate)
             putNullable("coverObjectKey", coverObjectKey)
             putNullable("coverSha256", coverSha256?.lowercase())
             put("series", series)
@@ -109,13 +117,13 @@ data class CloudLibraryManifest(
     }.toString()
 
     companion object {
-        const val CURRENT_VERSION = 1
+        const val CURRENT_VERSION = 2
         private val SUPPORTED_FORMATS = setOf("EPUB", "PDF", "HTML", "HTML_BUNDLE", "MOBI", "AZW3", "DOCX", "TXT", "AUDIO")
 
         fun fromJson(source: String): CloudLibraryManifest {
             val root = JSONObject(source)
             val version = root.getInt("schemaVersion")
-            require(version == CURRENT_VERSION) { "Unsupported Crimson manifest version: $version" }
+            require(version in 1..CURRENT_VERSION) { "Unsupported Crimson manifest version: $version" }
             val original = root.getJSONObject("original")
             val metadata = root.getJSONObject("metadata")
             val identifiersJson = metadata.optJSONObject("identifiers") ?: JSONObject()
@@ -149,7 +157,10 @@ data class CloudLibraryManifest(
                 mimeType = original.getString("mimeType"), format = original.getString("format"),
                 title = metadata.getString("title"), author = metadata.getString("author"),
                 description = metadata.optString("description"), language = metadata.optNullableString("language"),
-                identifiers = identifiers, coverObjectKey = metadata.optNullableString("coverObjectKey"),
+                identifiers = identifiers, isbn = metadata.optNullableString("isbn"),
+                asin = metadata.optNullableString("asin"), publisher = metadata.optNullableString("publisher"),
+                publicationDate = metadata.optNullableString("publicationDate"),
+                coverObjectKey = metadata.optNullableString("coverObjectKey"),
                 coverSha256 = metadata.optNullableString("coverSha256"), series = metadata.optString("series"),
                 seriesNumber = if (metadata.isNull("seriesNumber")) null else metadata.optInt("seriesNumber"),
                 collections = collections, bookmarks = bookmarks, readingProgress = progress,

@@ -371,6 +371,8 @@ class MainActivity : ComponentActivity() {
                 val uploadBookToDrive: (ShelfItem) -> Unit = { book ->
                     if (driveAccessToken.isNullOrBlank()) {
                         driveStatus = "Authorize Google Drive in Storage before backing up a book."
+                    } else if (book.format == "AUDIO") {
+                        driveStatus = "Audiobook cloud backup is held until every grouped track and its listening state can be backed up together. The local audiobook is untouched."
                     } else if (!driveUploadBusy) {
                         scope.launch {
                             driveUploadBusy = true
@@ -529,6 +531,10 @@ class MainActivity : ComponentActivity() {
                             var destination: File? = null
                             var restoredCoverFile: File? = null
                             try {
+                                require(remote.bookFormat?.equals("AUDIO", ignoreCase = true) != true &&
+                                    !remote.mimeType.startsWith("audio/", ignoreCase = true)) {
+                                    "Audiobook cloud restore is held until grouped tracks and listening state are supported."
+                                }
                                 val existing = dao.getBook(remote.objectKey)
                                 if (existing != null) {
                                     driveStatus = "This book is already present in your local catalogue."
@@ -569,6 +575,9 @@ class MainActivity : ComponentActivity() {
                                                 require(parsed.originalObjectKey == remote.objectKey) { "The manifest belongs to a different book." }
                                                 require(parsed.originalSha256.equals(downloaded.sha256, ignoreCase = true)) {
                                                     "The manifest checksum does not match the restored book."
+                                                }
+                                                require(parsed.format.uppercase() != "AUDIO") {
+                                                    "This catalogue manifest describes a grouped audiobook. Restore is held until all tracks can be reconstructed together."
                                                 }
                                                 restoredManifest = parsed
                                             } finally {

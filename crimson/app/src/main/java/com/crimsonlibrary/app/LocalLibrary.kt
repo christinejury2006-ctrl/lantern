@@ -334,7 +334,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
         // understates the source, the stream is stopped before the phone crosses 1 GiB.
         val hardRemaining = (StorageBudgetPolicy.PROTECTION_THRESHOLD_BYTES - residentPayloadBytes - 1L)
             .coerceAtLeast(0L)
-        val maxCopyBytes = minOf(512L * 1024L * 1024L, hardRemaining)
+        val maxCopyBytes = hardRemaining
         if (maxCopyBytes <= 0L) {
             return@withLock "Import blocked: the device is already at Crimson's 1 GiB protection threshold."
         }
@@ -480,7 +480,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             }
             val secondSize = runCatching { sourceSize(uri) }.getOrNull()
             val secondSource = context.contentResolver.openInputStream(uri) ?: error("Cannot reread source for verification")
-            SourceVerification.verify(expectedSize, secondSize, copied, secondSource, 512L * 1024L * 1024L)
+            SourceVerification.verify(expectedSize, secondSize, copied, secondSource, maxCopyBytes)
             require(sourceSize(uri) == expectedSize) { "The selected source changed during cloud-first import." }
             val format = FileInspector.detect(stage, name)
             require(format != "AUDIO") {

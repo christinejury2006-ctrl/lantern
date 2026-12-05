@@ -137,6 +137,7 @@ class MainActivity : ComponentActivity() {
                                 startActivity(android.content.Intent(this@MainActivity, ReadiumReaderActivity::class.java)
                                     .putExtra("bookId", book.id)
                                     .putExtra("payloadPath", if (cloudCopy != null) resolved.absolutePath else ""))
+                                resolvedCloudFiles = resolvedCloudFiles - book.id
                             } else if (book.format == "AUDIO") {
                                 if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                                 audioClient.open(book); audioExpanded = true

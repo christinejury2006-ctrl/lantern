@@ -400,7 +400,7 @@ class MainActivity : ComponentActivity() {
                                     driveStatus = "This book is already present in your local catalogue."
                                 } else {
                                     val snapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
-                                    val decision = StorageBudgetPolicy.evaluate(snapshot.originalsBytes, remote.sizeBytes)
+                                    val decision = StorageBudgetPolicy.evaluate(snapshot.originalsBytes + snapshot.cacheBytes, remote.sizeBytes)
                                     if (decision == StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD) {
                                         driveStatus = "Restore blocked: this book would take local originals to 1 GiB or more. Remove other local copies first."
                                     } else if (decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION && !confirmedOverBudget) {

@@ -54,6 +54,11 @@ class AudioBundleJourneyTest {
                 compose.waitUntil(20000) { compose.onAllNodesWithText("Play").fetchSemanticsNodes().isNotEmpty() && runBlocking { dao.listeningPosition(file.id)?.trackIndex == 2 } }
                 compose.onNodeWithText("Previous track").performScrollTo().performClick()
                 compose.waitUntil(20000) { runBlocking { dao.listeningPosition(file.id)?.trackIndex == 1 } }
+                compose.onNodeWithText("Sleep").performScrollTo().performClick(); compose.onNodeWithText("15 minutes").performClick()
+                // Simulate a near deadline after exercising the actual 15-minute UI selection.
+                app.getSharedPreferences("audio-sleep", 0).edit().putLong("deadline", android.os.SystemClock.elapsedRealtime() + 1500).commit()
+                compose.onNodeWithText("Play").performScrollTo().performClick()
+                compose.waitUntil(15000) { compose.onAllNodesWithText("Play").fetchSemanticsNodes().isNotEmpty() && !app.getSharedPreferences("audio-sleep",0).contains("mode") }
                 compose.onNodeWithText("+15s").performScrollTo().performClick()
                 compose.waitUntil(20000) { runBlocking { dao.listeningPosition(file.id)?.let { it.trackIndex == 1 && it.positionMs >= 14000 } == true } }
             }

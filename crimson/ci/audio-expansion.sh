@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+adb root
+adb wait-for-device
+adb shell settings put global airplane_mode_on 1
+adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true
+adb shell svc wifi disable
+adb shell svc data disable
+adb install -r crimson/app/build/outputs/apk/debug/app-debug.apk
+adb install -r crimson/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w -r -e class 'com.crimsonlibrary.app.LibraryDatabaseTest#versionSevenMigrationPreservesListeningAndAddsTrackIndex' com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-migration.log 2>&1 || true
+grep -q 'OK (1 test)' /tmp/audio-migration.log || { tail -100 /tmp/audio-migration.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Migration: /'; exit 1; }
+adb shell am instrument -w -r -e retainBundle true -e class com.crimsonlibrary.app.AudioBundleJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-bundle.log 2>&1 || true
+grep -q 'OK (1 test)' /tmp/audio-bundle.log || { tail -100 /tmp/audio-bundle.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Bundle: /'; exit 1; }
+adb shell am force-stop com.crimsonlibrary.app
+adb shell am instrument -w -r -e class com.crimsonlibrary.app.AudioBundleRestartTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-bundle-restart.log 2>&1 || true
+grep -q 'OK (1 test)' /tmp/audio-bundle-restart.log || { tail -100 /tmp/audio-bundle-restart.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Bundle restart: /'; exit 1; }
+echo '::notice::Grouped WAV, track sleep, migration and force-stop restoration passed'
+failed=0
+for ext in mp3 m4a m4b aac flac ogg; do
+  adb shell "run-as com.crimsonlibrary.app sh -c 'cat > cache/format.$ext'" < "/tmp/crimson-audio/format.$ext" || { echo "::error::Could not seed $ext"; failed=1; continue; }
+  adb shell am instrument -w -r -e audioFixture "format.$ext" -e class com.crimsonlibrary.app.AudioFormatsTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > "/tmp/audio-$ext.log" 2>&1 || true
+  if grep -q 'OK (1 test)' "/tmp/audio-$ext.log"; then echo "::notice::Generated $ext playback passed"; else
+    tail -60 "/tmp/audio-$ext.log" | tail -c 3000 | sed ":a;N;\$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Playback $ext: /"
+    failed=1
+  fi
+done
+test "$failed" = 0

@@ -29,7 +29,7 @@ Collections are references to catalogue book IDs. They do not copy, move or dele
 
 ## Metadata and covers
 
-EPUB metadata is read from its package document; DOCX metadata from core properties; HTML and TXT use bounded best-effort extraction. Standalone HTML metadata prefers Open Graph/title and standard author/description fields, then falls back to document title, heading and body text. TXT uses a short first non-empty line as a possible title and the following opening text as a description.
+EPUB metadata is read from its package document, including best-effort ISBN/ASIN identifiers, publisher, publication date and language; DOCX metadata from core properties; HTML and TXT use bounded best-effort extraction. Edition fields are stored separately from title/author and are included in version 2 cloud manifests. Version 1 manifests remain readable, with absent edition fields left null. Standalone HTML metadata prefers Open Graph/title and standard author/description fields, then falls back to document title, heading and body text. TXT uses a short first non-empty line as a possible title and the following opening text as a description.
 
 HTML/TXT metadata reads are limited to a 2 MiB prefix. This avoids loading a very large imported document solely to populate the catalogue. PDF currently receives a generated first-page cover, but embedded PDF title/author metadata is not yet extracted. MOBI/AZW3 metadata extraction also remains outstanding.
 
@@ -41,7 +41,7 @@ Reading Nook is a separate discovery surface, not part of the owned-books shelf.
 
 ## Remaining work
 
-- ISBN/ASIN, publisher, publication date, language and edition-level metadata.
+- Extend ISBN/ASIN, publisher, publication date and language extraction to DOCX, PDF, MOBI/AZW3 and HTML metadata sources; validate ISBN check digits and normalize publisher/date values.
 - Better MOBI/AZW3 metadata extraction and PDF document metadata.
 - More robust cover recovery, including embedded HTML bundle covers and cloud manifest cover repair.
 - Explicit edition comparison for possible duplicates.

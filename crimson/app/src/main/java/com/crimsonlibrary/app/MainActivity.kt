@@ -72,6 +72,8 @@ class MainActivity : ComponentActivity() {
                 val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
                 var coverTarget by remember { mutableStateOf<ShelfItem?>(null) }
                 var driveAccessToken by remember { mutableStateOf<String?>(null) }
+                var booksAccessToken by remember { mutableStateOf<String?>(null) }
+                var booksStatus by remember { mutableStateOf("Not connected") }
                 var driveStatus by remember { mutableStateOf("Not authorized") }
                 var driveUploadBusy by remember { mutableStateOf(false) }
                 var driveDiscoveryBusy by remember { mutableStateOf(false) }
@@ -109,6 +111,38 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         .addOnFailureListener { error -> driveStatus = "Google Drive authorization failed: " + (error.message ?: "unknown error") }
+                }
+
+                val booksAuthorizationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+                    if (result.resultCode == android.app.Activity.RESULT_OK && result.data != null) {
+                        runCatching { GoogleDriveAuthorization.accessToken(GoogleDriveAuthorization.resultFromIntent(this@MainActivity, result.data!!)) }
+                            .onSuccess { token ->
+                                booksAccessToken = token
+                                booksStatus = "Personalized Google Books recommendations connected for this session."
+                            }
+                            .onFailure { error -> booksStatus = "Google Books authorization failed: " + (error.message ?: "unknown error") }
+                    } else {
+                        booksStatus = "Google Books authorization was cancelled."
+                    }
+                }
+                val requestBooksAuthorization: () -> Unit = {
+                    booksStatus = "Requesting Google Books access…"
+                    driveAuthorizationClient.authorize(GoogleDriveAuthorization.booksRequest())
+                        .addOnSuccessListener { authorization ->
+                            if (authorization.hasResolution()) {
+                                val pendingIntent = authorization.pendingIntent
+                                if (pendingIntent == null) booksStatus = "Google Books authorization needs another attempt."
+                                else booksAuthorizationLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+                            } else {
+                                runCatching { GoogleDriveAuthorization.accessToken(authorization) }
+                                    .onSuccess { token ->
+                                        booksAccessToken = token
+                                        booksStatus = "Personalized Google Books recommendations connected for this session."
+                                    }
+                                    .onFailure { error -> booksStatus = "Google Books authorization failed: " + (error.message ?: "unknown error") }
+                            }
+                        }
+                        .addOnFailureListener { error -> booksStatus = "Google Books authorization failed: " + (error.message ?: "unknown error") }
                 }
                 val books by dao.shelf().collectAsState(initial = null)
                 val archivedBooks by dao.archivedShelf().collectAsState(initial = null)
@@ -1044,7 +1078,10 @@ class MainActivity : ComponentActivity() {
                 if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook, onDismiss = { showCollections = false; collectionBook = null; collectionBooks = emptyList() }, selectedBooks = collectionBooks)
                 if (showDiscovery) GoogleBooksDiscoveryDialog(
                     allBookTitles,
-                    excludedBooks = (books.orEmpty() + archivedBooks.orEmpty() + trashedBooks.orEmpty()).distinctBy { it.id }
+                    excludedBooks = (books.orEmpty() + archivedBooks.orEmpty() + trashedBooks.orEmpty()).distinctBy { it.id },
+                    personalizedAccessToken = booksAccessToken,
+                    personalizedStatus = booksStatus,
+                    onConnectPersonalized = requestBooksAuthorization
                 ) { showDiscovery = false }
                 if (showStorage) StorageOverviewDialog(storageSnapshot, storageLoading, storageError, driveStatus, !driveAccessToken.isNullOrBlank(), cloudCopies.filter { it.verified }.sumOf { it.sizeBytes }, driveRemoteObjects, driveDiscoveryBusy, requestDriveAuthorization, refreshDriveLibrary, { remote -> restoreRemoteBook(remote, false) }) { showStorage = false }
                 if (pendingImportUris.isNotEmpty()) {

@@ -53,7 +53,13 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
     var selectedIds by rememberSaveable { mutableStateOf(emptySet<String>()) }
     LaunchedEffect(shelfView) { selectedIds = emptySet(); selectionMode = false }
     val selectedCollection = collections.firstOrNull { it.id == collectionId }
-    val duplicateIds = remember(books) { LibraryCatalogue.possibleDuplicateGroups(books).flatten().map { it.id }.toSet() }
+    val duplicateEvidence = remember(books) {
+        LibraryCatalogue.possibleDuplicateGroups(books).flatMap { group ->
+            val label = LibraryCatalogue.duplicateEvidenceLabel(group)
+            group.map { it.id to label }
+        }.toMap()
+    }
+    val duplicateIds = duplicateEvidence.keys
     val catalogued = LibraryCatalogue.filterAndSort(books, query, filter, readingState, collectionId, memberships, sorting)
     val visible = if (duplicatesOnly) catalogued.filter { it.id in duplicateIds } else catalogued
 
@@ -126,7 +132,7 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
                         if (listMode) {
                             Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Cover(book, filesDir, Modifier.width(65.dp).height(94.dp))
-                                Column(Modifier.weight(1f).padding(start = 14.dp)) { BookText(book, book.id in damaged, book.id in duplicateIds) }
+                                Column(Modifier.weight(1f).padding(start = 14.dp)) { BookText(book, book.id in damaged, duplicateEvidence[book.id]) }
                             }
                         } else {
                             Column(Modifier.fillMaxWidth().padding(10.dp)) {
@@ -143,14 +149,14 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
 }
 
 @Composable
-private fun BookText(book: ShelfItem, damaged: Boolean, possibleDuplicate: Boolean) {
+private fun BookText(book: ShelfItem, damaged: Boolean, duplicateEvidence: String?) {
     Text(book.title, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Serif, maxLines = 2, overflow = TextOverflow.Ellipsis)
     if (book.series.isNotBlank()) Text(book.series + (book.seriesNumber?.let { " · #$it" } ?: ""), color = rose, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     Text(book.author, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Text(if (damaged) "FILE MISSING OR CHANGED" else if (book.format == "AUDIO") "AUDIOBOOK" else
         book.format + " · " + (if (book.progressPercent >= 100) "Finished" else if (book.status == "READING") "Reading" else "Unread"),
         color = rose, style = MaterialTheme.typography.labelSmall)
-    if (possibleDuplicate) Text("POSSIBLE DUPLICATE · REVIEW EDITION", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelSmall)
+    if (duplicateEvidence != null) Text("POSSIBLE DUPLICATE · $duplicateEvidence", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelSmall)
 }
 
 @Composable

@@ -16,8 +16,7 @@ class CloudPayloadCache(
     suspend fun resolve(
         bookId: String,
         objectId: String,
-        expectedSha256: String,
-        originalFile: File
+        expectedSha256: String
     ): File {
         require(bookId.isNotBlank() && objectId.isNotBlank())
         require(expectedSha256.matches(Regex("(?i)^[a-f0-9]{64}$"))) {

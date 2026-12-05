@@ -2,6 +2,7 @@ package com.crimsonlibrary.app.storage
 
 import java.io.File
 import java.util.UUID
+import java.security.MessageDigest
 
 /**
  * Resolves a cloud-only original into an integrity-checked, disposable local cache file.
@@ -62,8 +63,12 @@ class CloudPayloadCache(
 
     private fun cacheFile(bookId: String): File {
         val root = cacheDirectory()
-        val safeId = bookId.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val cached = File(root, "$safeId.payload").canonicalFile
+        // Hash the full stable ID instead of sanitising it: sanitisation can make
+        // distinct IDs collide (for example, "a/b" and "a_b").
+        val key = MessageDigest.getInstance("SHA-256")
+            .digest(bookId.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val cached = File(root, "$key.payload").canonicalFile
         require(cached.parentFile == root) { "Invalid cloud cache path." }
         return cached
     }

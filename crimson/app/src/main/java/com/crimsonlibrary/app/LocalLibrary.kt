@@ -138,9 +138,9 @@ abstract class LibraryDao {
         saveCloudCopy(copy)
         if (manifest != null) {
             manifest.collections.forEach { item ->
-                val collection = collectionByName(item.name) ?: LibraryCollection(item.id, item.name).also {
-                    insertManifestCollection(it)
-                }
+                val collection = collectionByName(item.name) ?: LibraryCollection(
+                    if (collectionById(item.id) == null) item.id else UUID.randomUUID().toString(), item.name
+                ).also { insertManifestCollection(it) }
                 addToCollection(CollectionBook(collection.id, book.id))
             }
             manifest.bookmarks.forEach { item ->
@@ -169,6 +169,8 @@ abstract class LibraryDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertManifestCollection(collection: LibraryCollection)
     @Query("SELECT * FROM collections WHERE name = :name COLLATE NOCASE LIMIT 1")
     abstract suspend fun collectionByName(name: String): LibraryCollection?
+    @Query("SELECT * FROM collections WHERE id = :id LIMIT 1")
+    abstract suspend fun collectionById(id: String): LibraryCollection?
     @Transaction open suspend fun createCollection(name: String): Boolean {
         val clean = CatalogueRules.collectionName(name) ?: return false
         if (collectionNameCount(clean) != 0) return false

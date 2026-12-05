@@ -314,7 +314,8 @@ class MainActivity : ComponentActivity() {
                         var selectedBytes = 0L
                         val assessments = uris.map { uri ->
                             val assessment = importer.assessBudget(uri, selectedBytes)
-                            selectedBytes += assessment.estimatedAdditionalBytes ?: (512L * 1024L * 1024L)
+                            val next = assessment.estimatedAdditionalBytes ?: (512L * 1024L * 1024L)
+                            selectedBytes = if (Long.MAX_VALUE - selectedBytes < next) Long.MAX_VALUE else selectedBytes + next
                             assessment
                         }
                         val blocked = assessments.any { it.decision == StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD }

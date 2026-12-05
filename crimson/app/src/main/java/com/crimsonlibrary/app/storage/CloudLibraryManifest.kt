@@ -37,6 +37,10 @@ data class CloudLibraryManifest(
         require(originalSha256.matches(Regex("(?i)^[a-f0-9]{64}$"))) { "A SHA-256 checksum is required." }
         require(originalSizeBytes > 0L)
         require(displayName.isNotBlank() && format.isNotBlank() && title.isNotBlank())
+        require((coverObjectKey == null) == (coverSha256 == null)) {
+            "A cover object key and checksum must be supplied together."
+        }
+        require(coverObjectKey == null || coverObjectKey.startsWith("cover:"))
         require(coverSha256 == null || coverSha256.matches(Regex("(?i)^[a-f0-9]{64}$")))
         require(seriesNumber == null || seriesNumber > 0)
     }

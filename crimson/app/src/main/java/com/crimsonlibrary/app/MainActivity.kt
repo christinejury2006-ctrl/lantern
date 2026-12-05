@@ -163,20 +163,21 @@ class MainActivity : ComponentActivity() {
                     if (relative.isNullOrBlank()) null to null else {
                         val coversRoot = File(filesDir, "covers").canonicalFile
                         val cover = File(filesDir, relative).canonicalFile
-                        require(cover.parentFile == coversRoot && cover.isFile) {
-                            "The local cover path is invalid or missing; the book backup can still be retained without a cover."
+                        if (cover.parentFile != coversRoot || !cover.isFile) {
+                            null to null
+                        } else {
+                            val hash = gateway.sha256(cover)
+                            val existing = provider.listCovers().firstOrNull {
+                                it.objectKey == "cover:" + book.id && it.sha256.equals(hash, true)
+                            }
+                            val remote = if (existing != null) provider.verifyRemote(existing.objectId, hash)
+                                else provider.uploadCover(cover, book.id, hash)
+                            require(remote.objectType == "cover" && remote.objectKey == "cover:" + book.id &&
+                                remote.sha256.equals(hash, true) && remote.sizeBytes == cover.length()) {
+                                "The cloud cover could not be independently verified."
+                            }
+                            ("cover:" + book.id) to hash
                         }
-                        val hash = gateway.sha256(cover)
-                        val existing = provider.listCovers().firstOrNull {
-                            it.objectKey == "cover:" + book.id && it.sha256.equals(hash, true)
-                        }
-                        val remote = if (existing != null) provider.verifyRemote(existing.objectId, hash)
-                            else provider.uploadCover(cover, book.id, hash)
-                        require(remote.objectType == "cover" && remote.objectKey == "cover:" + book.id &&
-                            remote.sha256.equals(hash, true) && remote.sizeBytes == cover.length()) {
-                            "The cloud cover could not be independently verified."
-                        }
-                        ("cover:" + book.id) to hash
                     }
                 }
                 val offloadBook: (ShelfItem) -> Unit = { book ->

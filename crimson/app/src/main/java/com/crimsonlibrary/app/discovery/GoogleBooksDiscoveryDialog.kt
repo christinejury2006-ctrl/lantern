@@ -108,7 +108,7 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, excludedBooks: List
                 val avoid = if (replacePool) books.map { it.id }.toSet() else emptySet()
                 val source = if (replacePool) fetched else candidatePool + fetched
                 val fresh = RecommendationEngine.filterAndRank(
-                    source, subjects, libraryIdentity, excludedTitles, savedIds, dismissedIds, avoid
+                    source, subjects, libraryIdentity, excludedTitles, savedIds, dismissedIds, avoid, limit = 48
                 )
                 candidatePool = fresh
                 books = fresh.take(12)
@@ -126,7 +126,7 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, excludedBooks: List
                         array.optJSONObject(index)?.let { parseGoogleBook(it) }
                     }
                 }.getOrDefault(emptyList()).let { cached ->
-                    RecommendationEngine.filterAndRank(cached, subjects, libraryIdentity, excludedTitles, savedIds, dismissedIds)
+                    RecommendationEngine.filterAndRank(cached, subjects, libraryIdentity, excludedTitles, savedIds, dismissedIds, limit = 48)
                 }
                 candidatePool = cached
                 books = cached.take(12)
@@ -151,7 +151,7 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, excludedBooks: List
             persistIds(KEY_DISMISSED, dismissedIds)
         }
         candidatePool = RecommendationEngine.filterAndRank(
-            candidatePool, subjects, libraryIdentity, excludedTitles, savedIds, dismissedIds
+            candidatePool, subjects, libraryIdentity, excludedTitles, savedIds, dismissedIds, limit = 48
         )
         books = candidatePool.take(12)
         // Only go back to the network when the already-fetched pool cannot fill the shelf.
@@ -165,7 +165,7 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, excludedBooks: List
         }.getOrDefault(emptyList())
         val cacheSubjects = prefs.getString(KEY_CACHE_SUBJECTS, "").orEmpty().split("|").filter(String::isNotBlank)
         val usableCache = if (cacheSubjects == subjects) RecommendationEngine.filterAndRank(
-            cached, subjects, libraryIdentity, excludedTitles, savedIds, dismissedIds
+            cached, subjects, libraryIdentity, excludedTitles, savedIds, dismissedIds, limit = 48
         ) else emptyList()
         candidatePool = usableCache
         books = usableCache.take(12)

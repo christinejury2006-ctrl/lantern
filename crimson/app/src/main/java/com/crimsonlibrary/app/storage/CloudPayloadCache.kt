@@ -10,7 +10,7 @@ import java.util.UUID
 class CloudPayloadCache(
     private val cacheRoot: File,
     private val provider: CloudStorageProvider,
-    private val checksum: (File) -> String
+    private val checksum: suspend (File) -> String
 ) {
     suspend fun resolve(
         bookId: String,

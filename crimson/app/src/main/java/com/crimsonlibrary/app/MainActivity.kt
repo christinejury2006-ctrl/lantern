@@ -245,7 +245,7 @@ class MainActivity : ComponentActivity() {
                                             it.objectKey == "manifest:" + remote.objectKey
                                         }
                                         if (manifestObject != null) {
-                                            val manifestFile = File(cacheDir, "restore-manifest-" + remote.objectKey + ".json")
+                                            val manifestFile = File(cacheDir, "restore-manifest-" + java.util.UUID.randomUUID() + ".json")
                                             try {
                                                 val manifestDownload = provider.download(manifestObject.objectId, manifestFile)
                                                 require(manifestDownload.verified) { "The cloud manifest could not be verified." }

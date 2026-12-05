@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en" data-theme="dusk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quire — design specification</title>
+<link rel="stylesheet" href="assets/css/tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(120% 50% at 12% -8%, rgba(146,172,150,.15), transparent 62%),
+      var(--ground);
+    color: var(--text-1); font-family: var(--f-ui); line-height: 1.55;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 56px 26px 120px; }
+  .masthead { display:flex; align-items:center; justify-content:space-between; gap:18px; flex-wrap:wrap; padding-bottom: 22px; border-bottom: 1px solid var(--hairline); }
+  .brand { display:flex; gap:14px; align-items:center; }
+  .mark { width:46px;height:46px;border-radius:14px;display:grid;place-items:center;color:#171208;
+    background: radial-gradient(circle at 32% 26%, #e4cda2, #b8975f 58%, #83683a);
+    box-shadow: 0 10px 24px -12px rgba(200,171,124,.6), inset 0 1px 1px rgba(255,255,255,.5); }
+  .brand b { display:block; font-family:var(--f-display); font-size:22px; font-weight:420; letter-spacing:.02em; }
+  .brand span { font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:var(--text-3); }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; }
+  .actions a { font-size:11px; color:var(--text-2); text-decoration:none; border:1px solid var(--hairline);
+    padding:9px 14px; border-radius:999px; }
+  .actions a:hover { background:var(--surface-2); color:var(--text-1); }
+
+  .hero { padding: 68px 0 40px; max-width: 720px; }
+  .hero .eyebrow { display:block; margin-bottom: 18px; }
+  .hero h1 { font-family: var(--f-display); font-weight: 330; font-size: clamp(46px, 9vw, 82px); line-height: .95;
+    letter-spacing: -.03em; margin: 0 0 18px; }
+  .hero h1 em { font-style: italic; color: var(--brass); }
+  .hero p.lede { font-family: var(--f-read); font-size: 19px; line-height: 1.6; color: var(--text-2); margin: 0 0 10px; max-width: 56ch; }
+  .hero .meta { margin-top: 26px; display:flex; gap:20px; flex-wrap:wrap; font-size:10px; letter-spacing:.14em; text-transform:uppercase; color:var(--text-3); }
+
+  .layout { display:grid; grid-template-columns: 210px minmax(0,1fr); gap: 54px; align-items:start; }
+  .toc { position: sticky; top: 28px; border-left: 1px solid var(--hairline); padding-left: 18px; }
+  .toc a { display:block; font-size: 11.5px; color: var(--text-3); text-decoration:none; padding: 6px 0; }
+  .toc a:hover { color: var(--brass); }
+  .doc { min-width: 0; }
+  .doc h2 { font-family: var(--f-display); font-weight: 340; font-size: 30px; letter-spacing: -.02em;
+    margin: 66px 0 8px; padding-top: 24px; border-top: 1px solid var(--hairline); }
+  .doc h2:first-child { margin-top: 0; }
+  .doc h3 { font-family: var(--f-display); font-weight: 420; font-size: 19px; letter-spacing: -.01em; margin: 34px 0 10px; }
+  .doc h4 { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--brass); margin: 26px 0 8px; }
+  .doc p { font-family: var(--f-read); font-size: 15.5px; line-height: 1.68; color: var(--text-2); margin: 0 0 14px; max-width: 68ch; }
+  .doc p strong { color: var(--text-1); font-weight: 600; }
+  .doc em { font-style: italic; }
+  .doc code { font-family: var(--f-ui); font-size: 12.5px; background: var(--surface-2); padding: 1px 5px; border-radius: 5px; color: var(--text-1); }
+  .doc ul, .doc ol { margin: 0 0 16px; padding-left: 20px; }
+  .doc li { font-family: var(--f-read); font-size: 15px; line-height: 1.62; color: var(--text-2); margin-bottom: 7px; max-width: 66ch; }
+  .doc li strong { color: var(--text-1); }
+  .doc hr { border: 0; border-top: 1px solid var(--hairline); margin: 34px 0; }
+  .doc .tbl { overflow-x: auto; margin: 6px 0 22px; border: 1px solid var(--hairline); border-radius: 14px; }
+  .doc table { border-collapse: collapse; width: 100%; min-width: 460px; }
+  .doc th { text-align:left; font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--text-3);
+    font-weight: 600; padding: 12px 16px; border-bottom: 1px solid var(--hairline); background: var(--surface-1); }
+  .doc td { font-family: var(--f-read); font-size: 14px; color: var(--text-2); padding: 11px 16px; border-bottom: 1px solid var(--hairline); vertical-align: top; }
+  .doc tr:last-child td { border-bottom: 0; }
+  .doc td strong { color: var(--text-1); }
+  .doc td code { font-size: 11.5px; white-space: nowrap; }
+  .doc .fig { font-family: var(--f-ui); font-size: 11.5px; line-height: 1.55; color: var(--text-2);
+    background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 14px; padding: 18px 20px;
+    overflow-x: auto; white-space: pre; margin: 6px 0 24px; }
+  .doc p.eyebrow { font-family: var(--f-ui); font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--brass); margin-bottom: 10px; }
+  .doc .pull { font-family: var(--f-display); font-style: italic; font-size: 22px; line-height: 1.4; color: var(--text-1); margin: 4px 0 18px; }
+  .gallery { display:flex; gap: 14px; overflow-x: auto; padding: 6px 0 18px; margin: 0 0 10px; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .gallery::-webkit-scrollbar { display:none; }
+  .gallery figure { margin:0; flex: 0 0 208px; scroll-snap-align: start; }
+  .gallery img { width:100%; border-radius: 14px; border:1px solid var(--hairline); display:block; background:#0a100e; }
+  .gallery figcaption { font-size: 10px; color: var(--text-3); line-height: 1.45; margin-top: 8px; }
+  .end { margin-top: 72px; padding-top: 22px; border-top:1px solid var(--hairline); display:flex; justify-content:space-between; gap:20px; flex-wrap:wrap;
+    font-size: 10px; letter-spacing:.14em; text-transform:uppercase; color: var(--text-3); }
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: 1fr; gap: 26px; }
+    .toc { position: static; display:flex; gap:12px; overflow-x:auto; border-left:0; border-top:1px solid var(--hairline);
+      border-bottom:1px solid var(--hairline); padding: 10px 0; scrollbar-width:none; }
+    .toc a { white-space:nowrap; }
+    .hero { padding-top: 40px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="masthead">
+    <div class="brand">
+      <div class="mark">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h9.5a2 2 0 0 1 2 2V20.5H8a2 2 0 0 1-2-2Z"/><path d="M6 18.5A2 2 0 0 1 8 16.5h9.5"/><path d="M10 7.5h4"/></svg>
+      </div>
+      <div><b>Quire</b><span>Design specification · v1.0</span></div>
+    </div>
+    <div class="actions">
+      <a href="index.html">Open the prototype</a>
+      <a href="components.html">Component kit</a>
+    </div>
+  </header>
+
+  <section class="hero">
+    <span class="eyebrow">A private library, made quiet</span>
+    <h1>Quire is a room,<br>not a <em>file manager</em>.</h1>
+    <p class="lede">A complete design for an Android personal library: identity, colour, type, iconography, eight screens, a component library and a motion language — one coherent system, built on the belief that the best digital library happens to be digital.</p>
+    <div class="meta"><span>45-volume prototype library</span><span>8 formats</span><span>393 × 852 · Android first</span></div>
+  </section>
+
+  <div class="layout">
+    <nav class="toc"><a href="#1-the-idea">1. The idea</a><a href="#2-visual-identity">2. Visual identity</a><a href="#3-colour">3. Colour</a><a href="#4-typography">4. Typography</a><a href="#5-iconography">5. Iconography</a><a href="#6-the-shelf-home">6. The shelf (home)</a><a href="#7-book-presentation-selection">7. Book presentation (selection)</a><a href="#8-the-reading-room">8. The reading room</a><a href="#9-my-books">9. My books</a><a href="#10-collections">10. Collections</a><a href="#11-listening">11. Listening</a><a href="#12-reading-desk">12. Reading desk</a><a href="#13-navigation-architecture">13. Navigation architecture</a><a href="#14-component-library">14. Component library</a><a href="#15-motion-principles">15. Motion principles</a><a href="#16-formats-insets-scale">16. Formats, insets, scale</a><a href="#17-preserved-from-lore-and-how-it-is-deepened">17. Preserved from Lore, and how it is deepened</a><a href="#18-file-map">18. File map</a></nav>
+    <article class="doc"><h2 id="1-the-idea">1. The idea</h2>
+<p>Quire is not a reading app with a library attached, and it is not a file manager that happens to open books. It is a <strong>private reading room</strong>, and the software is one of its fittings — as considered as the shelves, the lamp, and the brass plate on the spine of a drawer.</p>
+<p>The name comes from the bookbinder&#x27;s unit: a <em>quire</em> is a gathering of folded sheets. Quire is a gathering, not a catalogue.</p>
+<p>Three commitments define the product:</p>
+<div class="tbl"><table><thead><tr><th>Commitment</th><th>What it means in practice</th></tr></thead><tbody><tr><td><strong>The shelf is the interface.</strong></td><td>Home is not a dashboard of widgets. It is a place: an alcove, a lamp, a board, books you can actually turn through. Everything else lives <em>below</em> the shelf, in quieter registers.</td></tr><tr><td><strong>Chrome stays neutral; books supply the colour.</strong></td><td>The room is built from green joinery, dark stone, aged brass and bone paper. It never competes with a jacket. A loud cover is <em>the</em> colour event on screen.</td></tr><tr><td><strong>Reading is a different climate.</strong></td><td>The reader is not another themed screen — it is paper, with its own light, its own measure, and no app furniture until asked for.</td></tr></tbody></table></div>
+<p><strong>Who it is for.</strong> One reader, many formats, a collection of a few dozen to a few thousand volumes. Someone who wants to <em>find and resume</em> faster than a file-manager, but would rather the app felt like a room than a spreadsheet.</p>
+<p><strong>What it is not.</strong> Not a store. Not a social network. No badges, streaks-as-guilt, algorithmic feed, or “continue where you left off” carousel masquerading as content. Discover is a <em>curator&#x27;s note</em>, not a recommendation engine.</p>
+<h2 id="2-visual-identity">2. Visual identity</h2>
+<h3>2.1 The room</h3>
+<p>Quire is imagined as a small institutional reading room after hours: <strong>deep green painted joinery</strong>, <strong>limestone</strong> that has gone a little warm, <strong>aged brass</strong> for anything the hand touches, and <strong>bone paper</strong>. It is quiet, slightly old, and lit by one lamp. This is the atmosphere the interface borrows.</p>
+<p>Two lights exist in the product:</p>
+<ul><li><strong>Dusk</strong> (default) — the room after sundown. This is where the shelf is at its best: warm pool of lamp on the board, books falling off into shadow.</li><li><strong>Daylight</strong> — the same room at noon, for readers on bright screens. Not an “inverted theme”: the materials change (limestone walls, honey-coloured board, ink on paper) while the geometry and composition stay identical.</li></ul>
+<p>Reading papers (ivory, bone, sepia, graphite, night) are <strong>independent</strong> of the room light — you can read on sepia at dusk, or on ivory in daylight.</p>
+<h3>2.2 Materials</h3>
+<div class="tbl"><table><thead><tr><th>Material</th><th>Where</th><th>Recipe</th></tr></thead><tbody><tr><td><strong>Glass</strong> (smoked)</td><td>Navigation, sheets, plaques, floating controls</td><td>Tinted fill at 55–72 % + 22–28 px backdrop blur + 1 px top sheen + 1 px hairline edge</td></tr><tr><td><strong>Cloth</strong></td><td>Book covers</td><td>Flat colour, woven diamond texture, blind-tooled rules in brass</td></tr><tr><td><strong>Paper</strong></td><td>Covers, reader, notes</td><td>Warm off-whites with a 0.5 px grain overlay and an inner-fold shadow</td></tr><tr><td><strong>Brass</strong></td><td>Primary action, progress bead, plaques, lamp</td><td>Radial warm gradient; never used for large fills</td></tr><tr><td><strong>Stone</strong></td><td>Alcove back, collection niches</td><td>Vertical gradient from lit top to shadowed base + arch trim</td></tr><tr><td><strong>Hairline</strong></td><td>All structure</td><td>1 px at 10 % ink — replaces borders and card outlines</td></tr></tbody></table></div>
+<p>No drop-shadowed white cards, no generic “surface on surface on surface”. Elevation is expressed by <strong>light and depth</strong>, not by stacked rounded rectangles.</p>
+<h3>2.3 Geometry</h3>
+<ul><li><strong>The arch</strong> is the recurring motif — the alcove, collection niches, the arch-shaped cover template, the reader&#x27;s chapter openings. It comes from window heads and bookcase alcoves.</li><li><strong>The board</strong> is a single, shallow <em>arc in section</em> (SVG path), so the shelf reads as curved from the first frame even before a single book moves.</li><li>Rounded, flowing controls: pills, 22–34 px sheet corners, circles for touch. Nothing rigid or rectangular in the chrome; corners belong to books.</li><li>A <strong>grid of thirds</strong> for covers; a 4-pt space scale; 22 px page gutter.</li></ul>
+<h2 id="3-colour">3. Colour</h2>
+<h3>3.1 Dusk (default)</h3>
+<div class="tbl"><table><thead><tr><th>Token</th><th>Value</th><th>Use</th></tr></thead><tbody><tr><td><code>--ground</code></td><td><code>#0C1512</code></td><td>App floor</td></tr><tr><td><code>--env-1/2/3</code></td><td><code>#11201B</code> → <code>#1C332C</code></td><td>Room gradient</td></tr><tr><td><code>--surface-1/2/3</code></td><td>bone @ 4.5 / 7.5 / 11 %</td><td>Glass and raised fills</td></tr><tr><td><code>--text-1</code></td><td><code>#EFEAE0</code></td><td>Primary ink</td></tr><tr><td><code>--text-2</code></td><td><code>#B9B6AB</code></td><td>Secondary</td></tr><tr><td><code>--text-3</code></td><td><code>#85867E</code></td><td>Tertiary, metadata</td></tr><tr><td><code>--brass</code></td><td><code>#C8AB7C</code></td><td>Accent: primary action, progress, plaques</td></tr><tr><td><code>--verdigris</code></td><td><code>#8FB3A3</code></td><td>Listening / audio accent</td></tr><tr><td><code>--signal</code></td><td><code>#D4674A</code></td><td>Notification dot, destructive</td></tr><tr><td><code>--shelf-sill</code></td><td><code>#4C3B27</code></td><td>The wooden board</td></tr><tr><td><code>--hairline</code></td><td>bone @ 10 %</td><td>All rules</td></tr></tbody></table></div>
+<h3>3.2 Daylight</h3>
+<div class="tbl"><table><thead><tr><th>Token</th><th>Value</th></tr></thead><tbody><tr><td><code>--ground</code></td><td><code>#E9E4D8</code> (limestone)</td></tr><tr><td><code>--surface-solid</code></td><td><code>#F5F1E7</code></td></tr><tr><td><code>--text-1</code></td><td><code>#17221D</code> (ink)</td></tr><tr><td><code>--brass</code></td><td><code>#8A6F43</code> (darker, so it holds on light)</td></tr><tr><td><code>--verdigris</code></td><td><code>#3F6859</code></td></tr><tr><td><code>--shelf-sill</code></td><td><code>#D3BD97</code></td></tr></tbody></table></div>
+<h3>3.3 Rationale</h3>
+<p>A <strong>desaturated green–stone–brass</strong> field is the quietest possible backdrop for book covers: it is dark enough for saturated reds, yellows and blues to read as <em>objects on a shelf</em>, and warm enough never to feel like a developer tool. Reduced to one line: <strong>green absorbs, brass directs, paper reads.</strong></p>
+<p>Contrast: primary text ≥ 12:1 on ground; tertiary metadata ≥ 4.6:1; brass on ground ≥ 5.8:1. Brass is never used for body text.</p>
+<h3>3.4 Cover palettes</h3>
+<p>24 muted, pre-balanced palettes ship with the system (<code>data.js → PALETTES</code>), each with <code>bg</code>, <code>ink</code>, <code>accent</code>. They are chosen to sit together on one shelf: oxblood, forest, indigo, mustard, teal, clay, lilac, sage, bone, ember…</p>
+<h2 id="4-typography">4. Typography</h2>
+<div class="tbl"><table><thead><tr><th>Role</th><th>Face</th><th>Why</th></tr></thead><tbody><tr><td><strong>Display</strong></td><td><strong>Fraunces</strong> (variable: <code>SOFT</code>, <code>WONK</code>, weight 300–500)</td><td>An old-style serif with a modern optical axis. At <code>SOFT 40 / WONK 1</code> it is warm and slightly odd; at italic it becomes editorial. Used for greetings, titles, section heads, numerals.</td></tr><tr><td><strong>Interface</strong></td><td><strong>Instrument Sans</strong></td><td>Neutral, slightly condensed grotesque. Quiet at 10–14 px; excellent tabular numerals.</td></tr><tr><td><strong>Reading</strong></td><td><strong>Newsreader</strong> (variable, 17–24 px, line height 1.62–1.86)</td><td>Drawn for screen reading; low contrast, generous apertures, comfortable at long measure.</td></tr></tbody></table></div>
+<p><strong>Scale</strong></p>
+<div class="tbl"><table><thead><tr><th>Step</th><th>Size / line</th><th>Use</th></tr></thead><tbody><tr><td>Display XL</td><td>34 / 1.02</td><td>Greeting, screen title</td></tr><tr><td>Display L</td><td>28 / 1.04</td><td>Book title in presentation</td></tr><tr><td>Display M</td><td>23 / 1.1</td><td>Sheets, chapter opening</td></tr><tr><td>Display S</td><td>19 / 1.2</td><td>Section heads</td></tr><tr><td>UI L</td><td>16</td><td>Buttons</td></tr><tr><td>UI M</td><td>14</td><td>Body UI</td></tr><tr><td>UI S</td><td>12.5</td><td>Metadata</td></tr><tr><td>Eyebrow</td><td>10 / 0.16 em tracking, caps</td><td>Labels, hours, chapter marks</td></tr></tbody></table></div>
+<p><strong>Rules.</strong> Never letterspace lowercase. Numerals are tabular wherever they change (progress, time, counts). Italics are reserved for authorship, chapter names and the curator&#x27;s voice. No underlined links; hairlines and arrows instead.</p>
+<h2 id="5-iconography">5. Iconography</h2>
+<p>One family, drawn on a <strong>24 pt grid</strong>, 1.5 px stroke, round caps and joins, no fills except where the form needs weight (play/pause, dots, bookmark-selected). Twenty-eight icons cover the whole product.</p>
+<ul><li><strong>Books</strong> are shown as <em>three touching spines</em> (<code>books</code>), never as a stack or a generic document.</li><li><strong>Shelves</strong> is a set of horizontal rules with shelf uprights — the same glyph as the alcove.</li><li><strong>Audio</strong> is headphones; <strong>PDF/EPUB</strong> are never illustrated — formats are shown as a <em>typographic mark</em> (<code>EPUB</code>, <code>PDF</code>, …) in a hairline pill, because a format is metadata, not an illustration.</li><li>Icons inherit colour; there is exactly one icon per action, never icon + text in the same control unless it is a primary button.</li></ul>
+<h2 id="6-the-shelf-home">6. The shelf (home)</h2>
+<pre class="fig">┌─────────────────────────────────────────┐
+│  M O N D A Y · E V E N I N G   ◯ ◯     │  hour-mark, greeting, two controls
+│  Good evening, Amara                    │
+│  The day is done. The shelf is here.    │
+│  45 volumes · 8 formats · 4h 12m         │
+│                                         │
+│        ╭─────────────────╮              │  the alcove: a 150 px arch
+│      ╱    (lamp pool)      ╲            │  back panel, board in section
+│    ┌──┐ ┌────┐ ┌──┐ ┌──┐ ┌──┐          │  seven volumes on a shallow arc
+│    │  │ │LEAD│ │  │ │  │ │  │          │  (lead lifted, lit, 640 ms glide)
+│    ╰──┴─┴────┴─┴──┴─┴──┴─╯            │
+│  ┌───────────────────────────────────┐  │  board faces forward, catches lamp
+│  │ KEENAN │ Small Things Like These  │  │  etched plaque
+│  └───────────────────────────────────┘  │
+│    · · · · ▬ · · · · · ·       ←  →     │  position + turn controls
+├─────────────────────────────────────────┤
+│  Continue reading            All books →│
+│  [rail of covers with progress rules]   │
+│  The reading desk                       │
+│  [now-reading strip · page · play]      │
+│  Recently added                         │
+│  [4 small covers, one wearing “New”]    │
+│  Collections                            │
+│  [arched niches] [arched niches]        │
+│  Audiobooks                             │
+│  [listening panel with times]           │
+│  Discover                               │
+│  [curator&#x27;s note teaser]                │
+└─────────────────────────────────────────┘</pre>
+<p><strong>Why this composition.</strong> The eye lands on the <em>hour</em> → <em>name</em> → <em>shelf</em>. The shelf occupies a full 344 pt band, roughly 40 % of the viewport, and is the only place on the screen with saturated colour. Sections below are deliberately flatter: hairline rails, no cards, one row of type under each cover.</p><div class="gallery"><figure><img loading="lazy" src="showcase/img/01-home.png" alt="Home — the alcove, the lead volume and the plaque"><figcaption>Home — the alcove, the lead volume and the plaque</figcaption></figure><figure><img loading="lazy" src="showcase/img/02-home-scrolled.png" alt="Home below the shelf — continue reading, desk, collections"><figcaption>Home below the shelf — continue reading, desk, collections</figcaption></figure></div>
+<p><strong>Interaction</strong></p>
+<ul><li>Swipe the alcove, use ← / →, or tap a side volume to bring it forward.</li><li>Tap the lead volume → the presentation (section 7).</li><li>Long-press → quick menu: read, bookmark, move to shelf, remove.</li><li>The shelf is virtualised: only five slots are laid out at once, so a library of 5,000 volumes costs the same as 45. Position is retained per session.</li></ul>
+<h2 id="7-book-presentation-selection">7. Book presentation (selection)</h2>
+<p>Selecting a book is the app&#x27;s <strong>cinematic moment</strong>; it must feel like lifting a volume off a shelf and turning it to the light.</p><div class="gallery"><figure><img loading="lazy" src="showcase/img/07-preview.png" alt="A volume lifted out of the shelf"><figcaption>A volume lifted out of the shelf</figcaption></figure><figure><img loading="lazy" src="showcase/img/22-preview-menu.png" alt="The management menu"><figcaption>The management menu</figcaption></figure><figure><img loading="lazy" src="showcase/img/21-preview-audio.png" alt="An audiobook presentation"><figcaption>An audiobook presentation</figcaption></figure></div>
+<p><strong>Sequence (760 ms total)</strong></p>
+<ol><li><strong>0–120 ms</strong> — the room desaturates and blurs (26 px) behind the selected cover; the shelf&#x27;s other volumes dim to 44 % and drop 40 px in Z.</li><li><strong>0–420 ms</strong> — the cover lifts toward the viewer (<code>translateZ +30</code>, <code>1.06×</code>), perspective-tilts to <code>rotateY(-13°)</code> so the spine edge and the text block catch light, and settles centred, larger (206 × 302).</li><li><strong>120–480 ms</strong> — the presentation copy rises 16 px with a 60 ms stagger: format pill → title → author → blurb.</li><li><strong>Persistent</strong> — a soft elliptical contact shadow sits under the cover; the ambient environment stays blurred until dismissal.</li></ol>
+<p><strong>Layout.</strong> Format mark + metadata line; title in Fraunces 28; author italic brass; edition line; blurb in the reading face (the <em>only</em> long prose on the screen besides the book itself); a progress block with tabular percentage and a hairline rule with brass bead; a specimen table for metadata (definition-list rhythm, not a card grid); then sticky actions: <code>Continue reading</code> (brass pill), bookmark, more.</p>
+<p><strong>Dismissal</strong> is the reverse, 320 ms, and returns the blurred room to focus.</p>
+<h2 id="8-the-reading-room">8. The reading room</h2>
+<p>The reader is <strong>paper</strong>, not chrome. A single column with a 30 pt measure, a justified setting, a drop cap only at chapter openings, and a folio at the foot.</p><div class="gallery"><figure><img loading="lazy" src="showcase/img/08-reader.png" alt="The reading room — chapter opening, drop cap, folio"><figcaption>The reading room — chapter opening, drop cap, folio</figcaption></figure><figure><img loading="lazy" src="showcase/img/09-reader-settings.png" alt="Reading tools — size, paper, face, actions"><figcaption>Reading tools — size, paper, face, actions</figcaption></figure><figure><img loading="lazy" src="showcase/img/10-reader-night.png" alt="Night paper, with a margin note marked"><figcaption>Night paper, with a margin note marked</figcaption></figure></div>
+<p><strong>Page turn (760 ms).</strong> The current leaf is cloned, lifted on its binding edge and rotated −166° about the left origin with a 0.4° skew and a travelling shade gradient; the incoming page cross-fades beneath it. A slow swipe previews the leaf at −16° before committing; an insufficient drag springs back with an 8 px nudge. Reduced motion substitutes a 180 ms cross-fade.</p>
+<p><strong>Controls stay out of the way.</strong> Tap the edges to turn; tap the centre for the chrome (top bar + progress). The reading sheet slides up from the bottom: four type steps, five papers, three faces, and Bookmark / Add a note / Hide tools. Everything persists.</p>
+<p><strong>Comfort</strong></p>
+<ul><li>Measure capped at ~62 characters.</li><li>Leading scales <em>with</em> type size (1.62 → 1.86), never fixed.</li><li>Five papers: ivory, bone, sepia, graphite, night — each with matched ink and hairline colours.</li><li>Margin marks: small brass dots with a vertical “NOTE” label, so annotations are visible without interrupting the column.</li><li>Progress is a hairline with a bead at the foot — never a percentage badge floating in the text.</li></ul>
+<h2 id="9-my-books">9. My books</h2>
+<p>A <strong>card catalogue</strong>, not a grid of cards. Two layouts:</p><div class="gallery"><figure><img loading="lazy" src="showcase/img/03-books.png" alt="My books — shelf layout"><figcaption>My books — shelf layout</figcaption></figure><figure><img loading="lazy" src="showcase/img/04-books-list.png" alt="My books — catalogue layout"><figcaption>My books — catalogue layout</figcaption></figure></div>
+<ul><li><strong>Shelf</strong> — three covers across, title / author / status beneath. Progress is a brass ribbon at the foot of the cover; audio wears a headphone roundel; finished books a verdigris check.</li><li><strong>List</strong> — a real catalogue row: 38 × 56 cover, title, author, then a hairline-set metadata line (<code>EPUB · 61% · 6 NOTES</code>) and a large tabular percentage at the right. This is the fastest surface for a large library.</li></ul>
+<p>Filtering is a segmented control of <em>reading states</em> (All / Reading / Unread / Finished / Audiobooks). Sorting cycles through Recently read → Recently added → Title → Author → Progress, and the control always shows the current rule. The count line (“45 volumes · synced”) is the only place a total appears.</p>
+<p>Empty states are written, not illustrated: a brass-outlined rule, a heading, a sentence, and a single action.</p>
+<h2 id="10-collections">10. Collections</h2>
+<p>Each collection is drawn as <strong>architecture</strong>: an arched niche in the room, tinted with its own material (night green, brass, ember, teal, frost, slate, paper, mustard), with the spines of its first five volumes standing on the niche&#x27;s board. A wide niche leads the page; the rest fall into a two-column rhythm.</p><div class="gallery"><figure><img loading="lazy" src="showcase/img/05-collections.png" alt="Collections — eight arched niches"><figcaption>Collections — eight arched niches</figcaption></figure><figure><img loading="lazy" src="showcase/img/06-collection.png" alt="A collection sheet with its volumes"><figcaption>A collection sheet with its volumes</figcaption></figure></div>
+<p>The label plate sits into the bottom of the niche (<code>Evenings · 9 vol.</code>), so the shelf is legible as an object, not a thumbnail. Tapping opens a full-bleed sheet with the collection&#x27;s title, its note, and a horizontal rail of volumes.</p>
+<p>Below, <strong>smart shelves</strong> — <em>In progress</em>, <em>Finished this year</em>, <em>Waiting to be listened to</em> — are rows with an icon, a name, a count, and nothing else.</p>
+<h2 id="11-listening">11. Listening</h2>
+<p>The listening room is the one place verdigris (rather than brass) leads.</p><div class="gallery"><figure><img loading="lazy" src="showcase/img/11-listen.png" alt="Listening"><figcaption>Listening</figcaption></figure><figure><img loading="lazy" src="showcase/img/12-player.png" alt="The player"><figcaption>The player</figcaption></figure></div>
+<ul><li><strong>Hero</strong> — the current audiobook as a large square art tile with a vinyl ghost behind it, narrator credit, elapsed/remaining, and a single play control.</li><li><strong>Rows</strong> — art tile, title, narrator, duration, and a verdigris progress rule; percentage and chapter index at the right.</li><li><strong>For the walk home</strong> — unlistened titles, plus an “add an audiobook” card (MP3, M4B, or a folder of chapters).</li><li><strong>Player</strong> — art, title, narrator, scrubber with timestamps, −30 s / chapter skip / play / speed pill (0.8× → 2×), and an expandable chapter list that highlights the current chapter in brass.</li></ul>
+<h2 id="12-reading-desk">12. Reading desk</h2>
+<p>An optional, private workspace: today&#x27;s numbers (in progress, minutes this week, streak), a seven-day activity strip in brass, the open stack with progress rules, bookmarks as quoted lines, and recent margin notes as small paper cards. It is composed entirely of rules and type — the only “dashboard” in the app, and deliberately quiet.</p><div class="gallery"><figure><img loading="lazy" src="showcase/img/13-discover.png" alt="Discover — the curator's note"><figcaption>Discover — the curator's note</figcaption></figure><figure><img loading="lazy" src="showcase/img/14-desk.png" alt="The reading desk"><figcaption>The reading desk</figcaption></figure></div>
+<h2 id="13-navigation-architecture">13. Navigation architecture</h2>
+<p>Three layers, never competing:</p>
+<ol><li><strong>The orbital bar</strong> — a floating smoked-glass pill, centred, six items: <code>Home · Books · ◉ Search · Shelves · Listen</code>. The centre is a brass disc for search, the single most-used verb in a library. The active item swells into a glass capsule with a hairline; labels are 9 px caps. It hides during preview, reading and playback, and returns with the room.</li><li><strong>In-page registers</strong> — Reading desk and Discover live <em>below</em> the shelf on Home and are reachable from section heads, so the bar stays at five items.</li><li><strong>Contextual controls</strong> — back circles in the reader, the presentation and the player; sheets for settings, notifications and reading tools.</li></ol>
+<p>Nothing else floats over content. There is no hamburger, no tab bar <em>and</em> a drawer, no duplicated search affordance beyond the top-right circle.</p>
+<pre class="fig">Home ─┬─ shelf ──► Presentation ──► Reader
+      ├─ Continue reading ──► Presentation
+      ├─ Reading desk
+      ├─ Collections (niches) ──► Collection sheet ──► Presentation
+      ├─ Audiobooks ──► Player
+      └─ Discover ──► Presentation
+Books ─► Presentation ─► Reader
+Search (global) ─► Presentation
+Notifications · Settings · Import (sheets)</pre>
+<h2 id="14-component-library">14. Component library</h2>
+<p>Shipped as <code>design/components.html</code> (visual) and <code>assets/css/{tokens,layout,screens}.css</code>.</p>
+<div class="tbl"><table><thead><tr><th>Component</th><th>Notes</th></tr></thead><tbody><tr><td><strong>Orbit bar</strong></td><td>Glass pill, brass centre, swelling active capsule</td></tr><tr><td><strong>Circle button</strong></td><td>38–52 pt, hairline, glass fill; the only icon-only control</td></tr><tr><td><strong>Brass pill</strong></td><td>Primary action; 48–52 pt tall; inset sheen + ambient shadow</td></tr><tr><td><strong>Ghost pill</strong></td><td>Secondary action on any surface</td></tr><tr><td><strong>Chip / segmented</strong></td><td>36 pt; selected = ink fill on bone, or brass where it is a verb</td></tr><tr><td><strong>Hairline rule</strong></td><td>1 px; the universal separator</td></tr><tr><td><strong>Progress rule</strong></td><td>Hairline + brass fill + 7 px bead; the signature meter</td></tr><tr><td><strong>Format mark</strong></td><td>9.5 px letterspaced caps in a hairline pill or plain</td></tr><tr><td><strong>Volume</strong></td><td>Layered cover: boards, text block, face, contact shadow, light pool</td></tr><tr><td><strong>Plaque</strong></td><td>Etched label on the shelf lip; author · title · %</td></tr><tr><td><strong>Niche</strong></td><td>Arched collection tile with spines and plate</td></tr><tr><td><strong>Sheet</strong></td><td>34 pt top corners, grab handle, rising from the bottom over scrim</td></tr><tr><td><strong>Toast</strong></td><td>Glass pill, bottom-centred, above the bar</td></tr><tr><td><strong>Empty state</strong></td><td>Dashed hairline, heading, one sentence, one action</td></tr></tbody></table></div>
+<p><strong>Spacing.</strong> 4-pt base; screens use a 22 px gutter; sections are separated by 30 pt of air and a hairline, never by cards.</p>
+<h2 id="15-motion-principles">15. Motion principles</h2>
+<div class="tbl"><table><thead><tr><th>Principle</th><th>Implementation</th></tr></thead><tbody><tr><td><strong>Everything is a physical object.</strong></td><td>Motion follows mass: covers lift with perspective and settle; pages rotate from the binding; sheets have weight.</td></tr><tr><td><strong>Two curves only.</strong></td><td><code>quiet</code> = <code>cubic-bezier(0.22,0.61,0.21,1)</code> for colour, opacity, small moves (160–420 ms). <code>lift</code> = <code>cubic-bezier(0.16,1,0.3,1)</code> for anything that grows, rises or arrives (320–760 ms).</td></tr><tr><td><strong>Cinema is rare.</strong></td><td>Only two sequences exceed 600 ms: the shelf turn (680 ms) and the page into the presentation (760 ms).</td></tr><tr><td><strong>Stagger by 60 ms</strong>, never more than four items.</td></tr><tr><td><strong>Feedback before completion</strong> — a control responds on touch (<code>scale 0.96</code>) before the resulting transition begins.</td></tr><tr><td><strong>Reduced motion</strong> replaces every transform with a 180 ms cross-fade and removes parallax; the product stays fully legible.</td></tr></tbody></table></div>
+<p><strong>Performance budget (mid-range Android, 60 fps)</strong></p>
+<ul><li>Only five book volumes laid out at a time; the rest are virtualised.</li><li>Covers are <strong>SVG</strong>, cached per volume; 45 covers ≈ 90 KB of markup, zero network, crisp at every density.</li><li>Transforms animate on <code>transform</code> and <code>opacity</code> only; no layout animation.</li><li>Blur (backdrop-filter) is confined to the orbit bar, sheets and the presentation scrim — never over a scrolling list.</li><li>Blur is removed entirely when the system reports reduced motion or a low-end GPU tier.</li></ul>
+<h2 id="16-formats-insets-scale">16. Formats, insets, scale</h2>
+<p><strong>Formats.</strong> EPUB, PDF, MOBI, AZW3, HTML, DOCX, TXT and audio are first-class. Format never changes a screen&#x27;s structure; it changes <em>metadata</em> (pages vs. chapters vs. duration), the accent (verdigris for audio), and the reader surface (reflowable column for EPUB/MOBI/AZW3/HTML/TXT/DOCX; fixed-page pan-zoom with an outline for PDF). Format marks are typographic, so eight formats read as one library.</p><div class="gallery"><figure><img loading="lazy" src="showcase/img/15-search.png" alt="Search"><figcaption>Search</figcaption></figure><figure><img loading="lazy" src="showcase/img/18-settings.png" alt="Settings"><figcaption>Settings</figcaption></figure><figure><img loading="lazy" src="showcase/img/19-daylight-home.png" alt="Daylight — the same room at noon"><figcaption>Daylight — the same room at noon</figcaption></figure></div>
+<p><strong>Android specifics.</strong></p>
+<ul><li>Edge-to-edge: mastheads use <code>safeDrawing.top + 58</code>, composers and the orbit bar use <code>safeDrawing.bottom</code>; the reader keeps its folio above the gesture inset.</li><li>Comfortable targets: ≥ 48 pt for anything on the shelf or the bar; 38 pt circles only for secondary chrome.</li><li>Larger displays: the shelf gains wider slots (up to 9 visible) and the shelf grid goes to four or five across; the reading measure stays capped; the orbit bar becomes a rail on the left at ≥ 840 pt.</li><li>Type respects system scale to 200 % (layout is sp-based, covers reflow).</li><li>Loading states are <strong>skeleton volumes</strong> — board-coloured rectangles under a slow brass shimmer — never spinners. Empty and error states are written.</li></ul>
+<h2 id="17-preserved-from-lore-and-how-it-is-deepened">17. Preserved from Lore, and how it is deepened</h2>
+<div class="tbl"><table><thead><tr><th>Lore idea</th><th>Quire&#x27;s execution</th></tr></thead><tbody><tr><td>Curved bookshelf</td><td>A true shallow <strong>arc</strong>: slots on a curve, volumes rotated to the arc tangent, board drawn as an arc <em>in section</em>.</td></tr><tr><td>Books as objects</td><td>Four layers per volume (boards, text block, face, contact shadow) + a light pool on the lead.</td></tr><tr><td>Glass interface</td><td>One glass family with measured tints, sheen, hairline edges — used only for controls that float.</td></tr><tr><td>Cover lifts above the closed book</td><td>The presentation: a perspective lift, spine and block visible, floor shadow, environmental blur.</td></tr><tr><td>Blurred shelf behind selection</td><td>26 px desaturating blur with the selected cover held sharp and lit.</td></tr><tr><td>Page-turn reading</td><td>A physical leaf rotation about the binding with a travelling shade and spring-back.</td></tr><tr><td>Flowing rounded elements</td><td>Arches, pills and circles; rectangles reserved for books.</td></tr></tbody></table></div>
+<p><strong>What is new:</strong> the identity (Quire, at dusk), the green–brass–bone palette, the Fraunces/Instrument/Newsreader system, the orbital navigation with a brass centre, the etched plaque, arched collection niches, the curator&#x27;s-note Discover, the reading desk, and a component/animation language that holds across eight formats.</p>
+<h2 id="18-file-map">18. File map</h2>
+<pre class="fig">design/
+  index.html                 interactive prototype (all screens)
+  components.html            component &amp; token kit
+  spec.html                  this document, styled for the browser
+  assets/css/tokens.css      palette, type, spacing, motion, papers
+  assets/css/layout.css      screen shell, glass, controls, orbit bar
+  assets/css/shelf.css       alcove, volumes, plaques, home sections
+  assets/css/screens.css     books, collections, listening, desk, overlays
+  assets/css/preview.css     book presentation
+  assets/css/reader.css      reading room and page turn
+  assets/js/data.js          45-volume library, collections, curator, notes
+  assets/js/covers.js        16 cover templates × 24 palettes (SVG)
+  assets/js/*.js             one module per screen + shell
+  showcase/                  screen gallery used in this document</pre>
+      <div class="end"><span>Quire · design specification</span><span>End of document</span></div>
+    </article>
+  </div>
+</div>
+</body>
+</html>

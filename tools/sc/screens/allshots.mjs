@@ -1,0 +1,47 @@
+import puppeteer from 'puppeteer-core';
+import chromium from '@sparticuz/chromium';
+const exe = await chromium.executablePath();
+const browser = await puppeteer.launch({args: [...chromium.args], executablePath: exe, headless: 'shell'});
+const page = await browser.newPage();
+await page.setViewport({width: 1200, height: 1000, deviceScaleFactor: 2});
+const errs = [];
+page.on('pageerror', e => errs.push('PAGEERROR: '+e.message));
+page.on('console', m => { if (m.type()==='error') errs.push('CONSOLE: '+m.text()); });
+await page.goto('file:///home/user/lantern/design/index.html', {waitUntil: 'networkidle0'});
+const wait = (ms=1000)=>new Promise(r=>setTimeout(r,ms));
+await wait(1600);
+const dev = await page.$('#device');
+
+async function shot(name){ await wait(800); await dev.screenshot({path:`/tmp/shots/${name}.png`}); console.log('shot', name); }
+
+await shot('01-home');
+await page.evaluate(()=>{document.querySelector('.home-scroll').scrollTop = 600;});
+await shot('02-home-scroll');
+await page.evaluate(()=>{document.querySelector('.home-scroll').scrollTop = 1400;});
+await shot('03-home-scroll2');
+await page.evaluate(()=>{App.nav('books');});
+await shot('04-books');
+await page.evaluate(()=>{App.nav('collections');});
+await shot('05-collections');
+await page.evaluate(()=>{App.nav('listen');});
+await shot('06-listen');
+await page.evaluate(()=>{App.nav('discover');});
+await shot('07-discover');
+await page.evaluate(()=>{App.nav('desk');});
+await shot('08-desk');
+await page.evaluate(()=>{App.nav('home'); App.openPreview('pride');});
+await shot('09-preview');
+await page.evaluate(()=>{Reader.open('pride');});
+await shot('10-reader');
+await page.evaluate(()=>{Reader.close(); App.openPreview('odyssey');});
+await shot('11-preview-audio');
+await page.evaluate(()=>{App.setOrbitsVisible(true); Player.open('odyssey');});
+await shot('12-player');
+await page.evaluate(()=>{document.querySelector('[data-p-close]').click(); App.setOrbitsVisible(true); Search.open();});
+await shot('13-search');
+await page.evaluate(()=>{document.querySelector('[data-s-close]').click(); Notifications.open();});
+await shot('14-notify');
+await page.evaluate(()=>{document.querySelector('[data-n-close]').click(); Settings.open();});
+await shot('15-settings');
+console.log(errs.join('\n') || 'no errors');
+await browser.close();

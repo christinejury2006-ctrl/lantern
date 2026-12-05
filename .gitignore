@@ -25,3 +25,6 @@ material-compile.log
 material-failure.md
 material-report.txt
 material-missing.md
+
+# screenshot harness dependencies (reinstall with npm install in tools/sc)
+node_modules/

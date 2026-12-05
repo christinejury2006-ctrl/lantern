@@ -97,12 +97,13 @@ class MainActivity : ComponentActivity() {
                             val original = File(originalsRoot, book.relativePath).canonicalFile
                             require(original.parentFile == originalsRoot) { "Invalid local book path." }
                             val authorizedToken = driveAccessToken
-                            val cloudCopy = if (original.isFile) null else dao.cloudCopy(book.id)
+                            val localIsTrusted = original.isFile && book.id !in damaged
+                            val cloudCopy = if (localIsTrusted) null else dao.cloudCopy(book.id)
                                 ?: error("This book has no verified Google Drive backup. Reconnect or restore it first.")
                             if (cloudCopy != null) require(cloudCopy.verified && cloudCopy.providerId == GoogleDriveStorageProvider.PROVIDER_ID) {
                                 "Only a verified Google Drive copy can be used for cloud-only opening."
                             }
-                            if (book.format == "AUDIO" && !original.isFile) {
+                            if (book.format == "AUDIO" && !localIsTrusted) {
                                 error("Cloud-only audiobook playback is not enabled yet. Restore this audiobook locally for now.")
                             }
                             var resolved = original

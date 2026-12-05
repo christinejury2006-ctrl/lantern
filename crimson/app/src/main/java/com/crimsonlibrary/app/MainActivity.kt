@@ -208,6 +208,7 @@ class MainActivity : ComponentActivity() {
                                         val temp = File(cacheDir, "discover-manifest-" + java.util.UUID.randomUUID() + ".json")
                                         try {
                                             val verified = provider.download(remoteManifest.objectId, temp)
+                                            require(temp.length() <= 2L * 1024L * 1024L) { "Downloaded manifest exceeds the safe metadata size limit." }
                                             require(verified.verified) { "Manifest integrity verification failed." }
                                             val parsed = CloudLibraryManifest.fromJson(temp.readText(Charsets.UTF_8))
                                             require(remoteManifest.objectKey == "manifest:" + parsed.originalObjectKey)
@@ -273,6 +274,7 @@ class MainActivity : ComponentActivity() {
                                             val manifestFile = File(cacheDir, "restore-manifest-" + java.util.UUID.randomUUID() + ".json")
                                             try {
                                                 val manifestDownload = provider.download(manifestObject.objectId, manifestFile)
+                                                require(manifestFile.length() <= 2L * 1024L * 1024L) { "Downloaded manifest exceeds the safe metadata size limit." }
                                                 require(manifestDownload.verified) { "The cloud manifest could not be verified." }
                                                 val parsed = CloudLibraryManifest.fromJson(manifestFile.readText(Charsets.UTF_8))
                                                 require(parsed.originalObjectKey == remote.objectKey) { "The manifest belongs to a different book." }

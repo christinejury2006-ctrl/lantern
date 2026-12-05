@@ -155,13 +155,18 @@ class ReadiumReaderActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
+        closing = true
         val active = getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null)
-        if (active == intent.getStringExtra("bookId")) getSharedPreferences("reader-state", MODE_PRIVATE).edit().remove("activeBookId").apply()
+        if (active == intent.getStringExtra("bookId")) {
+            getSharedPreferences("reader-state", MODE_PRIVATE).edit().remove("activeBookId").apply()
+        }
         // Keep the verified payload through rotation/recreation; delete it only on final close.
         if (isFinishing && !isChangingConfigurations) {
             temporaryPayload?.delete()
             temporaryPayload = null
         }
+        publication?.close()
+        publication = null
         super.onDestroy()
     }
 
@@ -290,10 +295,5 @@ class ReadiumReaderActivity : FragmentActivity() {
         }.setNegativeButton("Close", null).show()
     }
 
-    override fun onDestroy() {
-        closing = true
-        super.onDestroy()
-        publication?.close()
-        publication = null
-    }
+
 }

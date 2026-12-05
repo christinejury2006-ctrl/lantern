@@ -72,7 +72,7 @@ class CloudPayloadCacheTest {
         val cache = CloudPayloadCache(temp.root, provider) { file -> hash(file) }
         val original = File(temp.root, "missing/book.epub")
         val first = cache.resolve("book-cache", "remote-cache", expected)
-        val second = cache.resolve("book-cache", "remote-cache", expected, original)
+        val second = cache.resolve("book-cache", "remote-cache", expected)
         assertEquals(first.canonicalPath, second.canonicalPath)
         assertEquals(1, provider.downloadCount)
     }

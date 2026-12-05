@@ -28,4 +28,12 @@ class DiscoveryEligibilityTest {
         val eligible = DiscoveryEligibility.filter(results, listOf("", "  "), emptySet(), emptySet())
         assertEquals(listOf("same", "next"), eligible.map { it.id })
     }
+
+    @Test fun ownedTitleExclusionIgnoresPunctuationDifferences() {
+        val eligible = DiscoveryEligibility.filter(
+            listOf(book("owned", "The Glass-Garden!"), book("fresh", "A Different Book")),
+            listOf("The Glass Garden"), emptySet(), emptySet()
+        )
+        assertEquals(listOf("fresh"), eligible.map { it.id })
+    }
 }

@@ -23,7 +23,7 @@ class HtmlStandaloneJourneyTest {
     @Test fun importsHtmKeepsEmbeddedStylesAndDisablesScripts() {
         val inst = InstrumentationRegistry.getInstrumentation(); val app = inst.targetContext; assertNoInternetNetwork(app)
         val source = File(app.cacheDir, "standalone.htm")
-        source.writeText("""<html><head><title>Standalone garden</title><style>body { color: rgb(33, 55, 77); } .long {height: 2000px}</style></head><body><h1>Standalone garden</h1><img src="missing.png"><div class="long">Offline text</div><script>document.body.innerHTML='unsafe'</script></body></html>""")
+        source.writeText("""<html><head><title>Standalone garden</title><style>body { color: rgb(33, 55, 77); } .long {height: 2000px}</style></head><body><h1>Standalone garden</h1><img src="missing.png"><p>Select this passage</p><div class="long">Offline text</div><script>document.body.innerHTML='unsafe'</script></body></html>""")
         val dao = LibraryDatabase.get(app).library(); val result = runBlocking { LocalImporter(app, dao).importFile(Uri.parse("content://com.crimsonlibrary.app.test.fixtures/standalone.htm")) }
         assertTrue(result,result.startsWith("Imported:")); val book = runBlocking { dao.shelf().first().first { it.title == "Standalone garden" } }
         fun find(v: View): WebView? { if (v is WebView) return v; if (v is ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }; return null }
@@ -36,11 +36,15 @@ class HtmlStandaloneJourneyTest {
                 compose.waitUntil(30000) { var loaded = false; scenario.onActivity { loaded = find(it.window.decorView)?.contentHeight?.let { height -> height > 1000 } == true }; loaded }
                 scenario.onActivity { val web = find(it.window.decorView)!!; assertFalse(web.settings.javaScriptEnabled); assertTrue(web.settings.blockNetworkLoads) }
                 val device = androidx.test.uiautomator.UiDevice.getInstance(inst)
-                val text = device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.textContains("Offline text")), 10000)
+                val text = device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Select this passage")), 10000)
                 assertNotNull("HTML text was not exposed for selection", text)
                 text.longClick()
                 val copy = device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Copy")), 10000)
-                assertNotNull("Selection did not expose Copy", copy); copy.click()
+                if (copy == null) {
+                    val dump = File(app.cacheDir, "selection-window.xml"); device.dumpWindowHierarchy(dump)
+                    fail("Selection did not expose Copy; bounds=${text.visibleBounds}; hierarchy=${dump.readText().take(1800)}")
+                }
+                copy.click()
                 val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
                 assertTrue("Copy did not put selected text on the clipboard", clipboard.primaryClip?.getItemAt(0)?.coerceToText(app)?.isNotBlank() == true)
                 scenario.onActivity { find(it.window.decorView)!!.scrollTo(0,600) }

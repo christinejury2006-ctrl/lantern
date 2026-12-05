@@ -78,6 +78,21 @@ class GoogleDriveStorageProvider(
     override suspend fun listObjects(): List<RemoteObject> =
         gateway.listObjects().map { it.copy(providerId = PROVIDER_ID) }
 
+    override suspend fun uploadManifest(localFile: File, bookId: String, sha256: String): RemoteObject {
+        require(bookId.isNotBlank())
+        require(localFile.isFile && localFile.length() > 0L)
+        require(gateway.sha256(localFile).equals(sha256, ignoreCase = true)) { "Manifest changed before upload." }
+        val uploaded = gateway.upload(localFile, "manifest:$bookId", "$bookId.crimson.json",
+            "application/json", sha256, "manifest-v1", { _, _ -> }, "manifest")
+        check(uploaded.sizeBytes == localFile.length() && uploaded.sha256.equals(sha256, true)) {
+            "The cloud manifest failed integrity verification."
+        }
+        return uploaded.copy(providerId = PROVIDER_ID, verified = true, objectType = "manifest")
+    }
+
+    override suspend fun listManifests(): List<RemoteObject> =
+        gateway.listManifests().map { it.copy(providerId = PROVIDER_ID, objectType = "manifest") }
+
     override suspend fun delete(objectId: String) {
         require(objectId.isNotBlank())
         gateway.delete(objectId)
@@ -108,7 +123,8 @@ interface GoogleDriveGateway {
         mimeType: String,
         expectedSha256: String,
         bookFormat: String?,
-        onProgress: (bytesSent: Long, totalBytes: Long) -> Unit
+        onProgress: (bytesSent: Long, totalBytes: Long) -> Unit,
+        objectType: String = "original"
     ): RemoteObject
 
     suspend fun download(
@@ -121,6 +137,8 @@ interface GoogleDriveGateway {
 
     /** Returns every original in the Crimson Drive folder, following all pages. */
     suspend fun listObjects(): List<RemoteObject>
+
+    suspend fun listManifests(): List<RemoteObject> = emptyList()
 
     suspend fun delete(objectId: String)
 

@@ -87,12 +87,15 @@ class GoogleDriveStorageProvider(
 
     override suspend fun uploadManifest(localFile: File, bookId: String, sha256: String): RemoteObject {
         require(bookId.isNotBlank())
-        require(localFile.isFile && localFile.length() > 0L)
+        require(localFile.isFile && localFile.length() in 1L..(2L * 1024L * 1024L)) {
+            "The manifest is missing or exceeds the 2 MiB metadata limit."
+        }
         require(gateway.sha256(localFile).equals(sha256, ignoreCase = true)) { "Manifest changed before upload." }
         val uploaded = gateway.upload(localFile, "manifest:$bookId", "$bookId.crimson.json",
             "application/json", sha256, "manifest-v1", { _, _ -> }, "manifest")
-        check(uploaded.sizeBytes == localFile.length() && uploaded.sha256.equals(sha256, true)) {
-            "The cloud manifest failed integrity verification."
+        check(uploaded.objectKey == "manifest:" + bookId && uploaded.objectType == "manifest" &&
+            uploaded.sizeBytes == localFile.length() && uploaded.sha256.equals(sha256, true)) {
+            "The cloud manifest failed remote identity or integrity verification."
         }
         return uploaded.copy(providerId = PROVIDER_ID, verified = true, objectType = "manifest")
     }

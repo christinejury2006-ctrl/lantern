@@ -41,6 +41,7 @@ private fun Choice(label: String, selected: String, options: List<String>, onSel
 @Composable
 fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, filesDir: File,
     collections: List<LibraryCollection>, memberships: List<CollectionBook>, onSelect: (ShelfItem) -> Unit,
+    shelfView: String = "Library", onBulkAction: (List<ShelfItem>, String) -> Unit = { _, _ -> },
     emptyMessage: String = "Your shelf is empty. Import books from your device to begin.") {
     var listMode by rememberSaveable { mutableStateOf(false) }
     var sorting by rememberSaveable { mutableStateOf("Recent") }
@@ -48,6 +49,9 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
     var readingState by rememberSaveable { mutableStateOf("All") }
     var collectionId by rememberSaveable { mutableStateOf("") }
     var duplicatesOnly by rememberSaveable { mutableStateOf(false) }
+    var selectionMode by rememberSaveable { mutableStateOf(false) }
+    var selectedIds by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(shelfView) { selectedIds = emptySet(); selectionMode = false }
     val selectedCollection = collections.firstOrNull { it.id == collectionId }
     val duplicateIds = remember(books) { LibraryCatalogue.possibleDuplicateGroups(books).flatten().map { it.id }.toSet() }
     val catalogued = LibraryCatalogue.filterAndSort(books, query, filter, readingState, collectionId, memberships, sorting)
@@ -57,11 +61,29 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
         Choice("Sort", sorting, listOf("Recent", "Last opened", "Title", "Author", "Series", "Progress")) { sorting = it }
         Choice("Format", filter, listOf("All", "EPUB", "PDF", "DOCX", "MOBI", "AZW3", "AUDIO", "TXT", "HTML", "HTML_BUNDLE")) { filter = it }
         TextButton(onClick = { listMode = !listMode }) { Text(if (listMode) "Grid" else "List") }
+        TextButton(onClick = { selectionMode = !selectionMode; selectedIds = emptySet() }) { Text(if (selectionMode) "Done" else "Select") }
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Choice("Status", readingState, listOf("All", "Unread", "Reading", "Finished")) { readingState = it }
         TextButton(onClick = { duplicatesOnly = !duplicatesOnly }, modifier = Modifier.testTag("possible-duplicates")) {
             Text((if (duplicatesOnly) "All books" else "Possible duplicates") + " (" + duplicateIds.size + ")")
+        }
+    }
+    if (selectionMode) {
+        val selectedBooks = visible.filter { it.id in selectedIds }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(selectedBooks.size.toString() + " selected", style = MaterialTheme.typography.labelSmall, color = rose)
+            when (shelfView) {
+                "Archive" -> {
+                    TextButton(onClick = { onBulkAction(selectedBooks, "RESTORE_ARCHIVE"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty()) { Text("Restore") }
+                    TextButton(onClick = { onBulkAction(selectedBooks, "TRASH"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty()) { Text("Trash") }
+                }
+                "Trash" -> TextButton(onClick = { onBulkAction(selectedBooks, "RESTORE_TRASH"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty()) { Text("Restore") }
+                else -> {
+                    TextButton(onClick = { onBulkAction(selectedBooks, "ARCHIVE"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty()) { Text("Archive") }
+                    TextButton(onClick = { onBulkAction(selectedBooks, "TRASH"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty()) { Text("Trash") }
+                }
+            }
         }
     }
     if (collections.isNotEmpty()) {
@@ -88,8 +110,17 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
                 contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(visible, key = { it.id }) { book ->
-                    Card(Modifier.fillMaxWidth().clickable { onSelect(book) }, shape = RoundedCornerShape(12.dp),
+                    val isSelected = book.id in selectedIds
+                    Card(Modifier.fillMaxWidth().clickable {
+                        if (selectionMode) selectedIds = if (isSelected) selectedIds - book.id else selectedIds + book.id
+                        else onSelect(book)
+                    }, shape = RoundedCornerShape(12.dp),
+                        border = if (isSelected) androidx.compose.foundation.BorderStroke(2.dp, rose) else null,
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF271E2B))) {
+                        if (selectionMode) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = isSelected, onCheckedChange = { checked -> selectedIds = if (checked) selectedIds + book.id else selectedIds - book.id })
+                            Text(if (isSelected) "Selected" else "Select book", style = MaterialTheme.typography.labelSmall)
+                        }
                         if (listMode) {
                             Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Cover(book, filesDir, Modifier.width(65.dp).height(94.dp))

@@ -21,6 +21,7 @@ class GoogleDriveStorageProvider(
         displayName: String,
         mimeType: String,
         sha256: String,
+        bookFormat: String?,
         onProgress: (bytesSent: Long, totalBytes: Long) -> Unit
     ): RemoteObject {
         require(localFile.isFile) { "The selected local book does not exist." }
@@ -33,6 +34,7 @@ class GoogleDriveStorageProvider(
             displayName = displayName,
             mimeType = mimeType,
             expectedSha256 = sha256,
+            bookFormat = bookFormat,
             onProgress = onProgress
         )
 
@@ -105,6 +107,7 @@ interface GoogleDriveGateway {
         displayName: String,
         mimeType: String,
         expectedSha256: String,
+        bookFormat: String?,
         onProgress: (bytesSent: Long, totalBytes: Long) -> Unit
     ): RemoteObject
 

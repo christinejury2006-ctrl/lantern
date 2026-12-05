@@ -27,6 +27,7 @@ class HtmlSecurityTest {
         val other = File(app.cacheDir,"security-book-b").apply { mkdirs() }
         val html = File(root,"index.html").apply { writeText("<h1>Safe</h1><script>unsafe()</script><base href='https://bad.invalid/'>") }
         val css = File(root,"style.css").apply { writeText("body{color:blue}") }
+        val font = File(root,"font.ttf").apply { writeBytes(byteArrayOf(0,1,2,3)) }
         val secret = File(other,"secret.html").apply { writeText("other book") }
         try {
             inst.runOnMainSync {
@@ -35,6 +36,8 @@ class HtmlSecurityTest {
                     val client = BundleClient(root, AtomicBoolean(false), { _, _ -> }, { _, _ -> })
                     fun status(uri: Uri) = client.shouldInterceptRequest(web, request(uri)).statusCode
                     assertEquals(200,status(Uri.fromFile(html))); assertEquals(200,status(Uri.fromFile(css)))
+                    val fontResponse = client.shouldInterceptRequest(web,request(Uri.fromFile(font)))
+                    assertEquals(200,fontResponse.statusCode); assertEquals("font/ttf",fontResponse.mimeType)
                     assertEquals(403,status(Uri.fromFile(secret)))
                     assertEquals(403,status(Uri.parse("file://${root.absolutePath}/../security-book-b/secret.html")))
                     assertEquals(403,status(Uri.parse("https://example.invalid/tracker.png")))

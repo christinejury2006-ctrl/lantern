@@ -34,7 +34,16 @@ class HtmlStandaloneJourneyTest {
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Standalone garden")); compose.onNodeWithText("Standalone garden").performClick(); compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithTag("html-reader-webview").fetchSemanticsNodes().isNotEmpty() }
                 compose.waitUntil(30000) { var loaded = false; scenario.onActivity { loaded = find(it.window.decorView)?.contentHeight?.let { height -> height > 1000 } == true }; loaded }
-                scenario.onActivity { val web = find(it.window.decorView)!!; assertFalse(web.settings.javaScriptEnabled); assertTrue(web.settings.blockNetworkLoads); web.scrollTo(0,600) }
+                scenario.onActivity { val web = find(it.window.decorView)!!; assertFalse(web.settings.javaScriptEnabled); assertTrue(web.settings.blockNetworkLoads) }
+                val device = androidx.test.uiautomator.UiDevice.getInstance(inst)
+                val text = device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.textContains("Offline text")), 10000)
+                assertNotNull("HTML text was not exposed for selection", text)
+                text.longClick()
+                val copy = device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Copy")), 10000)
+                assertNotNull("Selection did not expose Copy", copy); copy.click()
+                val clipboard = app.getSystemService(android.content.ClipboardManager::class.java)
+                assertTrue("Copy did not put selected text on the clipboard", clipboard.primaryClip?.getItemAt(0)?.coerceToText(app)?.isNotBlank() == true)
+                scenario.onActivity { find(it.window.decorView)!!.scrollTo(0,600) }
                 compose.waitUntil(20000) { runBlocking { (dao.getBook(book.id)?.position ?: 0) >= 400 } }
                 compose.onNodeWithText("Bookmark").performClick(); compose.waitUntil(10000) { runBlocking { dao.bookmarks(book.id).first().isNotEmpty() } }
                 compose.onNodeWithText("A+").performClick()

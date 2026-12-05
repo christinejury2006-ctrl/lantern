@@ -1,0 +1,205 @@
+package com.crimsonlibrary.app.discovery
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.launch
+import coil.compose.AsyncImage
+import org.json.JSONArray
+import org.json.JSONObject
+
+private const val PREFS = "crimson_google_books_discovery"
+private const val KEY_SUBJECTS = "subjects"
+private const val KEY_SAVED = "saved_ids"
+private const val KEY_DISMISSED = "dismissed_ids"
+private const val KEY_CACHE = "cached_books"
+private const val KEY_SAVED_BOOK_PREFIX = "saved_book_"
+
+private fun GoogleBook.toJson(): JSONObject = JSONObject().apply {
+    put("id", id); put("title", title); put("authors", JSONArray(authors))
+    put("description", description ?: JSONObject.NULL); put("categories", JSONArray(categories))
+    put("publishedDate", publishedDate ?: JSONObject.NULL); put("language", language ?: JSONObject.NULL)
+    put("thumbnailUrl", thumbnailUrl ?: JSONObject.NULL); put("previewUrl", previewUrl ?: JSONObject.NULL)
+    put("infoUrl", infoUrl ?: JSONObject.NULL); put("pageCount", pageCount ?: JSONObject.NULL)
+    put("isEbook", isEbook)
+}
+
+private fun JSONObject.nullableString(key: String): String? =
+    if (isNull(key)) null else optString(key).takeIf(String::isNotBlank)
+
+private fun parseGoogleBook(json: JSONObject): GoogleBook = GoogleBook(
+    id = json.optString("id"), title = json.optString("title"),
+    authors = json.optJSONArray("authors")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(),
+    description = json.nullableString("description"),
+    categories = json.optJSONArray("categories")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty(),
+    publishedDate = json.nullableString("publishedDate"), language = json.nullableString("language"),
+    thumbnailUrl = json.nullableString("thumbnailUrl"), previewUrl = json.nullableString("previewUrl"),
+    infoUrl = json.nullableString("infoUrl"), pageCount = if (json.isNull("pageCount")) null else json.optInt("pageCount"),
+    isEbook = json.optBoolean("isEbook")
+)
+
+@Composable
+fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+    val client = remember { GoogleBooksClient() }
+    val scope = rememberCoroutineScope()
+    var subjectsText by remember { mutableStateOf(prefs.getString(KEY_SUBJECTS, "Fiction, Fantasy, Mystery, Romance, Science") ?: "") }
+    var books by remember { mutableStateOf(emptyList<GoogleBook>()) }
+    var savedIds by remember { mutableStateOf(prefs.getStringSet(KEY_SAVED, emptySet()).orEmpty()) }
+    var dismissedIds by remember { mutableStateOf(prefs.getStringSet(KEY_DISMISSED, emptySet()).orEmpty()) }
+    var wishlist by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+    val subjects = subjectsText.split(",").map(String::trim).filter(String::isNotEmpty).distinct()
+
+    fun persistIds(key: String, values: Set<String>) {
+        prefs.edit().putStringSet(key, values.toSet()).apply()
+    }
+
+    fun refresh() {
+        scope.launch {
+            loading = true
+            error = null
+            try {
+                val existingTitles = excludedTitles.map { it.trim().lowercase() }.toSet()
+                val fresh = client.searchSubjects(subjects).filter { it.id !in dismissedIds && it.id !in savedIds && it.title.trim().lowercase() !in existingTitles }
+                books = fresh.take(12)
+                prefs.edit().putString(KEY_CACHE, JSONArray(fresh.map { it.toJson() }).toString()).apply()
+                if (books.size < 12) error = "Only " + books.size + " eligible results are available for these subjects right now."
+            } catch (failure: Exception) {
+                val cached = runCatching {
+                    val array = JSONArray(prefs.getString(KEY_CACHE, "[]"))
+                    (0 until array.length()).mapNotNull { index ->
+                        array.optJSONObject(index)?.let { parseGoogleBook(it) }
+                    }.filter { it.id !in dismissedIds && it.id !in savedIds }.take(12)
+                }.getOrDefault(emptyList())
+                books = cached
+                error = if (cached.isNotEmpty()) "You're offline or Google Books is unavailable. Showing cached discoveries." else
+                    "Couldn't load recommendations. Check your connection and try again."
+            } finally {
+                loading = false
+                loaded = true
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val cached = runCatching {
+            val array = JSONArray(prefs.getString(KEY_CACHE, "[]"))
+            (0 until array.length()).mapNotNull { i -> array.optJSONObject(i)?.let { parseGoogleBook(it) } }
+        }.getOrDefault(emptyList()).filter { it.id !in dismissedIds && it.id !in savedIds }
+        books = cached.take(12)
+        refresh()
+    }
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxWidth(0.97f).fillMaxHeight(0.94f), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize().padding(18.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Reading Nook", style = MaterialTheme.typography.headlineSmall)
+                        Text("Discover your next read", style = MaterialTheme.typography.bodySmall)
+                    }
+                    TextButton(onClick = onDismiss) { Text("Close") }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !wishlist, onClick = { wishlist = false }, label = { Text("Discover") })
+                    FilterChip(selected = wishlist, onClick = { wishlist = true }, label = { Text("Wishlist (" + savedIds.size + ")") })
+                }
+                if (!wishlist) {
+                    OutlinedTextField(
+                        value = subjectsText, onValueChange = { subjectsText = it },
+                        modifier = Modifier.fillMaxWidth(), label = { Text("Genres and subjects") },
+                        supportingText = { Text("Separate subjects with commas. These stay on this device.") },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = {
+                            prefs.edit().putString(KEY_SUBJECTS, subjectsText).apply()
+                            dismissedIds = emptySet(); persistIds(KEY_DISMISSED, dismissedIds)
+                            refresh()
+                        }, enabled = !loading && subjects.isNotEmpty()) { Text("Update recommendations") }
+                    }
+                }
+                if (loading && books.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+                error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary) }
+                val visible = if (wishlist) books.filter { it.id in savedIds } + loadSavedBooks(prefs, savedIds).filter { saved -> books.none { it.id == saved.id } } else books
+                if (wishlist && visible.isEmpty()) {
+                    Text("Your wishlist is empty. Save books from Discover to keep them here.", modifier = Modifier.padding(18.dp))
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                        items(visible, key = { it.id }) { book ->
+                            ElevatedCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(16.dp)) {
+                                    book.thumbnailUrl?.let { cover ->
+                                        AsyncImage(model = cover.replace("http://", "https://"), contentDescription = "Cover of " + book.title, modifier = Modifier.fillMaxWidth().height(150.dp), contentScale = ContentScale.Fit)
+                                    }
+                                    Text(book.title, style = MaterialTheme.typography.titleMedium)
+                                    Text(book.authors.joinToString().ifBlank { "Author not listed" }, style = MaterialTheme.typography.bodySmall)
+                                    book.categories.firstOrNull()?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
+                                    book.description?.take(360)?.let { Text(it, maxLines = 4, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
+                                    Text(
+                                        when {
+                                            book.previewUrl != null -> "Google Books preview available"
+                                            book.infoUrl != null -> "Google Books details available"
+                                            else -> "Metadata only"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(top = 8.dp)
+                                    )
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                        if (book.previewUrl != null || book.infoUrl != null) {
+                                            TextButton(onClick = {
+                                                val target = book.previewUrl ?: book.infoUrl
+                                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target))) }
+                                            }) { Text("Preview") }
+                                        }
+                                        if (wishlist) {
+                                            TextButton(onClick = {
+                                                savedIds = savedIds - book.id; persistIds(KEY_SAVED, savedIds)
+                                                prefs.edit().remove(KEY_SAVED_BOOK_PREFIX + book.id).apply()
+                                            }) { Text("Remove") }
+                                        } else {
+                                            TextButton(onClick = {
+                                                savedIds = savedIds + book.id; persistIds(KEY_SAVED, savedIds)
+                                                prefs.edit().putString(KEY_SAVED_BOOK_PREFIX + book.id, book.toJson().toString()).apply()
+                                                books = books.filterNot { it.id == book.id }
+                                            }) { Text("Save") }
+                                            TextButton(onClick = {
+                                                dismissedIds = dismissedIds + book.id; persistIds(KEY_DISMISSED, dismissedIds)
+                                                books = books.filterNot { it.id == book.id }
+                                                refresh()
+                                            }) { Text("Dismiss") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun loadSavedBooks(prefs: android.content.SharedPreferences, savedIds: Set<String>): List<GoogleBook> =
+    savedIds.mapNotNull { id ->
+        runCatching { prefs.getString(KEY_SAVED_BOOK_PREFIX + id, null)?.let { parseGoogleBook(JSONObject(it)) } }.getOrNull()
+    }

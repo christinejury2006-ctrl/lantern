@@ -1,0 +1,127 @@
+package com.crimsonlibrary.app.storage
+
+import java.io.File
+import java.io.OutputStream
+
+/**
+ * Google Drive is Crimson's first remote provider.
+ *
+ * This adapter deliberately depends on a small gateway rather than Drive SDK
+ * classes. The gateway will own OAuth token acquisition and Drive v3 HTTP
+ * details; the library, reader and catalogue remain provider-agnostic.
+ */
+class GoogleDriveStorageProvider(
+    private val gateway: GoogleDriveGateway
+) : CloudStorageProvider {
+    override val providerId: String = PROVIDER_ID
+
+    override suspend fun upload(
+        localFile: File,
+        objectKey: String,
+        displayName: String,
+        mimeType: String,
+        sha256: String,
+        onProgress: (bytesSent: Long, totalBytes: Long) -> Unit
+    ): RemoteObject {
+        require(localFile.isFile) { "The selected local book does not exist." }
+        require(localFile.length() > 0L) { "An empty file cannot be uploaded as a book." }
+        require(sha256.isNotBlank()) { "A SHA-256 checksum is required before upload." }
+
+        val uploaded = gateway.upload(
+            file = localFile,
+            objectKey = objectKey,
+            displayName = displayName,
+            mimeType = mimeType,
+            expectedSha256 = sha256,
+            onProgress = onProgress
+        )
+
+        check(uploaded.sizeBytes == localFile.length()) {
+            "Google Drive returned a different object size; the upload is not verified."
+        }
+        check(uploaded.sha256.equals(sha256, ignoreCase = true)) {
+            "The uploaded object checksum could not be verified."
+        }
+
+        return uploaded.copy(providerId = PROVIDER_ID, verified = true)
+    }
+
+    override suspend fun download(
+        objectId: String,
+        destination: File,
+        onProgress: (bytesReceived: Long, totalBytes: Long?) -> Unit
+    ): RemoteObject {
+        require(objectId.isNotBlank())
+        destination.parentFile?.mkdirs()
+        try {
+            val downloaded = gateway.download(objectId, destination, onProgress)
+            check(destination.isFile && destination.length() == downloaded.sizeBytes) {
+                "The downloaded file size does not match the remote object."
+            }
+            val actualSha256 = gateway.sha256(destination)
+            check(downloaded.sha256.equals(actualSha256, ignoreCase = true)) {
+                "The downloaded file failed its SHA-256 integrity check."
+            }
+            return downloaded.copy(providerId = PROVIDER_ID, verified = true)
+        } catch (failure: Exception) {
+            destination.delete()
+            throw failure
+        }
+    }
+
+    override suspend fun inspect(objectId: String): RemoteObject? =
+        gateway.inspect(objectId)?.copy(providerId = PROVIDER_ID)
+
+    /** Lists Crimson-owned originals visible to this Drive authorization. */
+    override suspend fun listObjects(): List<RemoteObject> =
+        gateway.listObjects().map { it.copy(providerId = PROVIDER_ID) }
+
+    override suspend fun delete(objectId: String) {
+        require(objectId.isNotBlank())
+        gateway.delete(objectId)
+    }
+
+    override suspend fun openDownload(objectId: String, sink: OutputStream) {
+        require(objectId.isNotBlank())
+        gateway.stream(objectId, sink)
+    }
+
+    companion object {
+        const val PROVIDER_ID = "google_drive"
+    }
+}
+
+/**
+ * OAuth-aware Drive v3 transport boundary.
+ *
+ * Implementations must request the least-privilege Drive scope, use resumable
+ * uploads for large files, store refresh/access tokens in secure platform
+ * storage, and never log bearer tokens or file contents.
+ */
+interface GoogleDriveGateway {
+    suspend fun upload(
+        file: File,
+        objectKey: String,
+        displayName: String,
+        mimeType: String,
+        expectedSha256: String,
+        onProgress: (bytesSent: Long, totalBytes: Long) -> Unit
+    ): RemoteObject
+
+    suspend fun download(
+        objectId: String,
+        destination: File,
+        onProgress: (bytesReceived: Long, totalBytes: Long?) -> Unit
+    ): RemoteObject
+
+    suspend fun inspect(objectId: String): RemoteObject?
+
+    /** Returns every original in the Crimson Drive folder, following all pages. */
+    suspend fun listObjects(): List<RemoteObject>
+
+    suspend fun delete(objectId: String)
+
+    suspend fun stream(objectId: String, sink: OutputStream)
+
+    suspend fun sha256(file: File): String
+}

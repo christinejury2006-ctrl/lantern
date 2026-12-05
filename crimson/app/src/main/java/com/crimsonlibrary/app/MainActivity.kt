@@ -9,6 +9,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.IntentSenderRequest
+import com.crimsonlibrary.app.storage.GoogleDriveAuthorization
+import com.crimsonlibrary.app.storage.GoogleDriveStorageProvider
+import com.crimsonlibrary.app.storage.GoogleDriveV3Gateway
+import com.crimsonlibrary.app.discovery.GoogleBooksDiscoveryDialog
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
@@ -55,8 +60,94 @@ class MainActivity : ComponentActivity() {
                 var audioExpanded by remember { mutableStateOf(false) }
                 DisposableEffect(audioClient) { onDispose { audioClient.close() } }
                 val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+                var driveAccessToken by remember { mutableStateOf<String?>(null) }
+                var driveStatus by remember { mutableStateOf("Not authorized") }
+                var driveUploadBusy by remember { mutableStateOf(false) }
+                val driveAuthorizationClient = remember { GoogleDriveAuthorization.client(this@MainActivity) }
+                val driveAuthorizationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+                    if (result.resultCode == android.app.Activity.RESULT_OK && result.data != null) {
+                        runCatching { GoogleDriveAuthorization.accessToken(GoogleDriveAuthorization.resultFromIntent(this@MainActivity, result.data!!)) }
+                            .onSuccess { token ->
+                                driveAccessToken = token
+                                driveStatus = "Drive permission granted for this session. Verified backups are ready."
+                            }
+                            .onFailure { error -> driveStatus = "Google Drive authorization failed: " + (error.message ?: "unknown error") }
+                    } else {
+                        driveStatus = "Google Drive authorization was cancelled."
+                    }
+                }
+                val uploadBookToDrive: (ShelfItem) -> Unit = { book ->
+                    if (driveAccessToken.isNullOrBlank()) {
+                        driveStatus = "Authorize Google Drive in Storage before backing up a book."
+                    } else if (!driveUploadBusy) {
+                        scope.launch {
+                            driveUploadBusy = true
+                            driveStatus = "Preparing verified upload for " + book.title
+                            try {
+                                val originalsRoot = File(filesDir, "originals").canonicalFile
+                                val localFile = File(originalsRoot, book.relativePath).canonicalFile
+                                require(localFile.parentFile == originalsRoot && localFile.isFile) { "The local original is missing or its path is invalid." }
+                                val authorizedToken = driveAccessToken ?: error("Reconnect Google Drive and retry.")
+                                val gateway = GoogleDriveV3Gateway(applicationContext) { authorizedToken }
+                                val provider = GoogleDriveStorageProvider(gateway)
+                                val checksum = gateway.sha256(localFile)
+                                val mime = when (book.format.uppercase()) {
+                                    "PDF" -> "application/pdf"
+                                    "EPUB" -> "application/epub+zip"
+                                    "HTML" -> "text/html"
+                                    "TXT" -> "text/plain"
+                                    "DOCX" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                                    "AUDIO" -> "audio/*"
+                                    else -> "application/octet-stream"
+                                }
+                                val remote = provider.upload(localFile, book.id, book.title, mime, checksum) { sent, total ->
+                                    driveStatus = "Uploading " + book.title + ": " + ((sent * 100L) / total.coerceAtLeast(1L)) + "%"
+                                }
+                                dao.saveCloudCopy(CloudCopy(
+                                    bookId = book.id,
+                                    providerId = remote.providerId,
+                                    objectId = remote.objectId,
+                                    objectKey = remote.objectKey,
+                                    displayName = remote.displayName,
+                                    mimeType = remote.mimeType,
+                                    sizeBytes = remote.sizeBytes,
+                                    sha256 = checksum,
+                                    verified = remote.verified
+                                ))
+                                driveStatus = "Verified backup stored in Google Drive: " + book.title + ". Local original retained."
+                            } catch (failure: Exception) {
+                                driveStatus = failure.message ?: "Google Drive upload failed. Local original retained."
+                            } finally { driveUploadBusy = false }
+                        }
+                    }
+                }
+                val requestDriveAuthorization: () -> Unit = {
+                    driveStatus = "Requesting Google Drive access…"
+                    driveAuthorizationClient.authorize(GoogleDriveAuthorization.request())
+                        .addOnSuccessListener { authorization ->
+                            if (authorization.hasResolution()) {
+                                val pendingIntent = authorization.pendingIntent
+                                if (pendingIntent == null) driveStatus = "Google Drive authorization needs another attempt."
+                                else driveAuthorizationLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+                            } else {
+                                runCatching { GoogleDriveAuthorization.accessToken(authorization) }
+                                    .onSuccess { token ->
+                                        driveAccessToken = token
+                                        driveStatus = "Drive permission granted for this session. Transfers are not connected yet."
+                                    }
+                                    .onFailure { error -> driveStatus = "Google Drive authorization failed: " + (error.message ?: "unknown error") }
+                            }
+                        }
+                        .addOnFailureListener { error -> driveStatus = "Google Drive authorization failed: " + (error.message ?: "unknown error") }
+                }
                 val books by dao.shelf().collectAsState(initial = null)
+                val archivedBooks by dao.archivedShelf().collectAsState(initial = null)
+                val trashedBooks by dao.trashShelf().collectAsState(initial = null)
+                var shelfView by remember { mutableStateOf("Library") }
+                var lifecycleConfirmation by remember { mutableStateOf<Pair<ShelfItem, String>?>(null) }
                 val collections by dao.collections().collectAsState(initial = emptyList())
+                val allBookTitles by dao.allBookTitles().collectAsState(initial = emptyList())
+                val cloudCopies by dao.cloudCopies().collectAsState(initial = emptyList())
                 val memberships by dao.collectionMemberships().collectAsState(initial = emptyList())
                 var query by remember { mutableStateOf("") }
                 val focusManager = LocalFocusManager.current
@@ -66,6 +157,25 @@ class MainActivity : ComponentActivity() {
                 var editing by remember { mutableStateOf<ShelfItem?>(null) }
                 var collectionBook by remember { mutableStateOf<ShelfItem?>(null) }
                 var showCollections by remember { mutableStateOf(false) }
+                var showStorage by remember { mutableStateOf(false) }
+                var showDiscovery by remember { mutableStateOf(false) }
+                var storageSnapshot by remember { mutableStateOf<StorageSnapshot?>(null) }
+                var storageLoading by remember { mutableStateOf(false) }
+                var storageError by remember { mutableStateOf<String?>(null) }
+                LaunchedEffect(showStorage) {
+                    if (showStorage) {
+                        storageLoading = true
+                        storageError = null
+                        try {
+                            storageSnapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
+                        } catch (error: Exception) {
+                            storageSnapshot = null
+                            storageError = error.message ?: "Unknown storage measurement error"
+                        } finally {
+                            storageLoading = false
+                        }
+                    }
+                }
                 var importing by remember { mutableStateOf(false) }
                 var importStage by remember { mutableStateOf("") }
                 var message by remember { mutableStateOf("") }
@@ -209,7 +319,7 @@ class MainActivity : ComponentActivity() {
                             AudioNowPlaying(audioClient, audioExpanded, onExpand = { audioExpanded = true }, onClose = { audioExpanded = false })
                             Text("YOUR PRIVATE LIBRARY", style = MaterialTheme.typography.labelSmall, color = Color(0xFFDA9AA3))
                             Spacer(Modifier.height(20.dp))
-                            Text("Your reading shelf", style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif)
+                            Text(when (shelfView) { "Archive" -> "Your Archive"; "Trash" -> "Your Trash"; else -> "Your reading shelf" }, style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif)
                             OutlinedTextField(query, { query = it }, label = { Text("Search titles or authors") },
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("shelf-search"), singleLine = true,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -219,6 +329,13 @@ class MainActivity : ComponentActivity() {
                                     Text(if (importing) "Importing…" else "Import books")
                                 }
                                 TextButton(onClick = { collectionBook = null; showCollections = true }, modifier = Modifier.testTag("manage-collections")) { Text("✿  Collections") }
+                                TextButton(onClick = { showDiscovery = true }, modifier = Modifier.testTag("open-reading-nook")) { Text("Reading Nook") }
+                                TextButton(onClick = { showStorage = true }, modifier = Modifier.testTag("manage-storage")) { Text("Storage") }
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("Library", "Archive", "Trash").forEach { destination ->
+                                    FilterChip(selected = shelfView == destination, onClick = { shelfView = destination; query = "" }, label = { Text(destination) }, modifier = Modifier.testTag("shelf-view-" + destination.lowercase()))
+                                }
                             }
                             if (importing) {
                                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
@@ -233,9 +350,9 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                            val shelf = books
+                            val shelf = when (shelfView) { "Archive" -> archivedBooks; "Trash" -> trashedBooks; else -> books }
                             if (!recoveryComplete || shelf == null) Text("Checking library and retained imports…", modifier = Modifier.padding(top = 20.dp))
-                            else LibraryShelf(shelf, query, damaged, filesDir, collections, memberships) { selected = it }
+                            else LibraryShelf(shelf, query, damaged, filesDir, collections, memberships, onSelect = { selected = it }, emptyMessage = when (shelfView) { "Archive" -> "Your Archive is empty."; "Trash" -> "Your Trash is empty."; else -> "Your shelf is empty. Import books from your device to begin." })
                         }
                         }
                     }
@@ -255,13 +372,64 @@ class MainActivity : ComponentActivity() {
                             if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                             audioClient.open(book); audioExpanded = true
                         } else reading = book }, enabled = book.id !in damaged) { Text(if (book.id in damaged) "File unavailable" else if (book.format == "AUDIO") "Listen" else "Read") } },
-                        dismissButton = { Row {
-                            TextButton(onClick = { selected = null; collectionBook = book; showCollections = true }) { Text("Collections") }
-                            TextButton(onClick = { selected = null; editing = book }) { Text("Edit details") }
-                            TextButton(onClick = { selected = null }) { Text("Close") }
+                        dismissButton = { Column {
+                            Row(horizontalArrangement = Arrangement.End) {
+                                if (driveAccessToken != null && shelfView != "Trash") {
+                                    TextButton(onClick = { uploadBookToDrive(book) }, enabled = !driveUploadBusy) {
+                                        Text(if (driveUploadBusy) "Backing up…" else "Back up to Drive")
+                                    }
+                                }
+                                if (shelfView == "Library") {
+                                    TextButton(onClick = { lifecycleConfirmation = book to "ARCHIVE"; selected = null }) { Text("Archive") }
+                                    TextButton(onClick = { lifecycleConfirmation = book to "TRASH"; selected = null }) { Text("Move to Trash") }
+                                } else if (shelfView == "Archive") {
+                                    TextButton(onClick = { lifecycleConfirmation = book to "RESTORE_ARCHIVE"; selected = null }) { Text("Restore") }
+                                    TextButton(onClick = { lifecycleConfirmation = book to "TRASH"; selected = null }) { Text("Move to Trash") }
+                                } else {
+                                    TextButton(onClick = { lifecycleConfirmation = book to "RESTORE_TRASH"; selected = null }) { Text("Restore") }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = { selected = null; collectionBook = book; showCollections = true }) { Text("Collections") }
+                                TextButton(onClick = { selected = null; editing = book }) { Text("Edit details") }
+                                TextButton(onClick = { selected = null }) { Text("Close") }
+                            }
                         } })
                 }
                 if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook) { showCollections = false; collectionBook = null }
+                if (showDiscovery) GoogleBooksDiscoveryDialog(allBookTitles) { showDiscovery = false }
+                if (showStorage) StorageOverviewDialog(storageSnapshot, storageLoading, storageError, driveStatus, !driveAccessToken.isNullOrBlank(), cloudCopies.filter { it.verified }.sumOf { it.sizeBytes }, requestDriveAuthorization) { showStorage = false }
+                lifecycleConfirmation?.let { (book, action) ->
+                    val movingToTrash = action == "TRASH"
+                    val heading = when (action) { "ARCHIVE" -> "Archive this book?"; "TRASH" -> "Move this book to Trash?"; else -> "Restore this book?" }
+                    AlertDialog(
+                        onDismissRequest = { lifecycleConfirmation = null },
+                        title = { Text(heading) },
+                        text = { Text(when (action) {
+                            "ARCHIVE" -> "The book will leave your main shelf. Its file, reading progress, bookmarks and collection links will be retained. You can restore it later."
+                            "TRASH" -> "The book will leave your shelf and move to Trash. Its private file and reading data will remain untouched. Permanent deletion is not available yet."
+                            "RESTORE_ARCHIVE" -> "The book will return to your main shelf with its existing reading data."
+                            else -> "The book will be restored to its previous shelf. Its private file and reading data have been retained."
+                        }) },
+                        confirmButton = { TextButton(onClick = {
+                            lifecycleConfirmation = null
+                            scope.launch {
+                                val changed = when (action) {
+                                    "ARCHIVE" -> dao.archiveBook(book.id)
+                                    "TRASH" -> dao.moveBookToTrash(book.id)
+                                    "RESTORE_ARCHIVE" -> dao.restoreArchivedBook(book.id)
+                                    else -> dao.restoreTrashedBook(book.id)
+                                }
+                                message = if (changed == 1) when (action) {
+                                    "ARCHIVE" -> "Moved to Archive."
+                                    "TRASH" -> "Moved to Trash. Your original file is still retained."
+                                    else -> "Book restored."
+                                } else "The book could not be updated. Refresh and try again."
+                            }
+                        }) { Text(if (movingToTrash) "Move to Trash" else if (action.startsWith("RESTORE")) "Restore" else "Archive") } },
+                        dismissButton = { TextButton(onClick = { lifecycleConfirmation = null }) { Text("Cancel") } }
+                    )
+                }
                 editing?.let { book ->
                     var title by remember(book.id) { mutableStateOf(book.title) }
                     var author by remember(book.id) { mutableStateOf(book.author) }

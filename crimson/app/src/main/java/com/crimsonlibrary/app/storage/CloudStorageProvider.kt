@@ -1,0 +1,62 @@
+package com.crimsonlibrary.app.storage
+
+import java.io.File
+import java.io.OutputStream
+
+/**
+ * Provider-neutral contract for remote originals.
+ *
+ * Implementations must not report an upload as complete until the remote object
+ * is committed and its integrity metadata is available. Provider credentials
+ * must never be stored in Room or included in logs.
+ */
+interface CloudStorageProvider {
+    val providerId: String
+
+    suspend fun upload(
+        localFile: File,
+        objectKey: String,
+        displayName: String,
+        mimeType: String,
+        sha256: String,
+        onProgress: (bytesSent: Long, totalBytes: Long) -> Unit = { _, _ -> }
+    ): RemoteObject
+
+    suspend fun download(
+        objectId: String,
+        destination: File,
+        onProgress: (bytesReceived: Long, totalBytes: Long?) -> Unit = { _, _ -> }
+    ): RemoteObject
+
+    suspend fun inspect(objectId: String): RemoteObject?
+
+    /** Lists remote originals without downloading their payloads. */
+    suspend fun listObjects(): List<RemoteObject>
+
+    suspend fun delete(objectId: String)
+
+    suspend fun openDownload(objectId: String, sink: OutputStream)
+}
+
+data class RemoteObject(
+    val providerId: String,
+    val objectId: String,
+    val objectKey: String,
+    val displayName: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val sha256: String?,
+    val verified: Boolean,
+    val createdAtEpochMillis: Long?
+)
+
+enum class RemoteCopyState {
+    NOT_UPLOADED,
+    UPLOADING,
+    VERIFYING,
+    AVAILABLE,
+    DOWNLOAD_REQUIRED,
+    DOWNLOAD_IN_PROGRESS,
+    UPLOAD_FAILED,
+    REMOTE_MISSING
+}

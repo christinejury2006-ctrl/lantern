@@ -26,13 +26,15 @@ import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.util.UUID
 
-@Entity(tableName = "books")
+@Entity(tableName = "books", indices = [Index("libraryState")])
 data class Book(
     @PrimaryKey val id: String, val title: String, val author: String,
     val description: String = "", val coverPath: String? = null,
     val status: String = "UNREAD", val position: Int = 0, val lastOpened: Long = 0, @androidx.room.ColumnInfo(defaultValue = "0") val positionRevision: Long = 0,
     val importedAt: Long = System.currentTimeMillis(), @androidx.room.ColumnInfo(defaultValue = "0") val progressPercent: Int = 0, @androidx.room.ColumnInfo(defaultValue = "0") val epubScrollOffset: Int = 0, val epubLocator: String? = null,
-    @androidx.room.ColumnInfo(defaultValue = "''") val series: String = "", val seriesNumber: Int? = null
+    @androidx.room.ColumnInfo(defaultValue = "''") val series: String = "", val seriesNumber: Int? = null,
+    @androidx.room.ColumnInfo(defaultValue = "'ACTIVE'") val libraryState: String = "ACTIVE",
+    val archivedAt: Long? = null, val trashedAt: Long? = null
 )
 
 @Entity(tableName = "book_files", foreignKeys = [ForeignKey(entity = Book::class,
@@ -43,6 +45,21 @@ data class BookFile(
     val relativePath: String, val bytes: Long, val sha256: String
 )
 
+@Entity(tableName = "cloud_copies", foreignKeys = [ForeignKey(entity = Book::class,
+    parentColumns = ["id"], childColumns = ["bookId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("bookId"), Index(value = ["providerId", "objectId"], unique = true)])
+data class CloudCopy(
+    @PrimaryKey val bookId: String,
+    val providerId: String,
+    val objectId: String,
+    val objectKey: String,
+    val displayName: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val sha256: String,
+    val verified: Boolean,
+    val updatedAt: Long = System.currentTimeMillis()
+)
 @Entity(tableName = "bookmarks", foreignKeys = [ForeignKey(entity = Book::class,
     parentColumns = ["id"], childColumns = ["bookId"], onDelete = ForeignKey.CASCADE)],
     indices = [Index("bookId")])
@@ -68,8 +85,23 @@ data class ShelfItem(val id: String, val title: String, val author: String, val 
 
 @Dao
 abstract class LibraryDao {
-    @Query("SELECT books.*, book_files.format, book_files.relativePath, book_files.bytes, book_files.sha256 FROM books JOIN book_files ON books.id = book_files.bookId ORDER BY books.importedAt DESC")
+    @Query("SELECT books.*, book_files.format, book_files.relativePath, book_files.bytes, book_files.sha256 FROM books JOIN book_files ON books.id = book_files.bookId WHERE books.libraryState = 'ACTIVE' ORDER BY books.importedAt DESC")
     abstract fun shelf(): Flow<List<ShelfItem>>
+    @Query("SELECT books.*, book_files.format, book_files.relativePath, book_files.bytes, book_files.sha256 FROM books JOIN book_files ON books.id = book_files.bookId WHERE books.libraryState = 'ARCHIVED' ORDER BY books.archivedAt DESC, books.importedAt DESC")
+    abstract fun archivedShelf(): Flow<List<ShelfItem>>
+    @Query("SELECT books.*, book_files.format, book_files.relativePath, book_files.bytes, book_files.sha256 FROM books JOIN book_files ON books.id = book_files.bookId WHERE books.libraryState = 'TRASHED' ORDER BY books.trashedAt DESC, books.importedAt DESC")
+    abstract fun trashShelf(): Flow<List<ShelfItem>>
+    @Query("UPDATE books SET libraryState = 'ARCHIVED', archivedAt = :now WHERE id = :id AND libraryState = 'ACTIVE'")
+    abstract suspend fun archiveBook(id: String, now: Long = System.currentTimeMillis()): Int
+    @Query("UPDATE books SET libraryState = 'ACTIVE', archivedAt = NULL WHERE id = :id AND libraryState = 'ARCHIVED'")
+    abstract suspend fun restoreArchivedBook(id: String): Int
+    @Query("UPDATE books SET libraryState = 'TRASHED', trashedAt = :now WHERE id = :id AND libraryState IN ('ACTIVE', 'ARCHIVED')")
+    abstract suspend fun moveBookToTrash(id: String, now: Long = System.currentTimeMillis()): Int
+    @Query("UPDATE books SET libraryState = CASE WHEN archivedAt IS NULL THEN 'ACTIVE' ELSE 'ARCHIVED' END, trashedAt = NULL WHERE id = :id AND libraryState = 'TRASHED'")
+    abstract suspend fun restoreTrashedBook(id: String): Int
+    @Query("SELECT * FROM cloud_copies WHERE bookId = :bookId LIMIT 1") abstract suspend fun cloudCopy(bookId: String): CloudCopy?
+    @Query("SELECT * FROM cloud_copies ORDER BY updatedAt DESC") abstract fun cloudCopies(): Flow<List<CloudCopy>>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun saveCloudCopy(copy: CloudCopy)
     @Query("SELECT * FROM books WHERE id = :id LIMIT 1")
     abstract suspend fun getBook(id: String): Book?
     @Query("SELECT COUNT(*) FROM books WHERE id = :id")
@@ -97,6 +129,7 @@ abstract class LibraryDao {
     abstract suspend fun updateMetadata(id: String, title: String, author: String, description: String): Int
     @Query("UPDATE books SET title = :title, author = :author, description = :description, series = :series, seriesNumber = :number WHERE id = :id")
     abstract suspend fun updateCatalogueMetadata(id: String, title: String, author: String, description: String, series: String, number: Int?): Int
+    @Query("SELECT title FROM books") abstract fun allBookTitles(): Flow<List<String>>
     @Query("SELECT * FROM collections ORDER BY name COLLATE NOCASE") abstract fun collections(): Flow<List<LibraryCollection>>
     @Query("SELECT * FROM collection_books") abstract fun collectionMemberships(): Flow<List<CollectionBook>>
     @Query("SELECT COUNT(*) FROM collections WHERE name = :name COLLATE NOCASE") abstract suspend fun collectionNameCount(name: String): Int
@@ -123,7 +156,7 @@ abstract class LibraryDao {
     abstract suspend fun savePosition(id: String, position: Int, opened: Long, revision: Long): Int
 }
 
-@Database(entities = [Book::class, BookFile::class, Bookmark::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class], version = 7, exportSchema = false)
+@Database(entities = [Book::class, BookFile::class, Bookmark::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class, CloudCopy::class], version = 9, exportSchema = false)
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
     companion object {
@@ -161,13 +194,28 @@ abstract class LibraryDatabase : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS listening_positions (fileId TEXT NOT NULL PRIMARY KEY, positionMs INTEGER NOT NULL, durationMs INTEGER NOT NULL, speed REAL NOT NULL, lastPlayed INTEGER NOT NULL, completed INTEGER NOT NULL, revision INTEGER NOT NULL, FOREIGN KEY(fileId) REFERENCES book_files(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
             }
         }
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE books ADD COLUMN libraryState TEXT NOT NULL DEFAULT 'ACTIVE'")
+                db.execSQL("ALTER TABLE books ADD COLUMN archivedAt INTEGER")
+                db.execSQL("ALTER TABLE books ADD COLUMN trashedAt INTEGER")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_books_libraryState ON books(libraryState)")
+            }
+        }
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS cloud_copies (bookId TEXT NOT NULL PRIMARY KEY, providerId TEXT NOT NULL, objectId TEXT NOT NULL, objectKey TEXT NOT NULL, displayName TEXT NOT NULL, mimeType TEXT NOT NULL, sizeBytes INTEGER NOT NULL, sha256 TEXT NOT NULL, verified INTEGER NOT NULL, updatedAt INTEGER NOT NULL, FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_cloud_copies_bookId ON cloud_copies(bookId)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_cloud_copies_providerId_objectId ON cloud_copies(providerId, objectId)")
+            }
+        }
         fun get(context: Context): LibraryDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, "crimson-library.db")
                 .addMigrations(object : Migration(1, 2) {
                     override fun migrate(db: SupportSQLiteDatabase) {
                         db.execSQL("ALTER TABLE books ADD COLUMN positionRevision INTEGER NOT NULL DEFAULT 0")
                     }
-                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build().also { INSTANCE = it }
+                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build().also { INSTANCE = it }
         }
     }
 }

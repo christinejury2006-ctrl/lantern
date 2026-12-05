@@ -75,11 +75,13 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
             Text(selectedBooks.size.toString() + " selected", style = MaterialTheme.typography.labelSmall, color = rose)
             when (shelfView) {
                 "Archive" -> {
+                    TextButton(onClick = { onBulkAction(selectedBooks, "COLLECTIONS"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty(), modifier = Modifier.testTag("bulk-collections")) { Text("Collections") }
                     TextButton(onClick = { onBulkAction(selectedBooks, "RESTORE_ARCHIVE"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty()) { Text("Restore") }
                     TextButton(onClick = { onBulkAction(selectedBooks, "TRASH"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty()) { Text("Trash") }
                 }
                 "Trash" -> TextButton(onClick = { onBulkAction(selectedBooks, "RESTORE_TRASH"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty()) { Text("Restore") }
                 else -> {
+                    TextButton(onClick = { onBulkAction(selectedBooks, "COLLECTIONS"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty(), modifier = Modifier.testTag("bulk-collections")) { Text("Collections") }
                     TextButton(onClick = { onBulkAction(selectedBooks, "ARCHIVE"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty(), modifier = Modifier.testTag("bulk-archive")) { Text("Archive") }
                     TextButton(onClick = { onBulkAction(selectedBooks, "TRASH"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty()) { Text("Trash") }
                 }

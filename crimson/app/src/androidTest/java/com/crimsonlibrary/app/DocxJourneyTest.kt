@@ -38,7 +38,7 @@ class DocxJourneyTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("structured"))
-                compose.onNodeWithText("structured").performClick()
+                compose.onNodeWithTag("book-card-${book.id}").performClick()
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(20000) { compose.onAllNodesWithText("Opening chapter").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("docx-content").performScrollToIndex(15)
@@ -46,7 +46,7 @@ class DocxJourneyTest {
                 compose.onNodeWithText("← Library").performClick()
                 compose.waitUntil(20000) { runBlocking { dao.shelf().first().first { it.id == book.id }.position > 0 } }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("structured"))
-                compose.onNodeWithText("structured").performClick()
+                compose.onNodeWithTag("book-card-${book.id}").performClick()
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(20000) { compose.onAllNodesWithText("Passage number 15 with sufficient text for reading.").fetchSemanticsNodes().isNotEmpty() }
             }

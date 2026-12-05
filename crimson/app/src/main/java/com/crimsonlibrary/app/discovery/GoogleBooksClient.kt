@@ -71,7 +71,7 @@ class GoogleBooksClient(
             setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", "CrimsonLibrary/1.0")
         }
-        try {
+        return try {
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()

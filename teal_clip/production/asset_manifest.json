@@ -1,0 +1,140 @@
+{
+  "algorithm": "SHA-256",
+  "note": "Generated key art is intentionally excluded from Git. Use these hashes to verify a transferred production package.",
+  "key_pose_count": 18,
+  "files": [
+    {
+      "path": "images/00_character_model_sheet.png",
+      "bytes": 3448071,
+      "width": 1536,
+      "height": 1024,
+      "sha256": "6497cf6e760675886b49bd2252c2cfe6b9ebf1826e435fdec0115ce597a855cd"
+    },
+    {
+      "path": "images/01_ribbon_reach.png",
+      "bytes": 2270240,
+      "width": 768,
+      "height": 1376,
+      "sha256": "7bc9e51c58e116ebeaed7d280ac70fd95e9f0318f9c930584ca2461a41d878ce"
+    },
+    {
+      "path": "images/01b_ribbon_reach_mid.png",
+      "bytes": 2500989,
+      "width": 848,
+      "height": 1264,
+      "sha256": "000dd748913bdd97fe569dcc9156cef516c02067296f63b7f66254ca142a39bb"
+    },
+    {
+      "path": "images/02_ribbon_pull.png",
+      "bytes": 2507071,
+      "width": 848,
+      "height": 1264,
+      "sha256": "c28fb1b65e69b22bcaebda718427ecc2921c2436ced680d134f68628a42e2013"
+    },
+    {
+      "path": "images/02b_ribbon_pull_through.png",
+      "bytes": 2594991,
+      "width": 848,
+      "height": 1264,
+      "sha256": "ecb0340f8b82499dc4b9c04140ed110eee8c81dd996f3ef1525dc3b284824b01"
+    },
+    {
+      "path": "images/03_skirt_release.png",
+      "bytes": 2316589,
+      "width": 848,
+      "height": 1264,
+      "sha256": "7ea751be57f9d8b238b14cfa783a9727c1fd03b2a53822be05cf39daffaf64c8"
+    },
+    {
+      "path": "images/03b_spin_entry.png",
+      "bytes": 2485173,
+      "width": 848,
+      "height": 1264,
+      "sha256": "552d00dde62577816e534a3d2014a8742cc6e36f8728acfb03f38fd6e1e1d448"
+    },
+    {
+      "path": "images/04a_spin_quarter.png",
+      "bytes": 2563357,
+      "width": 848,
+      "height": 1264,
+      "sha256": "05a3840716fe89479f996be577d90cb4eaecc6e3a129b7379ee96266a4b2dfdc"
+    },
+    {
+      "path": "images/04_spin_cape.png",
+      "bytes": 2277912,
+      "width": 768,
+      "height": 1376,
+      "sha256": "7c366b38dbc12bdefae31c9a89c7af14941535eda87969cc2b3358039317e8c2"
+    },
+    {
+      "path": "images/04b_spin_back.png",
+      "bytes": 2313305,
+      "width": 848,
+      "height": 1264,
+      "sha256": "c0bae6e5b00fa31bd3bf97060a8f5f7ae0f54dcf687af314df6e92346e5de86a"
+    },
+    {
+      "path": "images/04c_spin_three_quarter.png",
+      "bytes": 2389017,
+      "width": 848,
+      "height": 1264,
+      "sha256": "d92bd384102a8f1ddf3876ae480acd979754b63de2e7f2fb4c622f2897f5d4b1"
+    },
+    {
+      "path": "images/04d_spin_complete.png",
+      "bytes": 2228001,
+      "width": 768,
+      "height": 1376,
+      "sha256": "610e0df4a786a43d202dbba96dce9b1600a3e67dc7acd4b6a50f31ee56728711"
+    },
+    {
+      "path": "images/05_tiara_fold.png",
+      "bytes": 2251864,
+      "width": 768,
+      "height": 1376,
+      "sha256": "b35327879b665a1c4d1e8c7d436be08a2831780e19fa1eef72f8675f8c89e505"
+    },
+    {
+      "path": "images/06_lockpick_glow.png",
+      "bytes": 2222969,
+      "width": 768,
+      "height": 1376,
+      "sha256": "732ac1b26fa31873078021c3f2d0a4271d2fe41c2274fe577e8681a55549eb1d"
+    },
+    {
+      "path": "images/07_hood_up.png",
+      "bytes": 2264183,
+      "width": 848,
+      "height": 1264,
+      "sha256": "a9e2af473889aa30f29d8a278a808d53bb6810dc3efa296b94c93d14a9311dd7"
+    },
+    {
+      "path": "images/07b_hood_glance_step.png",
+      "bytes": 2174356,
+      "width": 768,
+      "height": 1376,
+      "sha256": "a135e0df3d8b4a60402fbecae135d33930ef881d5b302c1130cc90f12aeaf447"
+    },
+    {
+      "path": "images/08_walk_exit.png",
+      "bytes": 2136206,
+      "width": 848,
+      "height": 1264,
+      "sha256": "78c09ea208c35d53391e37fb07588f12ece1be70929c8f7718356fab74fcbe66"
+    },
+    {
+      "path": "images/08b_walk_passing.png",
+      "bytes": 2199877,
+      "width": 848,
+      "height": 1264,
+      "sha256": "fa47330ff7f4074d881035676a112f3e75a82480df1bffbae4777204ef3a2e09"
+    },
+    {
+      "path": "images/09_exit_edge.png",
+      "bytes": 2019805,
+      "width": 896,
+      "height": 1200,
+      "sha256": "32fba45cc2d24a02bc44201457445f23ebaddd9124d73e813eb4d69482956e49"
+    }
+  ]
+}

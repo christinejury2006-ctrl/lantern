@@ -207,6 +207,48 @@ class GoogleDriveV3Gateway(
         discovered
     }
 
+    override suspend fun listCovers(): List<RemoteObject> = withContext(Dispatchers.IO) {
+        val folderId = ensureFolder()
+        val discovered = mutableListOf<RemoteObject>()
+        var pageToken: String? = null
+        do {
+            val query = "'" + folderId + "' in parents and trashed=false"
+            val fields = "nextPageToken,files(id,name,mimeType,size,createdTime,appProperties)"
+            val url = API + "/files?q=" + encode(query) + "&pageSize=1000&fields=" + encode(fields) +
+                (pageToken?.let { "&pageToken=" + encode(it) } ?: "")
+            val connection = open("GET", url)
+            val response = try {
+                requireSuccess(connection)
+                JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            } finally { connection.disconnect() }
+            val files = response.optJSONArray("files")
+            if (files != null) for (index in 0 until files.length()) {
+                val item = files.optJSONObject(index) ?: continue
+                val properties = item.optJSONObject("appProperties") ?: continue
+                if (properties.optString("crimsonFormat") != "cover") continue
+                val key = properties.optString("crimsonObjectKey").orEmpty()
+                if (!key.startsWith("cover:")) continue
+                discovered += RemoteObject(
+                    providerId = GoogleDriveStorageProvider.PROVIDER_ID,
+                    objectId = item.getString("id"),
+                    objectKey = key,
+                    displayName = item.optString("name"),
+                    mimeType = item.optString("mimeType", "application/octet-stream"),
+                    sizeBytes = item.optString("size").toLongOrNull() ?: 0L,
+                    sha256 = properties.optString("crimsonSha256").takeIf { it.isNotBlank() },
+                    verified = false,
+                    createdAtEpochMillis = item.optString("createdTime").takeIf { it.isNotBlank() }?.let {
+                        runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
+                    },
+                    bookFormat = properties.optString("crimsonBookFormat").takeIf { it.isNotBlank() },
+                    objectType = "cover"
+                )
+            }
+            pageToken = response.optString("nextPageToken").takeIf { it.isNotBlank() }
+        } while (pageToken != null)
+        discovered
+    }
+
     override suspend fun delete(objectId: String) = withContext(Dispatchers.IO) {
         val connection = open("DELETE", API + "/files/" + encode(objectId))
         try {

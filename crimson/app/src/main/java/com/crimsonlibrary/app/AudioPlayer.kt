@@ -56,7 +56,10 @@ class AudioClient(private val context: Context) {
     }
     init {
         future.addListener({
-            try { val c = future.get(); controller = c; c.addListener(listener); update(c) }
+            try { val c = future.get(); controller = c; c.addListener(listener); update(c)
+                val prefs = context.getSharedPreferences("audio-session", Context.MODE_PRIVATE)
+                prefs.getString("queueWarning", null)?.let { error = it; prefs.edit().remove("queueWarning").apply() }
+            }
             catch (e: Exception) { error = "Could not connect to the audiobook player." }
         }, androidx.core.content.ContextCompat.getMainExecutor(context))
         scope.launch { while (isActive) { delay(500); controller?.let { update(it) } } }

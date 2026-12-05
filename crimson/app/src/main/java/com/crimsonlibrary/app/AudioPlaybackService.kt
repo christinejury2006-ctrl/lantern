@@ -11,6 +11,8 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import kotlinx.coroutines.*
 import java.io.File
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** A local Media3 session, shared by the shelf UI and system media notification. */
 @androidx.media3.common.util.UnstableApi
@@ -20,7 +22,7 @@ class AudioPlaybackService : MediaSessionService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val dao by lazy { LibraryDatabase.get(applicationContext).library() }
     private val preferences by lazy { getSharedPreferences("audio-session", MODE_PRIVATE) }
-    private var restoring = false
+    private var restoring = true
     private var pendingSelection = false
     private val sleepPrefs by lazy { getSharedPreferences("audio-sleep", MODE_PRIVATE) }
     private fun clearSleep() { sleepPrefs.edit().clear().apply() }
@@ -35,13 +37,16 @@ class AudioPlaybackService : MediaSessionService() {
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 if (mediaItem != null && !restoring) {
-                    preferences.edit().putString("activeFile", AudioItems.sourceId(mediaItem.mediaId)).apply()
                     if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) pendingSelection = true
                     if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && sleepPrefs.getString("mode", null) == "track") { player.pause(); clearSleep() }
                     if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) checkpoint()
                 }
             }
-            override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) checkpoint() }
+            override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) checkpoint(); persistQueue() }
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { persistQueue() }
+            override fun onRepeatModeChanged(repeatMode: Int) { persistQueue() }
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) { persistQueue() }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { persistQueue() }
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
                 // A media-item transition can momentarily expose position zero before the saved
                 // seek is applied. Only persist real seek events, not that transient transition.
@@ -58,31 +63,30 @@ class AudioPlaybackService : MediaSessionService() {
                     }
                 }
                 if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) { pendingSelection = false; checkpoint() }
+                persistQueue()
             }
             override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) { checkpoint() }
             override fun onPlaybackStateChanged(playbackState: Int) { if (playbackState == Player.STATE_ENDED) { checkpoint(); if (sleepPrefs.getString("mode", null) == "track") clearSleep() } }
         })
         scope.launch {
-            val active = preferences.getString("activeFile", null)
-            if (active != null) {
-                val record = withContext(Dispatchers.IO) { dao.fileById(active) }
-                val book = record?.let { withContext(Dispatchers.IO) { dao.getBook(it.bookId) } }
-                val saved = withContext(Dispatchers.IO) { dao.listeningPosition(active) }
-                if (saved != null) PositionClock.next(saved.revision)
-                if (record?.format in listOf("AUDIO", "AUDIO_BUNDLE") && record != null && book != null && player.mediaItemCount == 0) {
-                    val items = try { withContext(Dispatchers.IO) { AudioItems.create(applicationContext, book, record) } } catch (_: Exception) { emptyList() }
-                    if (items.isNotEmpty() && player.mediaItemCount == 0) {
-                        restoring = true
-                        player.setMediaItems(items)
-                        player.prepare()
-                        player.seekTo((saved?.trackIndex ?: 0).coerceIn(0, items.lastIndex), saved?.positionMs?.coerceAtLeast(0) ?: 0)
-                        player.setPlaybackSpeed(saved?.speed?.coerceIn(0.5f, 3f) ?: 1f)
-                        restoring = false
-                    }
-                }
+            // Restore only if no controller has populated the player while IO was in flight.
+            val snapshot = preferences.getString("queue", null)
+            val legacy = preferences.getString("activeFile", null)
+            val result = withContext(Dispatchers.IO) { restoreItems(snapshot, legacy) }
+            if (player.mediaItemCount == 0 && result.items.isNotEmpty()) {
+                player.setMediaItems(result.items, result.index, result.position)
+                player.repeatMode = result.repeatMode
+                player.shuffleModeEnabled = result.shuffle
+                player.setPlaybackSpeed(result.speed)
+                player.prepare()
+                player.pause() // explicit user action is required after process restoration
             }
+            restoring = false
+            if (result.missing) preferences.edit().putString("queueWarning", "Some audiobook tracks could not be restored because their files are unavailable.").apply()
+            // Do not erase an unavailable active item by writing a replacement checkpoint.
+            if (player.mediaItemCount > 0) persistQueue()
         }
-        scope.launch { while (isActive) { delay(10_000); if (player.isPlaying) checkpoint() } }
+        scope.launch { while (isActive) { delay(2_000); if (player.isPlaying) { checkpoint(); persistQueue() } } }
         scope.launch { while (isActive) {
             delay(500)
             val mode = sleepPrefs.getString("mode", null)
@@ -93,6 +97,60 @@ class AudioPlaybackService : MediaSessionService() {
                 else if (player.currentPosition >= sleepPrefs.getLong("chapterEnd", Long.MAX_VALUE)) { player.pause(); clearSleep() }
             }
         } }
+    }
+
+    private data class RestoredQueue(val items: List<MediaItem>, val index: Int = 0, val position: Long = 0,
+        val speed: Float = 1f, val repeatMode: Int = Player.REPEAT_MODE_OFF, val shuffle: Boolean = false, val missing: Boolean = false)
+
+    /** Queue snapshot is the only queue source of truth; Room retains independent listening checkpoints. */
+    private fun persistQueue() {
+        if (restoring || player.playerError != null || player.mediaItemCount == 0) return
+        val entries = JSONArray()
+        for (index in 0 until player.mediaItemCount) {
+            val item = player.getMediaItemAt(index)
+            entries.put(JSONObject().put("id", item.mediaId).put("track", item.mediaMetadata.extras?.getString("crimsonTrackTitle") ?: ""))
+        }
+        val state = JSONObject().put("version", 1).put("items", entries)
+            .put("current", player.currentMediaItem?.mediaId ?: "").put("index", player.currentMediaItemIndex)
+            .put("position", player.currentPosition.coerceAtLeast(0)).put("speed", player.playbackParameters.speed.toDouble())
+            .put("repeat", player.repeatMode).put("shuffle", player.shuffleModeEnabled)
+        preferences.edit().putString("queue", state.toString()).remove("activeFile").apply()
+    }
+
+    private suspend fun restoreItems(raw: String?, legacy: String?): RestoredQueue {
+        if (raw == null && legacy == null) return RestoredQueue(emptyList())
+        return try {
+            val state = raw?.let(::JSONObject)
+            val entries = state?.getJSONArray("items") ?: JSONArray().put(JSONObject().put("id", legacy))
+            require(entries.length() in 1..4096 && (state == null || state.optInt("version") == 1))
+            val current = state?.optString("current") ?: legacy.orEmpty()
+            val rebuilt = mutableListOf<MediaItem>()
+            val cache = mutableMapOf<String, List<MediaItem>>()
+            var missing = false
+            for (i in 0 until entries.length()) {
+                val entry = entries.getJSONObject(i); val id = entry.getString("id")
+                require(id.isNotBlank() && id.length <= 200)
+                val sourceId = AudioItems.sourceId(id)
+                val items = cache.getOrPut(sourceId) {
+                    runCatching {
+                        val record = dao.fileById(sourceId) ?: error("Missing book file")
+                        val book = dao.getBook(record.bookId) ?: error("Missing book")
+                        AudioItems.create(applicationContext, book, record)
+                    }.getOrDefault(emptyList())
+                }
+                if (state == null) { rebuilt.addAll(items); if (items.isEmpty()) missing = true; continue }
+                val item = items.firstOrNull { it.mediaId == id && it.mediaMetadata.extras?.getString("crimsonTrackTitle").orEmpty() == entry.optString("track") }
+                if (item == null) missing = true else rebuilt.add(item)
+            }
+            val saved = if (state == null && legacy != null) dao.listeningPosition(legacy) else null
+            if (saved != null) PositionClock.next(saved.revision)
+            val index = if (state == null) (saved?.trackIndex ?: 0).coerceIn(0, (rebuilt.size - 1).coerceAtLeast(0)) else rebuilt.indexOfFirst { it.mediaId == current }
+            val matched = index >= 0
+            RestoredQueue(rebuilt, index.coerceAtLeast(0), if (matched) (state?.optLong("position") ?: saved?.positionMs ?: 0).coerceAtLeast(0) else 0,
+                (state?.optDouble("speed", 1.0)?.toFloat() ?: saved?.speed ?: 1f).takeIf { it.isFinite() }?.coerceIn(.5f,3f) ?: 1f,
+                state?.optInt("repeat")?.takeIf { it in Player.REPEAT_MODE_OFF..Player.REPEAT_MODE_ALL } ?: Player.REPEAT_MODE_OFF,
+                state?.optBoolean("shuffle") ?: false, missing || !matched)
+        } catch (_: Exception) { RestoredQueue(emptyList(), missing = true) }
     }
 
     private fun checkpoint() {
@@ -120,6 +178,7 @@ class AudioPlaybackService : MediaSessionService() {
         val trackIndex = player.currentMediaItem?.mediaMetadata?.extras?.getInt("crimsonTrackIndex") ?: 0
         val completed = player.playbackState == Player.STATE_ENDED
         if (id != null && !pendingSelection && player.playerError == null) runBlocking(Dispatchers.IO) { runCatching { saveSnapshot(id, position, duration, speed, completed, PositionClock.next(System.currentTimeMillis() * 1000), trackIndex) } }
+        persistQueue()
         scope.cancel(); session?.release(); session = null; player.release()
         super.onDestroy()
     }

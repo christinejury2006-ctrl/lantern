@@ -19,6 +19,12 @@ echo '::notice::Grouped WAV, track sleep, migration and force-stop restoration p
 adb shell am instrument -w -r -e class com.crimsonlibrary.app.AudioQueueTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-queue.log 2>&1 || true
 grep -q 'OK (1 test)' /tmp/audio-queue.log || { tail -100 /tmp/audio-queue.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Queue: /'; exit 1; }
 echo '::notice::Two-book queue and independent progress passed'
+for stage in seed verify; do
+  if [ "$stage" = verify ]; then adb shell am force-stop com.crimsonlibrary.app; fi
+  adb shell am instrument -w -r -e class "com.crimsonlibrary.app.AudioQueueRecoveryTest#$stage" com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-queue-recovery.log 2>&1 || true
+  grep -q 'OK (1 test)' /tmp/audio-queue-recovery.log || { tail -100 /tmp/audio-queue-recovery.log | tail -c 3500 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Queue recovery: /'; exit 1; }
+done
+echo '::notice::Multi-book multi-track queue force-stop recovery passed'
 for ext in mp3 m4b; do
   adb shell "run-as com.crimsonlibrary.app sh -c 'cat > cache/chaptered.$ext'" < "/tmp/crimson-audio/chaptered.$ext" || { echo "::error::Could not seed chaptered $ext"; exit 1; }
   adb shell am instrument -w -r -e chapterFixture "chaptered.$ext" -e class com.crimsonlibrary.app.AudioChapterJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-chapters.log 2>&1 || true

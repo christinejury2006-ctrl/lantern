@@ -29,7 +29,7 @@ class GoogleDriveStorageProviderTest {
 
         override suspend fun upload(
             file: File, objectKey: String, displayName: String, mimeType: String,
-            expectedSha256: String, bookFormat: String?, onProgress: (Long, Long) -> Unit
+            expectedSha256: String, bookFormat: String?, onProgress: (Long, Long) -> Unit, objectType: String
         ): RemoteObject = error("Not used in this test")
 
         override suspend fun download(

@@ -19,4 +19,18 @@ class CatalogueRulesTest {
         assertFalse(CatalogueRules.validSeriesNumber("Moon", "abc"))
         assertFalse(CatalogueRules.validSeriesNumber("Moon", "99999999999999"))
     }
+
+    @Test fun isbnNormalisationValidatesBothCheckDigitSchemes() {
+        assertEquals("9780306406157", CatalogueRules.normaliseIsbn("978-0-306-40615-7"))
+        assertEquals("0306406152", CatalogueRules.normaliseIsbn("0-306-40615-2"))
+        assertNull(CatalogueRules.normaliseIsbn("9780306406158"))
+        assertNull(CatalogueRules.normaliseIsbn("not-an-isbn"))
+        assertNull(CatalogueRules.normaliseIsbn("123456789X"))
+    }
+
+    @Test fun asinNormalisationAcceptsOpaqueTenCharacterIdsButNotIsbns() {
+        assertEquals("B012345678", CatalogueRules.normaliseAsin(" b012345678 "))
+        assertNull(CatalogueRules.normaliseAsin("9780306406157"))
+        assertNull(CatalogueRules.normaliseAsin("short"))
+    }
 }

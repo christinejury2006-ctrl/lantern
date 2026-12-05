@@ -267,6 +267,36 @@ class LibraryDatabaseTest {
     }
 
 
+    @Test fun recommendationDecisionsSurviveDatabaseReopenAndVersionTenMigration() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val name = "recommendations-" + java.util.UUID.randomUUID() + ".db"
+        val first = Room.databaseBuilder(app, LibraryDatabase::class.java, name).build()
+        try {
+            val dao = first.library()
+            dao.saveRecommendationDecision(RecommendationDecision("volume-1", "title:the book|author:writer", "The Book", "Writer", "SAVED", 10))
+            dao.saveRecommendationDecision(RecommendationDecision("volume-2", "title:another|author:writer", "Another", "Writer", "OWNED", 20))
+            dao.saveRecommendationDecision(RecommendationDecision("volume-3", "title:third|author:writer", "Third", "Writer", "DISMISSED", 30))
+            assertEquals(3, dao.allRecommendationDecisions().size)
+        } finally { first.close() }
+
+        // Simulate an existing v10 installation. The v11 migration is idempotent for the
+        // already-created schema, then Room validates and opens the upgraded database.
+        val raw = android.database.sqlite.SQLiteDatabase.openDatabase(
+            app.getDatabasePath(name).absolutePath, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE
+        )
+        try { raw.version = 10 } finally { raw.close() }
+
+        val upgraded = Room.databaseBuilder(app, LibraryDatabase::class.java, name)
+            .addMigrations(LibraryDatabase.MIGRATION_10_11).build()
+        try {
+            val dao = upgraded.library()
+            assertEquals(listOf("DISMISSED", "OWNED", "SAVED"), dao.allRecommendationDecisions().map { it.decision })
+            assertEquals("The Book", dao.recommendationDecisions("SAVED").single().title)
+            assertEquals(1, dao.removeRecommendationDecision("volume-1"))
+            assertEquals(2, dao.allRecommendationDecisions().size)
+        } finally { upgraded.close(); app.deleteDatabase(name) }
+    }
+
     @Test fun archiveAndTrashPreserveFilesAndRestorePreviousShelfState() = runBlocking {
         val dao = db.library()
         dao.add(Book("book", "Book", "Author"), BookFile("file", "book", "EPUB", "book", 3, "hash"))

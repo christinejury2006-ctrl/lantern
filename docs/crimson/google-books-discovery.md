@@ -43,7 +43,7 @@ For public search, request only the metadata needed for cards and detail pages. 
 ## Data and privacy
 
 - Store the Google Books volume ID as the external recommendation identity.
-- Store local user actions in Crimson's Room `recommendation_decisions` table. During transition, the dialog still uses legacy SharedPreferences until the UI-to-DAO migration is completed. Cloud manifest synchronization is a separate pending step.
+- Store local user actions in Crimson's Room `recommendation_decisions` table. Legacy SharedPreferences decisions are imported on first Reading Nook use; richer card metadata remains cached locally for display. Cloud manifest synchronization is a separate pending step.
 - Keep genre preferences and local action history on this device initially; synchronize them only through a future explicit library backup/catalogue sync feature.
 - Do not require Google Drive authorization merely to browse public Google Books results.
 - Never upload the user's private library contents to Google Books to generate recommendations.

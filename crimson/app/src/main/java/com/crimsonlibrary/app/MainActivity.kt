@@ -108,7 +108,8 @@ class MainActivity : ComponentActivity() {
                             }
                             var resolved = original
                             if (cloudCopy != null) {
-                                require(authorizedToken?.isNotBlank() == true) { "Authorize Google Drive to open this cloud-only book." }
+                                val token = authorizedToken?.takeIf { it.isNotBlank() }
+                                    ?: error("Authorize Google Drive to open this cloud-only book.")
                                 val snapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
                                 val currentPayload = snapshot.originalsBytes + snapshot.cacheBytes
                                 val decision = StorageBudgetPolicy.evaluate(currentPayload, cloudCopy.sizeBytes)
@@ -119,7 +120,7 @@ class MainActivity : ComponentActivity() {
                                     pendingCloudOpen = book
                                     return@launch
                                 }
-                                val gateway = GoogleDriveV3Gateway(applicationContext) { authorizedToken }
+                                val gateway = GoogleDriveV3Gateway(applicationContext) { token }
                                 val provider = GoogleDriveStorageProvider(gateway)
                                 val remote = provider.inspect(cloudCopy.objectId) ?: error("The Google Drive copy is no longer available.")
                                 require(remote.objectType == "original" && remote.objectKey == book.id && remote.sha256.equals(book.sha256, true)) {

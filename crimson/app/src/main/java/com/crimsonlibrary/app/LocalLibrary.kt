@@ -1,0 +1,328 @@
+package com.crimsonlibrary.app
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.room.Transaction
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.File
+import java.util.UUID
+
+@Entity(tableName = "books")
+data class Book(
+    @PrimaryKey val id: String, val title: String, val author: String,
+    val description: String = "", val coverPath: String? = null,
+    val status: String = "UNREAD", val position: Int = 0, val lastOpened: Long = 0, @androidx.room.ColumnInfo(defaultValue = "0") val positionRevision: Long = 0,
+    val importedAt: Long = System.currentTimeMillis(), @androidx.room.ColumnInfo(defaultValue = "0") val progressPercent: Int = 0, @androidx.room.ColumnInfo(defaultValue = "0") val epubScrollOffset: Int = 0, val epubLocator: String? = null,
+    @androidx.room.ColumnInfo(defaultValue = "''") val series: String = "", val seriesNumber: Int? = null
+)
+
+@Entity(tableName = "book_files", foreignKeys = [ForeignKey(entity = Book::class,
+    parentColumns = ["id"], childColumns = ["bookId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("bookId"), Index(value = ["sha256"], unique = true)])
+data class BookFile(
+    @PrimaryKey val id: String, val bookId: String, val format: String,
+    val relativePath: String, val bytes: Long, val sha256: String
+)
+
+@Entity(tableName = "bookmarks", foreignKeys = [ForeignKey(entity = Book::class,
+    parentColumns = ["id"], childColumns = ["bookId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("bookId")])
+data class Bookmark(@PrimaryKey val id: String, val bookId: String, val position: Int, val label: String, val createdAt: Long = System.currentTimeMillis(), val locator: String? = null)
+
+@Entity(tableName = "collections", indices = [Index(value = ["name"], unique = true)])
+data class LibraryCollection(@PrimaryKey val id: String, val name: String)
+
+@Entity(tableName = "collection_books", primaryKeys = ["collectionId", "bookId"],
+    foreignKeys = [ForeignKey(entity = LibraryCollection::class, parentColumns = ["id"], childColumns = ["collectionId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = Book::class, parentColumns = ["id"], childColumns = ["bookId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("bookId")])
+data class CollectionBook(val collectionId: String, val bookId: String)
+
+@Entity(tableName = "listening_positions", foreignKeys = [ForeignKey(entity = BookFile::class,
+    parentColumns = ["id"], childColumns = ["fileId"], onDelete = ForeignKey.CASCADE)])
+data class ListeningPosition(@PrimaryKey val fileId: String, val positionMs: Long, val durationMs: Long,
+    val speed: Float, val lastPlayed: Long, val completed: Boolean, val revision: Long,
+    @androidx.room.ColumnInfo(defaultValue = "0") val trackIndex: Int = 0)
+
+data class ShelfItem(val id: String, val title: String, val author: String, val description: String,
+    val coverPath: String?, val status: String, val position: Int, val lastOpened: Long, val positionRevision: Long,
+    val importedAt: Long, val progressPercent: Int, val epubScrollOffset: Int, val epubLocator: String?, val series: String, val seriesNumber: Int?, val format: String, val relativePath: String, val bytes: Long, val sha256: String)
+
+@Dao
+abstract class LibraryDao {
+    @Query("SELECT books.*, book_files.format, book_files.relativePath, book_files.bytes, book_files.sha256 FROM books JOIN book_files ON books.id = book_files.bookId ORDER BY books.importedAt DESC")
+    abstract fun shelf(): Flow<List<ShelfItem>>
+    @Query("SELECT * FROM books WHERE id = :id LIMIT 1")
+    abstract suspend fun getBook(id: String): Book?
+    @Query("SELECT COUNT(*) FROM books WHERE id = :id")
+    abstract suspend fun countBook(id: String): Int
+    @Query("SELECT COUNT(*) FROM book_files WHERE sha256 = :hash")
+    abstract suspend fun countHash(hash: String): Int
+    @Query("SELECT * FROM book_files WHERE id = :id LIMIT 1") abstract suspend fun fileById(id: String): BookFile?
+    @Query("SELECT * FROM book_files WHERE bookId = :bookId AND format IN ('AUDIO', 'AUDIO_BUNDLE') LIMIT 1") abstract suspend fun audioForBook(bookId: String): BookFile?
+    @Query("SELECT * FROM listening_positions WHERE fileId = :fileId LIMIT 1") abstract suspend fun listeningPosition(fileId: String): ListeningPosition?
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertListeningPosition(position: ListeningPosition): Long
+    @Query("UPDATE listening_positions SET positionMs = :positionMs, durationMs = :durationMs, speed = :speed, lastPlayed = :lastPlayed, completed = :completed, revision = :revision, trackIndex = :trackIndex WHERE fileId = :fileId AND revision < :revision")
+    abstract suspend fun updateListeningPosition(fileId: String, positionMs: Long, durationMs: Long, speed: Float, lastPlayed: Long, completed: Boolean, revision: Long, trackIndex: Int): Int
+    @Transaction open suspend fun saveListeningPosition(position: ListeningPosition): Boolean {
+        // Validate under the same transaction as the foreign-key insert: the book may
+        // disappear between the player's checkpoint and the database write.
+        val file = fileById(position.fileId) ?: return false
+        if (file.format !in listOf("AUDIO", "AUDIO_BUNDLE")) return false
+        if (insertListeningPosition(position) != -1L) return true
+        return updateListeningPosition(position.fileId, position.positionMs, position.durationMs, position.speed, position.lastPlayed, position.completed, position.revision, position.trackIndex) == 1
+    }
+    @Query("SELECT * FROM book_files")
+    abstract suspend fun allFiles(): List<BookFile>
+    @Query("SELECT * FROM book_files WHERE sha256 = :hash LIMIT 1")
+    abstract suspend fun fileByHash(hash: String): BookFile?
+    @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertBook(book: Book)
+    @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertFile(file: BookFile)
+    @Transaction open suspend fun add(book: Book, file: BookFile) { insertBook(book); insertFile(file) }
+    @Query("UPDATE books SET title = :title, author = :author, description = :description WHERE id = :id")
+    abstract suspend fun updateMetadata(id: String, title: String, author: String, description: String): Int
+    @Query("UPDATE books SET title = :title, author = :author, description = :description, series = :series, seriesNumber = :number WHERE id = :id")
+    abstract suspend fun updateCatalogueMetadata(id: String, title: String, author: String, description: String, series: String, number: Int?): Int
+    @Query("SELECT * FROM collections ORDER BY name COLLATE NOCASE") abstract fun collections(): Flow<List<LibraryCollection>>
+    @Query("SELECT * FROM collection_books") abstract fun collectionMemberships(): Flow<List<CollectionBook>>
+    @Query("SELECT COUNT(*) FROM collections WHERE name = :name COLLATE NOCASE") abstract suspend fun collectionNameCount(name: String): Int
+    @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertCollection(collection: LibraryCollection)
+    @Transaction open suspend fun createCollection(name: String): Boolean {
+        val clean = CatalogueRules.collectionName(name) ?: return false
+        if (collectionNameCount(clean) != 0) return false
+        insertCollection(LibraryCollection(UUID.randomUUID().toString(), clean))
+        return true
+    }
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun addToCollection(member: CollectionBook): Long
+    @Query("DELETE FROM collection_books WHERE collectionId = :collectionId AND bookId = :bookId") abstract suspend fun removeFromCollection(collectionId: String, bookId: String): Int
+    @Query("DELETE FROM collections WHERE id = :id") abstract suspend fun deleteCollection(id: String): Int
+    @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun addBookmark(bookmark: Bookmark)
+    @Query("SELECT * FROM bookmarks WHERE bookId = :bookId ORDER BY createdAt DESC") abstract fun bookmarks(bookId: String): Flow<List<Bookmark>>
+    @Query("DELETE FROM bookmarks WHERE id = :id AND bookId = :bookId") abstract suspend fun removeBookmark(id: String, bookId: String): Int
+    @Query("UPDATE books SET position = :position, progressPercent = :percent, epubScrollOffset = :scrollOffset, lastOpened = :opened, positionRevision = :revision, status = 'READING' WHERE id = :id AND positionRevision < :revision")
+    abstract suspend fun saveEpubPosition(id: String, position: Int, percent: Int, scrollOffset: Int, opened: Long, revision: Long): Int
+    @Query("UPDATE books SET epubLocator = :locator, progressPercent = :percent, lastOpened = :opened, positionRevision = :revision, status = 'READING' WHERE id = :id AND positionRevision < :revision")
+    abstract suspend fun saveEpubLocator(id: String, locator: String, percent: Int, opened: Long, revision: Long): Int
+    @Query("UPDATE books SET position = :position, progressPercent = :percent, lastOpened = :opened, positionRevision = :revision, status = 'READING' WHERE id = :id AND positionRevision < :revision")
+    abstract suspend fun savePdfPosition(id: String, position: Int, percent: Int, opened: Long, revision: Long): Int
+    @Query("UPDATE books SET position = :position, lastOpened = :opened, positionRevision = :revision, status = 'READING' WHERE id = :id AND positionRevision < :revision")
+    abstract suspend fun savePosition(id: String, position: Int, opened: Long, revision: Long): Int
+}
+
+@Database(entities = [Book::class, BookFile::class, Bookmark::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class], version = 8, exportSchema = false)
+abstract class LibraryDatabase : RoomDatabase() {
+    abstract fun library(): LibraryDao
+    companion object {
+        @Volatile private var INSTANCE: LibraryDatabase? = null
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE books ADD COLUMN progressPercent INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("CREATE TABLE IF NOT EXISTS bookmarks (id TEXT NOT NULL, bookId TEXT NOT NULL, position INTEGER NOT NULL, label TEXT NOT NULL, createdAt INTEGER NOT NULL, PRIMARY KEY(id), FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_bookmarks_bookId ON bookmarks(bookId)")
+            }
+        }
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE books ADD COLUMN epubScrollOffset INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE books ADD COLUMN epubLocator TEXT")
+                db.execSQL("ALTER TABLE bookmarks ADD COLUMN locator TEXT")
+            }
+        }
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE books ADD COLUMN series TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE books ADD COLUMN seriesNumber INTEGER")
+                db.execSQL("CREATE TABLE IF NOT EXISTS collections (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_collections_name ON collections(name)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS collection_books (collectionId TEXT NOT NULL, bookId TEXT NOT NULL, PRIMARY KEY(collectionId, bookId), FOREIGN KEY(collectionId) REFERENCES collections(id) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_collection_books_bookId ON collection_books(bookId)")
+            }
+        }
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS listening_positions (fileId TEXT NOT NULL PRIMARY KEY, positionMs INTEGER NOT NULL, durationMs INTEGER NOT NULL, speed REAL NOT NULL, lastPlayed INTEGER NOT NULL, completed INTEGER NOT NULL, revision INTEGER NOT NULL, FOREIGN KEY(fileId) REFERENCES book_files(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+            }
+        }
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE listening_positions ADD COLUMN trackIndex INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+        fun get(context: Context): LibraryDatabase = INSTANCE ?: synchronized(this) {
+            INSTANCE ?: Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, "crimson-library.db")
+                .addMigrations(object : Migration(1, 2) {
+                    override fun migrate(db: SupportSQLiteDatabase) {
+                        db.execSQL("ALTER TABLE books ADD COLUMN positionRevision INTEGER NOT NULL DEFAULT 0")
+                    }
+                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build().also { INSTANCE = it }
+        }
+    }
+}
+
+private object ImportLock { val mutex = Mutex() }
+
+/** Copies only selected documents, never moves/deletes provider originals. No network or cloud code. */
+class LocalImporter(private val context: Context, private val dao: LibraryDao) {
+    private val root = File(context.filesDir, "originals")
+    private fun sourceSize(uri: Uri): Long? = context.contentResolver.query(
+        uri, arrayOf(OpenableColumns.SIZE), null, null, null
+    )?.use { cursor ->
+        if (!cursor.moveToFirst()) null else {
+            val index = cursor.getColumnIndex(OpenableColumns.SIZE)
+            if (index < 0 || cursor.isNull(index)) null else cursor.getLong(index).takeIf { it >= 0 }
+        }
+    }
+    suspend fun importFile(uri: Uri, onProgress: suspend (String) -> Unit = {}): String = withContext(Dispatchers.IO) { ImportLock.mutex.withLock {
+        root.mkdirs()
+        val metadata = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                if (!cursor.moveToFirst()) null else {
+                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    val name = if (nameIndex >= 0 && !cursor.isNull(nameIndex)) cursor.getString(nameIndex) else null
+                    val size = if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex).takeIf { it >= 0 } else null
+                    name to size
+                }
+            }
+        }.getOrNull()
+        val name = metadata?.first ?: "Untitled"
+        val expectedSize = metadata?.second
+        val id = UUID.randomUUID().toString()
+        val stage = File(root, ".$id.partial")
+        var publishedId: String? = null
+        try {
+            ImportStateLog.write(root, id, ImportState.PENDING)
+            ImportStateLog.write(root, id, ImportState.COPYING)
+            onProgress("Copying original")
+            val stream = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected file")
+            val copied = stream.use { input -> stage.outputStream().use { output ->
+                val result = ImportBytes.copy(input, output, 512L * 1024 * 1024)
+                output.fd.sync()
+                result
+            } }
+            val size = copied.size
+            val hash = copied.sha256
+            ImportStateLog.write(root, id, ImportState.VERIFYING)
+            onProgress("Verifying source")
+            val sizeAfter = sourceSize(uri)
+            val secondSource = context.contentResolver.openInputStream(uri) ?: error("Cannot reread source for verification")
+            SourceVerification.verify(expectedSize, sizeAfter, copied, secondSource, 512L * 1024 * 1024)
+            require(sourceSize(uri) == expectedSize) { "Source size changed during verification" }
+            if (dao.countHash(hash) > 0) {
+                ImportStateLog.write(root, id, ImportState.FAILED)
+                return@withLock "Already in your library: $name; the new private copy was retained."
+            }
+            val format = FileInspector.detect(stage, name)
+            onProgress("Inspecting book and cover")
+            if (format == "AUDIO") AudioMetadata.validate(stage)
+            if (format == "AUDIO_BUNDLE") AudioBundle.validate(context, stage, id)
+            val extracted = if (format == "AUDIO") AudioMetadata.extract(stage, context.filesDir, id) else BookMetadata.extract(stage, format, context.filesDir, id)
+            val title = extracted.title ?: name.substringBeforeLast('.', name).ifBlank { "Untitled" }
+            val pending = PendingImport(id, title, format, size, hash, sourceVerified = true)
+            ImportJournal.write(root, pending)
+            val dest = File(root, id)
+            check(stage.renameTo(dest)) { "Could not safely save the local copy" }
+            publishedId = id
+            check(ImportJournal.matches(dest, pending)) { "Saved copy failed integrity verification" }
+            onProgress("Saving to library")
+            dao.add(Book(id = id, title = title, author = extracted.author ?: "Unknown author",
+                description = extracted.description.orEmpty(), coverPath = extracted.coverPath),
+                BookFile(UUID.randomUUID().toString(), id, format, id, size, hash))
+            runCatching { ImportStateLog.write(root, id, ImportState.COMMITTED) }
+            ImportJournal.path(root, id).delete() // journal only; never the user's original
+            "Imported: $name"
+        } catch (e: Exception) {
+            // An interrupted database commit may have succeeded: never delete a published copy here.
+            // An orphan can be reconciled later; the source selected by the user is never touched.
+            runCatching { ImportStateLog.write(root, id, if (ImportJournal.path(root, id).exists()) ImportState.RECOVERABLE else ImportState.FAILED) }
+            if (e is CancellationException) throw e
+            val retained = publishedId?.let { " A private copy was retained (ID: $it); recovery will retry on next launch." }.orEmpty()
+            "Could not import $name: ${e.message ?: "unknown error"}.$retained"
+        } // Incomplete stages are retained for review, never silently discarded.
+    } }
+
+    /** Full byte verification; reports damage without deleting any originals. */
+    suspend fun auditFiles(): Set<String> = withContext(Dispatchers.IO) { ImportLock.mutex.withLock {
+        dao.allFiles().filter { record ->
+            runCatching {
+                val expected = PendingImport(record.bookId, "", record.format, record.bytes, record.sha256)
+                val file = File(root, record.relativePath)
+                !ImportJournal.matches(file, expected)
+            }.getOrDefault(true)
+        }.map { it.bookId }.toSet()
+    } }
+
+    /** Runs before the shelf opens. Recover only fully copied, hashed, journaled files. */
+    suspend fun recover(): List<String> = withContext(Dispatchers.IO) { ImportLock.mutex.withLock {
+        root.mkdirs()
+        val issues = mutableListOf<String>()
+        val journals = root.listFiles()?.filter { it.name.endsWith(".pending") }.orEmpty()
+        for (journal in journals) {
+            try {
+                val p = ImportJournal.read(journal)
+                if (!p.sourceVerified) {
+                    issues += "Retained unverified legacy import ${p.id}; reselect the original."
+                    continue
+                }
+                val stage = File(root, ".${p.id}.partial")
+                val dest = File(root, p.id)
+                val candidate = if (dest.exists()) dest else stage
+                if (!ImportJournal.matches(candidate, p)) {
+                    issues += "Retained incomplete or changed import ${p.id}; reselect the original."
+                    continue
+                }
+                val existing = dao.fileByHash(p.sha256)
+                if (existing != null) {
+                    if (existing.bookId == p.id && existing.relativePath == p.id) journal.delete()
+                    else issues += "Retained a duplicate import ${p.id}; manual review required."
+                    continue
+                }
+                if (!dest.exists() && !stage.renameTo(dest)) {
+                    issues += "Could not publish retained import ${p.id}."; continue
+                }
+                if (p.format == "AUDIO") AudioMetadata.validate(dest)
+                if (p.format == "AUDIO_BUNDLE") AudioBundle.validate(context, dest, p.id)
+                val metadata = if (p.format == "AUDIO") AudioMetadata.extract(dest, context.filesDir, p.id) else BookMetadata.extract(dest, p.format, context.filesDir, p.id)
+                dao.add(Book(id = p.id, title = metadata.title ?: p.title, author = metadata.author ?: "Unknown author",
+                    description = metadata.description.orEmpty(), coverPath = metadata.coverPath),
+                    BookFile(UUID.randomUUID().toString(), p.id, p.format, p.id, p.size, p.sha256))
+                runCatching { ImportStateLog.write(root, p.id, ImportState.COMMITTED, recovery = true) }
+                journal.delete()
+            } catch (e: CancellationException) { throw e }
+              catch (e: Exception) { issues += "Retained an import journal for manual review: ${journal.name}" }
+        }
+        val pendingIds = journals.mapNotNull { runCatching { ImportJournal.read(it).id }.getOrNull() }.toSet()
+        val incomplete = root.listFiles()?.count { f -> f.name.endsWith(".partial") && f.name.removePrefix(".").removeSuffix(".partial") !in pendingIds } ?: 0
+        if (incomplete > 0) issues += "$incomplete incomplete private copy/copies retained; reselect the original to retry."
+        val knownPaths = dao.allFiles().map { it.relativePath }.toSet()
+        val orphaned = root.listFiles()?.count { f ->
+            f.isFile && f.name.matches(Regex("[0-9a-fA-F-]{36}")) && f.name !in knownPaths && f.name !in pendingIds
+        } ?: 0
+        if (orphaned > 0) issues += "$orphaned unindexed private copy/copies retained for manual recovery; no data was deleted."
+        issues
+    } }
+
+}

@@ -1,0 +1,33 @@
+package com.crimsonlibrary.app
+
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+class MobiDocumentTest {
+    private fun fixture(version: Int = 6, encryption: Int = 0, compression: Int = 1): File {
+        val html = "<html><body><h1>Chapter One</h1><p>Hello <b>world</b>.</p></body></html>".toByteArray()
+        val header = ByteArray(280); val h = ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN)
+        h.putShort(0,compression.toShort()); h.putInt(4,html.size); h.putShort(8,1); h.putShort(12,encryption.toShort())
+        System.arraycopy("MOBI".toByteArray(),0,header,16,4); h.putInt(20,232); h.putInt(28,65001); h.putInt(36,version)
+        h.putInt(84,248); h.putInt(88,4); System.arraycopy("Test".toByteArray(),0,header,248,4); h.putInt(108,-1)
+        val offset = 78 + 2 * 8 + 2; val all = ByteArray(offset + header.size + html.size); val b = ByteBuffer.wrap(all).order(ByteOrder.BIG_ENDIAN)
+        System.arraycopy("BOOKMOBI".toByteArray(),0,all,60,8); b.putShort(76,2); b.putInt(78,offset); b.putInt(86,offset + header.size)
+        System.arraycopy(header,0,all,offset,header.size); System.arraycopy(html,0,all,offset+header.size,html.size)
+        return File.createTempFile("mobi-unit", ".mobi").apply { writeBytes(all); deleteOnExit() }
+    }
+    @Test fun readsLegacyMarkupAndMetadata() {
+        val file = fixture(); assertEquals("MOBI",FileInspector.detect(file,"test.mobi")); val doc = MobiDocument.read(file)
+        assertEquals("Test",doc.title); assertEquals("Chapter One",doc.paragraphs[0].text); assertEquals(1,doc.paragraphs[0].heading)
+        assertTrue(doc.paragraphs[1].runs.any { it.text == "world" && it.bold })
+    }
+    @Test fun rejectsDrmKf8AndUnsupportedCompression() {
+        listOf(fixture(encryption=2),fixture(version=8),fixture(compression=17480)).forEach { assertThrows(IllegalArgumentException::class.java) { MobiDocument.read(it) } }
+    }
+    @Test fun rejectsTruncatedAndInvalidOffsets() {
+        val file = fixture(); val bytes = file.readBytes(); ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN).putInt(86, 5); file.writeBytes(bytes)
+        assertThrows(IllegalArgumentException::class.java) { MobiDocument.read(file) }
+    }
+}

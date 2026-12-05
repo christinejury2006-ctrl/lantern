@@ -1,0 +1,395 @@
+package com.crimsonlibrary.app
+
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.withContext
+import org.jsoup.Jsoup
+import java.io.File
+
+private val checkpointScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+@androidx.media3.common.util.UnstableApi
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val dao = LibraryDatabase.get(applicationContext).library()
+        val importer = LocalImporter(applicationContext, dao)
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFDF929C),
+                background = Color(0xFF0E101D), surface = Color(0xFF211925))) {
+                val scope = rememberCoroutineScope()
+                val audioClient = remember { AudioClient(applicationContext) }
+                var audioExpanded by remember { mutableStateOf(false) }
+                DisposableEffect(audioClient) { onDispose { audioClient.close() } }
+                val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+                val books by dao.shelf().collectAsState(initial = null)
+                val collections by dao.collections().collectAsState(initial = emptyList())
+                val memberships by dao.collectionMemberships().collectAsState(initial = emptyList())
+                var query by remember { mutableStateOf("") }
+                val focusManager = LocalFocusManager.current
+                val shelfState = rememberSaveableStateHolder()
+                var selected by remember { mutableStateOf<ShelfItem?>(null) }
+                var reading by remember { mutableStateOf<ShelfItem?>(null) }
+                var editing by remember { mutableStateOf<ShelfItem?>(null) }
+                var collectionBook by remember { mutableStateOf<ShelfItem?>(null) }
+                var showCollections by remember { mutableStateOf(false) }
+                var importing by remember { mutableStateOf(false) }
+                var importStage by remember { mutableStateOf("") }
+                var message by remember { mutableStateOf("") }
+                var saveError by remember { mutableStateOf<String?>(null) }
+                var latestRequested by remember { mutableLongStateOf(0L) }
+                val positionSaver = remember(dao) { PositionSaver { id, pos, opened, rev -> dao.savePosition(id, pos, opened, rev) } }
+                var recoveryComplete by remember { mutableStateOf(false) }
+                var damaged by remember { mutableStateOf<Set<String>>(emptySet()) }
+                LaunchedEffect(Unit) {
+                    try {
+                        val issues = importer.recover()
+                        damaged = importer.auditFiles()
+                        message = (issues + if (damaged.isNotEmpty()) listOf("${damaged.size} book file(s) are missing or changed; originals were not deleted.") else emptyList()).joinToString("\n")
+                        recoveryComplete = true
+                    } catch (e: Exception) {
+                        message = "Library recovery failed; no files were removed. Restart to retry: ${e.message ?: "unknown error"}"
+                    }
+                }
+                val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                    if (uris.isNotEmpty()) scope.launch {
+                        importing = true
+                        val results = mutableListOf<String>()
+                        try {
+                            uris.forEachIndexed { index, uri ->
+                                message = "Importing ${index + 1} of ${uris.size}…"
+                                results += importer.importFile(uri) { stage ->
+                                    withContext(Dispatchers.Main) { importStage = "${index + 1} of ${uris.size} · $stage" }
+                                }
+                            }
+                            damaged = importer.auditFiles()
+                            message = results.joinToString("\n")
+                        } finally { importing = false; importStage = "" }
+                    }
+                }
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    val current = reading
+                    if (current != null) {
+                        if (current.format == "EPUB") {
+                            EpubReader(current, File(filesDir, "originals/${current.relativePath}"), dao, saveError,
+                                onPosition = { position, percent, scrollOffset ->
+                                    val revision = PositionClock.next(current.positionRevision)
+                                    latestRequested = revision
+                                    saveError = "Saving position…"
+                                    checkpointScope.launch {
+                                        val result = PositionSaver { id, pos, opened, rev -> dao.saveEpubPosition(id, pos, percent, scrollOffset, opened, rev) }
+                                            .save(current.id, position, System.currentTimeMillis(), revision)
+                                        withContext(Dispatchers.Main) {
+                                            if (revision == latestRequested) saveError = when (result) {
+                                                is PositionSaveResult.Committed -> "Position saved"
+                                                is PositionSaveResult.Superseded -> "Position was not saved; a newer checkpoint exists."
+                                                is PositionSaveResult.Failed -> "Could not save position. Your last saved position may be older."
+                                            }
+                                        }
+                                    }
+                                }, onBack = { reading = null })
+                        } else if (current.format == "PDF") PdfReader(current, File(filesDir, "originals/${current.relativePath}"), dao, onBack = { reading = null })
+                        else if (current.format == "HTML_BUNDLE") HtmlBundleReader(current, File(filesDir, "originals/${current.relativePath}"), saveError,
+                            onPosition = { position ->
+                                val revision = PositionClock.next(current.positionRevision)
+                                latestRequested = revision
+                                saveError = "Saving position…"
+                                checkpointScope.launch {
+                                    val result = positionSaver.save(current.id, position, System.currentTimeMillis(), revision)
+                                    withContext(Dispatchers.Main) {
+                                        if (revision == latestRequested) saveError = when (result) {
+                                            is PositionSaveResult.Committed -> "Position saved"
+                                            is PositionSaveResult.Superseded -> "Position was not saved; a newer checkpoint exists."
+                                            is PositionSaveResult.Failed -> "Could not save position. Your last saved position may be older."
+                                        }
+                                    }
+                                }
+                            }, onBack = { reading = null })
+                        else if (current.format == "HTML") HtmlReader(current, File(filesDir, "originals/${current.relativePath}"), File(filesDir, "originals"), saveError,
+                            onPosition = { position ->
+                                val revision = PositionClock.next(current.positionRevision)
+                                latestRequested = revision
+                                saveError = "Saving position…"
+                                checkpointScope.launch {
+                                    val result = positionSaver.save(current.id, position, System.currentTimeMillis(), revision)
+                                    withContext(Dispatchers.Main) {
+                                        if (revision == latestRequested) saveError = when (result) {
+                                            is PositionSaveResult.Committed -> "Position saved"
+                                            is PositionSaveResult.Superseded -> "Position was not saved; a newer checkpoint exists."
+                                            is PositionSaveResult.Failed -> "Could not save position. Your last saved position may be older."
+                                        }
+                                    }
+                                }
+                            }, onBack = { reading = null })
+                        else if (current.format in listOf("DOCX", "MOBI")) DocxReader(current, File(filesDir, "originals/${current.relativePath}"), dao, saveError,
+                            onPosition = { position, percent ->
+                                val revision = PositionClock.next(current.positionRevision)
+                                latestRequested = revision
+                                saveError = "Saving position…"
+                                checkpointScope.launch {
+                                    val result = PositionSaver { id, pos, opened, rev -> dao.savePdfPosition(id, pos, percent, opened, rev) }.save(current.id, position, System.currentTimeMillis(), revision)
+                                    withContext(Dispatchers.Main) {
+                                        if (revision == latestRequested) saveError = when (result) {
+                                            is PositionSaveResult.Committed -> "Position saved"
+                                            is PositionSaveResult.Superseded -> "Position was not saved; a newer checkpoint exists."
+                                            is PositionSaveResult.Failed -> "Could not save position. Your last saved position may be older."
+                                        }
+                                    }
+                                }
+                            }, onBack = { reading = null })
+                        else if (current.format == "TXT") TextReader(current, File(filesDir, "originals/${current.relativePath}"), saveError,
+                            onPosition = { position ->
+                                val revision = PositionClock.next(current.positionRevision)
+                                latestRequested = revision
+                                saveError = "Saving position…"
+                                checkpointScope.launch {
+                                    val result = positionSaver.save(current.id, position, System.currentTimeMillis(), revision)
+                                    withContext(Dispatchers.Main) {
+                                        if (revision == latestRequested) saveError = when (result) {
+                                            is PositionSaveResult.Committed -> "Position saved"
+                                            is PositionSaveResult.Superseded -> "Position was not saved; a newer checkpoint exists."
+                                            is PositionSaveResult.Failed -> "Could not save position. Your last saved position may be older."
+                                        }
+                                    }
+                                }
+                            }, onBack = { reading = null })
+                        else Reader(current, File(filesDir, "originals/${current.relativePath}"), saveError,
+                            onPosition = { position ->
+                                val revision = PositionClock.next(current.positionRevision)
+                                latestRequested = revision
+                                saveError = "Saving position…"
+                                checkpointScope.launch {
+                                    val result = positionSaver.save(current.id, position, System.currentTimeMillis(), revision)
+                                    withContext(Dispatchers.Main) {
+                                        if (revision == latestRequested) saveError = when (result) {
+                                            is PositionSaveResult.Committed -> "Position saved"
+                                            is PositionSaveResult.Superseded -> "Position was not saved; a newer checkpoint exists."
+                                            is PositionSaveResult.Failed -> "Could not save position. Your last saved position may be older."
+                                        }
+                                    }
+                                }
+                            }, onBack = { reading = null })
+                    } else {
+                        shelfState.SaveableStateProvider("shelf") {
+                        Column(Modifier.fillMaxSize().padding(20.dp)) {
+                            Text("CRIMSON", style = MaterialTheme.typography.headlineMedium, fontFamily = FontFamily.Serif)
+                            AudioNowPlaying(audioClient, audioExpanded, onExpand = { audioExpanded = true }, onClose = { audioExpanded = false })
+                            Text("YOUR PRIVATE LIBRARY", style = MaterialTheme.typography.labelSmall, color = Color(0xFFDA9AA3))
+                            Spacer(Modifier.height(20.dp))
+                            Text("Your reading shelf", style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif)
+                            OutlinedTextField(query, { query = it }, label = { Text("Search titles or authors") },
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("shelf-search"), singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }))
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream", "application/zip", "application/x-mobipocket-ebook", "audio/*", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")) }, enabled = !importing && recoveryComplete) {
+                                    Text(if (importing) "Importing…" else "Import books")
+                                }
+                                TextButton(onClick = { collectionBook = null; showCollections = true }, modifier = Modifier.testTag("manage-collections")) { Text("✿  Collections") }
+                            }
+                            if (importing) {
+                                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                                Text(importStage.ifBlank { "Preparing import…" }, style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (message.isNotBlank() && !importing) {
+                                Column(Modifier.fillMaxWidth().heightIn(max = 110.dp).verticalScroll(rememberScrollState())) {
+                                    Text(message, modifier = Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall)
+                                    Row {
+                                        TextButton(onClick = { message = "" }) { Text("Dismiss") }
+                                        TextButton(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream", "application/zip", "application/x-mobipocket-ebook", "audio/*", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")) }, enabled = recoveryComplete) { Text("Retry: select files") }
+                                    }
+                                }
+                            }
+                            val shelf = books
+                            if (!recoveryComplete || shelf == null) Text("Checking library and retained imports…", modifier = Modifier.padding(top = 20.dp))
+                            else LibraryShelf(shelf, query, damaged, filesDir, collections, memberships) { selected = it }
+                        }
+                        }
+                    }
+                }
+                selected?.let { book ->
+                    AlertDialog(onDismissRequest = { selected = null }, title = { Text(book.title) },
+                        text = { Column {
+                            Cover(book, filesDir, Modifier.width(120.dp).height(160.dp))
+                            Spacer(Modifier.height(8.dp))
+                            Text("${book.author}\n${book.format} · ${book.bytes} bytes\n\n${book.description}")
+                            if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) AudiobookDetails(book, dao, filesDir)
+                            if (book.series.isNotBlank()) Text("Series: ${book.series}" + (book.seriesNumber?.let { " · #$it" } ?: ""))
+                            val names = collections.filter { collection -> memberships.any { it.collectionId == collection.id && it.bookId == book.id } }.joinToString { it.name }
+                            if (names.isNotBlank()) Text("Collections: $names", style = MaterialTheme.typography.bodySmall)
+                            if (book.format in listOf("EPUB", "PDF", "DOCX", "MOBI")) Text("Reading progress: ${book.progressPercent}%", style = MaterialTheme.typography.bodySmall)
+                        } },
+                        confirmButton = { TextButton(onClick = { selected = null; latestRequested = 0L; saveError = null; if (book.format == "EPUB") startActivity(android.content.Intent(this@MainActivity, ReadiumReaderActivity::class.java).putExtra("bookId", book.id)) else if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) {
+                            if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                            audioClient.open(book); audioExpanded = true
+                        } else reading = book }, enabled = book.id !in damaged) { Text(if (book.id in damaged) "File unavailable" else if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) "Listen" else "Read") } },
+                        dismissButton = { Row {
+                            if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) TextButton(onClick = {
+                                selected = null
+                                if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                audioClient.enqueue(book); message = "Adding audiobook to queue from the beginning…"
+                            }) { Text("Queue") }
+                            TextButton(onClick = { selected = null; collectionBook = book; showCollections = true }) { Text("Collections") }
+                            TextButton(onClick = { selected = null; editing = book }) { Text("Edit details") }
+                            TextButton(onClick = { selected = null }) { Text("Close") }
+                        } })
+                }
+                if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook) { showCollections = false; collectionBook = null }
+                editing?.let { book ->
+                    var title by remember(book.id) { mutableStateOf(book.title) }
+                    var author by remember(book.id) { mutableStateOf(book.author) }
+                    var description by remember(book.id) { mutableStateOf(book.description) }
+                    var series by remember(book.id) { mutableStateOf(book.series) }
+                    var seriesNumber by remember(book.id) { mutableStateOf(book.seriesNumber?.toString() ?: "") }
+                    val numberValid = CatalogueRules.validSeriesNumber(series, seriesNumber)
+                    var saving by remember(book.id) { mutableStateOf(false) }
+                    var editError by remember(book.id) { mutableStateOf<String?>(null) }
+                    AlertDialog(
+                        onDismissRequest = { if (!saving) editing = null },
+                        title = { Text("Edit book details") },
+                        text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                            OutlinedTextField(title, { title = it }, label = { Text("Title") }, modifier = Modifier.testTag("edit-title"), singleLine = true, isError = title.isBlank())
+                            OutlinedTextField(author, { author = it }, label = { Text("Author") }, modifier = Modifier.testTag("edit-author"), singleLine = true)
+                            OutlinedTextField(description, { description = it }, label = { Text("Description") }, maxLines = 3)
+                            OutlinedTextField(series, { series = it }, label = { Text("Series (optional)") }, modifier = Modifier.testTag("edit-series"), singleLine = true)
+                            OutlinedTextField(seriesNumber, { seriesNumber = it }, label = { Text("Series number (optional)") }, modifier = Modifier.testTag("edit-series-number"), singleLine = true, isError = !numberValid, keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+                            if (!numberValid) Text("Enter a positive number and series name.", color = MaterialTheme.colorScheme.error)
+                            if (editError != null) Text(editError.orEmpty(), color = MaterialTheme.colorScheme.error)
+                        } },
+                        confirmButton = { TextButton(enabled = !saving && title.isNotBlank() && numberValid, onClick = {
+                            saving = true
+                            val cleanTitle = title.trim()
+                            val cleanAuthor = author.trim().ifBlank { "Unknown author" }
+                            scope.launch {
+                                try {
+                                    if (dao.updateCatalogueMetadata(book.id, cleanTitle, cleanAuthor, description.trim(), series.trim(), seriesNumber.toIntOrNull()) == 1) {
+                                        editing = null
+                                        message = "Book details saved."
+                                    } else editError = "Book no longer exists."
+                                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                                  catch (e: Exception) { editError = "Could not save details. Please try again." }
+                                finally { saving = false }
+                            }
+                        }) { Text(if (saving) "Saving…" else "Save") } },
+                        dismissButton = { TextButton(enabled = !saving, onClick = { editing = null }) { Text("Cancel") } }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Reader(book: ShelfItem, file: File, saveError: String?, onPosition: (Int) -> Unit, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var size by remember { mutableIntStateOf(20) }
+    var page by remember(book.id) { mutableIntStateOf(book.position.coerceAtLeast(0)) }
+    var content by remember(book.id) { mutableStateOf<String?>(null) }
+    var error by remember(book.id) { mutableStateOf<String?>(null) }
+    var bitmap by remember(book.id) { mutableStateOf<Bitmap?>(null) }
+    var count by remember(book.id) { mutableIntStateOf(0) }
+    val scroll = rememberScrollState(initial = if (book.format == "TXT" || book.format == "HTML") book.position.coerceAtLeast(0) else 0)
+    LaunchedEffect(book.id, page) {
+        error = null
+        try {
+            when (book.format) {
+                "TXT", "HTML" -> if (content == null) content = withContext(Dispatchers.IO) {
+                    require(file.length() <= 5L * 1024 * 1024) { "Text is too large for this experimental reader" }
+                    val raw = file.readText(Charsets.UTF_8)
+                    if (book.format == "HTML") Jsoup.parse(raw).apply { select("script,style,iframe,object").remove() }.text() else raw
+                }
+                "PDF" -> {
+                    val rendered = withContext(Dispatchers.IO) {
+                        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+                            PdfRenderer(descriptor).use { renderer ->
+                                require(renderer.pageCount > 0) { "PDF has no pages" }
+                                val selected = page.coerceIn(0, renderer.pageCount - 1)
+                                renderer.openPage(selected).use { pdfPage ->
+                                    val w = 1000
+                                    val h = (w.toFloat() * pdfPage.height / pdfPage.width).toInt().coerceIn(1, 2000)
+                                    val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                                    result.eraseColor(android.graphics.Color.WHITE)
+                                    pdfPage.render(result, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                    Triple(result, renderer.pageCount, selected)
+                                }
+                            }
+                        }
+                    }
+                    bitmap = rendered.first; count = rendered.second
+                    if (page != rendered.third) page = rendered.third
+                }
+                else -> error = "EPUB reader is not yet available. The original file remains safely stored."
+            }
+        } catch (e: Exception) { error = "Unable to open this book: ${e.message ?: "invalid or unsupported file"}" }
+    }
+    val closeReader = {
+        if (error == null && (book.format == "PDF" && bitmap != null || content != null))
+            onPosition(if (book.format == "PDF") page else scroll.value)
+        onBack()
+    }
+    BackHandler(onBack = closeReader)
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = closeReader) { Text("← Library") }
+            Text(book.title, modifier = Modifier.weight(1f).padding(top = 12.dp), maxLines = 1)
+            if (book.format == "TXT" || book.format == "HTML") TextButton(onClick = { size = if (size >= 28) 16 else size + 2 }) { Text("Aa") }
+        }
+        if (saveError != null) Text(saveError, Modifier.padding(horizontal = 12.dp), color = Color(0xFFFFA5A5))
+        when {
+            error != null -> Text(error.orEmpty(), Modifier.padding(20.dp))
+            book.format == "PDF" && bitmap != null -> {
+                Image(bitmap!!.asImageBitmap(), contentDescription = "PDF page ${page + 1}", modifier = Modifier.weight(1f).fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    TextButton(onClick = { page--; onPosition(page) }, enabled = page > 0) { Text("Previous") }
+                    Text("${page + 1} / $count", modifier = Modifier.padding(top = 12.dp))
+                    TextButton(onClick = { page++; onPosition(page) }, enabled = page + 1 < count) { Text("Next") }
+                }
+            }
+            content != null -> Text(content.orEmpty(), Modifier.weight(1f).verticalScroll(scroll).padding(22.dp), fontSize = size.sp, lineHeight = (size * 1.5).sp)
+            else -> Text("Opening…", Modifier.padding(20.dp))
+        }
+    }
+    // Checkpoint scrolling while reading instead of relying solely on the back button.
+    LaunchedEffect(book.id, content) {
+        if ((book.format == "TXT" || book.format == "HTML") && content != null) {
+            // Wait for the text layout before restoring; do not persist the initial zero position.
+            withFrameNanos { }
+            scroll.scrollTo(book.position.coerceAtLeast(0))
+            snapshotFlow { scroll.value }.drop(1).collect { value -> onPosition(value) }
+        }
+    }
+}

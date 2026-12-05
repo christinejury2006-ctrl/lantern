@@ -1,0 +1,269 @@
+package com.crimsonlibrary.app
+
+import android.content.ComponentName
+import android.content.Context
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.*
+import java.io.File
+
+/** The controller is independent of the visible player; playback stays in the service. */
+@androidx.media3.common.util.UnstableApi
+class AudioClient(private val context: Context) {
+    var controller by mutableStateOf<MediaController?>(null); private set
+    var title by mutableStateOf<String?>(null); private set
+    var artworkPath by mutableStateOf<String?>(null); private set
+    var playing by mutableStateOf(false); private set
+    var position by mutableLongStateOf(0L); private set
+    var duration by mutableLongStateOf(0L); private set
+    var speed by mutableFloatStateOf(1f); private set
+    var error by mutableStateOf<String?>(null); private set
+    var trackIndex by mutableIntStateOf(0); private set
+    var trackTitles by mutableStateOf<List<String>>(emptyList()); private set
+    var chapterTitles by mutableStateOf<List<String>>(emptyList()); private set
+    var chapterStarts by mutableStateOf<List<Long>>(emptyList()); private set
+    var chapterIndex by mutableIntStateOf(0); private set
+    var sleepMode by mutableStateOf<String?>(null); private set
+    var loading by mutableStateOf(false); private set
+    private var openGeneration = 0
+    private val sleepPrefs = context.getSharedPreferences("audio-sleep", Context.MODE_PRIVATE)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val future: ListenableFuture<MediaController> = MediaController.Builder(context, SessionToken(context, ComponentName(context, AudioPlaybackService::class.java))).buildAsync()
+    private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) { update(player) }
+        override fun onPlayerError(e: androidx.media3.common.PlaybackException) { error = "Unable to play this audiobook: ${e.message ?: "unsupported audio"}" }
+    }
+    init {
+        future.addListener({
+            try { val c = future.get(); controller = c; c.addListener(listener); update(c)
+                val prefs = context.getSharedPreferences("audio-session", Context.MODE_PRIVATE)
+                prefs.getString("queueWarning", null)?.let { error = it; prefs.edit().remove("queueWarning").apply() }
+            }
+            catch (e: Exception) { error = "Could not connect to the audiobook player." }
+        }, androidx.core.content.ContextCompat.getMainExecutor(context))
+        scope.launch { while (isActive) { delay(500); controller?.let { update(it) } } }
+    }
+    private fun update(p: Player) {
+        title = p.currentMediaItem?.mediaMetadata?.title?.toString()
+        artworkPath = p.currentMediaItem?.mediaMetadata?.artworkUri?.path
+        playing = p.isPlaying; position = p.currentPosition.coerceAtLeast(0)
+        duration = p.duration.takeIf { it > 0 } ?: 0; speed = p.playbackParameters.speed
+        trackIndex = p.currentMediaItemIndex.coerceAtLeast(0)
+        trackTitles = (0 until p.mediaItemCount).map { i ->
+            val metadata = p.getMediaItemAt(i).mediaMetadata
+            val name = metadata.extras?.getString("crimsonTrackTitle") ?: "Track ${i + 1}"
+            val album = metadata.title?.toString().orEmpty()
+            if (album.isNotBlank() && album != name) "$album · $name" else name
+        }
+        val extras = p.currentMediaItem?.mediaMetadata?.extras
+        chapterStarts = extras?.getLongArray("crimsonChapterStarts")?.toList().orEmpty()
+        chapterTitles = extras?.getStringArray("crimsonChapterTitles")?.toList().orEmpty()
+        chapterIndex = chapterStarts.indexOfLast { it <= position }.coerceAtLeast(0)
+        sleepMode = sleepPrefs.getString("mode", null)
+        val sessionPrefs = context.getSharedPreferences("audio-session", Context.MODE_PRIVATE)
+        sessionPrefs.getString("queueWarning", null)?.let { error = it; sessionPrefs.edit().remove("queueWarning").apply() }
+    }
+    fun open(book: ShelfItem) {
+        val request = ++openGeneration
+        scope.launch {
+            val p = controller ?: run { error = "Player is still connecting. Please try again."; return@launch }
+            val dao = LibraryDatabase.get(context).library()
+            val file = withContext(Dispatchers.IO) { dao.audioForBook(book.id) }
+            val local = file?.let { File(context.filesDir, "originals/${it.relativePath}") }
+            if (file == null || local?.isFile != true) { error = "The local audiobook file is unavailable."; return@launch }
+            error = null
+            if (p.currentMediaItem?.mediaId?.let(AudioItems::sourceId) != file.id) {
+                loading = true
+                try {
+                    val saved = withContext(Dispatchers.IO) { dao.listeningPosition(file.id) }
+                    if (saved != null) PositionClock.next(saved.revision)
+                    val itemBook = withContext(Dispatchers.IO) { dao.getBook(book.id) } ?: error("Book no longer exists")
+                    val items = withContext(Dispatchers.IO) { AudioItems.create(context, itemBook, file) }
+                    if (request != openGeneration) return@launch
+                    p.pause(); p.setMediaItems(items); p.prepare()
+                    p.seekTo((saved?.trackIndex ?: 0).coerceIn(0, items.lastIndex), saved?.positionMs ?: 0)
+                    p.setPlaybackSpeed(saved?.speed ?: 1f)
+                } catch (e: CancellationException) { throw e }
+                  catch (e: Exception) { error = "Unable to open audiobook: ${e.message ?: "invalid audio"}"; return@launch }
+                finally { if (request == openGeneration) loading = false }
+            }
+            if (request == openGeneration) p.play()
+        }
+    }
+    fun enqueue(book: ShelfItem) {
+        scope.launch {
+            val p = controller ?: run { error = "Player is still connecting. Please try again."; return@launch }
+            val dao = LibraryDatabase.get(context).library()
+            val record = withContext(Dispatchers.IO) { dao.audioForBook(book.id) } ?: run { error = "The audiobook file is unavailable."; return@launch }
+            if ((0 until p.mediaItemCount).any { AudioItems.sourceId(p.getMediaItemAt(it).mediaId) == record.id }) { error = "This audiobook is already in the queue."; return@launch }
+            loading = true
+            try {
+                val itemBook = withContext(Dispatchers.IO) { dao.getBook(book.id) } ?: error("Book no longer exists")
+                val items = withContext(Dispatchers.IO) { AudioItems.create(context, itemBook, record) }
+                if ((0 until p.mediaItemCount).any { AudioItems.sourceId(p.getMediaItemAt(it).mediaId) == record.id }) { error = "This audiobook is already in the queue."; return@launch }
+                val empty = p.mediaItemCount == 0
+                p.addMediaItems(items); if (empty) { p.prepare(); p.seekTo(0, 0) }
+                error = null
+            } catch (e: CancellationException) { throw e }
+              catch (e: Exception) { error = "Could not add audiobook to queue: ${e.message ?: "invalid audio"}" }
+            finally { loading = false }
+        }
+    }
+    fun previousChapter() { controller?.let { p ->
+        val starts = (p.currentMediaItem?.mediaMetadata?.extras?.getLongArray("crimsonChapterStarts") ?: longArrayOf())
+        val current = starts.indexOfLast { it <= p.currentPosition }
+        if (current > 0) p.seekTo(starts[current - 1]) else if (p.currentMediaItemIndex > 0) p.seekTo(p.currentMediaItemIndex - 1, 0) else p.seekTo(0)
+    } }
+    fun nextChapter() { controller?.let { p ->
+        val starts = (p.currentMediaItem?.mediaMetadata?.extras?.getLongArray("crimsonChapterStarts") ?: longArrayOf())
+        val next = starts.firstOrNull { it > p.currentPosition + 200 }
+        if (next != null) p.seekTo(next) else if (p.currentMediaItemIndex < p.mediaItemCount - 1) p.seekTo(p.currentMediaItemIndex + 1, 0)
+    } }
+    fun selectChapter(index: Int) { controller?.let { p -> p.currentMediaItem?.mediaMetadata?.extras?.getLongArray("crimsonChapterStarts")?.getOrNull(index)?.let { p.seekTo(it) } } }
+    fun selectTrack(index: Int) { controller?.let { if (index in 0 until it.mediaItemCount) it.seekTo(index, 0) } }
+    fun sleepAfter(minutes: Int) { sleepPrefs.edit().putString("mode", "time").putLong("deadline", android.os.SystemClock.elapsedRealtime() + minutes * 60_000L).apply(); sleepMode = "time" }
+    fun sleepAtChapterEnd() {
+        val player = controller ?: return
+        val next = player.currentMediaItem?.mediaMetadata?.extras?.getLongArray("crimsonChapterStarts")?.firstOrNull { it > player.currentPosition + 200 }
+        if (next != null) {
+            sleepPrefs.edit().putString("mode", "chapter").putString("mediaId", player.currentMediaItem?.mediaId).putLong("chapterEnd", next).apply(); sleepMode = "chapter"
+        } else { sleepPrefs.edit().putString("mode", "track").remove("deadline").apply(); sleepMode = "track" }
+    }
+    fun cancelSleep() { sleepPrefs.edit().clear().apply(); sleepMode = null }
+    fun toggle() { controller?.let { if (it.isPlaying) it.pause() else it.play() } }
+    fun seek(ms: Long) { controller?.seekTo(ms.coerceIn(0, duration.takeIf { it > 0 } ?: Long.MAX_VALUE)) }
+    fun cycleSpeed() { controller?.let { val rates = listOf(0.75f, 1f, 1.25f, 1.5f, 2f); val next = rates.firstOrNull { rate -> rate > it.playbackParameters.speed + .01f } ?: rates.first(); it.setPlaybackSpeed(next) } }
+    fun close() { scope.cancel(); controller?.removeListener(listener); MediaController.releaseFuture(future) }
+}
+
+private fun clock(ms: Long): String { val seconds = ms / 1000; return if (seconds >= 3600) "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60) else "%d:%02d".format(seconds / 60, seconds % 60) }
+
+@Composable
+@androidx.media3.common.util.UnstableApi
+fun AudioNowPlaying(client: AudioClient, expanded: Boolean, onExpand: () -> Unit, onClose: () -> Unit) {
+    if (client.title == null && client.error == null && !client.loading) return
+    if (expanded) {
+        Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize(), color = Color(0xFF1A1221)) {
+                var showTracks by remember { mutableStateOf(false) }
+                var showSleep by remember { mutableStateOf(false) }
+                var showChapters by remember { mutableStateOf(false) }
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                        TextButton(onClick = onClose) { Text("← Library", color = Color(0xFFE1A0AA)) }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    val cover by produceState<android.graphics.Bitmap?>(null, client.artworkPath) {
+                        value = withContext(Dispatchers.IO) { client.artworkPath?.let { path -> android.graphics.BitmapFactory.decodeFile(path) } }
+                    }
+                    Box(Modifier.size(width = 170.dp, height = 190.dp).background(Color(0xFF512C42), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                        val image = cover
+                        if (image != null) Image(image.asImageBitmap(), contentDescription = "Audiobook cover", modifier = Modifier.fillMaxSize())
+                        else Text("✿", color = Color(0xFFE1A0AA), style = MaterialTheme.typography.displayMedium)
+                    }
+                    Spacer(Modifier.height(20.dp))
+                    Text("✿  NOW LISTENING", color = Color(0xFFE1A0AA), style = MaterialTheme.typography.labelSmall)
+                    Text(client.title ?: "Audiobook", fontFamily = FontFamily.Serif, style = MaterialTheme.typography.headlineSmall, maxLines = 2)
+                    client.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (client.loading) Text("Preparing offline tracks…")
+                    if (client.chapterTitles.isNotEmpty()) Text("Chapter ${client.chapterIndex + 1} · ${client.chapterTitles.getOrNull(client.chapterIndex).orEmpty()}", style = MaterialTheme.typography.bodySmall)
+                    if (client.trackTitles.isNotEmpty()) Text("${client.trackIndex + 1} / ${client.trackTitles.size} · ${client.trackTitles.getOrNull(client.trackIndex).orEmpty()}", style = MaterialTheme.typography.bodySmall, maxLines = 2, modifier = Modifier.testTag("audio-track"))
+                    Spacer(Modifier.height(20.dp))
+                    var dragging by remember { mutableStateOf(false) }
+                    var seekValue by remember { mutableFloatStateOf(0f) }
+                    Slider(value = if (dragging) seekValue else client.position.toFloat().coerceAtMost(client.duration.toFloat().coerceAtLeast(1f)),
+                        onValueChange = { dragging = true; seekValue = it }, onValueChangeFinished = { client.seek(seekValue.toLong()); dragging = false },
+                        valueRange = 0f..client.duration.toFloat().coerceAtLeast(1f), enabled = client.duration > 0)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) { Text(clock(client.position), Modifier.testTag("audio-position")); Text(clock(client.duration)) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        TextButton(onClick = { client.seek(client.position - 15_000) }) { Text("−15s") }
+                        Button(onClick = client::toggle) { Text(if (client.playing) "Pause" else "Play") }
+                        TextButton(onClick = { client.seek(client.position + 15_000) }) { Text("+15s") }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        TextButton(onClick = client::previousChapter) { Text("Previous chapter") }
+                        TextButton(onClick = client::nextChapter, enabled = client.trackIndex < client.trackTitles.lastIndex || client.chapterIndex < client.chapterStarts.lastIndex) { Text("Next chapter") }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        TextButton(onClick = client::cycleSpeed) { Text("Speed ${client.speed}×") }
+                        TextButton(onClick = { showTracks = true }) { Text("Queue") }
+                        if (client.chapterTitles.isNotEmpty()) TextButton(onClick = { showChapters = true }) { Text("Chapters") }
+                        TextButton(onClick = { showSleep = true }) { Text(if (client.sleepMode == null) "Sleep" else "Sleep on") }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
+                if (showTracks) AlertDialog(onDismissRequest = { showTracks = false }, title = { Text("Listening queue") }, text = {
+                    Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                        client.trackTitles.forEachIndexed { index, name -> TextButton(onClick = { client.selectTrack(index); showTracks = false }) { Text("${index + 1}. $name") } }
+                    }
+                }, confirmButton = { TextButton(onClick = { showTracks = false }) { Text("Close") } })
+                if (showChapters) AlertDialog(onDismissRequest = { showChapters = false }, title = { Text("Chapters") }, text = {
+                    Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                        client.chapterTitles.forEachIndexed { index, name -> TextButton(onClick = { client.selectChapter(index); showChapters = false }) { Text("${index + 1}. $name") } }
+                    }
+                }, confirmButton = { TextButton(onClick = { showChapters = false }) { Text("Close") } })
+                if (showSleep) AlertDialog(onDismissRequest = { showSleep = false }, title = { Text("Sleep timer") }, text = {
+                    Column {
+                        TextButton(onClick = { client.sleepAfter(15); showSleep = false }) { Text("15 minutes") }
+                        TextButton(onClick = { client.sleepAfter(30); showSleep = false }) { Text("30 minutes") }
+                        TextButton(onClick = { client.sleepAtChapterEnd(); showSleep = false }) { Text("End of chapter") }
+                        Text("When chapters aren't embedded, each track is treated as a chapter.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }, confirmButton = { TextButton(onClick = { client.cancelSleep(); showSleep = false }) { Text("Cancel timer") } }, dismissButton = { TextButton(onClick = { showSleep = false }) { Text("Close") } })
+            }
+        }
+    } else {
+        Surface(color = Color(0xFF512C42), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = onExpand, modifier = Modifier.weight(1f)) { Text("✿  ${client.title ?: "Player error"}", maxLines = 1) }
+                TextButton(onClick = client::toggle) { Text(if (client.playing) "Pause" else "Play") }
+            }
+        }
+    }
+}
+
+@androidx.media3.common.util.UnstableApi
+@Composable
+fun AudiobookDetails(book: ShelfItem, dao: LibraryDao, filesDir: File) {
+    data class Details(val tracks: List<String>, val progress: ListeningPosition?, val offline: Boolean, val chapters: Boolean = false)
+    val details by produceState<Details?>(null, book.id) {
+        value = withContext(Dispatchers.IO) {
+            val file = dao.audioForBook(book.id)
+            if (file == null) Details(emptyList(), null, false) else {
+                val original = File(filesDir, "originals/${file.relativePath}")
+                val embedded = if (file.format == "AUDIO" && original.isFile) AudioChapters.read(original) else emptyList()
+                val tracks = if (embedded.isNotEmpty()) embedded.map { it.title } else if (file.format == "AUDIO_BUNDLE" && original.isFile) runCatching { AudioBundle.listNames(original) }.getOrDefault(emptyList()) else listOf("Full audiobook")
+                Details(tracks, dao.listeningPosition(file.id), original.isFile, embedded.isNotEmpty())
+            }
+        }
+    }
+    details?.let { data ->
+        Text(if (data.offline) "Available offline" else "Local file unavailable", color = Color(0xFFE1A0AA), style = MaterialTheme.typography.labelSmall)
+        data.progress?.let { saved -> Text("Track ${saved.trackIndex + 1} · ${clock(saved.positionMs)} / ${clock(saved.durationMs)} · ${saved.speed}×" + if (saved.completed) " · Finished" else "", style = MaterialTheme.typography.bodySmall) }
+        Text("${if (data.chapters) "Chapters" else "Tracks"} (${data.tracks.size})", style = MaterialTheme.typography.labelSmall)
+        Column(Modifier.heightIn(max = 80.dp).verticalScroll(rememberScrollState())) {
+            data.tracks.forEachIndexed { i, name -> Text("${i + 1}. $name", style = MaterialTheme.typography.bodySmall, maxLines = 1) }
+        }
+    }
+}

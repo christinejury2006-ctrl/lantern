@@ -144,7 +144,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val offloadBook: (ShelfItem) -> Unit = { book ->
-                    if (!offloadBusy && reading?.id != book.id) scope.launch {
+                    if (!offloadBusy && reading?.id != book.id && getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null) != book.id) scope.launch {
                         offloadBusy = true
                         try {
                             require(book.format != "AUDIO") { "Audiobook offloading is held until multi-file listening state is fully supported." }

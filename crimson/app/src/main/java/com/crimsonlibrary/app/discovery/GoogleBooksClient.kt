@@ -37,6 +37,16 @@ data class GoogleBook(
 
 class GoogleBooksException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
+internal fun googleBooksPersonalizedRecommendationsUrl(locale: String): String =
+    "https://www.googleapis.com/books/v1/volumes/recommended?locale=" +
+        URLEncoder.encode(locale, Charsets.UTF_8.name())
+
+internal fun googleBooksRecommendationRatingUrl(volumeId: String, rating: String, locale: String): String =
+    "https://www.googleapis.com/books/v1/volumes/recommended/rate?rating=" +
+        URLEncoder.encode(rating, Charsets.UTF_8.name()) +
+        "&volumeId=" + URLEncoder.encode(volumeId, Charsets.UTF_8.name()) +
+        "&locale=" + URLEncoder.encode(locale, Charsets.UTF_8.name())
+
 /** Public metadata discovery. It does not require Drive authorization or upload private reading data. */
 class GoogleBooksClient(
     private val connectTimeoutMillis: Int = 8_000,
@@ -118,12 +128,7 @@ class GoogleBooksClient(
         require(accessToken.isNotBlank())
         require(volumeId.isNotBlank())
         require(rating == "HAVE_IT" || rating == "NOT_INTERESTED")
-        val url = URL(
-            "https://www.googleapis.com/books/v1/volumes/recommended/rate?" +
-                "rating=" + encode(rating) +
-                "&volumeId=" + encode(volumeId) +
-                "&locale=" + encode(locale)
-        )
+        val url = URL(googleBooksRecommendationRatingUrl(volumeId, rating, locale))
         val connection = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = connectTimeoutMillis
@@ -181,7 +186,10 @@ class GoogleBooksClient(
                 "&orderBy=" + encode(orderBy) +
                 "&printType=books&langRestrict=" + encode(language)
         }
-        val url = URL("https://www.googleapis.com/books/v1/" + endpoint + "?" + parameters)
+        val url = URL(
+            if (endpoint == "volumes/recommended") googleBooksPersonalizedRecommendationsUrl(locale)
+            else "https://www.googleapis.com/books/v1/" + endpoint + "?" + parameters
+        )
         val connection = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = connectTimeoutMillis

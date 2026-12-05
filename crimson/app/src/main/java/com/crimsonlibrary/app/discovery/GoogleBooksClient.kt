@@ -1,6 +1,10 @@
 package com.crimsonlibrary.app.discovery
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.IOException
@@ -21,7 +25,12 @@ data class GoogleBook(
     val previewUrl: String?,
     val infoUrl: String?,
     val pageCount: Int?,
-    val isEbook: Boolean
+    val isEbook: Boolean,
+    val averageRating: Float = 0f,
+    val ratingsCount: Int = 0,
+    val isbn: String? = null,
+    val canonicalUrl: String? = null,
+    val publicDomain: Boolean = false
 )
 
 class GoogleBooksException(message: String, cause: Throwable? = null) : IOException(message, cause)
@@ -34,18 +43,40 @@ class GoogleBooksClient(
     suspend fun searchSubjects(
         subjects: List<String>,
         maxResultsPerSubject: Int = 20,
-        language: String = "en"
+        language: String = "en",
+        startIndex: Int = 0,
+        orderBy: String = "relevance"
     ): List<GoogleBook> = withContext(Dispatchers.IO) {
         val cleanSubjects = subjects.map(String::trim).filter(String::isNotEmpty).distinct()
         if (cleanSubjects.isEmpty()) return@withContext emptyList()
         require(maxResultsPerSubject in 1..40) { "maxResultsPerSubject must be between 1 and 40" }
+        require(orderBy == "relevance" || orderBy == "newest") { "orderBy must be relevance or newest" }
 
-        // Keep relevance order within each subject, but rotate between subjects. Without this,
-        // the first subject can fill all 12 visible cards before later preferences are considered.
-        val resultsBySubject = cleanSubjects.map { subject ->
-            fetchSubject(subject, maxResultsPerSubject, language)
+        // Lore's fetcher uses small concurrent waves: faster than serial requests without
+        // flooding Google Books. A failed subject does not discard successful subjects.
+        val groups = cleanSubjects.chunked(3)
+        val resultsBySubject = mutableListOf<List<GoogleBook>>()
+        val failures = mutableListOf<Throwable>()
+        groups.forEachIndexed { wave, group ->
+            if (wave > 0) delay(280)
+            val batch = coroutineScope {
+                group.map { subject ->
+                    async {
+                        runCatching {
+                            fetchSubject(subject, maxResultsPerSubject, language, startIndex, orderBy)
+                        }
+                    }
+                }.awaitAll()
+            }
+            batch.forEach { result ->
+                result.onSuccess { resultsBySubject += listOf(it) }
+                    .onFailure { failures += it }
+            }
         }
-        DiscoveryEligibility.interleave(resultsBySubject)
+        if (resultsBySubject.isEmpty() && failures.isNotEmpty()) {
+            throw GoogleBooksException("Could not load Google Books results. Check your connection and try again.", failures.first())
+        }
+        DiscoveryEligibility.interleave(resultsBySubject.flatten())
     }
 
     suspend fun search(query: String, maxResults: Int = 20, language: String = "en"): List<GoogleBook> =
@@ -56,13 +87,33 @@ class GoogleBooksClient(
             requestVolumes("q=" + encode(cleanQuery), maxResults, language)
         }
 
-    private fun fetchSubject(subject: String, maxResults: Int, language: String): List<GoogleBook> =
-        requestVolumes("q=" + encode("subject:\\"$subject\\""), maxResults, language)
+    private fun fetchSubject(
+        subject: String,
+        maxResults: Int,
+        language: String,
+        startIndex: Int,
+        orderBy: String
+    ): List<GoogleBook> = requestVolumes(
+        "q=" + encode("subject:\\"$subject\\""),
+        maxResults,
+        language,
+        startIndex,
+        orderBy
+    )
 
-    private fun requestVolumes(query: String, maxResults: Int, language: String): List<GoogleBook> {
+    private fun requestVolumes(
+        query: String,
+        maxResults: Int,
+        language: String,
+        startIndex: Int = 0,
+        orderBy: String = "relevance"
+    ): List<GoogleBook> {
         val url = URL(
             "https://www.googleapis.com/books/v1/volumes?" + query +
-                "&maxResults=" + maxResults + "&orderBy=relevance&printType=books&langRestrict=" + encode(language)
+                "&maxResults=" + maxResults +
+                "&startIndex=" + startIndex.coerceAtLeast(0) +
+                "&orderBy=" + encode(orderBy) +
+                "&printType=books&langRestrict=" + encode(language)
         )
         val connection = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
@@ -90,7 +141,22 @@ class GoogleBooksClient(
                     val categories = volume.optJSONArray("categories")?.let { array ->
                         (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }
                     }.orEmpty()
+                    val identifiers = volume.optJSONArray("industryIdentifiers")
+                    var isbn: String? = null
+                    if (identifiers != null) {
+                        for (i in 0 until identifiers.length()) {
+                            val row = identifiers.optJSONObject(i) ?: continue
+                            val identifier = row.optString("identifier").trim()
+                            if (identifier.isEmpty()) continue
+                            when (row.optString("type")) {
+                                "ISBN_13" -> { isbn = identifier; break }
+                                "ISBN_10" -> if (isbn == null) isbn = identifier
+                            }
+                        }
+                    }
                     val imageLinks = volume.optJSONObject("imageLinks")
+                    val saleInfo = item.optJSONObject("saleInfo")
+                    val accessInfo = item.optJSONObject("accessInfo")
                     add(GoogleBook(
                         id = id,
                         title = title,
@@ -99,11 +165,17 @@ class GoogleBooksClient(
                         categories = categories,
                         publishedDate = volume.optString("publishedDate").takeIf(String::isNotBlank),
                         language = volume.optString("language").takeIf(String::isNotBlank),
-                        thumbnailUrl = imageLinks?.optString("thumbnail")?.takeIf(String::isNotBlank),
-                        previewUrl = volume.optString("previewLink").takeIf(String::isNotBlank),
-                        infoUrl = volume.optString("infoLink").takeIf(String::isNotBlank),
+                        thumbnailUrl = imageLinks?.optString("thumbnail")?.takeIf(String::isNotBlank)
+                            ?.let(::https),
+                        previewUrl = volume.optString("previewLink").takeIf(String::isNotBlank)?.let(::https),
+                        infoUrl = volume.optString("infoLink").takeIf(String::isNotBlank)?.let(::https),
                         pageCount = volume.optInt("pageCount").takeIf { it > 0 },
-                        isEbook = item.optJSONObject("saleInfo")?.optString("isEbook") == "true"
+                        isEbook = saleInfo?.optString("isEbook") == "true",
+                        averageRating = volume.optDouble("averageRating", 0.0).toFloat(),
+                        ratingsCount = volume.optInt("ratingsCount", 0),
+                        isbn = isbn,
+                        canonicalUrl = volume.optString("canonicalVolumeLink").takeIf(String::isNotBlank)?.let(::https),
+                        publicDomain = accessInfo?.optBoolean("publicDomain", false) == true
                     ))
                 }
             }
@@ -115,6 +187,9 @@ class GoogleBooksClient(
             connection.disconnect()
         }
     }
+
+    private fun https(value: String): String =
+        if (value.startsWith("http://")) "https://" + value.removePrefix("http://") else value
 
     private fun encode(value: String): String = URLEncoder.encode(value, Charsets.UTF_8.name())
 }

@@ -18,6 +18,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.Transaction
 import kotlinx.coroutines.CancellationException
+import com.crimsonlibrary.app.storage.StorageBudgetPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -227,6 +228,8 @@ abstract class LibraryDatabase : RoomDatabase() {
 
 private object ImportLock { val mutex = Mutex() }
 
+data class ImportBudgetAssessment(val decision: StorageBudgetPolicy.Decision, val estimatedAdditionalBytes: Long?)
+
 /** Copies only selected documents, never moves/deletes provider originals. No network or cloud code. */
 class LocalImporter(private val context: Context, private val dao: LibraryDao) {
     private val root = File(context.filesDir, "originals")
@@ -238,7 +241,20 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             if (index < 0 || cursor.isNull(index)) null else cursor.getLong(index).takeIf { it >= 0 }
         }
     }
-    suspend fun importFile(uri: Uri, onProgress: suspend (String) -> Unit = {}): String = withContext(Dispatchers.IO) { ImportLock.mutex.withLock {
+
+    private fun currentOriginalBytes(): Long = root.walkTopDown()
+        .filter { it.isFile && !it.name.startsWith(".") }
+        .fold(0L) { total, file -> if (Long.MAX_VALUE - total < file.length()) Long.MAX_VALUE else total + file.length() }
+
+    suspend fun assessBudget(uri: Uri): ImportBudgetAssessment = withContext(Dispatchers.IO) {
+        ImportLock.mutex.withLock {
+            val size = sourceSize(uri)
+            val estimate = size ?: 512L * 1024L * 1024L
+            ImportBudgetAssessment(StorageBudgetPolicy.evaluate(currentOriginalBytes(), estimate), size)
+        }
+    }
+
+    suspend fun importFile(uri: Uri, allowOverBudget: Boolean = false, onProgress: suspend (String) -> Unit = {}): String = withContext(Dispatchers.IO) { ImportLock.mutex.withLock {
         root.mkdirs()
         val metadata = runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
@@ -253,6 +269,15 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
         }.getOrNull()
         val name = metadata?.first ?: "Untitled"
         val expectedSize = metadata?.second
+        val budgetEstimate = expectedSize ?: 512L * 1024L * 1024L
+        when (StorageBudgetPolicy.evaluate(currentOriginalBytes(), budgetEstimate)) {
+            StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD ->
+                return@withLock "Import blocked: this book could take local originals to 1 GiB or more. Back up or offload other books first."
+            StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION -> if (!allowOverBudget) {
+                return@withLock "Storage confirmation required: this import exceeds the 200 MiB default local budget."
+            }
+            StorageBudgetPolicy.Decision.ALLOW_WITHIN_BUDGET -> Unit
+        }
         val id = UUID.randomUUID().toString()
         val stage = File(root, ".$id.partial")
         var publishedId: String? = null

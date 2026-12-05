@@ -994,6 +994,13 @@ class MainActivity : ComponentActivity() {
                             Cover(book, filesDir, Modifier.width(120.dp).height(160.dp))
                             Spacer(Modifier.height(8.dp))
                             Text("${book.author}\n${book.format} · ${book.bytes} bytes\n\n${book.description}")
+                            val editionDetails = listOfNotNull(
+                                book.isbn?.let { "ISBN: $it" }, book.asin?.let { "ASIN: $it" },
+                                book.publisher?.let { "Publisher: $it" },
+                                book.publicationDate?.let { "Published: $it" },
+                                book.language?.let { "Language: $it" }
+                            )
+                            if (editionDetails.isNotEmpty()) Text(editionDetails.joinToString("\n"), style = MaterialTheme.typography.bodySmall)
                             if (book.series.isNotBlank()) Text("Series: ${book.series}" + (book.seriesNumber?.let { " · #$it" } ?: ""))
                             val names = collections.filter { collection -> memberships.any { it.collectionId == collection.id && it.bookId == book.id } }.joinToString { it.name }
                             if (names.isNotBlank()) Text("Collections: $names", style = MaterialTheme.typography.bodySmall)

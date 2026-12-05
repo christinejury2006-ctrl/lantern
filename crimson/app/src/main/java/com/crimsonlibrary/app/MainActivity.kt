@@ -513,7 +513,9 @@ class MainActivity : ComponentActivity() {
                                             require(verified.verified) { "Manifest integrity verification failed." }
                                             val parsed = CloudLibraryManifest.fromJson(temp.readText(Charsets.UTF_8))
                                             require(remoteManifest.objectKey == "manifest:" + parsed.originalObjectKey)
-                                            require(parsed.bookId == parsed.originalObjectKey) { "Manifest book identity does not match its original object key." }
+                                            val original = discovered.firstOrNull { it.objectKey == parsed.originalObjectKey }
+                                                ?: error("The manifest has no matching remote original.")
+                                            parsed.validateFor(original)
                                             parsed.bookId to parsed
                                         } finally { temp.delete() }
                                     }.getOrNull()
@@ -586,14 +588,14 @@ class MainActivity : ComponentActivity() {
                                                 require(manifestFile.length() <= 2L * 1024L * 1024L) { "Downloaded manifest exceeds the safe metadata size limit." }
                                                 require(manifestDownload.verified) { "The cloud manifest could not be verified." }
                                                 val parsed = CloudLibraryManifest.fromJson(manifestFile.readText(Charsets.UTF_8))
-                                                require(parsed.originalObjectKey == remote.objectKey) { "The manifest belongs to a different book." }
-                                                require(parsed.originalSha256.equals(downloaded.sha256, ignoreCase = true)) {
+                                                val validated = parsed.validateFor(remote)
+                                                require(validated.originalSha256.equals(downloaded.sha256, ignoreCase = true)) {
                                                     "The manifest checksum does not match the restored book."
                                                 }
-                                                require(parsed.format.uppercase() != "AUDIO") {
+                                                require(validated.format.uppercase() != "AUDIO") {
                                                     "This catalogue manifest describes a grouped audiobook. Restore is held until all tracks can be reconstructed together."
                                                 }
-                                                restoredManifest = parsed
+                                                restoredManifest = validated
                                             } finally {
                                                 manifestFile.delete()
                                             }

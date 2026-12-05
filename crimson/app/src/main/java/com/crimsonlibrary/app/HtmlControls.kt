@@ -14,7 +14,7 @@ import java.util.UUID
 
 /** Shared controls for standalone HTML and retained bundles. Positions are WebView pixel offsets. */
 @Composable
-fun HtmlControls(book: ShelfItem, web: WebView?, onTheme: (Boolean) -> Unit, onZoom: (Int) -> Unit) {
+fun HtmlControls(book: ShelfItem, web: WebView?, locator: String? = null, onBookmark: ((Bookmark) -> Unit)? = null, onTheme: (Boolean) -> Unit, onZoom: (Int) -> Unit) {
     val context = LocalContext.current
     val dao = remember { LibraryDatabase.get(context).library() }
     val bookmarks by dao.bookmarks(book.id).collectAsState(initial = emptyList())
@@ -32,7 +32,7 @@ fun HtmlControls(book: ShelfItem, web: WebView?, onTheme: (Boolean) -> Unit, onZ
         TextButton(onClick = { zoom = (zoom + 10).coerceAtMost(180); prefs.edit().putInt("zoom", zoom).apply() }, enabled = zoom < 180) { Text("A+") }
         TextButton(enabled = web != null, onClick = {
             val position = web?.scrollY ?: return@TextButton
-            scope.launch { try { dao.addBookmark(Bookmark(UUID.randomUUID().toString(), book.id, position, "Position $position")); status = "Bookmark saved" } catch (_: Exception) { status = "Could not save bookmark" } }
+            scope.launch { try { dao.addBookmark(Bookmark(UUID.randomUUID().toString(), book.id, position, if (locator != null) "Position $position · ${locator.substringAfterLast('/')}" else "Position $position", locator = locator)); status = "Bookmark saved" } catch (_: Exception) { status = "Could not save bookmark" } }
         }) { Text("Bookmark") }
         TextButton(onClick = { show = true }) { Text("Bookmarks") }
     }
@@ -43,7 +43,7 @@ fun HtmlControls(book: ShelfItem, web: WebView?, onTheme: (Boolean) -> Unit, onZ
             if (bookmarks.isEmpty()) Text("No bookmarks yet")
             bookmarks.forEach { mark ->
                 Row {
-                    TextButton(enabled = web != null, onClick = { web?.scrollTo(0, mark.position); show = false }, modifier = Modifier.weight(1f)) { Text(mark.label) }
+                    TextButton(enabled = web != null, onClick = { if (onBookmark != null) onBookmark(mark) else web?.scrollTo(0, mark.position); show = false }, modifier = Modifier.weight(1f)) { Text(mark.label) }
                     TextButton(onClick = { scope.launch { try { dao.removeBookmark(mark.id, book.id) } catch (_: Exception) { status = "Could not remove bookmark" } } }) { Text("Remove") }
                 }
             }

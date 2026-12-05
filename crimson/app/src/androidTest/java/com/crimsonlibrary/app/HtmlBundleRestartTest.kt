@@ -24,6 +24,8 @@ class HtmlBundleRestartTest {
         val app = InstrumentationRegistry.getInstrumentation().targetContext; assertNoInternetNetwork(app)
         val dao = LibraryDatabase.get(app).library(); val book = runBlocking { dao.shelf().first().first { it.title == "Offline garden" } }
         val mark = runBlocking { dao.bookmarks(book.id).first().first() }; assertTrue(mark.position >= 500)
+        assertEquals("html:site/chapters/second.htm",mark.locator)
+        assertEquals("html:site/chapters/second.htm",runBlocking { dao.getBook(book.id)!!.epubLocator })
         fun find(view: View): WebView? {
             if (view is WebView) return view
             if (view is ViewGroup) for (i in 0 until view.childCount) find(view.getChildAt(i))?.let { return it }
@@ -33,7 +35,7 @@ class HtmlBundleRestartTest {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Offline garden")); compose.onNodeWithText("Offline garden").performClick(); compose.onNodeWithText("Read").performClick()
-                compose.waitUntil(30000) { var y = 0; scenario.onActivity { y = find(it.window.decorView)?.scrollY ?: 0 }; y >= 500 }
+                compose.waitUntil(30000) { var y = 0; var url = ""; scenario.onActivity { val web = find(it.window.decorView); y = web?.scrollY ?: 0; url = web?.url.orEmpty() }; y >= 500 && url.contains("second.htm") }
                 scenario.onActivity { find(it.window.decorView)?.scrollTo(0, 0) }
                 compose.onNodeWithText("Bookmarks").performClick(); compose.onNodeWithText(mark.label).performClick()
                 compose.waitUntil(20000) { var y = 0; scenario.onActivity { y = find(it.window.decorView)?.scrollY ?: 0 }; y >= 500 }

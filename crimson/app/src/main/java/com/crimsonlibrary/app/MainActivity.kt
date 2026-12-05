@@ -124,12 +124,12 @@ class MainActivity : ComponentActivity() {
                                 }, onBack = { reading = null })
                         } else if (current.format == "PDF") PdfReader(current, File(filesDir, "originals/${current.relativePath}"), dao, onBack = { reading = null })
                         else if (current.format == "HTML_BUNDLE") HtmlBundleReader(current, File(filesDir, "originals/${current.relativePath}"), saveError,
-                            onPosition = { position ->
+                            onPosition = { position, locator ->
                                 val revision = PositionClock.next(current.positionRevision)
                                 latestRequested = revision
                                 saveError = "Saving position…"
                                 checkpointScope.launch {
-                                    val result = positionSaver.save(current.id, position, System.currentTimeMillis(), revision)
+                                    val result = PositionSaver { id, pos, opened, rev -> dao.saveHtmlPosition(id, pos, locator, opened, rev) }.save(current.id, position, System.currentTimeMillis(), revision)
                                     withContext(Dispatchers.Main) {
                                         if (revision == latestRequested) saveError = when (result) {
                                             is PositionSaveResult.Committed -> "Position saved"

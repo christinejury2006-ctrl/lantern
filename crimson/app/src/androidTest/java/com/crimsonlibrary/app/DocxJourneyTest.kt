@@ -27,10 +27,10 @@ class DocxJourneyTest {
         ZipOutputStream(source.outputStream()).use { zip ->
             fun add(name: String, text: String) { zip.putNextEntry(ZipEntry(name)); zip.write(text.toByteArray()); zip.closeEntry() }
             add("[Content_Types].xml", "<Types><Override ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>")
-            val paragraphs = (1..30).joinToString("") { "<w:p><w:r><w:t>Passage number $it with sufficient text for reading.</w:t></w:r></w:p>" }
+            val paragraphs = (1..30).joinToString("") { "<w:p>${if (it == 15) "<w:bookmarkStart w:id=\"1\" w:name=\"destination\"/>" else ""}<w:r><w:t>Passage number $it with sufficient text for reading.</w:t></w:r></w:p>" }
             val table = "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Left table cell</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Right table cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
             val image = "<w:p><w:r><w:drawing><a:blip r:embed=\"rImage\"/></w:drawing></w:r></w:p>"
-            add("word/document.xml", "<w:document xmlns:w=\"urn:w\" xmlns:a=\"urn:a\" xmlns:r=\"urn:r\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t>Opening chapter</w:t></w:r></w:p>$paragraphs$table$image</w:body></w:document>")
+            add("word/document.xml", "<w:document xmlns:w=\"urn:w\" xmlns:a=\"urn:a\" xmlns:r=\"urn:r\"><w:body><w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:hyperlink w:anchor=\"destination\"><w:r><w:t>Opening chapter</w:t></w:r></w:hyperlink></w:p>$paragraphs$table$image</w:body></w:document>")
             add("word/_rels/document.xml.rels", "<Relationships><Relationship Id=\"rImage\" Target=\"media/pic.png\"/></Relationships>")
             val bitmap = android.graphics.Bitmap.createBitmap(32, 32, android.graphics.Bitmap.Config.ARGB_8888)
             bitmap.eraseColor(android.graphics.Color.RED); val bytes = java.io.ByteArrayOutputStream(); bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, bytes); bitmap.recycle()
@@ -48,6 +48,8 @@ class DocxJourneyTest {
                 compose.onNodeWithText("structured").performClick()
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(20000) { compose.onAllNodesWithText("Opening chapter").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText("Opening chapter").performClick()
+                compose.waitUntil(20000) { compose.onAllNodesWithText("Passage number 15 with sufficient text for reading.").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("docx-content").performScrollToIndex(31)
                 compose.onNodeWithTag("docx-table-row").assertIsDisplayed()
                 compose.onNodeWithText("Left table cell").assertExists()

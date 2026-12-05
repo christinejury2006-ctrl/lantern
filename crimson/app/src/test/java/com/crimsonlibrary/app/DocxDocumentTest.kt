@@ -64,4 +64,14 @@ class DocxDocumentTest {
         assertArrayEquals(byteArrayOf(1,2,3), doc.images["r1"])
         assertFalse(doc.images.containsKey("r3"))
     }
+    @Test fun internalBookmarksResolveToParagraphsWithoutExternalNavigation() {
+        val doc = DocxDocument.read(makeDoc("""<w:document xmlns:w="urn:w"><w:body>
+            <w:p><w:hyperlink w:anchor="chapter"><w:r><w:t>Jump</w:t></w:r></w:hyperlink></w:p>
+            <w:p><w:bookmarkStart w:id="1" w:name="chapter"/><w:r><w:t>Destination</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>
+            <w:p><w:bookmarkStart w:id="2" w:name="chapter"/><w:r><w:t>Duplicate</w:t></w:r></w:p>
+        </w:body></w:document>"""))
+        assertEquals("#chapter", doc.paragraphs[0].runs.single().link)
+        assertEquals(1, doc.anchors["chapter"])
+    }
+
 }

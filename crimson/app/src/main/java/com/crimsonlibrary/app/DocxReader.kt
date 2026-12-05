@@ -107,6 +107,13 @@ fun DocxReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?
     val content = document
     fun blockFor(position: Int): Int = content?.blocks?.indexOfLast { it.start <= position }?.coerceAtLeast(0) ?: 0
     val list = remember(book.id, content) { LazyListState(firstVisibleItemIndex = blockFor(book.position)) }
+    fun followLink(target: String) {
+        if (target.startsWith("#")) {
+            val position = content?.anchors?.get(target.drop(1))
+            if (position == null) info = "Document link target not found"
+            else scope.launch { list.scrollToItem(blockFor(position)) }
+        } else link = target
+    }
     fun currentPosition() = content?.blocks?.getOrNull(list.firstVisibleItemIndex)?.start ?: book.position.coerceAtLeast(0)
     fun checkpoint(position: Int) {
         val total = content?.paragraphs?.size ?: 0
@@ -131,11 +138,11 @@ fun DocxReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?
                 LazyColumn(state = list, modifier = Modifier.weight(1f).fillMaxWidth().testTag("docx-content"), contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp)) {
                     items(content.blocks) { block ->
                         when (block) {
-                            is DocxDocument.Block.Text -> DocxParagraph(content.paragraphs[block.start], content.images) { link = it }
+                            is DocxDocument.Block.Text -> DocxParagraph(content.paragraphs[block.start], content.images, ::followLink)
                             is DocxDocument.Block.TableRow -> Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("docx-table-row")) {
                                 block.cells.forEach { cell ->
                                     Column(Modifier.width(180.dp).border(1.dp, Color(0xFFBDA9A0)).padding(8.dp)) {
-                                        cell.forEach { index -> DocxParagraph(content.paragraphs[index], content.images) { link = it } }
+                                        cell.forEach { index -> DocxParagraph(content.paragraphs[index], content.images, ::followLink) }
                                     }
                                 }
                             }

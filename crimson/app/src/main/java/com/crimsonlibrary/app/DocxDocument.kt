@@ -15,7 +15,7 @@ object DocxDocument {
         data class Text(override val start: Int) : Block()
         data class TableRow(override val start: Int, val cells: List<List<Int>>) : Block()
     }
-    data class Document(val paragraphs: List<Paragraph>, val title: String?, val author: String?, val blocks: List<Block> = paragraphs.indices.map { Block.Text(it) }, val images: Map<String, ByteArray> = emptyMap())
+    data class Document(val paragraphs: List<Paragraph>, val title: String?, val author: String?, val blocks: List<Block> = paragraphs.indices.map { Block.Text(it) }, val images: Map<String, ByteArray> = emptyMap(), val anchors: Map<String, Int> = emptyMap())
     private const val LIMIT = 8 * 1024 * 1024
     private fun local(element: Element) = element.tagName().substringAfter(':')
     private fun attr(element: Element?, name: String): String = element?.attributes()?.asList()?.firstOrNull { it.key.substringAfter(':') == name }?.value.orEmpty()
@@ -73,6 +73,13 @@ object DocxDocument {
         require(elements.size <= 50000) { "DOCX has too many paragraphs" }
         val indexByElement = java.util.IdentityHashMap<Element, Int>()
         elements.forEachIndexed { index, element -> indexByElement[element] = index }
+        val anchors = mutableMapOf<String, Int>()
+        elements.forEachIndexed { index, paragraph ->
+            descendants(paragraph, "bookmarkStart").forEach { bookmark ->
+                val name = attr(bookmark, "name")
+                if (name.isNotBlank() && name.length <= 256) anchors.putIfAbsent(name, index)
+            }
+        }
         val paragraphs = elements.map { p ->
             val props = children(p, "pPr").firstOrNull()
             val style = attr(props?.let { children(it, "pStyle").firstOrNull() }, "val")
@@ -103,8 +110,10 @@ object DocxDocument {
                         ?.let { attr(it, "val").lowercase() !in setOf("none", "0", "false") } ?: false
                     val size = properties?.let { children(it, "sz").firstOrNull() }?.let { attr(it, "val").toFloatOrNull()?.div(2) }?.takeIf { it in 6f..72f }
                     val hyperlink = run.parents().firstOrNull { local(it) == "hyperlink" }
-                    val target = hyperlink?.let { relations[attr(it, "id")] }?.takeIf { it.second }?.first
-                        ?.takeIf { runCatching { java.net.URI(it).scheme?.lowercase() in setOf("http", "https", "mailto") }.getOrDefault(false) }
+                    val anchor = hyperlink?.let { attr(it, "anchor") }.orEmpty()
+                    val target = if (anchor.isNotBlank() && anchor.length <= 256 && hyperlink?.let { attr(it, "id") }.isNullOrBlank()) "#$anchor" else
+                        hyperlink?.let { relations[attr(it, "id")] }?.takeIf { it.second }?.first
+                            ?.takeIf { runCatching { java.net.URI(it).scheme?.lowercase() in setOf("http", "https", "mailto") }.getOrDefault(false) }
                     Run(runText.toString(), enabled(properties, "b"), enabled(properties, "i"), underline, size, target)
                 }
             }
@@ -160,6 +169,6 @@ object DocxDocument {
         require(paragraphs.isNotEmpty()) { "DOCX has no readable paragraphs" }
         val core = text(zip, "docProps/core.xml")?.let(::xml)
         fun metadata(name: String): String? = core?.let { descendants(it, name).firstOrNull()?.text()?.trim()?.take(500)?.takeIf(String::isNotBlank) }
-        Document(paragraphs, metadata("title"), metadata("creator"), blocks, images)
+        Document(paragraphs, metadata("title"), metadata("creator"), blocks, images, anchors)
     }
 }

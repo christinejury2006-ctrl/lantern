@@ -42,6 +42,22 @@ class GoogleDriveStorageProviderTest {
     }
 
     @Test
+    fun coverUploadRejectsOversizedImageBeforeDriveTransfer() = runTest {
+        val gateway = FakeGateway()
+        val cover = File.createTempFile("crimson-cover", ".png").apply {
+            outputStream().use { output -> output.write(ByteArray(8 * 1024 * 1024 + 1)) }
+        }
+        try {
+            try {
+                GoogleDriveStorageProvider(gateway).uploadCover(cover, "book-123", "a".repeat(64))
+                throw AssertionError("Expected oversized cover rejection")
+            } catch (_: IllegalArgumentException) {
+                assertFalse(gateway.uploadCalled)
+            }
+        } finally { cover.delete() }
+    }
+
+    @Test
     fun remoteVerificationRequiresMatchingCatalogueChecksum() = runTest {
         val gateway = FakeGateway()
         val verified = GoogleDriveStorageProvider(gateway).verifyRemote("drive-object-123", "a".repeat(64))

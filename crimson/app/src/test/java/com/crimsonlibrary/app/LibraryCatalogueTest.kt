@@ -15,13 +15,16 @@ class LibraryCatalogueTest {
         importedAt: Long = 1,
         lastOpened: Long = 0,
         series: String = "",
-        seriesNumber: Int? = null
+        seriesNumber: Int? = null,
+        isbn: String? = null,
+        asin: String? = null
     ) = ShelfItem(
         id = id, title = title, author = author, description = description,
         coverPath = null, status = status, position = 0, lastOpened = lastOpened,
         positionRevision = 0, importedAt = importedAt, progressPercent = progress,
         epubScrollOffset = 0, epubLocator = null, series = series, seriesNumber = seriesNumber,
-        format = format, relativePath = "$id.$format", bytes = 100, sha256 = id
+        format = format, relativePath = "$id.$format", bytes = 100, sha256 = id,
+        isbn = isbn, asin = asin
     )
 
     @Test fun multiTermSearchIncludesDescriptionAndFormatButRequiresEveryTerm() {
@@ -71,4 +74,18 @@ class LibraryCatalogueTest {
         ).map { it.id })
     }
 
+
+    @Test fun duplicateReviewUsesEditionIdentifiersAndDoesNotCollapseKnownDifferentEditions() {
+        val sameIsbnA = book("a", "A Different Title", "Writer", isbn = "978-0-306-40615-7")
+        val sameIsbnB = book("b", "A Different Title, Revised", "Another Name", isbn = "9780306406157")
+        val differentIsbn = book("c", "The Glass Garden", "A. Writer", isbn = "9780140328721")
+        val unidentifiedA = book("d", "The Glass Garden", "A. Writer")
+        val unidentifiedB = book("e", "the glass-garden", "a writer")
+        val groups = LibraryCatalogue.possibleDuplicateGroups(
+            listOf(sameIsbnA, sameIsbnB, differentIsbn, unidentifiedA, unidentifiedB)
+        )
+        assertTrue(groups.any { it.map(ShelfItem::id).toSet() == setOf("a", "b") })
+        assertTrue(groups.any { it.map(ShelfItem::id).toSet() == setOf("d", "e") })
+        assertFalse(groups.any { group -> "c" in group.map(ShelfItem::id) && "d" in group.map(ShelfItem::id) })
+    }
 }

@@ -38,7 +38,7 @@ class HtmlStandaloneJourneyTest {
                 compose.waitUntil(20000) { runBlocking { (dao.getBook(book.id)?.position ?: 0) >= 400 } }
                 compose.onNodeWithText("Bookmark").performClick(); compose.waitUntil(10000) { runBlocking { dao.bookmarks(book.id).first().isNotEmpty() } }
                 compose.onNodeWithText("A+").performClick()
-                scenario.onActivity { assertEquals(110,find(it.window.decorView)!!.settings.textZoom) }
+                compose.waitUntil(10000) { var zoom = 0; scenario.onActivity { zoom = find(it.window.decorView)?.settings?.textZoom ?: 0 }; zoom == 110 }
             }
         } finally {
             LibraryDatabase.get(app).openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(book.id))

@@ -30,7 +30,8 @@ class GoogleDriveV3Gateway(
         mimeType: String,
         expectedSha256: String,
         bookFormat: String?,
-        onProgress: (bytesSent: Long, totalBytes: Long) -> Unit
+        onProgress: (bytesSent: Long, totalBytes: Long) -> Unit,
+        objectType: String
     ): RemoteObject = withContext(Dispatchers.IO) {
         require(file.isFile && file.length() > 0L)
         val actual = sha256(file)
@@ -56,7 +57,7 @@ class GoogleDriveV3Gateway(
             put("appProperties", JSONObject().apply {
                 put("crimsonObjectKey", objectKey)
                 put("crimsonSha256", actual)
-                put("crimsonFormat", "original")
+                put("crimsonFormat", objectType)
                 put("crimsonBookFormat", bookFormat.orEmpty())
             })
         }

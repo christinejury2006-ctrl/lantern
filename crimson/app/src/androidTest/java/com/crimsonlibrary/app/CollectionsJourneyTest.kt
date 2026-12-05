@@ -39,14 +39,14 @@ class CollectionsJourneyTest {
                 compose.waitUntil(10000) { runBlocking { dao.collections().first().any { it.name == "Blossom shelf" } } }
                 compose.onNodeWithText("Done").performClick()
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Collection Book 1"))
-                compose.onNodeWithText("Collection Book 1").performClick()
+                compose.onNodeWithTag("book-card-${ids[0]}").performClick()
                 compose.onNodeWithText("Collections", useUnmergedTree = true).performClick()
                 val collection = runBlocking { dao.collections().first().first { it.name == "Blossom shelf" } }
                 compose.onNodeWithTag("collection-member-${collection.id}").performClick()
                 compose.waitUntil(10000) { runBlocking { dao.collectionMemberships().first().any { it.bookId == ids[0] && it.collectionId == collection.id } } }
                 compose.onNodeWithText("Done").performClick()
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Collection Book 1"))
-                compose.onNodeWithText("Collection Book 1").performClick()
+                compose.onNodeWithTag("book-card-${ids[0]}").performClick()
                 compose.onNodeWithText("Edit details").performClick()
                 compose.onNodeWithTag("edit-series").performTextInput("Moon Cycle")
                 compose.onNodeWithTag("edit-series-number").performTextInput("2")

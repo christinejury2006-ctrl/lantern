@@ -99,6 +99,25 @@ class RecommendationEngineTest {
         assertEquals(listOf("fresh"), result.map { it.id })
     }
 
+
+    @Test fun ownedWorksStayExcludedWhenGoogleReturnsAnotherVolumeId() {
+        val owned = book("owned-id", title = "The Glass Garden", author = "Jane Example")
+        val result = RecommendationEngine.filterAndRank(
+            candidates = listOf(
+                book("alternate-owned-id", title = "The Glass-Garden!", author = "Jane Example"),
+                book("fresh", title = "A New Fantasy", author = "Other Writer")
+            ),
+            subjects = listOf("Fantasy"),
+            library = emptyList(),
+            excludedTitles = emptyList(),
+            savedIds = emptySet(),
+            dismissedIds = emptySet(),
+            ownedWorks = listOf(owned)
+        )
+
+        assertEquals(listOf("fresh"), result.map { it.id })
+    }
+
     @Test fun candidatePoolCanHoldMoreThanTheVisibleTwelve() {
         val candidates = (1..60).map { index ->
             book("volume-$index", title = "Fantasy Book $index", author = "Writer $index Family $index")

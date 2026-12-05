@@ -340,10 +340,16 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             // Content providers can lie or omit DISPLAY_NAME/SIZE. Enforce the hard
             // protection threshold against the bytes actually copied, not just metadata.
             when (StorageBudgetPolicy.evaluate(residentPayloadBytes, size)) {
-                StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD ->
-                    error("Import blocked: the actual file size would reach the 1 GiB device protection limit. The staged copy was retained for recovery.")
-                StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION -> if (!allowOverBudget)
-                    error("Storage confirmation required: the actual file exceeds the 200 MiB default local budget.")
+                StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD -> {
+                    stage.delete()
+                    ImportStateLog.write(root, id, ImportState.FAILED)
+                    return@withLock "Import blocked: the actual file size would reach the 1 GiB device protection limit."
+                }
+                StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION -> if (!allowOverBudget) {
+                    stage.delete()
+                    ImportStateLog.write(root, id, ImportState.FAILED)
+                    return@withLock "Storage confirmation required: actual size $size bytes."
+                }
                 StorageBudgetPolicy.Decision.ALLOW_WITHIN_BUDGET -> Unit
             }
             ImportStateLog.write(root, id, ImportState.VERIFYING)

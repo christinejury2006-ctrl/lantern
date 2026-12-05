@@ -16,6 +16,13 @@ class ImportBytesTest {
         assertEquals(3L, result.size)
         assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", result.sha256)
     }
+    @Test fun stopsBeforeWritingBytesBeyondTheConfiguredLimit() {
+        val output = ByteArrayOutputStream()
+        assertThrows(ImportLimitExceededException::class.java) {
+            ImportBytes.copy(ByteArrayInputStream(ByteArray(70_000)), output, 65_536)
+        }
+        assertEquals(65_536, output.size())
+    }
     @Test fun rejectsEmptyAndOverLimit() {
         assertThrows(IllegalArgumentException::class.java) {
             ImportBytes.copy(ByteArrayInputStream(byteArrayOf()), ByteArrayOutputStream(), 10)

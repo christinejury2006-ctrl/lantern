@@ -199,9 +199,33 @@ class MainActivity : ComponentActivity() {
                             try {
                                 val provider = GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { authorizedToken })
                                 val discovered = provider.listObjects()
-                                driveRemoteObjects = discovered.sortedBy { it.displayName.lowercase() }
+                                val manifests = provider.listManifests()
+                                val manifestByBook = manifests.mapNotNull { remoteManifest ->
+                                    runCatching {
+                                        require(remoteManifest.sizeBytes in 1L..(2L * 1024L * 1024L)) {
+                                            "Manifest exceeds the safe metadata size limit."
+                                        }
+                                        val temp = File(cacheDir, "discover-manifest-" + java.util.UUID.randomUUID() + ".json")
+                                        try {
+                                            val verified = provider.download(remoteManifest.objectId, temp)
+                                            require(verified.verified) { "Manifest integrity verification failed." }
+                                            val parsed = CloudLibraryManifest.fromJson(temp.readText(Charsets.UTF_8))
+                                            require(remoteManifest.objectKey == "manifest:" + parsed.originalObjectKey)
+                                            parsed.bookId to parsed
+                                        } finally { temp.delete() }
+                                    }.getOrNull()
+                                }.toMap()
+                                driveRemoteObjects = discovered.map { original ->
+                                    val manifest = manifestByBook[original.objectKey]
+                                    if (manifest != null && manifest.originalSha256.equals(original.sha256, ignoreCase = true)) {
+                                        original.copy(displayName = manifest.title, bookFormat = manifest.format)
+                                    } else original
+                                }.sortedBy { it.displayName.lowercase() }
+                                val enriched = driveRemoteObjects.count { item ->
+                                    discovered.firstOrNull { source -> source.objectKey == item.objectKey }?.displayName != item.displayName
+                                }
                                 driveStatus = if (discovered.isEmpty()) "No Crimson book backups were found in this Drive folder."
-                                    else "Found ${discovered.size} Crimson cloud book(s). They have not been downloaded."
+                                    else "Found ${discovered.size} cloud book(s). Read ${enriched} verified catalogue manifest(s). Book files remain in Google Drive and were not downloaded."
                             } catch (failure: Exception) {
                                 driveStatus = failure.message ?: "Could not discover the Google Drive library."
                             } finally { driveDiscoveryBusy = false }

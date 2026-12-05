@@ -246,11 +246,11 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
         .filter { it.isFile && !it.name.startsWith(".") }
         .fold(0L) { total, file -> if (Long.MAX_VALUE - total < file.length()) Long.MAX_VALUE else total + file.length() }
 
-    suspend fun assessBudget(uri: Uri): ImportBudgetAssessment = withContext(Dispatchers.IO) {
+    suspend fun assessBudget(uri: Uri, alreadySelectedBytes: Long = 0L): ImportBudgetAssessment = withContext(Dispatchers.IO) {
         ImportLock.mutex.withLock {
             val size = sourceSize(uri)
             val estimate = size ?: 512L * 1024L * 1024L
-            ImportBudgetAssessment(StorageBudgetPolicy.evaluate(currentOriginalBytes(), estimate), size)
+            ImportBudgetAssessment(StorageBudgetPolicy.evaluate(currentOriginalBytes() + alreadySelectedBytes.coerceAtLeast(0L), estimate), size)
         }
     }
 

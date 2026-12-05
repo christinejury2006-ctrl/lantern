@@ -3,13 +3,26 @@ package com.crimsonlibrary.app
 import org.jsoup.Jsoup
 import java.io.File
 
-/** Conservative metadata extraction for standalone text and HTML documents. */
+/** Conservative, bounded metadata extraction for standalone text and HTML documents. */
 object TextMetadata {
+    private const val INPUT_LIMIT = 2 * 1024 * 1024
+
     private fun clean(value: String?): String? = value?.replace(Regex("\\s+"), " ")?.trim()
         ?.take(5000)?.takeIf { it.isNotBlank() }
 
+    private fun readPrefix(file: File): String = file.inputStream().buffered().use { input ->
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (output.size() < INPUT_LIMIT) {
+            val count = input.read(buffer, 0, minOf(buffer.size, INPUT_LIMIT - output.size()))
+            if (count < 0) break
+            if (count > 0) output.write(buffer, 0, count)
+        }
+        output.toByteArray().toString(Charsets.UTF_8)
+    }
+
     fun html(file: File): ExtractedMetadata {
-        val document = Jsoup.parse(file, "UTF-8")
+        val document = Jsoup.parse(readPrefix(file))
         fun meta(vararg keys: String): String? {
             for (key in keys) {
                 val element = document.selectFirst("meta[name=$key], meta[property=$key], meta[itemprop=$key]")
@@ -26,7 +39,7 @@ object TextMetadata {
     }
 
     fun plainText(file: File): ExtractedMetadata {
-        val text = file.bufferedReader(Charsets.UTF_8).use { it.readText().take(2_000_000) }
+        val text = readPrefix(file)
         val lines = text.lineSequence().map { it.trim() }.filter { it.isNotBlank() }.toList()
         val first = lines.firstOrNull()
         val title = first?.takeIf { it.length <= 180 && !it.endsWith(".") }

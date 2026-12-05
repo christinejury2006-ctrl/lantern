@@ -94,7 +94,7 @@ class GoogleBooksClient(
         startIndex: Int,
         orderBy: String
     ): List<GoogleBook> = requestVolumes(
-        "q=" + encode("subject:\\"$subject\\""),
+        "q=" + encode("subject:\"$subject\""),
         maxResults,
         language,
         startIndex,

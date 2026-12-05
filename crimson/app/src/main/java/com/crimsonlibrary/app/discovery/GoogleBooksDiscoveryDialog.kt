@@ -3,6 +3,7 @@ package com.crimsonlibrary.app.discovery
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import com.crimsonlibrary.app.ShelfItem
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -29,6 +30,7 @@ private const val KEY_SUBJECTS = "subjects"
 private const val KEY_SAVED = "saved_ids"
 private const val KEY_DISMISSED = "dismissed_ids"
 private const val KEY_CACHE = "cached_books"
+private const val KEY_CACHE_SUBJECTS = "cached_subjects"
 private const val KEY_SAVED_BOOK_PREFIX = "saved_book_"
 
 private fun GoogleBook.toJson(): JSONObject = JSONObject().apply {
@@ -37,7 +39,9 @@ private fun GoogleBook.toJson(): JSONObject = JSONObject().apply {
     put("publishedDate", publishedDate ?: JSONObject.NULL); put("language", language ?: JSONObject.NULL)
     put("thumbnailUrl", thumbnailUrl ?: JSONObject.NULL); put("previewUrl", previewUrl ?: JSONObject.NULL)
     put("infoUrl", infoUrl ?: JSONObject.NULL); put("pageCount", pageCount ?: JSONObject.NULL)
-    put("isEbook", isEbook)
+    put("isEbook", isEbook); put("averageRating", averageRating.toDouble())
+    put("ratingsCount", ratingsCount); put("isbn", isbn ?: JSONObject.NULL)
+    put("canonicalUrl", canonicalUrl ?: JSONObject.NULL); put("publicDomain", publicDomain)
 }
 
 private fun JSONObject.nullableString(key: String): String? =
@@ -51,11 +55,14 @@ private fun parseGoogleBook(json: JSONObject): GoogleBook = GoogleBook(
     publishedDate = json.nullableString("publishedDate"), language = json.nullableString("language"),
     thumbnailUrl = json.nullableString("thumbnailUrl"), previewUrl = json.nullableString("previewUrl"),
     infoUrl = json.nullableString("infoUrl"), pageCount = if (json.isNull("pageCount")) null else json.optInt("pageCount"),
-    isEbook = json.optBoolean("isEbook")
+    isEbook = json.optBoolean("isEbook"),
+    averageRating = json.optDouble("averageRating", 0.0).toFloat(),
+    ratingsCount = json.optInt("ratingsCount", 0), isbn = json.nullableString("isbn"),
+    canonicalUrl = json.nullableString("canonicalUrl"), publicDomain = json.optBoolean("publicDomain")
 )
 
 @Composable
-fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, onDismiss: () -> Unit) {
+fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, excludedBooks: List<ShelfItem> = emptyList(), onDismiss: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     val client = remember { GoogleBooksClient() }
@@ -66,6 +73,7 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, onDismiss: () -> Un
     var candidatePool by remember { mutableStateOf(emptyList<GoogleBook>()) }
     var refreshJob by remember { mutableStateOf<Job?>(null) }
     var refreshVersion by remember { mutableIntStateOf(0) }
+    var pageGeneration by remember { mutableIntStateOf(0) }
     var savedIds by remember { mutableStateOf(prefs.getStringSet(KEY_SAVED, emptySet()).orEmpty()) }
     var dismissedIds by remember { mutableStateOf(prefs.getStringSet(KEY_DISMISSED, emptySet()).orEmpty()) }
     var wishlist by remember { mutableStateOf(false) }
@@ -73,12 +81,17 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, onDismiss: () -> Un
     var error by remember { mutableStateOf<String?>(null) }
     var loaded by remember { mutableStateOf(false) }
     val subjects = subjectsText.split(",").map(String::trim).filter(String::isNotEmpty).distinct()
+    val libraryIdentity = remember(excludedBooks) {
+        excludedBooks.distinctBy { it.id }.map { LibraryWorkIdentity(it.title, it.author, it.isbn) }
+    }
 
     fun persistIds(key: String, values: Set<String>) {
         prefs.edit().putStringSet(key, values.toSet()).apply()
     }
 
-    fun refresh() {
+    fun refresh(replacePool: Boolean = false) {
+        if (replacePool) pageGeneration = 0 else if (candidatePool.isNotEmpty()) pageGeneration++
+        val requestedPage = pageGeneration
         val requestVersion = ++refreshVersion
         refreshJob?.cancel()
         refreshJob = scope.launch {
@@ -87,14 +100,21 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, onDismiss: () -> Un
             try {
                 // Google Books permits up to 40 volumes per query. A wider pool gives
                 // the UI room to replace saved/dismissed cards without repeating them.
-                val fresh = DiscoveryEligibility.filter(
-                    client.searchSubjects(subjects, maxResultsPerSubject = 40),
-                    excludedTitles, savedIds, dismissedIds
+                val fetched = client.searchSubjects(
+                    subjects, maxResultsPerSubject = 20, startIndex = (requestedPage % 3) * 20,
+                    orderBy = if (requestedPage % 2 == 1) "newest" else "relevance"
                 )
                 if (requestVersion != refreshVersion) return@launch
+                val avoid = if (replacePool) books.map { it.id }.toSet() else emptySet()
+                val source = if (replacePool) fetched else candidatePool + fetched
+                val fresh = RecommendationEngine.filterAndRank(
+                    source, subjects, libraryIdentity, excludedTitles, savedIds, dismissedIds, avoid
+                )
                 candidatePool = fresh
                 books = fresh.take(12)
-                prefs.edit().putString(KEY_CACHE, JSONArray(fresh.map { it.toJson() }).toString()).apply()
+                prefs.edit().putString(KEY_CACHE, JSONArray(fresh.map { it.toJson() }).toString())
+                    .putString(KEY_CACHE_SUBJECTS, subjects.joinToString("|"))
+                    .apply()
                 if (books.size < 12) error = "Only " + books.size + " eligible results are available for these subjects right now."
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -106,7 +126,7 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, onDismiss: () -> Un
                         array.optJSONObject(index)?.let { parseGoogleBook(it) }
                     }
                 }.getOrDefault(emptyList()).let { cached ->
-                    DiscoveryEligibility.filter(cached, excludedTitles, savedIds, dismissedIds)
+                    RecommendationEngine.filterAndRank(cached, subjects, libraryIdentity, excludedTitles, savedIds, dismissedIds)
                 }
                 candidatePool = cached
                 books = cached.take(12)
@@ -130,7 +150,9 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, onDismiss: () -> Un
             dismissedIds = dismissedIds + book.id
             persistIds(KEY_DISMISSED, dismissedIds)
         }
-        candidatePool = DiscoveryEligibility.filter(candidatePool, excludedTitles, savedIds, dismissedIds)
+        candidatePool = RecommendationEngine.filterAndRank(
+            candidatePool, subjects, libraryIdentity, excludedTitles, savedIds, dismissedIds
+        )
         books = candidatePool.take(12)
         // Only go back to the network when the already-fetched pool cannot fill the shelf.
         if (books.size < 12) refresh()
@@ -140,11 +162,13 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, onDismiss: () -> Un
         val cached = runCatching {
             val array = JSONArray(prefs.getString(KEY_CACHE, "[]"))
             (0 until array.length()).mapNotNull { i -> array.optJSONObject(i)?.let { parseGoogleBook(it) } }
-        }.getOrDefault(emptyList()).let { cached ->
-            DiscoveryEligibility.filter(cached, excludedTitles, savedIds, dismissedIds)
-        }
-        candidatePool = cached
-        books = cached.take(12)
+        }.getOrDefault(emptyList())
+        val cacheSubjects = prefs.getString(KEY_CACHE_SUBJECTS, "").orEmpty().split("|").filter(String::isNotBlank)
+        val usableCache = if (cacheSubjects == subjects) RecommendationEngine.filterAndRank(
+            cached, subjects, libraryIdentity, excludedTitles, savedIds, dismissedIds
+        ) else emptyList()
+        candidatePool = usableCache
+        books = usableCache.take(12)
         refresh()
     }
 
@@ -173,7 +197,9 @@ fun GoogleBooksDiscoveryDialog(excludedTitles: List<String>, onDismiss: () -> Un
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         TextButton(onClick = {
                             prefs.edit().putString(KEY_SUBJECTS, subjectsText).apply()
-                            refresh()
+                            candidatePool = emptyList()
+                            books = emptyList()
+                            refresh(replacePool = true)
                         }, enabled = !loading && subjects.isNotEmpty()) { Text("Update recommendations") }
                     }
                 }

@@ -72,6 +72,10 @@ class GoogleDriveStorageProvider(
     override suspend fun inspect(objectId: String): RemoteObject? =
         gateway.inspect(objectId)?.copy(providerId = PROVIDER_ID)
 
+    /** Lists Crimson-owned originals visible to this Drive authorization. */
+    override suspend fun listObjects(): List<RemoteObject> =
+        gateway.listObjects().map { it.copy(providerId = PROVIDER_ID) }
+
     override suspend fun delete(objectId: String) {
         require(objectId.isNotBlank())
         gateway.delete(objectId)
@@ -111,6 +115,9 @@ interface GoogleDriveGateway {
     ): RemoteObject
 
     suspend fun inspect(objectId: String): RemoteObject?
+
+    /** Returns every original in the Crimson Drive folder, following all pages. */
+    suspend fun listObjects(): List<RemoteObject>
 
     suspend fun delete(objectId: String)
 

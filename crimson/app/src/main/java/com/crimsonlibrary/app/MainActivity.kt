@@ -14,6 +14,7 @@ import com.crimsonlibrary.app.storage.GoogleDriveAuthorization
 import com.crimsonlibrary.app.storage.GoogleDriveStorageProvider
 import com.crimsonlibrary.app.storage.GoogleDriveV3Gateway
 import com.crimsonlibrary.app.storage.RemoteObject
+import com.crimsonlibrary.app.storage.StorageBudgetPolicy
 import com.crimsonlibrary.app.discovery.GoogleBooksDiscoveryDialog
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.KeyboardOptions
@@ -66,6 +67,8 @@ class MainActivity : ComponentActivity() {
                 var driveUploadBusy by remember { mutableStateOf(false) }
                 var driveDiscoveryBusy by remember { mutableStateOf(false) }
                 var driveRemoteObjects by remember { mutableStateOf<List<RemoteObject>>(emptyList()) }
+                var pendingRemoteRestore by remember { mutableStateOf<RemoteObject?>(null) }
+                var driveRestoreBusy by remember { mutableStateOf(false) }
                 val driveAuthorizationClient = remember { GoogleDriveAuthorization.client(this@MainActivity) }
                 val driveAuthorizationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
                     if (result.resultCode == android.app.Activity.RESULT_OK && result.data != null) {
@@ -141,6 +144,70 @@ class MainActivity : ComponentActivity() {
                             } catch (failure: Exception) {
                                 driveStatus = failure.message ?: "Could not discover the Google Drive library."
                             } finally { driveDiscoveryBusy = false }
+                        }
+                    }
+                }
+                val restoreRemoteBook: (RemoteObject, Boolean) -> Unit = { remote, confirmedOverBudget ->
+                    val authorizedToken = driveAccessToken
+                    if (authorizedToken.isNullOrBlank()) {
+                        driveStatus = "Authorize Google Drive before restoring a book."
+                    } else if (!driveRestoreBusy) {
+                        scope.launch {
+                            driveRestoreBusy = true
+                            var destination: File? = null
+                            try {
+                                val existing = dao.getBook(remote.objectKey)
+                                if (existing != null) {
+                                    driveStatus = "This book is already present in your local catalogue."
+                                } else {
+                                    val snapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
+                                    val decision = StorageBudgetPolicy.evaluate(snapshot.originalsBytes, remote.sizeBytes)
+                                    if (decision == StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD) {
+                                        driveStatus = "Restore blocked: this book would take local originals to 1 GiB or more. Remove other local copies first."
+                                    } else if (decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION && !confirmedOverBudget) {
+                                        pendingRemoteRestore = remote
+                                    } else {
+                                        require(remote.sha256?.isNotBlank() == true) { "This Drive item has no SHA-256 metadata and cannot be safely restored yet." }
+                                        val originalsRoot = File(filesDir, "originals").canonicalFile
+                                        originalsRoot.mkdirs()
+                                        destination = File(originalsRoot, remote.objectKey).canonicalFile
+                                        require(destination.parentFile == originalsRoot && !destination.exists()) { "A local file already occupies this library path." }
+                                        val provider = GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { authorizedToken })
+                                        driveStatus = "Restoring " + remote.displayName + "…"
+                                        val downloaded = provider.download(remote.objectId, destination) { received, total ->
+                                            driveStatus = "Restoring " + remote.displayName + ": " +
+                                                if (total != null && total > 0L) ((received * 100L) / total).toString() + "%" else received.toString() + " bytes"
+                                        }
+                                        val format = when {
+                                            remote.mimeType == "application/pdf" -> "PDF"
+                                            remote.mimeType == "application/epub+zip" -> "EPUB"
+                                            remote.mimeType == "text/html" -> "HTML"
+                                            remote.mimeType == "text/plain" -> "TXT"
+                                            remote.mimeType.contains("wordprocessingml") -> "DOCX"
+                                            remote.mimeType.startsWith("audio/") -> "AUDIO"
+                                            remote.displayName.endsWith(".mobi", true) -> "MOBI"
+                                            remote.displayName.endsWith(".azw3", true) -> "AZW3"
+                                            else -> error("Crimson cannot identify this book format safely.")
+                                        }
+                                        val title = remote.displayName.substringBeforeLast('.', remote.displayName).ifBlank { remote.displayName }
+                                        dao.add(
+                                            Book(id = remote.objectKey, title = title, author = "Unknown author"),
+                                            BookFile(UUID.randomUUID().toString(), remote.objectKey, format, remote.objectKey, downloaded.sizeBytes, downloaded.sha256!!)
+                                        )
+                                        dao.saveCloudCopy(CloudCopy(
+                                            bookId = remote.objectKey, providerId = downloaded.providerId,
+                                            objectId = downloaded.objectId, objectKey = downloaded.objectKey,
+                                            displayName = downloaded.displayName, mimeType = downloaded.mimeType,
+                                            sizeBytes = downloaded.sizeBytes, sha256 = downloaded.sha256,
+                                            verified = true, updatedAt = downloaded.createdAtEpochMillis ?: System.currentTimeMillis()
+                                        ))
+                                        driveStatus = "Restored and verified: " + remote.displayName
+                                    }
+                                }
+                            } catch (failure: Exception) {
+                                destination?.delete()
+                                driveStatus = failure.message ?: "The cloud book could not be restored."
+                            } finally { driveRestoreBusy = false }
                         }
                     }
                 }
@@ -421,7 +488,19 @@ class MainActivity : ComponentActivity() {
                 }
                 if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook) { showCollections = false; collectionBook = null }
                 if (showDiscovery) GoogleBooksDiscoveryDialog(allBookTitles) { showDiscovery = false }
-                if (showStorage) StorageOverviewDialog(storageSnapshot, storageLoading, storageError, driveStatus, !driveAccessToken.isNullOrBlank(), cloudCopies.filter { it.verified }.sumOf { it.sizeBytes }, driveRemoteObjects, driveDiscoveryBusy, requestDriveAuthorization, refreshDriveLibrary) { showStorage = false }
+                if (showStorage) StorageOverviewDialog(storageSnapshot, storageLoading, storageError, driveStatus, !driveAccessToken.isNullOrBlank(), cloudCopies.filter { it.verified }.sumOf { it.sizeBytes }, driveRemoteObjects, driveDiscoveryBusy, requestDriveAuthorization, refreshDriveLibrary, { remote -> restoreRemoteBook(remote, false) }) { showStorage = false }
+                pendingRemoteRestore?.let { remote ->
+                    AlertDialog(
+                        onDismissRequest = { pendingRemoteRestore = null },
+                        title = { Text("Restore beyond the default storage budget?") },
+                        text = { Text("${remote.displayName} is larger than the 200 MiB default local budget. Restoring it will use phone storage. Crimson will still block a restore that would reach 1 GiB. Continue?") },
+                        confirmButton = { TextButton(onClick = {
+                            pendingRemoteRestore = null
+                            restoreRemoteBook(remote, true)
+                        }) { Text("Restore anyway") } },
+                        dismissButton = { TextButton(onClick = { pendingRemoteRestore = null }) { Text("Cancel") } }
+                    )
+                }
                 lifecycleConfirmation?.let { (book, action) ->
                     val movingToTrash = action == "TRASH"
                     val heading = when (action) { "ARCHIVE" -> "Archive this book?"; "TRASH" -> "Move this book to Trash?"; else -> "Restore this book?" }

@@ -114,7 +114,9 @@ fun HtmlBundleReader(book: ShelfItem, file: File, saveStatus: String?, onPositio
             val path = mark.locator?.takeIf { it.startsWith("html:") }?.removePrefix("html:")
             val target = if (data != null && path != null) bundleDocument(data.first, Uri.fromFile(File(data.first, path))) else null
             if (target != null) {
-                if (currentPath == path) web?.scrollTo(0, mark.position) else { pendingScroll = mark.position; web?.loadUrl(Uri.fromFile(target).toString()) }
+                val displayed = web?.url?.let { bundleDocument(data!!.first, Uri.parse(it)) }
+                if (displayed == target && pageReady) web?.scrollTo(0, mark.position)
+                else { pendingScroll = mark.position; web?.loadUrl(Uri.fromFile(target).toString()) }
             } else if (mark.locator == null) web?.scrollTo(0, mark.position)
         }, onTheme = { dark ->
             if (darkMode.getAndSet(dark) != dark && web != null) {

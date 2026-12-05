@@ -39,7 +39,7 @@ class HtmlBundleJourneyTest {
         val dao = LibraryDatabase.get(app).library(); val source = File(app.cacheDir, "html-bundle.zip")
         ZipOutputStream(source.outputStream()).use { zip ->
             fun add(name: String, bytes: ByteArray) { zip.putNextEntry(ZipEntry(name)); zip.write(bytes); zip.closeEntry() }
-            val html = """<html><head><title>Offline garden</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="assets/style.css"></head><body><h1>Offline garden</h1><img src="assets/picture.png"><a href="chapters/second.htm">Go to chapter</a><div class="long">Keep reading offline</div></body></html>"""
+            val html = """<html><head><title>Offline garden</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="assets/style.css"></head><body><h1>Offline garden</h1><img src="assets/picture.png"><a href="https://example.invalid/">External blocked</a><a href="chapters/second.htm">Go to chapter</a><div class="long">Keep reading offline</div></body></html>"""
             add("site/index.html", html.toByteArray())
             add("site/chapters/second.htm", "<html><head><title>Chapter Two</title><link rel='stylesheet' href='../assets/style.css'></head><body><h1>Second chapter</h1><img src='../assets/picture.png'><div class='long'>More offline reading</div></body></html>".toByteArray())
             val font = File("/system/fonts/Roboto-Regular.ttf")
@@ -83,7 +83,13 @@ class HtmlBundleJourneyTest {
                 assertTrue("CSS background and local image pixels must be visible: $diagnostic", good)
                 var web: WebView? = null; scenario.onActivity { web = find(it.window.decorView) }
                 assertNotNull(web)
+                compose.onNodeWithText("Bookmark").performClick()
+                compose.waitUntil(10000) { runBlocking { dao.bookmarks(book.id).first().isNotEmpty() } }
                 val device = androidx.test.uiautomator.UiDevice.getInstance(inst)
+                val external = device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("External blocked")), 10000)
+                assertNotNull("External link not visible", external); external.click()
+                SystemClock.sleep(500)
+                scenario.onActivity { assertTrue(find(it.window.decorView)?.url.orEmpty().contains("index.html")) }
                 val link = device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Go to chapter")), 10000)
                 assertNotNull("Internal link not visible", link); link.click()
                 compose.waitUntil(30000) { var url = ""; scenario.onActivity { url = find(it.window.decorView)?.url.orEmpty() }; url.contains("second.htm") }
@@ -92,14 +98,20 @@ class HtmlBundleJourneyTest {
                 scenario.onActivity { web!!.scrollTo(0, 800) }
                 compose.waitUntil(20000) { runBlocking { dao.getBook(book.id)!!.position >= 500 } }
                 compose.onNodeWithText("Bookmark").performClick()
-                compose.waitUntil(10000) { runBlocking { dao.bookmarks(book.id).first().isNotEmpty() } }
+                compose.waitUntil(10000) { runBlocking { dao.bookmarks(book.id).first().size == 2 } }
+                compose.onNodeWithText("Bookmarks").performClick()
+                compose.onNodeWithText("index.html", substring = true).performClick()
+                compose.waitUntil(20000) { var url = ""; scenario.onActivity { url = find(it.window.decorView)?.url.orEmpty() }; url.contains("index.html") }
+                compose.onNodeWithText("Bookmarks").performClick()
+                compose.onNodeWithText("second.htm", substring = true).performClick()
+                compose.waitUntil(20000) { var y = 0; var url = ""; scenario.onActivity { val w = find(it.window.decorView); y = w?.scrollY ?: 0; url = w?.url.orEmpty() }; y >= 500 && url.contains("second.htm") }
                 compose.onNodeWithText("← Library").performClick()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 open()
                 compose.waitUntil(20000) { var y = 0; scenario.onActivity { y = find(it.window.decorView)?.scrollY ?: 0 }; y >= 500 }
                 scenario.onActivity { find(it.window.decorView)?.scrollTo(0,0) }
                 compose.onNodeWithText("Bookmarks").performClick()
-                compose.onNodeWithText("Position ", substring = true).performClick()
+                compose.onNodeWithText("second.htm", substring = true).performClick()
                 compose.waitUntil(20000) { var y = 0; scenario.onActivity { y = find(it.window.decorView)?.scrollY ?: 0 }; y >= 500 }
                 assertNoInternetNetwork(app)
             }

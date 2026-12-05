@@ -45,6 +45,8 @@ class GoogleDriveStorageProviderTest {
             objectId: String, destination: File, onProgress: (Long, Long?) -> Unit
         ): RemoteObject = error("Not used in this test")
 
+        override suspend fun verifyRemote(objectId: String, expectedSha256: String): RemoteObject = error("Not used in this test")
+
         override suspend fun inspect(objectId: String): RemoteObject? = null
 
         override suspend fun listManifests(): List<RemoteObject> = listOf(

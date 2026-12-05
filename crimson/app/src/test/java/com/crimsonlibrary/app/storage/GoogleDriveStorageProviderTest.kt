@@ -24,6 +24,15 @@ class GoogleDriveStorageProviderTest {
         assertTrue(gateway.listCalled)
     }
 
+    @Test
+    fun manifestDiscoveryUsesSeparateObjectType() = runTest {
+        val gateway = FakeGateway()
+        val manifests = GoogleDriveStorageProvider(gateway).listManifests()
+        assertEquals(1, manifests.size)
+        assertEquals("manifest", manifests.single().objectType)
+        assertEquals("manifest:book-123", manifests.single().objectKey)
+    }
+
     private class FakeGateway : GoogleDriveGateway {
         var listCalled = false
 
@@ -37,6 +46,12 @@ class GoogleDriveStorageProviderTest {
         ): RemoteObject = error("Not used in this test")
 
         override suspend fun inspect(objectId: String): RemoteObject? = null
+
+        override suspend fun listManifests(): List<RemoteObject> = listOf(
+            RemoteObject("gateway", "manifest-object-123", "manifest:book-123",
+                "book-123.crimson.json", "application/json", 512L, "abc123",
+                false, 1L, "manifest-v1", "manifest")
+        )
 
         override suspend fun listObjects(): List<RemoteObject> {
             listCalled = true

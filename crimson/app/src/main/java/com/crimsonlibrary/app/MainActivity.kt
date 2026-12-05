@@ -311,14 +311,19 @@ class MainActivity : ComponentActivity() {
                 }
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
                     if (uris.isNotEmpty()) scope.launch {
-                        val assessments = uris.map { importer.assessBudget(it) }
+                        var selectedBytes = 0L
+                        val assessments = uris.map { uri ->
+                            val assessment = importer.assessBudget(uri, selectedBytes)
+                            selectedBytes += assessment.estimatedAdditionalBytes ?: (512L * 1024L * 1024L)
+                            assessment
+                        }
                         val blocked = assessments.any { it.decision == StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD }
                         val needsConfirmation = assessments.any { it.decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION }
                         if (blocked) {
                             message = "One or more selected books would reach the 1 GiB local protection threshold. Back up or offload books before importing them."
                         } else if (needsConfirmation) {
                             pendingImportUris = uris
-                            pendingImportBytes = assessments.sumOf { it.estimatedAdditionalBytes ?: 0L }
+                            pendingImportBytes = assessments.sumOf { it.estimatedAdditionalBytes ?: (512L * 1024L * 1024L) }
                         } else {
                             executeImports(uris, false)
                         }

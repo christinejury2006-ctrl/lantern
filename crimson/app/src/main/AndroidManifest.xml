@@ -4,6 +4,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application android:allowBackup="false" android:label="@string/app_name" android:theme="@android:style/Theme.Material.NoActionBar" android:supportsRtl="true" android:usesCleartextTraffic="false">
+        <provider android:name=".HtmlFolderProvider" android:authorities="${applicationId}.html-folder" android:exported="false" />
         <service android:name=".AudioPlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback">
             <intent-filter><action android:name="androidx.media3.session.MediaSessionService" /></intent-filter>
         </service>

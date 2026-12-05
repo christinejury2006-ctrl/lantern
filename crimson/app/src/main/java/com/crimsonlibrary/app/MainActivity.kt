@@ -101,6 +101,16 @@ class MainActivity : ComponentActivity() {
                         } finally { importing = false; importStage = "" }
                     }
                 }
+                val htmlFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+                    if (uri != null) scope.launch {
+                        importing = true
+                        try {
+                            importStage = "Copying and verifying HTML folder…"
+                            message = HtmlFolderImporter.import(applicationContext, uri, importer)
+                            damaged = importer.auditFiles()
+                        } finally { importing = false; importStage = "" }
+                    }
+                }
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val current = reading
                     if (current != null) {
@@ -221,6 +231,7 @@ class MainActivity : ComponentActivity() {
                                 }
                                 TextButton(onClick = { collectionBook = null; showCollections = true }, modifier = Modifier.testTag("manage-collections")) { Text("✿  Collections") }
                             }
+                            TextButton(onClick = { htmlFolderPicker.launch(null) }, enabled = !importing && recoveryComplete) { Text("Import HTML folder") }
                             if (importing) {
                                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                                 Text(importStage.ifBlank { "Preparing import…" }, style = MaterialTheme.typography.bodySmall)

@@ -31,7 +31,7 @@ Relevant source locations confirmed in the current branch:
 | Google Books discovery | `crimson/app/src/main/java/com/crimsonlibrary/app/discovery/GoogleBooksClient.kt`, `GoogleBooksDiscoveryDialog.kt`, `DiscoveryEligibility.kt` |
 | Library management and discovery notes | `docs/crimson/library-management-and-discovery.md` |
 | Storage architecture and policy notes | `docs/crimson/storage-budget-and-cloud-architecture.md` |
-| HTML Assignment 12 report | `docs/crimson/assignment-12.md` |
+| HTML Assignment 12 report (Arena / PR #7 branch) | `docs/crimson/assignment-12.md` |
 
 The application is currently organized largely as a single Android app module. The source paths above are verified. Do not assume there are separate Gradle modules for each reader or a conventional version-catalog setup: `crimson/gradle/libs.versions.toml` was not present at the inspected path.
 
@@ -150,7 +150,7 @@ Known audio gaps from the project reports include codec diversity beyond WAV, mu
 
 ### HTML Assignment 12
 
-The checked-in report `docs/crimson/assignment-12.md` is titled “HTML reader — partial”. It records shared HTML bookmarks/text zoom/appearance controls, isolated per-book ZIP extraction and safety restrictions. It also records that standalone HTML sibling resources are not imported and links to other HTML documents are blocked. The report records a focused API 29 run for generated fixtures, including force-stop/relaunch bookmark restoration; that is not physical-device acceptance or general compatibility proof. Consult the report for exact run IDs and remaining cases.
+The Arena-owned PR #7 branch contains `docs/crimson/assignment-12.md`, titled “HTML reader — partial”. That report is not present on the PR #9 base branch used for this documentation branch; consult it on `arena/a383a1e2-lantern` or PR #7. It records shared HTML bookmarks/text zoom/appearance controls, isolated per-book ZIP extraction and safety restrictions. It also records that standalone HTML sibling resources are not imported and links to other HTML documents are blocked. The report records a focused API 29 run for generated fixtures, including force-stop/relaunch bookmark restoration; that is not physical-device acceptance or general compatibility proof. Consult the report for exact run IDs and remaining cases.
 
 ## 6. Cloud storage and device-storage policy
 
@@ -259,7 +259,7 @@ A successful compile is not a successful user journey. A generated fixture is no
 
 - `docs/crimson/storage-budget-and-cloud-architecture.md`: product storage targets and desired cloud-first lifecycle.
 - `docs/crimson/library-management-and-discovery.md`: current catalogue, metadata, duplicate, collection and Reading Nook behavior plus remaining work.
-- `docs/crimson/assignment-12.md`: partial HTML implementation and focused verification evidence.
+- `docs/crimson/assignment-12.md` on `arena/a383a1e2-lantern` (PR #7): partial HTML implementation and focused verification evidence.
 - `docs/crimson/assignment-08j.md`: PDF zoom and simplified DOCX reader evidence/limitations.
 - `docs/crimson/known-issues.md`: historical issue register; some entries are older than newer assignment reports and must be reconciled before treating them as current truth.
 

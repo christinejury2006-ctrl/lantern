@@ -140,6 +140,8 @@ interface GoogleDriveGateway {
         onProgress: (bytesReceived: Long, totalBytes: Long?) -> Unit
     ): RemoteObject
 
+    suspend fun verifyRemote(objectId: String, expectedSha256: String): RemoteObject
+
     suspend fun inspect(objectId: String): RemoteObject?
 
     /** Returns every original in the Crimson Drive folder, following all pages. */

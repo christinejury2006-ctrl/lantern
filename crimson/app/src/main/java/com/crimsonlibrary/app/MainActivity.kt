@@ -185,7 +185,7 @@ class MainActivity : ComponentActivity() {
                         importing = true
                         val results = mutableListOf<String>()
                         try {
-                            uris.forEachIndexed { index, uri ->
+                            for ((index, uri) in uris.withIndex()) {
                                 message = "Importing ${index + 1} of ${uris.size}…"
                                 val result = importer.importFile(uri, allowOverBudget) { stage ->
                                     withContext(Dispatchers.Main) { importStage = "${index + 1} of ${uris.size} · $stage" }
@@ -226,7 +226,7 @@ class MainActivity : ComponentActivity() {
                                 ?: error("Authorize Google Drive in Storage before importing directly to your cloud library.")
                             val gateway = GoogleDriveV3Gateway(applicationContext) { token }
                             val provider = GoogleDriveStorageProvider(gateway)
-                            uris.forEachIndexed { index, uri ->
+                            for ((index, uri) in uris.withIndex()) {
                                 message = "Cloud-importing ${index + 1} of ${uris.size}…"
                                 val result = importer.importCloudFirst(uri, provider, allowOverBudget) { stage ->
                                     withContext(Dispatchers.Main) { importStage = "${index + 1} of ${uris.size} · $stage" }

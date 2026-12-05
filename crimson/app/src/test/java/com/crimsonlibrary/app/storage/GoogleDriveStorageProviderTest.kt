@@ -34,6 +34,14 @@ class GoogleDriveStorageProviderTest {
     }
 
     @Test
+    fun coverDiscoveryUsesSeparateObjectType() = runTest {
+        val covers = GoogleDriveStorageProvider(FakeGateway()).listCovers()
+        assertEquals(1, covers.size)
+        assertEquals("cover", covers.single().objectType)
+        assertEquals("cover:book-123", covers.single().objectKey)
+    }
+
+    @Test
     fun remoteVerificationRequiresMatchingCatalogueChecksum() = runTest {
         val gateway = FakeGateway()
         val verified = GoogleDriveStorageProvider(gateway).verifyRemote("drive-object-123", "a".repeat(64))
@@ -83,6 +91,11 @@ class GoogleDriveStorageProviderTest {
         ): RemoteObject = error("Not used in this test")
 
         override suspend fun inspect(objectId: String): RemoteObject? = null
+
+        override suspend fun listCovers(): List<RemoteObject> = listOf(
+            RemoteObject("gateway", "cover-object-123", "cover:book-123", "book-123.cover.png",
+                "image/png", 128L, "b".repeat(64), false, 1L, "cover-v1", "cover")
+        )
 
         override suspend fun listManifests(): List<RemoteObject> = listOf(
             RemoteObject("gateway", "manifest-object-123", "manifest:book-123",

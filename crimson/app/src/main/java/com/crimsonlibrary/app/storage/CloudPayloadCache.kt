@@ -25,20 +25,19 @@ class CloudPayloadCache(
         if (originalFile.isFile && checksum(originalFile).equals(expectedSha256, ignoreCase = true)) {
             return originalFile
         }
-        val root = File(cacheRoot, "cloud-payloads").canonicalFile
+        val cached = existingVerified(bookId, expectedSha256)
+        if (cached != null) return target
+        val root = cacheDirectory()
         root.mkdirs()
-        val safeId = bookId.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val cached = File(root, "$safeId.payload").canonicalFile
-        require(cached.parentFile == root) { "Invalid cloud cache path." }
-        if (cached.isFile && checksum(cached).equals(expectedSha256, ignoreCase = true)) return cached
-        cached.delete()
+        val target = cacheFile(bookId)
+        target.delete()
         val partial = File(root, "$safeId.${UUID.randomUUID()}.partial")
         try {
             provider.download(objectId, partial)
             require(partial.isFile && checksum(partial).equals(expectedSha256, ignoreCase = true)) {
                 "The downloaded book did not match the catalogue checksum."
             }
-            check(partial.renameTo(cached)) { "Could not commit the verified cloud cache file." }
+            check(partial.renameTo(target)) { "Could not commit the verified cloud cache file." }
             return cached
         } catch (failure: Exception) {
             partial.delete()
@@ -47,8 +46,25 @@ class CloudPayloadCache(
         }
     }
 
+    /** Returns a reusable cached payload only when it still matches the catalogue checksum. */
+    suspend fun existingVerified(bookId: String, expectedSha256: String): File? {
+        require(bookId.isNotBlank())
+        require(expectedSha256.matches(Regex("(?i)^[a-f0-9]{64}$")))
+        val cached = cacheFile(bookId)
+        return cached.takeIf { it.isFile && checksum(it).equals(expectedSha256, ignoreCase = true) }
+    }
+
     fun discard(bookId: String) {
+        cacheFile(bookId).delete()
+    }
+
+    private fun cacheDirectory() = File(cacheRoot, "cloud-payloads").canonicalFile
+
+    private fun cacheFile(bookId: String): File {
+        val root = cacheDirectory()
         val safeId = bookId.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        File(File(cacheRoot, "cloud-payloads"), "$safeId.payload").delete()
+        val cached = File(root, "$safeId.payload").canonicalFile
+        require(cached.parentFile == root) { "Invalid cloud cache path." }
+        return cached
     }
 }

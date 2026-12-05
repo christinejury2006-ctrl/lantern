@@ -126,12 +126,12 @@ class AudioClient(private val context: Context) {
         }
     }
     fun previousChapter() { controller?.let { p ->
-        val starts = p.currentMediaItem?.mediaMetadata?.extras?.getLongArray("crimsonChapterStarts").orEmpty()
+        val starts = (p.currentMediaItem?.mediaMetadata?.extras?.getLongArray("crimsonChapterStarts") ?: longArrayOf())
         val current = starts.indexOfLast { it <= p.currentPosition }
         if (current > 0) p.seekTo(starts[current - 1]) else if (p.currentMediaItemIndex > 0) p.seekTo(p.currentMediaItemIndex - 1, 0) else p.seekTo(0)
     } }
     fun nextChapter() { controller?.let { p ->
-        val starts = p.currentMediaItem?.mediaMetadata?.extras?.getLongArray("crimsonChapterStarts").orEmpty()
+        val starts = (p.currentMediaItem?.mediaMetadata?.extras?.getLongArray("crimsonChapterStarts") ?: longArrayOf())
         val next = starts.firstOrNull { it > p.currentPosition + 200 }
         if (next != null) p.seekTo(next) else if (p.currentMediaItemIndex < p.mediaItemCount - 1) p.seekTo(p.currentMediaItemIndex + 1, 0)
     } }

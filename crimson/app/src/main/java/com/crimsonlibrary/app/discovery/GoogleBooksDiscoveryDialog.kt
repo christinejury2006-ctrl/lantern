@@ -57,6 +57,7 @@ private fun GoogleBook.toJson(): JSONObject = JSONObject().apply {
     put("isbn", isbn ?: JSONObject.NULL)
     put("canonicalUrl", canonicalUrl ?: JSONObject.NULL)
     put("publicDomain", publicDomain)
+    put("recommendationExplanation", recommendationExplanation ?: JSONObject.NULL)
 }
 
 private fun JSONObject.nullableString(key: String): String? =
@@ -79,7 +80,8 @@ private fun parseGoogleBook(json: JSONObject): GoogleBook = GoogleBook(
     ratingsCount = json.optInt("ratingsCount", 0),
     isbn = json.nullableString("isbn"),
     canonicalUrl = json.nullableString("canonicalUrl"),
-    publicDomain = json.optBoolean("publicDomain")
+    publicDomain = json.optBoolean("publicDomain"),
+    recommendationExplanation = json.nullableString("recommendationExplanation")
 )
 
 private fun loadStoredBooks(
@@ -96,6 +98,9 @@ private fun loadStoredBooks(
 fun GoogleBooksDiscoveryDialog(
     excludedTitles: List<String>,
     excludedBooks: List<ShelfItem> = emptyList(),
+    personalizedAccessToken: String? = null,
+    personalizedStatus: String = "Not connected",
+    onConnectPersonalized: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -118,6 +123,7 @@ fun GoogleBooksDiscoveryDialog(
     var wishlist by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var recommendationSource by remember { mutableStateOf("Subject-based discoveries") }
     var loaded by remember { mutableStateOf(false) }
 
     val subjects = subjectsText.split(",").map(String::trim).filter(String::isNotEmpty).distinct()
@@ -152,12 +158,30 @@ fun GoogleBooksDiscoveryDialog(
             error = null
             try {
                 // Lore's fetch strategy: small concurrent waves, paged results, alternating relevance/newest.
-                val fetched = client.searchSubjects(
-                    subjects,
-                    maxResultsPerSubject = 20,
-                    startIndex = (requestedPage % 3) * 20,
-                    orderBy = if (requestedPage % 2 == 1) "newest" else "relevance"
-                )
+                val personalized = if (personalizedAccessToken != null && requestedPage == 0) {
+                    try {
+                        client.personalizedRecommendations(personalizedAccessToken, locale = "en_NG")
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                } else emptyList()
+                val fetched = if (personalized.isNotEmpty()) {
+                    recommendationSource = "Google Books personalized recommendations"
+                    val supplements = if (personalized.size < VISIBLE_RECOMMENDATIONS && subjects.isNotEmpty()) {
+                        client.searchSubjects(subjects, maxResultsPerSubject = 20)
+                    } else emptyList()
+                    personalized + supplements
+                } else {
+                    recommendationSource = "Subject-based discoveries"
+                    client.searchSubjects(
+                        subjects,
+                        maxResultsPerSubject = 20,
+                        startIndex = (requestedPage % 3) * 20,
+                        orderBy = if (requestedPage % 2 == 1) "newest" else "relevance"
+                    )
+                }
                 if (requestVersion != refreshVersion) return@launch
 
                 val avoidVisible = if (requestedPage > 0) books.map { it.id }.toSet() else emptySet()
@@ -227,6 +251,18 @@ fun GoogleBooksDiscoveryDialog(
             persistIds(KEY_DISMISSED, dismissedIds)
             prefs.edit().putString(KEY_DISMISSED_BOOK_PREFIX + book.id, book.toJson().toString()).apply()
         }
+        personalizedAccessToken?.let { token ->
+            scope.launch {
+                runCatching {
+                    client.rateRecommendation(
+                        accessToken = token,
+                        volumeId = book.id,
+                        rating = if (save) "HAVE_IT" else "NOT_INTERESTED",
+                        locale = "en_NG"
+                    )
+                }
+            }
+        }
         candidatePool = filterPool(candidatePool)
         books = candidatePool.take(VISIBLE_RECOMMENDATIONS)
         if (books.size < VISIBLE_RECOMMENDATIONS) refresh()
@@ -285,6 +321,17 @@ fun GoogleBooksDiscoveryDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = !wishlist, onClick = { wishlist = false }, label = { Text("Discover") })
                     FilterChip(selected = wishlist, onClick = { wishlist = true }, label = { Text("Wishlist (" + savedIds.size + ")") })
+                }
+                if (!wishlist) {
+                    Text(recommendationSource, style = MaterialTheme.typography.labelSmall)
+                    if (personalizedAccessToken == null) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(personalizedStatus, style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = onConnectPersonalized) { Text("Connect Google Books") }
+                        }
+                    } else {
+                        Text("Personalized feed connected for this session", style = MaterialTheme.typography.bodySmall)
+                    }
                 }
                 if (!wishlist) {
                     OutlinedTextField(
@@ -346,6 +393,9 @@ fun GoogleBooksDiscoveryDialog(
                                     )
                                     book.categories.firstOrNull()?.let {
                                         Text(it, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    book.recommendationExplanation?.takeIf(String::isNotBlank)?.let {
+                                        Text("Why this was recommended: " + it, style = MaterialTheme.typography.bodySmall)
                                     }
                                     book.description?.take(360)?.let {
                                         Text(

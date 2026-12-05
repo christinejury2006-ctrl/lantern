@@ -143,6 +143,84 @@ class MainActivity : ComponentActivity() {
                         } finally { cloudOpenBusy = false }
                     }
                 }
+                val offloadBook: (ShelfItem) -> Unit = { book ->
+                    if (!offloadBusy && reading?.id != book.id) scope.launch {
+                        offloadBusy = true
+                        try {
+                            require(book.format != "AUDIO") { "Audiobook offloading is held until multi-file listening state is fully supported." }
+                            val originalsRoot = File(filesDir, "originals").canonicalFile
+                            val localFile = File(originalsRoot, book.relativePath).canonicalFile
+                            require(localFile.parentFile == originalsRoot && localFile.isFile) { "The local original is not available to offload." }
+                            val gateway = GoogleDriveV3Gateway(applicationContext) {
+                                driveAccessToken ?: error("Reconnect Google Drive and retry.")
+                            }
+                            val provider = GoogleDriveStorageProvider(gateway)
+                            val cloudCopy = dao.cloudCopy(book.id) ?: error("Back up this book to Google Drive before offloading it.")
+                            require(cloudCopy.verified && cloudCopy.providerId == GoogleDriveStorageProvider.PROVIDER_ID) {
+                                "Only a previously verified Google Drive copy can be offloaded."
+                            }
+                            val localHash = gateway.sha256(localFile)
+                            require(localHash.equals(book.sha256, true)) { "The local original changed. It was retained." }
+                            val remote = provider.verifyRemote(cloudCopy.objectId, book.sha256)
+                            require(remote.objectKey == book.id && remote.sizeBytes == localFile.length()) {
+                                "The remote original does not match this local book. It was retained."
+                            }
+                            val bookmarks = dao.manifestBookmarks(book.id).map {
+                                ManifestBookmark(it.id, it.position, it.label, it.createdAt, it.locator)
+                            }
+                            val collections = dao.manifestCollections(book.id).map {
+                                ManifestCollection(it.id, it.name)
+                            }
+                            val audioState = dao.manifestListeningPositions(book.id).map { state ->
+                                ManifestListeningProgress(state.fileId, state.positionMs, state.durationMs,
+                                    state.speed, state.lastPlayed, state.completed, state.revision)
+                            }
+                            val manifest = CloudLibraryManifest(
+                                bookId = book.id,
+                                originalObjectKey = remote.objectKey,
+                                originalSha256 = book.sha256,
+                                originalSizeBytes = remote.sizeBytes,
+                                displayName = remote.displayName,
+                                mimeType = remote.mimeType,
+                                format = book.format,
+                                title = book.title,
+                                author = book.author,
+                                description = book.description,
+                                series = book.series,
+                                seriesNumber = book.seriesNumber,
+                                collections = collections,
+                                bookmarks = bookmarks,
+                                readingProgress = ManifestReadingProgress(
+                                    book.position, book.progressPercent, book.epubScrollOffset, book.epubLocator,
+                                    book.status, book.lastOpened, book.positionRevision
+                                ),
+                                listeningProgress = audioState,
+                                updatedAtEpochMillis = System.currentTimeMillis()
+                            )
+                            val manifestFile = File(cacheDir, "offload-manifest-" + UUID.randomUUID() + ".json")
+                            try {
+                                manifestFile.writeText(manifest.toJson(), Charsets.UTF_8)
+                                val manifestHash = gateway.sha256(manifestFile)
+                                val uploadedManifest = provider.uploadManifest(manifestFile, book.id, manifestHash)
+                                val verifiedManifest = provider.verifyRemote(uploadedManifest.objectId, manifestHash)
+                                require(verifiedManifest.objectType == "manifest" && verifiedManifest.sizeBytes == manifestFile.length()) {
+                                    "The catalogue manifest could not be independently verified. The local original was retained."
+                                }
+                            } finally { manifestFile.delete() }
+                            require(gateway.sha256(localFile).equals(book.sha256, true)) {
+                                "The local original changed during verification. It was retained."
+                            }
+                            check(localFile.delete()) { "The cloud backup is verified, but the local original could not be removed." }
+                            val latest = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
+                            storageSnapshot = latest
+                            driveStatus = "Local original offloaded. Google Drive original and latest catalogue manifest were independently verified. The book remains in your cloud library."
+                            message = driveStatus
+                            damaged = damaged - book.id
+                        } catch (failure: Exception) {
+                            message = failure.message ?: "Offloading failed. The local original was retained unless deletion had already completed."
+                        } finally { offloadBusy = false }
+                    }
+                }
                 val uploadBookToDrive: (ShelfItem) -> Unit = { book ->
                     if (driveAccessToken.isNullOrBlank()) {
                         driveStatus = "Authorize Google Drive in Storage before backing up a book."
@@ -438,6 +516,8 @@ class MainActivity : ComponentActivity() {
                 var reading by remember { mutableStateOf<ShelfItem?>(null) }
                 var resolvedCloudFiles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
                 var pendingCloudOpen by remember { mutableStateOf<ShelfItem?>(null) }
+                var pendingOffload by remember { mutableStateOf<ShelfItem?>(null) }
+                var offloadBusy by remember { mutableStateOf(false) }
                 var cloudOpenBusy by remember { mutableStateOf(false) }
                 val closeReader: () -> Unit = {
                     reading?.let { current ->
@@ -687,8 +767,12 @@ class MainActivity : ComponentActivity() {
                         dismissButton = { Column {
                             Row(horizontalArrangement = Arrangement.End) {
                                 if (driveAccessToken != null && shelfView != "Trash") {
-                                    TextButton(onClick = { uploadBookToDrive(book) }, enabled = !driveUploadBusy) {
+                                    TextButton(onClick = { uploadBookToDrive(book) }, enabled = !driveUploadBusy && !offloadBusy) {
                                         Text(if (driveUploadBusy) "Backing up…" else "Back up to Drive")
+                                    }
+                                    if (cloudCopies.any { it.bookId == book.id && it.verified } && book.format != "AUDIO") {
+                                        TextButton(onClick = { pendingOffload = book; selected = null },
+                                            enabled = !offloadBusy && reading?.id != book.id) { Text("Remove local copy") }
                                     }
                                 }
                                 if (shelfView == "Library") {
@@ -723,6 +807,18 @@ class MainActivity : ComponentActivity() {
                             executeImports(uris, true)
                         }) { Text("Import anyway") } },
                         dismissButton = { TextButton(onClick = { pendingImportUris = emptyList(); pendingImportBytes = 0L }) { Text("Cancel") } }
+                    )
+                }
+                pendingOffload?.let { book ->
+                    AlertDialog(
+                        onDismissRequest = { pendingOffload = null },
+                        title = { Text("Offload this book from this phone?") },
+                        text = { Text("Crimson will re-check the local checksum, stream and hash the Google Drive original, upload and independently verify the latest catalogue manifest, then remove only the local original. Your catalogue record, bookmarks and progress stay on this phone. The book will need an internet connection to open again.") },
+                        confirmButton = { TextButton(onClick = {
+                            pendingOffload = null
+                            offloadBook(book)
+                        }, enabled = !offloadBusy) { Text("Verify and offload") } },
+                        dismissButton = { TextButton(onClick = { pendingOffload = null }) { Text("Keep local copy") } }
                     )
                 }
                 pendingCloudOpen?.let { book ->

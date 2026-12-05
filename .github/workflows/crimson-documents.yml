@@ -68,7 +68,7 @@ jobs:
             echo '::notice::Offline DOCX structure, images, bookmarks and position passed'
             adb shell "run-as com.crimsonlibrary.app sh -c 'cat > cache/real-sample.mobi'" < /tmp/libmobi-fixture/tests/samples/sample-cp1252.mobi || { echo '::error::Could not seed upstream MOBI fixture'; exit 1; }
             adb shell am instrument -w -r -e class com.crimsonlibrary.app.MobiJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/mobi.log 2>&1 || true
-            grep -q 'OK (1 test)' /tmp/mobi.log || { tail -100 /tmp/mobi.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::MOBI journey: /'; exit 1; }
+            grep -q 'OK (2 tests)' /tmp/mobi.log || { tail -100 /tmp/mobi.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::MOBI journey: /'; exit 1; }
             echo '::notice::Offline independently authored KF7 MOBI import, text and bookmark passed'
       - name: Upload Crimson debug APK
         if: always()

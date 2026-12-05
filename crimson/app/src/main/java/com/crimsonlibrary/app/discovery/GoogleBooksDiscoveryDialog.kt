@@ -201,7 +201,8 @@ fun GoogleBooksDiscoveryDialog(
                     avoidIds = avoidVisible,
                     limit = CANDIDATE_POOL_LIMIT,
                     savedWorks = savedBooks,
-                    dismissedWorks = dismissedBooks
+                    dismissedWorks = dismissedBooks,
+                    ownedWorks = ownedBooks
                 )
                 candidatePool = ranked
                 books = ranked.take(VISIBLE_RECOMMENDATIONS)

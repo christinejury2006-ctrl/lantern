@@ -234,10 +234,11 @@ fun GoogleBooksDiscoveryDialog(
 
     // Re-filter when Room finishes loading or the catalogue changes while this dialog is open.
     LaunchedEffect(libraryIdentity, excludedTitles, loaded) {
-        if (loaded) {
-            candidatePool = filterPool(candidatePool)
+        if (loaded && candidatePool.isNotEmpty()) {
+            val previousPool = candidatePool
+            candidatePool = filterPool(previousPool)
             books = candidatePool.take(VISIBLE_RECOMMENDATIONS)
-            if (books.size < VISIBLE_RECOMMENDATIONS && !loading) refresh()
+            if (previousPool.isNotEmpty() && books.size < VISIBLE_RECOMMENDATIONS && !loading) refresh()
         }
     }
 

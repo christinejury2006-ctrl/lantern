@@ -30,4 +30,25 @@ class MobiDocumentTest {
         val file = fixture(); val bytes = file.readBytes(); ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN).putInt(86, 5); file.writeBytes(bytes)
         assertThrows(IllegalArgumentException::class.java) { MobiDocument.read(file) }
     }
+    @Test fun probesKindleGenerationWithoutPretendingKf8IsReadable() {
+        val legacy = KindleContainer.inspect(fixture())
+        assertEquals(KindleContainer.Generation.LEGACY, legacy.generation)
+        assertEquals(1, legacy.compression)
+        val kf8 = fixture(version = 8)
+        assertEquals(KindleContainer.Generation.KF8, KindleContainer.inspect(kf8).generation)
+        val error = assertThrows(IllegalArgumentException::class.java) { FileInspector.detect(kf8, "book.azw3") }
+        assertTrue(error.message.orEmpty().contains("KF8/AZW3"))
+        assertTrue(KindleContainer.inspect(fixture(encryption = 2)).encrypted)
+        assertEquals(17480, KindleContainer.inspect(fixture(compression = 17480)).compression)
+        assertEquals(KindleContainer.Generation.UNKNOWN, KindleContainer.inspect(fixture(version = 9)).generation)
+    }
+    @Test fun kindleProbeRejectsTruncationAndHostileRecordTables() {
+        val file = fixture(); val bytes = file.readBytes()
+        file.writeBytes(bytes.copyOf(100))
+        assertThrows(IllegalArgumentException::class.java) { KindleContainer.inspect(file) }
+        val bad = fixture(); val data = bad.readBytes()
+        ByteBuffer.wrap(data).order(ByteOrder.BIG_ENDIAN).putInt(86, 5); bad.writeBytes(data)
+        assertThrows(IllegalArgumentException::class.java) { KindleContainer.inspect(bad) }
+    }
+
 }

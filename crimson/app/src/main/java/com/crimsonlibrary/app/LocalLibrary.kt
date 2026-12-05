@@ -458,6 +458,8 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
         val stage = File(stagingRoot, ".$id.partial")
         var uploadedOriginalId: String? = null
         var uploadedManifestId: String? = null
+        var uploadedCoverId: String? = null
+        var createdCoverPath: String? = null
         try {
             onProgress("Staging selected source")
             val input = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected file")
@@ -490,6 +492,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             if (dao.countHash(hash) > 0) return@withLock "Already in your library: $name."
             onProgress("Reading book metadata")
             val extracted = BookMetadata.extract(stage, format, context.filesDir, id)
+            createdCoverPath = extracted.coverPath
             val title = extracted.title ?: name.substringBeforeLast('.', name).ifBlank { "Untitled" }
             val mime = when (format) {
                 "PDF" -> "application/pdf"
@@ -517,6 +520,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
                 runCatching {
                     val coverHash = sha256File(coverFile)
                     val remoteCover = provider.uploadCover(coverFile, id, coverHash)
+                    uploadedCoverId = remoteCover.objectId
                     coverObjectKey = remoteCover.objectKey
                     coverSha256 = coverHash
                 }
@@ -556,9 +560,11 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             )
             "Imported to Google Drive (cloud-only): $name"
         } catch (failure: Exception) {
-            if (failure is CancellationException) throw failure
             uploadedManifestId?.let { runCatching { provider.delete(it) } }
+            uploadedCoverId?.let { runCatching { provider.delete(it) } }
             uploadedOriginalId?.let { runCatching { provider.delete(it) } }
+            createdCoverPath?.let { runCatching { File(it).delete() } }
+            if (failure is CancellationException) throw failure
             "Cloud-first import failed for $name: ${failure.message ?: "unknown error"}. No cloud-only catalogue entry was created."
         } finally {
             stage.delete()

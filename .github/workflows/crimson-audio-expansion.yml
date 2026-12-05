@@ -63,6 +63,7 @@ jobs:
           title=Second chapter
           CHAPTERS
           ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=44100' -f ffmetadata -i /tmp/crimson-audio/chapters.txt -map_metadata 1 -t 8 -ac 1 -c:a libmp3lame -id3v2_version 3 /tmp/crimson-audio/chaptered.mp3
+          ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=44100' -f ffmetadata -i /tmp/crimson-audio/chapters.txt -map_metadata 1 -t 8 -ac 1 -c:a aac -f ipod /tmp/crimson-audio/chaptered.m4b
       - name: Enable emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

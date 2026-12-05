@@ -20,11 +20,13 @@ class AudioChapterJourneyTest {
     @get:Rule val compose = createEmptyComposeRule()
     @Test fun readsId3ChaptersNavigatesAndSleepsAtBoundary() {
         val inst = InstrumentationRegistry.getInstrumentation(); val app = inst.targetContext; assertNoInternetNetwork(app)
-        val source = File(app.cacheDir, "chaptered.mp3"); assertTrue(source.isFile)
+        val name = InstrumentationRegistry.getArguments().getString("chapterFixture") ?: "chaptered.mp3"
+        require(name in listOf("chaptered.mp3", "chaptered.m4b"))
+        val source = File(app.cacheDir, name); assertTrue(source.isFile)
         val chapters = AudioChapters.read(source)
         assertEquals(listOf("First chapter", "Second chapter"), chapters.map { it.title })
         assertEquals(listOf(0L, 4000L), chapters.map { it.startMs })
-        val dao = LibraryDatabase.get(app).library(); val result = runBlocking { LocalImporter(app,dao).importFile(Uri.parse("content://com.crimsonlibrary.app.test.fixtures/chaptered.mp3")) }
+        val dao = LibraryDatabase.get(app).library(); val result = runBlocking { LocalImporter(app,dao).importFile(Uri.parse("content://com.crimsonlibrary.app.test.fixtures/$name")) }
         assertTrue(result,result.startsWith("Imported:")); val book = runBlocking { dao.shelf().first().first { it.title == "chaptered" } }; val file = runBlocking { dao.audioForBook(book.id)!! }
         try {
             assertTrue(source.delete())

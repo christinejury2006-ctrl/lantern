@@ -66,7 +66,7 @@ private fun Long.asStorageSize(): String {
 }
 
 @Composable
-fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: String?, driveStatus: String, driveAuthorized: Boolean, verifiedCloudBytes: Long, onConnectDrive: () -> Unit, onDismiss: () -> Unit) {
+fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: String?, driveStatus: String, driveAuthorized: Boolean, verifiedCloudBytes: Long, remoteObjects: List<com.crimsonlibrary.app.storage.RemoteObject>, discoveryLoading: Boolean, onConnectDrive: () -> Unit, onRefreshDrive: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Storage used on this device") },
@@ -90,6 +90,22 @@ fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: S
                         Text(driveStatus, style = MaterialTheme.typography.bodySmall)
                         Button(onClick = onConnectDrive, modifier = Modifier.fillMaxWidth()) {
                             Text(if (driveAuthorized) "Refresh Google Drive permission" else "Authorize Google Drive")
+                        }
+                        Button(onClick = onRefreshDrive, enabled = driveAuthorized && !discoveryLoading, modifier = Modifier.fillMaxWidth()) {
+                            if (discoveryLoading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            else Text("Discover cloud library")
+                        }
+                        if (remoteObjects.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text("Discovered in Google Drive (${remoteObjects.size})", style = MaterialTheme.typography.titleSmall)
+                            Text("These are cloud records only. Discovery does not download or restore their files.", style = MaterialTheme.typography.bodySmall)
+                            remoteObjects.take(30).forEach { remote ->
+                                Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                                    Text(remote.displayName, style = MaterialTheme.typography.bodyMedium)
+                                    Text("${remote.sizeBytes.asStorageSize()} · ${remote.mimeType} · not restored", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            if (remoteObjects.size > 30) Text("${remoteObjects.size - 30} more cloud items not shown here.", style = MaterialTheme.typography.labelSmall)
                         }
                         Text("You can back up individual books from their details. Crimson verifies the remote copy before recording it. Restore and safe local-copy removal are still being built; local originals remain on this device.", style = MaterialTheme.typography.bodySmall)
                         Text("Imported originals remain in private app storage until you explicitly remove a verified local copy. Backups start from book details; Crimson never removes the local original automatically.", style = MaterialTheme.typography.bodySmall)

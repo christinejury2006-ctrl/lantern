@@ -40,7 +40,7 @@ class CloudPayloadCacheTest {
         val provider = FakeProvider(payload)
         val cache = CloudPayloadCache(temp.root, provider) { file -> hash(file) }
         val resolved = cache.resolve("book-safe", "remote-safe", expected, original)
-        assertNotEquals(original.canonicalPath, resolved.canonicalPath)
+        assertFalse(original.canonicalPath == resolved.canonicalPath)
         assertEquals(expected, hash(resolved))
         assertTrue(original.isFile)
         assertEquals(expected, hash(original))

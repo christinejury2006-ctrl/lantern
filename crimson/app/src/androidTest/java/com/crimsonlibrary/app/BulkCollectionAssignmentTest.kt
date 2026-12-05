@@ -42,7 +42,7 @@ class BulkCollectionAssignmentTest {
             assertEquals(ids.size, dao.archiveBooks(ids))
             assertEquals(ids.toSet(), dao.archivedShelf().first().filter { it.id in ids }.map { it.id }.toSet())
             assertEquals(ids.size, dao.restoreArchivedBooks(ids))
-            assertTrue(dao.shelf().first().filter { it.id in ids }.all { it.id in ids })
+            assertEquals(ids.toSet(), dao.shelf().first().filter { it.id in ids }.map { it.id }.toSet())
             ids.forEach { dao.removeFromCollection(collection.id, it) }
             assertFalse(dao.collectionMemberships().first().any { it.collectionId == collection.id })
         } finally {

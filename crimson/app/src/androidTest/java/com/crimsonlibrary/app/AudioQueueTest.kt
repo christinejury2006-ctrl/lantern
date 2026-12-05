@@ -91,6 +91,14 @@ class AudioQueueTest {
             assertEquals(android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED, manager.requestAudioFocus(listener, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN))
             waitFor { !client!!.playing && !client!!.controller!!.playWhenReady }
             manager.abandonAudioFocus(listener); SystemClock.sleep(1500)
+            inst.runOnMainSync { assertFalse(client!!.playing); assertFalse(client!!.controller!!.playWhenReady); client!!.controller!!.play() }
+            waitFor { client!!.playing }
+            assertEquals(android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED, manager.requestAudioFocus(listener, android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT))
+            waitFor { !client!!.playing }
+            inst.runOnMainSync { client!!.close(); client = null }; app.stopService(android.content.Intent(app, AudioPlaybackService::class.java))
+            SystemClock.sleep(1000); manager.abandonAudioFocus(listener); SystemClock.sleep(1000)
+            inst.runOnMainSync { client = AudioClient(app) }
+            waitFor { client!!.controller?.mediaItemCount == 1 }
             inst.runOnMainSync { assertFalse(client!!.playing); assertFalse(client!!.controller!!.playWhenReady) }
         } finally {
             manager.abandonAudioFocus(listener)

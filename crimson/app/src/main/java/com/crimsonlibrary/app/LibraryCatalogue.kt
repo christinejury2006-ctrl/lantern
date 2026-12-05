@@ -39,7 +39,8 @@ object LibraryCatalogue {
         return when (sorting) {
             "Title" -> filtered.sortedWith(compareBy<ShelfItem> { it.title.trim().lowercase(Locale.ROOT) }.thenBy { it.author.lowercase(Locale.ROOT) })
             "Author" -> filtered.sortedWith(compareBy<ShelfItem> { it.author.trim().lowercase(Locale.ROOT) }.thenBy { it.title.lowercase(Locale.ROOT) })
-            "Series" -> filtered.sortedWith(compareBy<ShelfItem> { it.series.ifBlank { "\\uffff" }.lowercase(Locale.ROOT) }
+            "Series" -> filtered.sortedWith(compareBy<ShelfItem> { it.series.isBlank() }
+                .thenBy { it.series.lowercase(Locale.ROOT) }
                 .thenBy { it.seriesNumber ?: Int.MAX_VALUE }.thenBy { it.title.lowercase(Locale.ROOT) })
             "Last opened" -> filtered.sortedWith(compareByDescending<ShelfItem> { it.lastOpened }.thenBy { it.title.lowercase(Locale.ROOT) })
             "Progress" -> filtered.sortedWith(compareByDescending<ShelfItem> { it.progressPercent }.thenBy { it.title.lowercase(Locale.ROOT) })

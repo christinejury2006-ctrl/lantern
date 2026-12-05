@@ -205,7 +205,7 @@ class MainActivity : ComponentActivity() {
                                 val manifestHash = gateway.sha256(manifestFile)
                                 val uploadedManifest = provider.uploadManifest(manifestFile, book.id, manifestHash)
                                 val verifiedManifest = provider.verifyRemote(uploadedManifest.objectId, manifestHash)
-                                require(verifiedManifest.objectType == "manifest" && verifiedManifest.sizeBytes == manifestFile.length()) {
+                                require(verifiedManifest.objectType == "manifest" && verifiedManifest.objectKey == "manifest:" + book.id && verifiedManifest.sizeBytes == manifestFile.length()) {
                                     "The catalogue manifest could not be independently verified. The local original was retained."
                                 }
                             } finally { manifestFile.delete() }

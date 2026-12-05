@@ -494,6 +494,7 @@ class MainActivity : ComponentActivity() {
                                             runCatching {
                                                 val coverRemote = provider.listCovers().firstOrNull { it.objectKey == manifestCoverKey }
                                                     ?: error("The backed-up cover is unavailable.")
+                                                require(coverRemote.sizeBytes in 1L..(8L * 1024L * 1024L)) { "The cloud cover exceeds the 8 MiB cover limit." }
                                                 require(coverRemote.sha256.equals(manifestCoverHash, ignoreCase = true)) {
                                                     "The cloud cover checksum does not match its manifest."
                                                 }

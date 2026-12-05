@@ -22,10 +22,7 @@ class CloudPayloadCache(
         require(expectedSha256.matches(Regex("(?i)^[a-f0-9]{64}$"))) {
             "A trusted catalogue checksum is required before opening a cloud-only book."
         }
-        if (originalFile.isFile) {
-            require(checksum(originalFile).equals(expectedSha256, ignoreCase = true)) {
-                "The local original failed its catalogue checksum. It was not opened."
-            }
+        if (originalFile.isFile && checksum(originalFile).equals(expectedSha256, ignoreCase = true)) {
             return originalFile
         }
         val root = File(cacheRoot, "cloud-payloads").canonicalFile

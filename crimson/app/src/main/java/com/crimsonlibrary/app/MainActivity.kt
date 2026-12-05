@@ -60,6 +60,7 @@ private val checkpointScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        cleanupInterruptedCloudPayloads(cacheDir)
         val dao = LibraryDatabase.get(applicationContext).library()
         val importer = LocalImporter(applicationContext, dao)
         setContent {

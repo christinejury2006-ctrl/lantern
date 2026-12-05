@@ -278,7 +278,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
     }
 
     /** Counts resident originals plus cached document payloads against the same phone budget. */
-    private fun currentDevicePayloadBytes(): Long = sequenceOf(root, context.cacheDir)
+    private fun currentDevicePayloadBytes(): Long = sequenceOf(context.filesDir, context.cacheDir)
         .flatMap { directory -> directory.walkTopDown().asSequence() }
         .filter { it.isFile && !it.name.startsWith(".") }
         .fold(0L) { total, file ->

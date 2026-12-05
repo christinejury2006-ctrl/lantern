@@ -12,16 +12,29 @@ import kotlinx.coroutines.launch
 
 /** Collections are local groups of references, never copies or removals of book files. */
 @Composable
-fun CollectionsDialog(dao: LibraryDao, collections: List<LibraryCollection>, memberships: List<CollectionBook>,
-    book: ShelfItem?, onDismiss: () -> Unit) {
+fun CollectionsDialog(
+    dao: LibraryDao,
+    collections: List<LibraryCollection>,
+    memberships: List<CollectionBook>,
+    book: ShelfItem?,
+    onDismiss: () -> Unit,
+    selectedBooks: List<ShelfItem> = emptyList()
+) {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<LibraryCollection?>(null) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(if (book == null) "Your collections" else "Collections · ${book.title}") },
+    val targets = selectedBooks.ifEmpty { listOfNotNull(book) }
+    val title = when {
+        selectedBooks.isNotEmpty() -> "Collections · ${selectedBooks.size} books"
+        book != null -> "Collections · ${book.title}"
+        else -> "Your collections"
+    }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) },
         text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-            Text(if (book == null) "Organise your books without moving their files." else "Choose the collections for this book.", style = MaterialTheme.typography.bodySmall)
+            Text(if (targets.isEmpty()) "Organise your books without moving their files." else
+                "Choose collections for ${targets.size} selected book(s).", style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(name, { name = it; error = null }, label = { Text("New collection") }, singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("collection-name"), isError = error != null)
@@ -38,23 +51,27 @@ fun CollectionsDialog(dao: LibraryDao, collections: List<LibraryCollection>, mem
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (collections.isEmpty()) Text("No collections yet.")
             collections.forEach { collection ->
-                val selected = book != null && memberships.any { it.bookId == book.id && it.collectionId == collection.id }
+                val selected = targets.isNotEmpty() && targets.all { target ->
+                    memberships.any { it.bookId == target.id && it.collectionId == collection.id }
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    if (book != null) Checkbox(checked = selected, enabled = !busy, onCheckedChange = { checked ->
+                    if (targets.isNotEmpty()) Checkbox(checked = selected, enabled = !busy, onCheckedChange = { checked ->
                         busy = true
                         scope.launch {
                             try {
-                                if (checked) dao.addToCollection(CollectionBook(collection.id, book.id))
-                                else dao.removeFromCollection(collection.id, book.id)
+                                targets.forEach { target ->
+                                    if (checked) dao.addToCollection(CollectionBook(collection.id, target.id))
+                                    else dao.removeFromCollection(collection.id, target.id)
+                                }
                             } catch (e: Exception) { error = "Could not update collection." }
                             finally { busy = false }
                         }
                     }, modifier = Modifier.testTag("collection-member-${collection.id}"))
                     Column(Modifier.weight(1f).padding(top = 14.dp)) {
                         Text(collection.name)
-                        if (book == null) Text("${memberships.count { it.collectionId == collection.id }} books", style = MaterialTheme.typography.bodySmall)
+                        if (targets.isEmpty()) Text("${memberships.count { it.collectionId == collection.id }} books", style = MaterialTheme.typography.bodySmall)
                     }
-                    if (book == null) TextButton(onClick = { pendingDelete = collection }, enabled = !busy) { Text("Delete") }
+                    if (targets.isEmpty()) TextButton(onClick = { pendingDelete = collection }, enabled = !busy) { Text("Delete") }
                 }
             }
         } }, confirmButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Done") } })

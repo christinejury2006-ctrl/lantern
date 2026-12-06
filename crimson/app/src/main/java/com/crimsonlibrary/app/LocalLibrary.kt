@@ -217,6 +217,22 @@ abstract class LibraryDao {
             manifest.bookmarks.forEach { item ->
                 insertManifestBookmark(Bookmark(item.id, book.id, item.position, item.label, item.createdAtEpochMillis, item.locator))
             }
+            if (file.format.equals("EPUB", ignoreCase = true)) {
+                manifest.annotations.forEach { item ->
+                    insertManifestEpubAnnotation(
+                        EpubAnnotation(
+                            id = item.id,
+                            fileAssetId = file.id,
+                            locatorJson = item.locatorJson,
+                            quote = item.quote,
+                            tintArgb = item.tintArgb,
+                            anchorVersion = item.anchorVersion,
+                            createdAt = item.createdAtEpochMillis,
+                            updatedAt = item.updatedAtEpochMillis
+                        )
+                    )
+                }
+            }
             if (file.format == "AUDIO") {
                 manifest.listeningProgress.firstOrNull()?.let { state ->
                     insertListeningPosition(ListeningPosition(
@@ -278,7 +294,10 @@ abstract class LibraryDao {
     @Query("SELECT * FROM bookmarks WHERE bookId = :bookId ORDER BY createdAt DESC") abstract fun bookmarks(bookId: String): Flow<List<Bookmark>>
     @Query("SELECT * FROM bookmarks WHERE bookId = :bookId ORDER BY createdAt DESC") abstract suspend fun manifestBookmarks(bookId: String): List<Bookmark>
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun upsertEpubAnnotation(annotation: EpubAnnotation)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertManifestEpubAnnotation(annotation: EpubAnnotation)
     @Query("SELECT * FROM epub_annotations WHERE fileAssetId = :fileAssetId ORDER BY createdAt ASC") abstract suspend fun epubAnnotations(fileAssetId: String): List<EpubAnnotation>
+    @Query("SELECT epub_annotations.* FROM epub_annotations INNER JOIN book_files ON book_files.id = epub_annotations.fileAssetId WHERE book_files.bookId = :bookId ORDER BY epub_annotations.createdAt ASC")
+    abstract suspend fun manifestEpubAnnotations(bookId: String): List<EpubAnnotation>
     @Query("DELETE FROM epub_annotations WHERE id = :id AND fileAssetId = :fileAssetId") abstract suspend fun deleteEpubAnnotation(id: String, fileAssetId: String): Int
     @Query("SELECT collections.id, collections.name FROM collections JOIN collection_books ON collections.id = collection_books.collectionId WHERE collection_books.bookId = :bookId ORDER BY collections.name COLLATE NOCASE")
     abstract suspend fun manifestCollections(bookId: String): List<LibraryCollection>

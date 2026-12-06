@@ -29,6 +29,7 @@ object PdfOutlineReader {
         val level: Int
     )
 
+    @Synchronized
     fun read(context: Context, file: File): List<PdfOutlineEntry> {
         if (!file.isFile || file.length() < 16L) return emptyList()
 

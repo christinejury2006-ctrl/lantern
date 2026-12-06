@@ -59,7 +59,14 @@ class HtmlBundleJourneyTest {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 fun open() {
                     compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
-                    compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Offline garden")); compose.onNodeWithText("Offline garden").performClick(); compose.onNodeWithText("Read").performClick()
+                    compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Offline garden"))
+                    val titleNode = compose.onNodeWithText("Offline garden").fetchSemanticsNode()
+                    val cardNode = compose.onNodeWithTag("book-card-${book.id}").fetchSemanticsNode()
+                    compose.onNodeWithText("Offline garden").performClick()
+                    try { compose.onNodeWithText("Read").performClick() }
+                    catch (failure: AssertionError) {
+                        throw AssertionError("Shelf click failed; title=${titleNode.boundsInRoot}, card=${cardNode.boundsInRoot}; tree=${compose.onRoot(useUnmergedTree = true).printToString()}", failure)
+                    }
                     compose.waitUntil(30000) { compose.onAllNodesWithTag("html-bundle-webview").fetchSemanticsNodes().isNotEmpty() }
                 }
                 open()

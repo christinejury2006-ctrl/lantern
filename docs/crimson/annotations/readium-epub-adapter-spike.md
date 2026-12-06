@@ -82,3 +82,11 @@ The adapter now delegates file-asset, anchor-version, quote-consistency, blank-I
 ## Duplicate-ID ordering hardening
 
 A review found an ordering edge case: if a record's locator JSON failed to parse before its ID was entered into the duplicate set, a later record with the same ID could be accepted. The bridge now claims each nonblank ID before parsing or validating the record. The first occurrence therefore owns the ID even when malformed or otherwise unsupported; later duplicates are rejected deterministically. A focused policy test covers this malformed-first-record ordering case. This remains record-policy coverage, not a full navigator/WebView integration test.
+
+## Reader-host integration seam and stale-session guard
+
+The existing ReadiumReaderActivity is the EPUB host: it owns the live EpubNavigatorFragment, active Book, and the selected BookFile row while opening the publication. Its current toolbar already centralizes reader actions (Contents, Marks, settings); the footer handles navigation and bookmark capture. The annotation bridge belongs beside this existing navigator, not in the separate legacy Compose EpubReader path.
+
+The host must pass the selected BookFile.id as the bridge's fileAssetId. It must retain the bridge only for that navigator session, and on any asynchronous selection callback compare both draft identifiers against the active file and session before persisting. EpubAnnotationRecordPolicy.belongsToActiveSession now provides that exact-asset/exact-session check, with tests for a book switch, a new reader session and blank session identifiers. This protects the handoff boundary; it does not itself persist a draft or cancel platform callbacks.
+
+The immediate integration sequence after schema reconciliation is: instantiate the bridge after the navigator is attached; expose a selection action in the existing toolbar; capture the draft on the lifecycle scope; validate the active session; persist through a file-scoped annotation repository transaction; only then show a saved state and clear selection. The marks surface should distinguish legacy bookmarks from text annotations and navigate using each record's own locator. Do not label an in-memory decoration as saved.

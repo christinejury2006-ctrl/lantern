@@ -12,6 +12,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import org.json.JSONObject
 
 @RunWith(AndroidJUnit4::class)
 class AudioRestartTest {
@@ -27,6 +28,14 @@ class AudioRestartTest {
             val saved = runBlocking { dao.listeningPosition(file.id)!! }
             assertTrue(saved.positionMs >= 14000); assertTrue(saved.speed > 1f)
             assertEquals(0, book.position); assertNull(book.epubLocator)
+            // Model a force-stop window where Room's final checkpoint is newer than the
+            // independently persisted queue snapshot. Restore must not rewind to the queue.
+            app.getSharedPreferences("audio-session", 0).getString("queue", null)?.let { raw ->
+                val queue = JSONObject(raw)
+                queue.put("position", (saved.positionMs - 5_000).coerceAtLeast(0))
+                queue.put("updatedAt", (saved.lastPlayed - 1).coerceAtLeast(0))
+                app.getSharedPreferences("audio-session", 0).edit().putString("queue", queue.toString()).commit()
+            }
             ActivityScenario.launch(MainActivity::class.java).use {
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.waitUntil(30000) { compose.onAllNodesWithText("✿  audiobook").fetchSemanticsNodes().isNotEmpty() }

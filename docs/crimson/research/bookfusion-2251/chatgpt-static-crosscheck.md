@@ -30,7 +30,7 @@ The DEX contains `com.bookfusion.reader.data.local.AppDatabase` and generated `A
 | Area | Observed tables / records | What the schema establishes |
 |---|---|---|
 | Identity | `users`, `user_settings` | Local user identity and per-user app preferences |
-| Library items | `books` | Local book metadata, local path, cover path, remote identifiers, content type, file sizes, digest, status, progress, last-read/sync timestamps |
+| Library items | `books` | Local book metadata, `path` field (file-path semantics still need call-site tracing), cover path, remote identifiers, content type, file sizes, digest, status, progress, last-read/sync timestamps |
 | Upload lifecycle | `book_uploads` | Per-book creation token, upload key, filename, state, status code and status message |
 | Shelves | `bookshelves`, `bookshelves_books` | Shelves, many-to-many membership, smart flag/query and grouping; membership has sync state |
 | Series | `series`, `series_books` | Series and ordered book membership (`indexx`), with sync state |

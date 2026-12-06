@@ -28,7 +28,7 @@ Existing generated `EpubReaderJourneyTest` and `EpubRestartTest` assert locator 
 
 | Case | Coverage / status |
 |---|---|
-| Initial passage, persisted quote and visible restore after force-stop | Existing generated fixture assertions now included in focused workflow; new run result must be recorded below. Separate force-stop is stronger than activity recreation, but not physical-device kill testing. |
+| Initial passage, persisted quote and visible restore after force-stop | Generated fixture passed three focused force-stop cycles at `2eb19b0`, below. Separate force-stop is stronger than activity recreation, but not physical-device kill testing. |
 | Font/margins/theme | Existing generated journey checks same quote after settings changes; rotation not covered by the new focused tests. |
 | Out-of-order completed Room writes | New deterministic gated Room test; it tests the revision guard, **not** delayed JavaScript callback scheduling. |
 | Cross-resource navigation | New UI journey checks final resource locator and rendered quote; it does not deterministically release an old WebView callback after navigation. Same-resource races remain untested. |
@@ -44,4 +44,11 @@ Readium is pinned to `readium-navigator:3.0.0`. The upstream [3.0.0 SelectableNa
 
 ## Test record
 
-Local `python3 -m unittest discover -s crimson/tests -p 'check_*.py' -v`: 4/4 PASS; `bash -n crimson/ci/epub-location.sh` and `git diff --check`: PASS. No Android SDK, Java or emulator is available locally; Android build and device outcomes require GitHub CI. Explicit workflow dispatch returned HTTP 403 (integration lacks dispatch permission); branch push automatically schedules PR workflows. Record completed workflow conclusions and exact head hashes rather than treating queued runs as passing. Physical-device/offline release acceptance remains FAIL.
+At code commit `2eb19b09a6802efe5f3ae88db60bf2f9af7f38f5` (API 29 emulator):
+
+- [Focused EPUB 47623002508](https://github.com/christinejury2006-ctrl/lantern/actions/runs/47623002508): **PASS**. The generated seed, three force-stop visible-quote verifications, four new reliability tests and eight real-book iterations completed. This does not reproduce the historical failure or cover all conditions in the matrix.
+- [Foundation 47623002522](https://github.com/christinejury2006-ctrl/lantern/actions/runs/47623002522): **FAIL overall**. Build job passed JVM tests, debug APK and Android-test APK compilation. Instrumentation ran 80 tests with 14 skipped and one failure: pre-existing `HtmlBundleJourneyTest.webViewFactoryMarshalsConstructionToMainLooper`, expected main Looper but got null. Later foundation steps did not run after this failure.
+- [Storage/offline inventory 47623002603](https://github.com/christinejury2006-ctrl/lantern/actions/runs/47623002603): **FAIL**. Build/unit-test step passed; `LibraryJourneyTest` timed out waiting for inventory, which remained in loading state. Cause not established. The same outcome occurred in [47622911275](https://github.com/christinejury2006-ctrl/lantern/actions/runs/47622911275); prior [47621820629](https://github.com/christinejury2006-ctrl/lantern/actions/runs/47621820629) passed at `d6e4226679c8b9ab723a69fb1c8414d21e4e0470`. Neither outcome proves a root cause.
+- [HTML 47623002554](https://github.com/christinejury2006-ctrl/lantern/actions/runs/47623002554): **FAIL**, same pre-existing main-Looper assertion; [audio 47623002502](https://github.com/christinejury2006-ctrl/lantern/actions/runs/47623002502): **PASS**. Root-application workflows also failed and were not modified; Lore is separate.
+
+Local `python3 -m unittest discover -s crimson/tests -p 'check_*.py' -v`: 4/4 PASS; `bash -n crimson/ci/epub-location.sh` and `git diff --check`: PASS. No Android SDK, Java or emulator is available locally. Explicit workflow dispatch returned HTTP 403 (integration lacks dispatch permission); branch push automatically scheduled PR workflows. Physical-device/offline release acceptance remains FAIL.

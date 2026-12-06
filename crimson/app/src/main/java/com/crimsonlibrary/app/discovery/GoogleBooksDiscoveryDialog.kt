@@ -260,20 +260,20 @@ fun GoogleBooksDiscoveryDialog(
                         emptyList()
                     }
                 } else emptyList()
+                // The selected genres always drive the candidate pool. Google's optional
+                // account-personalized feed may enrich it, but cannot replace the user's choices.
+                val genreResults = client.searchQueries(
+                    GenreCatalog.queries(selectedGenreIds),
+                    maxResultsPerQuery = 20,
+                    startIndex = (requestedPage % 3) * 20,
+                    orderBy = if (requestedPage % 2 == 1) "newest" else "relevance"
+                )
                 val fetched = if (personalized.isNotEmpty()) {
-                    recommendationSource = "Google Books personalized recommendations"
-                    val supplements = if (personalized.size < VISIBLE_RECOMMENDATIONS && subjects.isNotEmpty()) {
-                        client.searchSubjects(subjects, maxResultsPerSubject = 20)
-                    } else emptyList()
-                    personalized + supplements
+                    recommendationSource = "Your genres + Google Books personalized recommendations"
+                    personalized + genreResults
                 } else {
-                    recommendationSource = "Subject-based discoveries"
-                    client.searchSubjects(
-                        subjects,
-                        maxResultsPerSubject = 20,
-                        startIndex = (requestedPage % 3) * 20,
-                        orderBy = if (requestedPage % 2 == 1) "newest" else "relevance"
-                    )
+                    recommendationSource = "Your selected genres"
+                    genreResults
                 }
                 if (requestVersion != refreshVersion) return@launch
 

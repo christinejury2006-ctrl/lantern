@@ -131,6 +131,23 @@ abstract class LibraryDao {
     abstract suspend fun moveBooksToTrash(ids: List<String>, now: Long = System.currentTimeMillis()): Int
     @Query("UPDATE books SET libraryState = CASE WHEN archivedAt IS NULL THEN 'ACTIVE' ELSE 'ARCHIVED' END, trashedAt = NULL WHERE id IN (:ids) AND libraryState = 'TRASHED'")
     abstract suspend fun restoreTrashedBooks(ids: List<String>): Int
+    @androidx.room.Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertCloudTransfer(transfer: com.crimsonlibrary.app.storage.CloudTransferRecord)
+    @Query("SELECT * FROM cloud_transfers WHERE id = :id LIMIT 1")
+    abstract suspend fun cloudTransfer(id: String): com.crimsonlibrary.app.storage.CloudTransferRecord?
+    @Query("SELECT * FROM cloud_transfers WHERE status IN ('QUEUED','RUNNING','WAITING_FOR_NETWORK','WAITING_FOR_AUTH','PAUSED','RETRYABLE_FAILURE','NEEDS_SOURCE') ORDER BY createdAt")
+    abstract fun activeCloudTransfers(): Flow<List<com.crimsonlibrary.app.storage.CloudTransferRecord>>
+    @Query("SELECT * FROM cloud_transfers ORDER BY updatedAt DESC")
+    abstract fun cloudTransfers(): Flow<List<com.crimsonlibrary.app.storage.CloudTransferRecord>>
+    @Query("UPDATE cloud_transfers SET status = :nextStatus, phase = :nextPhase, lastErrorCode = :errorCode, lastError = :error, updatedAt = :updatedAt WHERE id = :id AND status IN (:expectedStatuses)")
+    abstract suspend fun transitionCloudTransfer(id: String, expectedStatuses: List<String>, nextStatus: String, nextPhase: String, errorCode: String?, error: String?, updatedAt: Long = System.currentTimeMillis()): Int
+    @Query("UPDATE cloud_transfers SET bytesTransferred = :bytes, totalBytes = :total, phase = :phase, updatedAt = :updatedAt WHERE id = :id AND status = 'RUNNING'")
+    abstract suspend fun updateCloudTransferProgress(id: String, bytes: Long, total: Long?, phase: String, updatedAt: Long = System.currentTimeMillis()): Int
+    @Query("UPDATE cloud_transfers SET attemptCount = attemptCount + 1, updatedAt = :updatedAt WHERE id = :id AND status IN ('QUEUED','RUNNING','WAITING_FOR_NETWORK','RETRYABLE_FAILURE')")
+    abstract suspend fun incrementCloudTransferAttempt(id: String, updatedAt: Long = System.currentTimeMillis()): Int
+    @Query("DELETE FROM cloud_transfers WHERE id = :id AND status IN ('SUCCEEDED','CANCELLED')")
+    abstract suspend fun deleteTerminalCloudTransfer(id: String): Int
+
     @Query("SELECT * FROM cloud_copies WHERE bookId = :bookId LIMIT 1") abstract suspend fun cloudCopy(bookId: String): CloudCopy?
     @Query("SELECT * FROM cloud_copies ORDER BY updatedAt DESC") abstract fun cloudCopies(): Flow<List<CloudCopy>>
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun saveCloudCopy(copy: CloudCopy)
@@ -254,7 +271,7 @@ abstract class LibraryDao {
     abstract suspend fun savePosition(id: String, position: Int, opened: Long, revision: Long): Int
 }
 
-@Database(entities = [Book::class, BookFile::class, Bookmark::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class, CloudCopy::class, RecommendationDecision::class], version = 12, exportSchema = false)
+@Database(entities = [Book::class, BookFile::class, Bookmark::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class, CloudCopy::class, RecommendationDecision::class, com.crimsonlibrary.app.storage.CloudTransferRecord::class], version = 13, exportSchema = false)
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
     companion object {
@@ -330,13 +347,21 @@ abstract class LibraryDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE recommendation_decisions ADD COLUMN metadataJson TEXT")
             }
         }
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS cloud_transfers (id TEXT NOT NULL PRIMARY KEY, direction TEXT NOT NULL, status TEXT NOT NULL, phase TEXT NOT NULL, bookId TEXT, providerId TEXT NOT NULL, sourceUri TEXT, sourceDisplayName TEXT NOT NULL, mimeType TEXT NOT NULL, format TEXT, stageRelativePath TEXT, expectedBytes INTEGER, expectedSha256 TEXT, objectKey TEXT, remoteObjectId TEXT, coverObjectId TEXT, manifestObjectId TEXT, bytesTransferred INTEGER NOT NULL, totalBytes INTEGER, attemptCount INTEGER NOT NULL, lastErrorCode TEXT, lastError TEXT, allowMeteredNetwork INTEGER NOT NULL, persistedSourceGrant INTEGER NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, completedAt INTEGER)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_cloud_transfers_status ON cloud_transfers(status)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_cloud_transfers_updatedAt ON cloud_transfers(updatedAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_cloud_transfers_objectKey ON cloud_transfers(objectKey)")
+            }
+        }
         fun get(context: Context): LibraryDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, "crimson-library.db")
                 .addMigrations(object : Migration(1, 2) {
                     override fun migrate(db: SupportSQLiteDatabase) {
                         db.execSQL("ALTER TABLE books ADD COLUMN positionRevision INTEGER NOT NULL DEFAULT 0")
                     }
-                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12).build().also { INSTANCE = it }
+                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13).build().also { INSTANCE = it }
         }
     }
 }

@@ -46,6 +46,8 @@ dependencies {
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.2.0")
     implementation("org.readium.kotlin-toolkit:readium-streamer:3.0.0")
     implementation("org.readium.kotlin-toolkit:readium-navigator:3.0.0")
+    // PDFium reads native PDF outlines; PdfRenderer remains the page-rendering engine.
+    implementation("io.github.oothp:pdfium-android:1.9.5-beta01")
     implementation("androidx.fragment:fragment-ktx:1.6.2")
     androidTestImplementation(platform("androidx.compose:compose-bom:2024.02.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")

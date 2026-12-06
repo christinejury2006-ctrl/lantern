@@ -87,6 +87,13 @@ class ReadiumEpubAnnotationBridge(
         val decorations = mutableListOf<Decoration>()
         val unsupported = mutableListOf<String>()
 
+        if (!navigator.supportsDecorationStyle(Decoration.Style.Highlight::class)) {
+            return EpubDecorationResult(
+                appliedIds = emptyList(),
+                unsupportedIds = records.map { it.id }
+            )
+        }
+
         records.forEach { record ->
             if (record.fileAssetId != fileAssetId || record.anchorVersion != CURRENT_ANCHOR_VERSION) {
                 unsupported += record.id

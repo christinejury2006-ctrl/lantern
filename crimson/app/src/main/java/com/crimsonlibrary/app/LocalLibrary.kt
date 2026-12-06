@@ -72,6 +72,20 @@ data class CloudCopy(
     indices = [Index("bookId")])
 data class Bookmark(@PrimaryKey val id: String, val bookId: String, val position: Int, val label: String, val createdAt: Long = System.currentTimeMillis(), val locator: String? = null)
 
+@Entity(tableName = "epub_annotations", foreignKeys = [ForeignKey(entity = BookFile::class,
+    parentColumns = ["id"], childColumns = ["fileAssetId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("fileAssetId"), Index("updatedAt")])
+data class EpubAnnotation(
+    @PrimaryKey val id: String,
+    val fileAssetId: String,
+    val locatorJson: String,
+    val quote: String,
+    val tintArgb: Int,
+    val anchorVersion: Int,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
 @Entity(tableName = "collections", indices = [Index(value = ["name"], unique = true)])
 data class LibraryCollection(@PrimaryKey val id: String, val name: String)
 
@@ -263,6 +277,9 @@ abstract class LibraryDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertManifestBookmark(bookmark: Bookmark)
     @Query("SELECT * FROM bookmarks WHERE bookId = :bookId ORDER BY createdAt DESC") abstract fun bookmarks(bookId: String): Flow<List<Bookmark>>
     @Query("SELECT * FROM bookmarks WHERE bookId = :bookId ORDER BY createdAt DESC") abstract suspend fun manifestBookmarks(bookId: String): List<Bookmark>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun upsertEpubAnnotation(annotation: EpubAnnotation)
+    @Query("SELECT * FROM epub_annotations WHERE fileAssetId = :fileAssetId ORDER BY createdAt ASC") abstract suspend fun epubAnnotations(fileAssetId: String): List<EpubAnnotation>
+    @Query("DELETE FROM epub_annotations WHERE id = :id AND fileAssetId = :fileAssetId") abstract suspend fun deleteEpubAnnotation(id: String, fileAssetId: String): Int
     @Query("SELECT collections.id, collections.name FROM collections JOIN collection_books ON collections.id = collection_books.collectionId WHERE collection_books.bookId = :bookId ORDER BY collections.name COLLATE NOCASE")
     abstract suspend fun manifestCollections(bookId: String): List<LibraryCollection>
     @Query("DELETE FROM bookmarks WHERE id = :id AND bookId = :bookId") abstract suspend fun removeBookmark(id: String, bookId: String): Int
@@ -278,7 +295,7 @@ abstract class LibraryDao {
     abstract suspend fun savePosition(id: String, position: Int, opened: Long, revision: Long): Int
 }
 
-@Database(entities = [Book::class, BookFile::class, Bookmark::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class, CloudCopy::class, RecommendationDecision::class, com.crimsonlibrary.app.storage.CloudTransferRecord::class], version = 14, exportSchema = false)
+@Database(entities = [Book::class, BookFile::class, Bookmark::class, EpubAnnotation::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class, CloudCopy::class, RecommendationDecision::class, com.crimsonlibrary.app.storage.CloudTransferRecord::class], version = 15, exportSchema = false)
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
     companion object {
@@ -386,13 +403,20 @@ abstract class LibraryDatabase : RoomDatabase() {
                 if (!hasTrack) db.execSQL("ALTER TABLE listening_positions ADD COLUMN trackIndex INTEGER NOT NULL DEFAULT 0")
             }
         }
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `epub_annotations` (`id` TEXT NOT NULL, `fileAssetId` TEXT NOT NULL, `locatorJson` TEXT NOT NULL, `quote` TEXT NOT NULL, `tintArgb` INTEGER NOT NULL, `anchorVersion` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`fileAssetId`) REFERENCES `book_files`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_epub_annotations_fileAssetId` ON `epub_annotations` (`fileAssetId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_epub_annotations_updatedAt` ON `epub_annotations` (`updatedAt`)")
+            }
+        }
         fun get(context: Context): LibraryDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, "crimson-library.db")
                 .addMigrations(object : Migration(1, 2) {
                     override fun migrate(db: SupportSQLiteDatabase) {
                         db.execSQL("ALTER TABLE books ADD COLUMN positionRevision INTEGER NOT NULL DEFAULT 0")
                     }
-                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14).build().also { INSTANCE = it }
+                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15).build().also { INSTANCE = it }
         }
     }
 }

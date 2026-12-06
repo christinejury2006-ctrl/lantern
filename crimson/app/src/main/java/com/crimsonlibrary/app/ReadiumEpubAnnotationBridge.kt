@@ -19,7 +19,7 @@ data class EpubHighlightDraft(
     val locatorJson: String,
     val quote: String,
     val tintArgb: Int,
-    val anchorVersion: Int = CURRENT_ANCHOR_VERSION,
+    val anchorVersion: Int = ReadiumEpubAnnotationBridge.CURRENT_ANCHOR_VERSION,
     val createdAt: Long = System.currentTimeMillis()
 )
 

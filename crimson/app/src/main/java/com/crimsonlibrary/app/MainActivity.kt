@@ -712,7 +712,7 @@ class MainActivity : ComponentActivity() {
                                             remote.mimeType == "application/epub+zip" -> "EPUB"
                                             remote.mimeType == "application/x-mobipocket-ebook" -> "MOBI"
                                             remote.mimeType == "application/vnd.comicbook+zip" || remote.displayName.endsWith(".cbz", true) -> ComicArchive.CBZ
-                                            remote.mimeType == "application/x-cbr" || remote.mimeType == "application/x-rar-compressed" || remote.displayName.endsWith(".cbr", true) -> ComicArchive.CBR
+                                            remote.mimeType == "application/x-cbr" || remote.mimeType == "application/x-rar-compressed" || remote.mimeType == "application/vnd.comicbook-rar" || remote.mimeType == "application/vnd.rar" || remote.displayName.endsWith(".cbr", true) -> ComicArchive.CBR
                                             remote.mimeType.startsWith("audio/") -> "AUDIO"
                                             remote.displayName.endsWith(".mobi", true) -> "MOBI"
                                             else -> error("Crimson cannot identify this book format safely.")
@@ -908,13 +908,13 @@ class MainActivity : ComponentActivity() {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "application/octet-stream", "application/zip", "application/x-mobipocket-ebook", "application/vnd.comicbook+zip", "application/x-cbr", "application/x-rar-compressed", "audio/*")) }, enabled = !importing && recoveryComplete) {
+                                    Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "application/octet-stream", "application/zip", "application/x-mobipocket-ebook", "application/vnd.comicbook+zip", "application/x-cbr", "application/x-rar-compressed", "application/vnd.comicbook-rar", "application/vnd.rar", "audio/*")) }, enabled = !importing && recoveryComplete) {
                                         Text(if (importing) "Importing…" else "Import books")
                                     }
                                     if (!driveAccessToken.isNullOrBlank()) {
                                         TextButton(onClick = {
                                             cloudFirstImportMode = true
-                                            picker.launch(arrayOf("application/pdf", "application/epub+zip", "application/octet-stream", "application/zip", "application/vnd.comicbook+zip", "application/x-cbr", "application/x-rar-compressed"))
+                                            picker.launch(arrayOf("application/pdf", "application/epub+zip", "application/octet-stream", "application/zip", "application/vnd.comicbook+zip", "application/x-cbr", "application/x-rar-compressed", "application/vnd.comicbook-rar", "application/vnd.rar"))
                                         }, enabled = !importing && recoveryComplete && !driveUploadBusy && !driveRestoreBusy) {
                                             Text("Import to Drive")
                                         }
@@ -942,7 +942,7 @@ class MainActivity : ComponentActivity() {
                                     Text(message, modifier = Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall)
                                     Row {
                                         TextButton(onClick = { message = "" }) { Text("Dismiss") }
-                                        TextButton(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "application/octet-stream", "application/zip", "application/x-mobipocket-ebook", "application/vnd.comicbook+zip", "application/x-cbr", "application/x-rar-compressed", "audio/*")) }, enabled = recoveryComplete) { Text("Retry: select files") }
+                                        TextButton(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "application/octet-stream", "application/zip", "application/x-mobipocket-ebook", "application/vnd.comicbook+zip", "application/x-cbr", "application/x-rar-compressed", "application/vnd.comicbook-rar", "application/vnd.rar", "audio/*")) }, enabled = recoveryComplete) { Text("Retry: select files") }
                                     }
                                 }
                             }

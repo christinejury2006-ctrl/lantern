@@ -334,8 +334,9 @@ class GoogleDriveV3Gateway(
             connection.outputStream.use { it.write(bytes, 0, count) }
             val code = connection.responseCode
             if (code == 308) {
-                val range = connection.getHeaderField("Range")
-                val acknowledged = range?.substringAfter("-")?.toLongOrNull()?.plus(1) ?: (offset + count)
+                val acknowledged = DriveUploadProgress.acknowledgedOffset(
+                    connection.getHeaderField("Range"), total
+                )
                 return acknowledged to null
             }
             if (code in 200..299) {
@@ -361,8 +362,9 @@ class GoogleDriveV3Gateway(
             connection.outputStream.close()
             val code = connection.responseCode
             if (code == 308) {
-                val range = connection.getHeaderField("Range")
-                return ((range?.substringAfter("-")?.toLongOrNull()?.plus(1)) ?: 0L) to null
+                return DriveUploadProgress.acknowledgedOffset(
+                    connection.getHeaderField("Range"), total
+                ) to null
             }
             if (code in 200..299) {
                 val id = JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).optString("id")

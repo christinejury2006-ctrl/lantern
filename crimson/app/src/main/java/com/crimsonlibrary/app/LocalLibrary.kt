@@ -640,7 +640,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             require(format != "AUDIO") {
                 "Cloud-first audiobook import is deferred until grouped tracks and listening state can be backed up together."
             }
-            require(format in setOf("EPUB", "PDF", "MOBI", "DOCX", "TXT")) {
+            require(format in setOf("EPUB", "PDF", "MOBI")) {
                 "This file format is not supported for cloud-first import."
             }
             if (dao.countHash(hash) > 0) return@withLock "Already in your library: $name."
@@ -652,8 +652,6 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
                 "PDF" -> "application/pdf"
                 "EPUB" -> "application/epub+zip"
                 "MOBI" -> "application/x-mobipocket-ebook"
-                "DOCX" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                "TXT" -> "text/plain"
                 else -> "application/octet-stream"
             }
             onProgress("Uploading original to Google Drive")

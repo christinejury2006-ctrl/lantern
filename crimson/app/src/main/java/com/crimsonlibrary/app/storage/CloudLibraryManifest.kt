@@ -31,6 +31,7 @@ data class CloudLibraryManifest(
     val seriesNumber: Int? = null,
     val collections: List<ManifestCollection> = emptyList(),
     val bookmarks: List<ManifestBookmark> = emptyList(),
+    val annotations: List<ManifestAnnotation> = emptyList(),
     val readingProgress: ManifestReadingProgress? = null,
     val listeningProgress: List<ManifestListeningProgress> = emptyList(),
     val updatedAtEpochMillis: Long
@@ -47,6 +48,14 @@ data class CloudLibraryManifest(
         require(coverObjectKey == null || coverObjectKey.startsWith("cover:"))
         require(coverSha256 == null || coverSha256.matches(Regex("(?i)^[a-f0-9]{64}$")))
         require(seriesNumber == null || seriesNumber > 0)
+        require(annotations.size <= MAX_ANNOTATIONS) { "The manifest contains too many EPUB annotations." }
+        require(annotations.map { it.id }.distinct().size == annotations.size) { "Annotation IDs must be unique within a manifest." }
+        annotations.forEach { annotation ->
+            require(annotation.id.isNotBlank() && annotation.id.length <= 128)
+            require(annotation.locatorJson.isNotBlank() && annotation.locatorJson.length <= MAX_LOCATOR_CHARS)
+            require(annotation.quote.isNotBlank() && annotation.quote.length <= MAX_QUOTE_CHARS)
+            require(annotation.anchorVersion > 0)
+        }
     }
 
     /** Rejects cross-book, stale-size and unsupported-format manifest pairings. */
@@ -62,6 +71,9 @@ data class CloudLibraryManifest(
             "The catalogue manifest checksum does not match the remote original."
         }
         require(format.uppercase() in SUPPORTED_FORMATS) { "The catalogue manifest declares an unsupported book format." }
+        require(annotations.isEmpty() || format.equals("EPUB", ignoreCase = true)) {
+            "EPUB annotations cannot be attached to a non-EPUB original."
+        }
         return this
     }
 
@@ -98,6 +110,13 @@ data class CloudLibraryManifest(
                 put("createdAt", item.createdAtEpochMillis); putNullable("locator", item.locator)
             })
         } })
+        put("annotations", JSONArray().apply { annotations.forEach { item ->
+            put(JSONObject().apply {
+                put("id", item.id); put("locatorJson", item.locatorJson); put("quote", item.quote)
+                put("tintArgb", item.tintArgb); put("anchorVersion", item.anchorVersion)
+                put("createdAt", item.createdAtEpochMillis); put("updatedAt", item.updatedAtEpochMillis)
+            })
+        } })
         putNullable("readingProgress", readingProgress?.let { p ->
             JSONObject().apply {
                 put("position", p.position); put("progressPercent", p.progressPercent)
@@ -117,7 +136,10 @@ data class CloudLibraryManifest(
     }.toString()
 
     companion object {
-        const val CURRENT_VERSION = 2
+        const val CURRENT_VERSION = 3
+        private const val MAX_ANNOTATIONS = 5_000
+        private const val MAX_LOCATOR_CHARS = 64 * 1024
+        private const val MAX_QUOTE_CHARS = 20_000
         private val SUPPORTED_FORMATS = setOf("EPUB", "PDF", "MOBI", "COMIC_CBZ", "COMIC_CBR", "AUDIO")
 
         fun fromJson(source: String): CloudLibraryManifest {
@@ -145,6 +167,17 @@ data class CloudLibraryManifest(
                 ManifestBookmark(item.getString("id"), item.optInt("position"), item.optString("label"),
                     item.optLong("createdAt"), item.optNullableString("locator"))
             }
+            val annotations = root.optJSONArray("annotations").toManifestList { item ->
+                ManifestAnnotation(
+                    id = item.getString("id"),
+                    locatorJson = item.getString("locatorJson"),
+                    quote = item.getString("quote"),
+                    tintArgb = item.optInt("tintArgb"),
+                    anchorVersion = item.optInt("anchorVersion", 1),
+                    createdAtEpochMillis = item.optLong("createdAt"),
+                    updatedAtEpochMillis = item.optLong("updatedAt")
+                )
+            }
             val listening = root.optJSONArray("listeningProgress").toManifestList { item ->
                 ManifestListeningProgress(item.getString("fileKey"), item.optLong("positionMs"),
                     item.optLong("durationMs"), item.optDouble("speed", 1.0).toFloat(),
@@ -163,7 +196,7 @@ data class CloudLibraryManifest(
                 coverObjectKey = metadata.optNullableString("coverObjectKey"),
                 coverSha256 = metadata.optNullableString("coverSha256"), series = metadata.optString("series"),
                 seriesNumber = if (metadata.isNull("seriesNumber")) null else metadata.optInt("seriesNumber"),
-                collections = collections, bookmarks = bookmarks, readingProgress = progress,
+                collections = collections, bookmarks = bookmarks, annotations = annotations, readingProgress = progress,
                 listeningProgress = listening, updatedAtEpochMillis = root.getLong("updatedAt")
             )
         }
@@ -180,6 +213,15 @@ data class CloudLibraryManifest(
 
 data class ManifestCollection(val id: String, val name: String)
 data class ManifestBookmark(val id: String, val position: Int, val label: String, val createdAtEpochMillis: Long, val locator: String? = null)
+data class ManifestAnnotation(
+    val id: String,
+    val locatorJson: String,
+    val quote: String,
+    val tintArgb: Int,
+    val anchorVersion: Int,
+    val createdAtEpochMillis: Long,
+    val updatedAtEpochMillis: Long
+)
 data class ManifestReadingProgress(
     val position: Int, val progressPercent: Int, val epubScrollOffset: Int, val epubLocator: String?,
     val status: String, val lastOpenedEpochMillis: Long, val revision: Long

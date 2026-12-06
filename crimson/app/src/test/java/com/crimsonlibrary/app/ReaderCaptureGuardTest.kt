@@ -39,6 +39,24 @@ class ReaderCaptureGuardTest {
         catch (_: kotlinx.coroutines.CancellationException) { }
     }
 
+    @Test fun delayedCaptureFromOldLocationOrSessionCannotReachCheckpointSink() = runTest {
+        val initial = Location("session-a", "book-a", "chapter-a", 1)
+        for (later in listOf(initial.copy(chapter = "chapter-b"), initial.copy(session = "session-b"))) {
+            var current = initial
+            var stored = "acknowledged newer checkpoint"
+            val gate = CompletableDeferred<Unit>()
+            val capture = async {
+                captureIfCurrent(initial, { current }) { gate.await(); "old capture" }
+                    ?.let { stored = it }
+            }
+            testScheduler.runCurrent()
+            current = later
+            gate.complete(Unit)
+            capture.await()
+            assertEquals("acknowledged newer checkpoint", stored)
+        }
+    }
+
     @Test fun staleRestoreConfirmationCannotUnlockCheckpoint() = runTest {
         val initial = Location("session-a", "book-a", "chapter-a", 1)
         var current = initial

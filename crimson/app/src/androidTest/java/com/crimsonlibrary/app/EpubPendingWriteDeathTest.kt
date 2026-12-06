@@ -46,6 +46,7 @@ class EpubPendingWriteDeathTest {
         }
         assertTrue(writeStarted.await(10, TimeUnit.SECONDS))
         stage("write-requested")
+        File(app.filesDir, "pending-write-seed-pid.txt").writeText(android.os.Process.myPid().toString())
         marker.writeText("transaction held; newer write requested, not acknowledged")
         // The shell force-stops this process. Timing out is failure, not an acknowledgement.
         assertTrue("Harness did not force-stop pending writer", release.await(90, TimeUnit.SECONDS))
@@ -56,6 +57,8 @@ class EpubPendingWriteDeathTest {
         val app = InstrumentationRegistry.getInstrumentation().targetContext
         val db = LibraryDatabase.get(app)
         try {
+            val seedPid = File(app.filesDir, "pending-write-seed-pid.txt").readText().trim().toInt()
+            assertNotEquals("Verification must run in a new app process", seedPid, android.os.Process.myPid())
             val book = runBlocking { db.library().getBook(id) }!!
             assertEquals("acknowledged", book.epubLocator)
             assertEquals(1L, book.positionRevision)
@@ -64,6 +67,8 @@ class EpubPendingWriteDeathTest {
             db.openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(id))
             File(app.filesDir, "pending-write-blocked.marker").delete()
             File(app.filesDir, "pending-write-completed.marker").delete()
+            File(app.filesDir, "pending-write-seed-pid.txt").delete()
+            File(app.filesDir, "pending-write-stage.txt").delete()
         }
     }
 }

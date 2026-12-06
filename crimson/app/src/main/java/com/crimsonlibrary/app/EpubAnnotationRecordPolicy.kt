@@ -6,6 +6,20 @@ package com.crimsonlibrary.app
  */
 internal object EpubAnnotationRecordPolicy {
     /**
+     * A selection callback may finish after the user has switched books or reopened the reader.
+     * Only accept drafts still owned by the exact active asset and reader session.
+     */
+    fun belongsToActiveSession(
+        draft: EpubHighlightDraft,
+        activeFileAssetId: String,
+        activeReaderSessionId: String
+    ): Boolean =
+        draft.fileAssetId.isNotBlank() &&
+            draft.readerSessionId.isNotBlank() &&
+            draft.fileAssetId == activeFileAssetId &&
+            draft.readerSessionId == activeReaderSessionId
+
+    /**
      * Claims an ID before parsing or validating the rest of a record. This prevents a malformed
      * first occurrence from allowing a later record with the same ID to win by ordering.
      */

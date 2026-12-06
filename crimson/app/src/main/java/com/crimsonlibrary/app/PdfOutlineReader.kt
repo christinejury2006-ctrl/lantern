@@ -74,6 +74,10 @@ object PdfOutlineReader {
             output
         } catch (_: Exception) {
             emptyList()
+        } catch (_: StackOverflowError) {
+            // PdfiumCore currently walks its native bookmark tree recursively before returning it.
+            // A pathological outline should degrade to no TOC, not crash the reading process.
+            emptyList()
         } catch (_: LinkageError) {
             // A missing/incompatible native ABI must not make an otherwise readable PDF fail.
             emptyList()

@@ -1,12 +1,31 @@
-# Crimson offline format capability registry
+# Crimson reader capability registry
 
-This is a capability/verification summary, not a guarantee that every document of a format will open. HTML/HTM, DOCX, TXT and AZW3/KF8 are not supported Crimson formats. The user-approved product scope is PDF, EPUB, legacy MOBI, audiobooks and comics. Comics require a dedicated CBZ/CBR image-page reader, which is not yet implemented. Originals are kept in Crimson private storage through the existing verified import path.
+Crimson's user-approved product scope is deliberately limited to **PDF, EPUB, legacy MOBI, audiobooks and comics**. DOCX, TXT, HTML/HTM and AZW3/KF8 are not supported. A format label does not guarantee that every file variant or DRM-protected publication will open.
 
-| Format | Current capability | Evidence and limitations |
-| --- | --- | --- |
-| EPUB | Readium-based offline reader, navigation and saved locators | Existing reader journeys; passage restoration and diverse EPUB compatibility remain under investigation. |
-| PDF | Android PdfRenderer, page navigation, bookmarks, progress, button zoom/pan | API 29 journeys and an independently published sample; zoom uses a bounded raster, can be soft and is not persisted. |
-| MOBI (KF7 legacy) | Bounded offline subset: BOOKMOBI versions 1–7, uncompressed/PalmDOC compression, UTF-8/Windows-1252, text, HTML headings and runs, limited raster images, title/EXTH author, heading navigation, bookmarks and paragraph-level progress | One independently authored legacy CP1252 sample tested on API 29. Other books and codecs are not generally verified. HUFF/CDIC, dictionaries, advanced MOBI markup, filepos links and layout are not fully supported; parser is not a complete format engine. |
-| Audiobooks | Media3 offline playback; single files and bounded ZIPs of ordered audio tracks; ID3 CHAP, MP4 Nero chpl and FLAC Vorbis-comment chapter navigation with track fallback | API 29 offline emulator played generated MP3 (libmp3lame), M4A/M4B and raw ADTS AAC, FLAC, OGG Vorbis and WAV. Generated MP3 ID3 CHAP, M4B Nero chpl and FLAC Vorbis-comment navigation/sleep passed; QuickTime chapter tracks, other chapter formats and broad codec/device coverage remain unverified. See `assignment-11.md`. |
+| Format | Reader and current implementation | Verification and limitations |
+|---|---|---|
+| PDF | Android `PdfRenderer`; page navigation, bookmarks, progress restore and bounded raster rendering | API 29 emulator journeys include navigation, zoom and force-stop restore. Large scanned-document memory behavior and real-device diversity still need broader benchmarking. |
+| EPUB | Readium Kotlin Toolkit; publication navigation, saved locators, bookmarks and file-scoped annotations | Existing offline navigation and restore journeys. Complex real-world EPUBs, changed publications and image-only progression still have known limitations. |
+| MOBI | Dedicated legacy KF7 parser/reader, separate from the EPUB engine | One independently authored legacy CP1252 sample passed an API 29 offline journey. Only unencrypted BOOKMOBI versions 1–7 with uncompressed/PalmDOC text are supported. HUFF/CDIC, DRM and AZW3/KF8 are excluded. |
+| Audiobooks | AndroidX Media3 ExoPlayer and MediaSessionService; single audio files and grouped audio ZIP imports | Generated MP3, M4A/M4B, AAC, FLAC, OGG and WAV fixtures have API 29 coverage. Physical Bluetooth/headset routes and broad device codec compatibility remain unverified. |
+| Comics | Dedicated CBZ/CBR image-page reader. CBZ uses streaming ZIP entry access; CBR uses Junrar read-only extraction. Pages are naturally sorted, decoded one at a time to a bounded raster, and page progress/bookmarks are stored in the shared catalogue. | A CBZ offline import/read/bookmark/resume emulator journey is now part of CI. CBR uses the same page model and RAR4/RAR5 extraction library but still needs a real independently authored CBR fixture and emulator acceptance. Very large solid RAR performance has not yet been benchmarked. |
 
-The remaining MOBI reader uses its own paragraph/anchor model and does not depend on the retired DOCX reader. Comic import and reader acceptance are still outstanding. There is no current general book-deletion UI. See `known-issues.md` and `assignment-09.md` for details.
+## Comic archive safety and memory policy
+
+- Supported image entries: JPEG, PNG, WebP, GIF and BMP.
+- Maximum archive entry count: 50,000.
+- Maximum comic page count: 20,000.
+- Maximum uncompressed page size: 96 MiB.
+- Maximum total uncompressed image-page bytes: 2 GiB.
+- Maximum decoded pixel count per page: 120 million pixels.
+- A selected page is extracted to a temporary cache file, bounds-checked, downsampled to a maximum 2,400-pixel dimension, decoded, and the temporary file is deleted.
+- The app does not unpack every page or retain the whole comic as decoded bitmaps.
+- Password-protected and multi-volume CBR archives are rejected. Solid RAR page access may require replaying earlier entries and can be slower on later pages.
+
+Junrar is used as a read-only RAR extractor. Its UnRAR license permits handling RAR archives but prohibits using the code to recreate a RAR-compatible archiver. Crimson does not create or modify RAR archives. See [Junrar's license](https://github.com/junrar/junrar/blob/master/LICENSE).
+
+## Cross-format guarantees
+
+All supported readers use format-specific engines. The shared library layer owns import verification, metadata, covers, bookmarks, progress, collections, offline storage, cloud backup and migration. A unified library does not mean forcing every file format through one renderer.
+
+The storage/import path retains an app-private original and checksum. Cloud-first imports and restore must validate the same supported-format allowlist. Never reintroduce retired formats as side routes or separate acceptance workflows.

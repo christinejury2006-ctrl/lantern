@@ -17,6 +17,7 @@ class CloudLibraryManifestTest {
         series = "The Examples", seriesNumber = 2,
         collections = listOf(ManifestCollection("c1", "Favorites")),
         bookmarks = listOf(ManifestBookmark("m1", 12, "A note", 100L, "epubcfi(/6/4)")),
+        annotations = listOf(ManifestAnnotation("h1", "{\"href\":\"chapter.xhtml\"}", "A selected passage", 0x66F2C94C, 1, 110L, 120L)),
         readingProgress = ManifestReadingProgress(12, 35, 1200, "epubcfi(/6/4)", "READING", 200L, 3L),
         listeningProgress = listOf(ManifestListeningProgress("audio-1", 3000, 9000, 1.25f, 250L, false, 4L)),
         updatedAtEpochMillis = 500L
@@ -30,7 +31,7 @@ class CloudLibraryManifestTest {
 
     @Test fun versionOneManifestRemainsReadableWithoutEditionFields() {
         val legacy = sample().toJson()
-            .replace("\"schemaVersion\":2", "\"schemaVersion\":1")
+            .replace("\"schemaVersion\":3", "\"schemaVersion\":1")
             .replace(",\"isbn\":\"9780000000000\"", "")
             .replace(",\"asin\":\"B012345678\"", "")
             .replace(",\"publisher\":\"Example Press\"", "")
@@ -55,6 +56,19 @@ class CloudLibraryManifestTest {
         assertNull(restored.coverObjectKey)
         assertNull(restored.readingProgress)
         assertEquals(emptyList<ManifestBookmark>(), restored.bookmarks)
+    }
+
+    @Test fun versionTwoManifestWithoutAnnotationsRemainsReadable() {
+        val legacy = sample().copy(schemaVersion = 2, annotations = emptyList()).toJson()
+            .replace(",\"annotations\":[]", "")
+        val restored = CloudLibraryManifest.fromJson(legacy)
+        assertEquals(emptyList<ManifestAnnotation>(), restored.annotations)
+    }
+
+    @Test fun rejectsAnnotationsOnNonEpubOriginal() {
+        val pdf = sample().copy(format = "PDF")
+        val remote = matchingRemote().copy(mimeType = "application/pdf", bookFormat = "PDF")
+        assertThrows(IllegalArgumentException::class.java) { pdf.validateFor(remote) }
     }
 
     @Test fun rejectsUnknownSchemaVersion() {

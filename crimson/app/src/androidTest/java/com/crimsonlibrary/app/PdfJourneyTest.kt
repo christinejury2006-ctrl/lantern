@@ -45,6 +45,7 @@ class PdfJourneyTest {
                     kotlin.math.abs(Color.blue(pixel) - Color.blue(target)) < 12) count++
             }
             matched = count > 40
+            frame.recycle()
             if (!matched) SystemClock.sleep(100)
         }
         assertTrue("PDF page $page did not render the expected fixture pixels", matched)

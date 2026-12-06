@@ -28,10 +28,12 @@ object LibraryCatalogue {
         val filtered = books.filter { book ->
             val haystack = (listOf(book.title, book.author, book.description, book.series, book.format, book.isbn.orEmpty(), book.asin.orEmpty(), book.publisher.orEmpty(), book.publicationDate.orEmpty(), book.language.orEmpty(),
                 if (book.format == "AUDIO_BUNDLE" || book.format == "AUDIO") "audiobook tracks" else "",
-                if (book.format == "HTML_BUNDLE") "html folder" else "") + namesByBook[book.id].orEmpty())
+                if (book.format == ComicArchive.CBZ || book.format == ComicArchive.CBR) "comic comics" else "") + namesByBook[book.id].orEmpty())
                 .joinToString(" ").lowercase(Locale.ROOT)
             val matchesQuery = terms.all { it in haystack }
-            val matchesFormat = format == ALL || book.format.equals(format, ignoreCase = true)
+            val matchesFormat = format == ALL || book.format.equals(format, ignoreCase = true) ||
+                (format == "Comics" && book.format in setOf(ComicArchive.CBZ, ComicArchive.CBR)) ||
+                (format == "AUDIO" && book.format == "AUDIO_BUNDLE")
             val matchesState = when (readingState) {
                 "Unread" -> book.progressPercent <= 0 && book.status != "READING"
                 "Reading" -> book.status == "READING" && book.progressPercent < 100

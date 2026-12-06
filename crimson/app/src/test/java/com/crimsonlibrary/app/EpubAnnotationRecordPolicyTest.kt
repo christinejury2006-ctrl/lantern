@@ -19,6 +19,21 @@ class EpubAnnotationRecordPolicyTest {
         anchorVersion = anchorVersion
     )
 
+    @Test fun acceptsDraftOnlyForExactActiveAssetAndSession() {
+        val draft = EpubHighlightDraft(
+            id = "draft-1",
+            fileAssetId = "file-a",
+            readerSessionId = "session-1",
+            locatorJson = "{}",
+            quote = "A sentence from the book.",
+            tintArgb = 0x66F2C94C
+        )
+        assertTrue(EpubAnnotationRecordPolicy.belongsToActiveSession(draft, "file-a", "session-1"))
+        assertFalse(EpubAnnotationRecordPolicy.belongsToActiveSession(draft, "file-b", "session-1"))
+        assertFalse(EpubAnnotationRecordPolicy.belongsToActiveSession(draft, "file-a", "session-2"))
+        assertFalse(EpubAnnotationRecordPolicy.belongsToActiveSession(draft.copy(readerSessionId = ""), "file-a", ""))
+    }
+
     @Test fun acceptsMatchingRecord() {
         assertTrue(
             EpubAnnotationRecordPolicy.isEligible(

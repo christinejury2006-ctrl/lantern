@@ -4,6 +4,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
+import android.os.SystemClock
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -21,6 +23,26 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class HeavyPdfJourneyTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    private fun assertLastPagePixels() {
+        val until = SystemClock.uptimeMillis() + 15000
+        var matched = false
+        while (SystemClock.uptimeMillis() < until && !matched) {
+            val frame = compose.onNodeWithContentDescription("PDF page 1000").captureToImage().asAndroidBitmap()
+            try {
+                var count = 0
+                for (y in 0 until frame.height step 3) for (x in 0 until frame.width step 3) {
+                    val pixel = frame.getPixel(x, y)
+                    if (kotlin.math.abs(Color.red(pixel) - 195) < 12 &&
+                        kotlin.math.abs(Color.green(pixel) - 120) < 12 &&
+                        kotlin.math.abs(Color.blue(pixel) - 20) < 12) count++
+                }
+                matched = count > 40
+            } finally { frame.recycle() }
+            if (!matched) SystemClock.sleep(100)
+        }
+        assertTrue("Page 1000 must contain the generated orange fixture", matched)
+    }
 
     @Test fun thousandPagePdfJumpsAndRestoresAfterReopen() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext
@@ -55,13 +77,13 @@ class HeavyPdfJourneyTest {
                 compose.onNodeWithTag("pdf-page-input").performTextInput("1000")
                 compose.onNodeWithText("Go", substring = false).performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("1000 / 1000").fetchSemanticsNodes().isNotEmpty() }
-                PdfJourneyTest().visiblePage(1000)
+                assertLastPagePixels()
                 compose.waitUntil(30000) { runBlocking { dao.getBook(book.id)?.position == 999 } }
             }
             ActivityScenario.launch(MainActivity::class.java).use {
                 open()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("1000 / 1000").fetchSemanticsNodes().isNotEmpty() }
-                PdfJourneyTest().visiblePage(1000)
+                assertLastPagePixels()
                 assertEquals(999, runBlocking { dao.getBook(book.id)!!.position })
             }
         } finally {

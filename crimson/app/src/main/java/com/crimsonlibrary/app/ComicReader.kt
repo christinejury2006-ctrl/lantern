@@ -10,7 +10,6 @@ import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -89,7 +89,7 @@ fun ComicReader(
         scale = 1f; offsetX = 0f; offsetY = 0f
         try {
             val rendered = withContext(Dispatchers.IO) {
-                ComicArchive.decodePage(file, book.format, pages[page].name, context.cacheDir)
+                ComicArchive.decodePage(file, book.format, pages[page], context.cacheDir)
             }
             try { kotlinx.coroutines.currentCoroutineContext().ensureActive() }
             catch (e: kotlinx.coroutines.CancellationException) { rendered.recycle(); throw e }
@@ -105,7 +105,8 @@ fun ComicReader(
             Text(book.title, Modifier.weight(1f), color = Color(0xFFF5E9E2), maxLines = 1)
             TextButton(onClick = { marksOpen = true }, enabled = pages.isNotEmpty()) { Text("Marks") }
         }
-        if (!message.isNullOrBlank()) Text(message.orEmpty(), Modifier.padding(horizontal = 14.dp), color = Color(0xFFE1A0AA), style = MaterialTheme.typography.labelSmall)
+        if (!saveStatus.isNullOrBlank()) Text(saveStatus, Modifier.padding(horizontal = 14.dp), color = Color(0xFFE1A0AA), style = MaterialTheme.typography.labelSmall)
+        if (message.isNotBlank()) Text(message, Modifier.padding(horizontal = 14.dp), color = Color(0xFFE1A0AA), style = MaterialTheme.typography.labelSmall)
         when {
             error != null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text(error.orEmpty(), Modifier.padding(24.dp), color = Color(0xFFFFB8B8))

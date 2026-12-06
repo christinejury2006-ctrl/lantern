@@ -67,7 +67,7 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
 
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Choice("Sort", sorting, listOf("Recent", "Last opened", "Title", "Author", "Publisher", "Language", "Series", "Progress")) { sorting = it }
-        Choice("Format", filter, listOf("All", "EPUB", "PDF", "MOBI", "AUDIO", "AUDIO_BUNDLE")) { filter = it }
+        Choice("Format", filter, listOf("All", "EPUB", "PDF", "MOBI", "Comics", "AUDIO")) { filter = it }
         TextButton(onClick = { listMode = !listMode }) { Text(if (listMode) "Grid" else "List") }
         TextButton(onClick = { selectionMode = !selectionMode; selectedIds = emptySet() }, modifier = Modifier.testTag("shelf-select-mode")) { Text(if (selectionMode) "Done" else "Select") }
     }
@@ -155,8 +155,13 @@ private fun BookText(book: ShelfItem, damaged: Boolean, duplicateEvidence: Strin
     Text(book.title, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Serif, maxLines = 2, overflow = TextOverflow.Ellipsis)
     if (book.series.isNotBlank()) Text(book.series + (book.seriesNumber?.let { " · #$it" } ?: ""), color = rose, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     Text(book.author, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Text(if (damaged) "FILE MISSING OR CHANGED" else if (book.format == "AUDIO") "AUDIOBOOK" else
-        book.format + " · " + (if (book.progressPercent >= 100) "Finished" else if (book.status == "READING") "Reading" else "Unread"),
+    val formatLabel = when (book.format) {
+        "AUDIO", "AUDIO_BUNDLE" -> "AUDIOBOOK"
+        ComicArchive.CBZ, ComicArchive.CBR -> "COMIC"
+        else -> book.format
+    }
+    Text(if (damaged) "FILE MISSING OR CHANGED" else
+        formatLabel + " · " + (if (book.progressPercent >= 100) "Finished" else if (book.status == "READING") "Reading" else "Unread"),
         color = rose, style = MaterialTheme.typography.labelSmall)
     if (duplicateEvidence != null) Text("POSSIBLE DUPLICATE · $duplicateEvidence", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.labelSmall)
 }

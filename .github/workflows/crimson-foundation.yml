@@ -1,12 +1,23 @@
 name: Crimson foundation build
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - crimson/library-lifecycle-design
+    paths:
+      - 'crimson/**'
+      - '.github/workflows/crimson-foundation.yml'
+      - 'gradle/wrapper/**'
+      - 'gradlew'
   pull_request:
     paths:
       - 'crimson/**'
       - '.github/workflows/crimson-foundation.yml'
       - 'gradle/wrapper/**'
       - 'gradlew'
+concurrency:
+  group: crimson-foundation-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

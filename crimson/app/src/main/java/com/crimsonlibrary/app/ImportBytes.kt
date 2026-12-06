@@ -5,6 +5,9 @@ import java.io.OutputStream
 import java.security.MessageDigest
 
 /** Streams the entire selected source through a fixed buffer. Ownership/cleanup stay with caller. */
+class ImportLimitExceededException(val maxBytes: Long) :
+    IllegalArgumentException("File exceeds the local import limit of $maxBytes bytes")
+
 object ImportBytes {
     data class Result(val size: Long, val sha256: String)
     fun copy(input: InputStream, output: OutputStream, maxBytes: Long): Result {
@@ -16,8 +19,8 @@ object ImportBytes {
             val count = input.read(buffer)
             if (count < 0) break
             if (count == 0) continue
+            if (count.toLong() > maxBytes - size) throw ImportLimitExceededException(maxBytes)
             size += count
-            require(size <= maxBytes) { "File exceeds the local import limit" }
             digest.update(buffer, 0, count)
             output.write(buffer, 0, count)
         }

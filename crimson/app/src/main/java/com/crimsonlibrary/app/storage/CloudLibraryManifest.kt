@@ -1,0 +1,190 @@
+package com.crimsonlibrary.app.storage
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Portable, versioned catalogue record stored beside a verified Drive original.
+ * The manifest contains metadata and state only; book/cover payloads remain separate objects.
+ */
+data class CloudLibraryManifest(
+    val schemaVersion: Int = CURRENT_VERSION,
+    val bookId: String,
+    val originalObjectKey: String,
+    val originalSha256: String,
+    val originalSizeBytes: Long,
+    val displayName: String,
+    val mimeType: String,
+    val format: String,
+    val title: String,
+    val author: String,
+    val description: String = "",
+    val language: String? = null,
+    val identifiers: Map<String, String> = emptyMap(),
+    val isbn: String? = null,
+    val asin: String? = null,
+    val publisher: String? = null,
+    val publicationDate: String? = null,
+    val coverObjectKey: String? = null,
+    val coverSha256: String? = null,
+    val series: String = "",
+    val seriesNumber: Int? = null,
+    val collections: List<ManifestCollection> = emptyList(),
+    val bookmarks: List<ManifestBookmark> = emptyList(),
+    val readingProgress: ManifestReadingProgress? = null,
+    val listeningProgress: List<ManifestListeningProgress> = emptyList(),
+    val updatedAtEpochMillis: Long
+) {
+    init {
+        require(schemaVersion in 1..CURRENT_VERSION) { "Unsupported Crimson manifest version: $schemaVersion" }
+        require(bookId.isNotBlank() && originalObjectKey.isNotBlank())
+        require(originalSha256.matches(Regex("(?i)^[a-f0-9]{64}$"))) { "A SHA-256 checksum is required." }
+        require(originalSizeBytes > 0L)
+        require(displayName.isNotBlank() && format.isNotBlank() && title.isNotBlank())
+        require((coverObjectKey == null) == (coverSha256 == null)) {
+            "A cover object key and checksum must be supplied together."
+        }
+        require(coverObjectKey == null || coverObjectKey.startsWith("cover:"))
+        require(coverSha256 == null || coverSha256.matches(Regex("(?i)^[a-f0-9]{64}$")))
+        require(seriesNumber == null || seriesNumber > 0)
+    }
+
+    /** Rejects cross-book, stale-size and unsupported-format manifest pairings. */
+    fun validateFor(remote: RemoteObject): CloudLibraryManifest {
+        require(remote.objectType == "original") { "A catalogue manifest can only describe an original book object." }
+        require(bookId == remote.objectKey && originalObjectKey == remote.objectKey) {
+            "The catalogue manifest belongs to a different book."
+        }
+        require(originalSizeBytes == remote.sizeBytes) {
+            "The catalogue manifest size does not match the remote original."
+        }
+        require(remote.sha256?.let { originalSha256.equals(it, ignoreCase = true) } == true) {
+            "The catalogue manifest checksum does not match the remote original."
+        }
+        require(format.uppercase() in SUPPORTED_FORMATS) { "The catalogue manifest declares an unsupported book format." }
+        return this
+    }
+
+    fun toJson(): String = JSONObject().apply {
+        put("schemaVersion", schemaVersion)
+        put("bookId", bookId)
+        put("original", JSONObject().apply {
+            put("objectKey", originalObjectKey)
+            put("sha256", originalSha256.lowercase())
+            put("sizeBytes", originalSizeBytes)
+            put("displayName", displayName)
+            put("mimeType", mimeType)
+            put("format", format)
+        })
+        put("metadata", JSONObject().apply {
+            put("title", title)
+            put("author", author)
+            put("description", description)
+            putNullable("language", language)
+            put("identifiers", JSONObject().apply { identifiers.toSortedMap().forEach { (key, value) -> put(key, value) } })
+            putNullable("isbn", isbn)
+            putNullable("asin", asin)
+            putNullable("publisher", publisher)
+            putNullable("publicationDate", publicationDate)
+            putNullable("coverObjectKey", coverObjectKey)
+            putNullable("coverSha256", coverSha256?.lowercase())
+            put("series", series)
+            putNullable("seriesNumber", seriesNumber)
+        })
+        put("collections", JSONArray().apply { collections.forEach { put(JSONObject().put("id", it.id).put("name", it.name)) } })
+        put("bookmarks", JSONArray().apply { bookmarks.forEach { item ->
+            put(JSONObject().apply {
+                put("id", item.id); put("position", item.position); put("label", item.label)
+                put("createdAt", item.createdAtEpochMillis); putNullable("locator", item.locator)
+            })
+        } })
+        putNullable("readingProgress", readingProgress?.let { p ->
+            JSONObject().apply {
+                put("position", p.position); put("progressPercent", p.progressPercent)
+                put("epubScrollOffset", p.epubScrollOffset); putNullable("epubLocator", p.epubLocator)
+                put("status", p.status); put("lastOpened", p.lastOpenedEpochMillis)
+                put("revision", p.revision)
+            }
+        })
+        put("listeningProgress", JSONArray().apply { listeningProgress.forEach { p ->
+            put(JSONObject().apply {
+                put("fileKey", p.fileKey); put("positionMs", p.positionMs); put("durationMs", p.durationMs)
+                put("speed", p.speed.toDouble()); put("lastPlayed", p.lastPlayedEpochMillis)
+                put("completed", p.completed); put("revision", p.revision)
+            })
+        } })
+        put("updatedAt", updatedAtEpochMillis)
+    }.toString()
+
+    companion object {
+        const val CURRENT_VERSION = 2
+        private val SUPPORTED_FORMATS = setOf("EPUB", "PDF", "HTML", "HTML_BUNDLE", "MOBI", "AZW3", "DOCX", "TXT", "AUDIO")
+
+        fun fromJson(source: String): CloudLibraryManifest {
+            val root = JSONObject(source)
+            val version = root.getInt("schemaVersion")
+            require(version in 1..CURRENT_VERSION) { "Unsupported Crimson manifest version: $version" }
+            val original = root.getJSONObject("original")
+            val metadata = root.getJSONObject("metadata")
+            val identifiersJson = metadata.optJSONObject("identifiers") ?: JSONObject()
+            val identifiers = buildMap {
+                val keys = identifiersJson.keys()
+                while (keys.hasNext()) { val key = keys.next(); put(key, identifiersJson.getString(key)) }
+            }
+            val progressJson = root.optJSONObject("readingProgress")
+            val progress = progressJson?.let { ManifestReadingProgress(
+                position = it.optInt("position"), progressPercent = it.optInt("progressPercent"),
+                epubScrollOffset = it.optInt("epubScrollOffset"), epubLocator = it.optNullableString("epubLocator"),
+                status = it.optString("status", "UNREAD"), lastOpenedEpochMillis = it.optLong("lastOpened"),
+                revision = it.optLong("revision")
+            ) }
+            val collections = root.optJSONArray("collections").toManifestList { item ->
+                ManifestCollection(item.getString("id"), item.getString("name"))
+            }
+            val bookmarks = root.optJSONArray("bookmarks").toManifestList { item ->
+                ManifestBookmark(item.getString("id"), item.optInt("position"), item.optString("label"),
+                    item.optLong("createdAt"), item.optNullableString("locator"))
+            }
+            val listening = root.optJSONArray("listeningProgress").toManifestList { item ->
+                ManifestListeningProgress(item.getString("fileKey"), item.optLong("positionMs"),
+                    item.optLong("durationMs"), item.optDouble("speed", 1.0).toFloat(),
+                    item.optLong("lastPlayed"), item.optBoolean("completed"), item.optLong("revision"))
+            }
+            return CloudLibraryManifest(
+                schemaVersion = version, bookId = root.getString("bookId"),
+                originalObjectKey = original.getString("objectKey"), originalSha256 = original.getString("sha256"),
+                originalSizeBytes = original.getLong("sizeBytes"), displayName = original.getString("displayName"),
+                mimeType = original.getString("mimeType"), format = original.getString("format"),
+                title = metadata.getString("title"), author = metadata.getString("author"),
+                description = metadata.optString("description"), language = metadata.optNullableString("language"),
+                identifiers = identifiers, isbn = metadata.optNullableString("isbn"),
+                asin = metadata.optNullableString("asin"), publisher = metadata.optNullableString("publisher"),
+                publicationDate = metadata.optNullableString("publicationDate"),
+                coverObjectKey = metadata.optNullableString("coverObjectKey"),
+                coverSha256 = metadata.optNullableString("coverSha256"), series = metadata.optString("series"),
+                seriesNumber = if (metadata.isNull("seriesNumber")) null else metadata.optInt("seriesNumber"),
+                collections = collections, bookmarks = bookmarks, readingProgress = progress,
+                listeningProgress = listening, updatedAtEpochMillis = root.getLong("updatedAt")
+            )
+        }
+
+        private fun JSONObject.putNullable(key: String, value: Any?) { put(key, value ?: JSONObject.NULL) }
+        private fun JSONObject.optNullableString(key: String): String? =
+            if (isNull(key)) null else optString(key).takeIf { it.isNotBlank() }
+        private fun <T> JSONArray?.toManifestList(mapper: (JSONObject) -> T): List<T> {
+            if (this == null) return emptyList()
+            return (0 until length()).map { index -> mapper(getJSONObject(index)) }
+        }
+    }
+}
+
+data class ManifestCollection(val id: String, val name: String)
+data class ManifestBookmark(val id: String, val position: Int, val label: String, val createdAtEpochMillis: Long, val locator: String? = null)
+data class ManifestReadingProgress(
+    val position: Int, val progressPercent: Int, val epubScrollOffset: Int, val epubLocator: String?,
+    val status: String, val lastOpenedEpochMillis: Long, val revision: Long
+)
+data class ManifestListeningProgress(
+    val fileKey: String, val positionMs: Long, val durationMs: Long, val speed: Float,
+    val lastPlayedEpochMillis: Long, val completed: Boolean, val revision: Long
+)

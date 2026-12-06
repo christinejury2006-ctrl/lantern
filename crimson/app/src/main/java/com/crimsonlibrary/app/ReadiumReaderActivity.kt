@@ -57,6 +57,7 @@ class ReadiumReaderActivity : FragmentActivity() {
     private var reflowInProgress = false
     private var restoreLocked = false
     private var settingsJob: Job? = null
+    private var temporaryPayload: File? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Fragment constructors require a live Publication. Reopen it from the durable book ID
@@ -94,11 +95,19 @@ class ReadiumReaderActivity : FragmentActivity() {
         root.addView(footer)
         setContentView(root)
         val id = intent.getStringExtra("bookId") ?: run { finish(); return }
+        getSharedPreferences("reader-state", MODE_PRIVATE).edit().putString("activeBookId", id).apply()
         lifecycleScope.launch {
             try {
                 val row = withContext(Dispatchers.IO) { dao.getBook(id) } ?: error("Book no longer exists")
                 val record = withContext(Dispatchers.IO) { dao.allFiles().firstOrNull { it.bookId == id && it.format == "EPUB" } } ?: error("EPUB file not found")
-                val file = File(filesDir, "originals/${record.relativePath}")
+                val requestedPayload = intent.getStringExtra("payloadPath").orEmpty()
+                val file = if (requestedPayload.isNotBlank()) File(requestedPayload).canonicalFile
+                    else File(filesDir, "originals/${record.relativePath}").canonicalFile
+                val cacheRoot = File(cacheDir, "cloud-payloads").canonicalFile
+                if (requestedPayload.isNotBlank()) {
+                    require(file.parentFile == cacheRoot) { "Invalid temporary cloud payload path." }
+                    temporaryPayload = file
+                }
                 if (!file.isFile) {
                     restoreOutcome(RestoreQuality.UNAVAILABLE, "EPUB file is unavailable; saved position was retained.")
                     error("EPUB file is unavailable")
@@ -197,6 +206,22 @@ class ReadiumReaderActivity : FragmentActivity() {
             } catch (e: CancellationException) { throw e }
               catch (e: Exception) { status.text = "Unable to open EPUB: ${e.message ?: "unknown error"}" }
         }
+    }
+
+    override fun onDestroy() {
+        closing = true
+        val active = getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null)
+        if (active == intent.getStringExtra("bookId")) {
+            getSharedPreferences("reader-state", MODE_PRIVATE).edit().remove("activeBookId").apply()
+        }
+        // Keep the verified payload through rotation/recreation; delete it only on final close.
+        if (isFinishing && !isChangingConfigurations) {
+            temporaryPayload?.delete()
+            temporaryPayload = null
+        }
+        publication?.close()
+        publication = null
+        super.onDestroy()
     }
 
     private fun parseLocator(value: String): Locator? = runCatching { Locator.fromJSON(JSONObject(value)) }.getOrNull()
@@ -325,10 +350,5 @@ class ReadiumReaderActivity : FragmentActivity() {
         }.setNegativeButton("Close", null).show()
     }
 
-    override fun onDestroy() {
-        closing = true
-        super.onDestroy()
-        publication?.close()
-        publication = null
-    }
+
 }

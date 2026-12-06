@@ -1,0 +1,100 @@
+package com.crimsonlibrary.app.storage
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class CloudLibraryManifestTest {
+    private fun sample() = CloudLibraryManifest(
+        bookId = "book-1", originalObjectKey = "book-1",
+        originalSha256 = "a".repeat(64), originalSizeBytes = 4096L,
+        displayName = "Example.epub", mimeType = "application/epub+zip", format = "EPUB",
+        title = "Example", author = "A. Writer", description = "A description",
+        language = "en", identifiers = mapOf("isbn" to "9780000000000"),
+        isbn = "9780000000000", asin = "B012345678", publisher = "Example Press", publicationDate = "2024-03-12",
+        coverObjectKey = "cover:book-1", coverSha256 = "b".repeat(64),
+        series = "The Examples", seriesNumber = 2,
+        collections = listOf(ManifestCollection("c1", "Favorites")),
+        bookmarks = listOf(ManifestBookmark("m1", 12, "A note", 100L, "epubcfi(/6/4)")),
+        readingProgress = ManifestReadingProgress(12, 35, 1200, "epubcfi(/6/4)", "READING", 200L, 3L),
+        listeningProgress = listOf(ManifestListeningProgress("audio-1", 3000, 9000, 1.25f, 250L, false, 4L)),
+        updatedAtEpochMillis = 500L
+    )
+
+    @Test fun roundTripPreservesCatalogueAndProgress() {
+        val restored = CloudLibraryManifest.fromJson(sample().toJson())
+        assertEquals(sample(), restored)
+    }
+
+
+    @Test fun versionOneManifestRemainsReadableWithoutEditionFields() {
+        val legacy = sample().toJson()
+            .replace("\"schemaVersion\":2", "\"schemaVersion\":1")
+            .replace(",\"isbn\":\"9780000000000\"", "")
+            .replace(",\"asin\":\"B012345678\"", "")
+            .replace(",\"publisher\":\"Example Press\"", "")
+            .replace(",\"publicationDate\":\"2024-03-12\"", "")
+        val restored = CloudLibraryManifest.fromJson(legacy)
+        assertNull(restored.isbn)
+        assertNull(restored.asin)
+        assertNull(restored.publisher)
+        assertNull(restored.publicationDate)
+    }
+    @Test fun nullableFieldsRemainNull() {
+        val original = sample().copy(language = null, isbn = null, asin = null, publisher = null,
+            publicationDate = null, coverObjectKey = null, coverSha256 = null,
+            seriesNumber = null, collections = emptyList(), bookmarks = emptyList(),
+            readingProgress = null, listeningProgress = emptyList())
+        val restored = CloudLibraryManifest.fromJson(original.toJson())
+        assertNull(restored.language)
+        assertNull(restored.isbn)
+        assertNull(restored.asin)
+        assertNull(restored.publisher)
+        assertNull(restored.publicationDate)
+        assertNull(restored.coverObjectKey)
+        assertNull(restored.readingProgress)
+        assertEquals(emptyList<ManifestBookmark>(), restored.bookmarks)
+    }
+
+    @Test fun rejectsUnknownSchemaVersion() {
+        val json = sample().toJson().replace("\"schemaVersion\":2", "\"schemaVersion\":99")
+        assertThrows(IllegalArgumentException::class.java) { CloudLibraryManifest.fromJson(json) }
+    }
+
+    @Test fun rejectsIncompleteCoverReference() {
+        assertThrows(IllegalArgumentException::class.java) { sample().copy(coverObjectKey = null) }
+        assertThrows(IllegalArgumentException::class.java) { sample().copy(coverObjectKey = "not-a-cover-key") }
+    }
+
+    private fun matchingRemote(
+        objectKey: String = "book-1",
+        size: Long = 4096L,
+        checksum: String = "a".repeat(64)
+    ) = RemoteObject(
+        providerId = "google_drive", objectId = "drive-1", objectKey = objectKey,
+        displayName = "Example.epub", mimeType = "application/epub+zip",
+        sizeBytes = size, sha256 = checksum, verified = true,
+        createdAtEpochMillis = 500L, bookFormat = "EPUB", objectType = "original"
+    )
+
+    @Test fun validatesManifestAgainstExactRemoteOriginal() {
+        assertEquals(sample(), sample().validateFor(matchingRemote()))
+    }
+
+    @Test fun rejectsManifestForAnotherBookOrChangedRemotePayload() {
+        assertThrows(IllegalArgumentException::class.java) { sample().validateFor(matchingRemote(objectKey = "book-2")) }
+        assertThrows(IllegalArgumentException::class.java) { sample().validateFor(matchingRemote(size = 4097L)) }
+        assertThrows(IllegalArgumentException::class.java) { sample().validateFor(matchingRemote(checksum = "c".repeat(64))) }
+    }
+
+    @Test fun rejectsUnsupportedFormatInOtherwiseMatchingManifest() {
+        assertThrows(IllegalArgumentException::class.java) {
+            sample().copy(format = "UNKNOWN").validateFor(matchingRemote())
+        }
+    }
+
+    @Test fun rejectsInvalidChecksum() {
+        assertThrows(IllegalArgumentException::class.java) { sample().copy(originalSha256 = "not-a-hash") }
+    }
+}

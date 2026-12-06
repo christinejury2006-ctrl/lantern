@@ -48,7 +48,7 @@ class AudioJourneyTest {
             assertTrue(source.delete()); assertTrue(File(app.filesDir, "originals/${file.relativePath}").isFile)
             ActivityScenario.launch(MainActivity::class.java).use {
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("audiobook")); compose.onNodeWithText("audiobook").performClick()
+                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("audiobook")); compose.onNodeWithTag("book-card-${book.id}").performClick()
                 compose.onNodeWithText("Listen").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("Pause").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("+15s").performClick()

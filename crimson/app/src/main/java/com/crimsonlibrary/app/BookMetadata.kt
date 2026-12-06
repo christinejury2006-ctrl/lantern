@@ -11,7 +11,7 @@ import java.net.URI
 import java.util.zip.ZipFile
 
 /** Bounded, best-effort metadata; validation is deliberately not a guarantee of a complete book. */
-data class ExtractedMetadata(val title: String? = null, val author: String? = null, val description: String? = null, val coverPath: String? = null)
+data class ExtractedMetadata(val title: String? = null, val author: String? = null, val description: String? = null, val coverPath: String? = null, val isbn: String? = null, val asin: String? = null, val publisher: String? = null, val publicationDate: String? = null, val language: String? = null)
 
 object BookMetadata {
     private const val XML_LIMIT = 1024 * 1024
@@ -68,6 +68,8 @@ object BookMetadata {
         } finally { bitmap.recycle() }
     }
     fun extract(file: File, format: String, root: File, id: String): ExtractedMetadata = when (format) {
+        "HTML" -> TextMetadata.html(file)
+        "TXT" -> TextMetadata.plainText(file)
         "PDF" -> {
             val bitmap = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
                 PdfRenderer(descriptor).use { renderer ->
@@ -117,7 +119,18 @@ object BookMetadata {
                     saveCover(root, id, coverBitmap(image))
                 }.getOrNull()
             }
-            ExtractedMetadata(text("title"), text("creator"), text("description"), coverPath)
+            val identifiers = doc.allElements.asSequence()
+                .filter { it.tagName().substringAfter(':') == "identifier" }
+                .map { it.text().trim().take(256) }
+                .filter { it.isNotBlank() }.toList()
+            val isbn = identifiers.asSequence().mapNotNull(CatalogueRules::normaliseIsbn).firstOrNull()
+            val asin = identifiers.asSequence().mapNotNull(CatalogueRules::normaliseAsin).firstOrNull { it != isbn }
+            val language = text("language")?.lowercase()?.takeIf { it.length in 2..12 }
+            ExtractedMetadata(
+                title = text("title"), author = text("creator"), description = text("description"),
+                coverPath = coverPath, isbn = isbn, asin = asin, publisher = text("publisher"),
+                publicationDate = text("date"), language = language
+            )
         }
         else -> ExtractedMetadata()
     }

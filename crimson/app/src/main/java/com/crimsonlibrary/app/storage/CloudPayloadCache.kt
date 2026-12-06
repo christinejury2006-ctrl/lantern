@@ -1,0 +1,82 @@
+package com.crimsonlibrary.app.storage
+
+import java.io.File
+import java.util.UUID
+import java.security.MessageDigest
+
+/** Removes abandoned partial payloads left by force-stop or process death. */
+fun cleanupInterruptedCloudPayloads(cacheRoot: File): Int {
+    val directory = File(cacheRoot, "cloud-payloads")
+    if (!directory.isDirectory) return 0
+    return directory.listFiles().orEmpty()
+        .filter { it.isFile && it.name.endsWith(".partial") }
+        .count { it.delete() }
+}
+
+/**
+ * Resolves a cloud-only original into an integrity-checked, disposable local cache file.
+ * The catalogue's canonical original path is never rewritten and is never deleted here.
+ */
+class CloudPayloadCache(
+    private val cacheRoot: File,
+    private val provider: CloudStorageProvider,
+    private val checksum: suspend (File) -> String
+) {
+    suspend fun resolve(
+        bookId: String,
+        objectId: String,
+        expectedSha256: String
+    ): File {
+        require(bookId.isNotBlank() && objectId.isNotBlank())
+        require(expectedSha256.matches(Regex("(?i)^[a-f0-9]{64}$"))) {
+            "A trusted catalogue checksum is required before opening a cloud-only book."
+        }
+        // This resolver is specifically for cloud-only recovery. Never return the
+        // canonical original path: callers own and may delete the returned cache file.
+        val cached = existingVerified(bookId, expectedSha256)
+        if (cached != null) return cached
+        val root = cacheDirectory()
+        root.mkdirs()
+        val target = cacheFile(bookId)
+        target.delete()
+        val partial = File(root, "${target.name}.${UUID.randomUUID()}.partial")
+        try {
+            provider.download(objectId, partial)
+            require(partial.isFile && checksum(partial).equals(expectedSha256, ignoreCase = true)) {
+                "The downloaded book did not match the catalogue checksum."
+            }
+            check(partial.renameTo(target)) { "Could not commit the verified cloud cache file." }
+            return target
+        } catch (failure: Exception) {
+            partial.delete()
+            target.delete()
+            throw failure
+        }
+    }
+
+    /** Returns a reusable cached payload only when it still matches the catalogue checksum. */
+    suspend fun existingVerified(bookId: String, expectedSha256: String): File? {
+        require(bookId.isNotBlank())
+        require(expectedSha256.matches(Regex("(?i)^[a-f0-9]{64}$")))
+        val cached = cacheFile(bookId)
+        return cached.takeIf { it.isFile && checksum(it).equals(expectedSha256, ignoreCase = true) }
+    }
+
+    fun discard(bookId: String) {
+        cacheFile(bookId).delete()
+    }
+
+    private fun cacheDirectory() = File(cacheRoot, "cloud-payloads").canonicalFile
+
+    private fun cacheFile(bookId: String): File {
+        val root = cacheDirectory()
+        // Hash the full stable ID instead of sanitising it: sanitisation can make
+        // distinct IDs collide (for example, "a/b" and "a_b").
+        val key = MessageDigest.getInstance("SHA-256")
+            .digest(bookId.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val cached = File(root, "$key.payload").canonicalFile
+        require(cached.parentFile == root) { "Invalid cloud cache path." }
+        return cached
+    }
+}

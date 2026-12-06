@@ -18,6 +18,11 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.Transaction
 import kotlinx.coroutines.CancellationException
+import com.crimsonlibrary.app.storage.StorageBudgetPolicy
+import com.crimsonlibrary.app.storage.CloudLibraryManifest
+import com.crimsonlibrary.app.storage.CloudStorageProvider
+import com.crimsonlibrary.app.storage.GoogleDriveStorageProvider
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -26,13 +31,17 @@ import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.util.UUID
 
-@Entity(tableName = "books")
+@Entity(tableName = "books", indices = [Index("libraryState"), Index("isbn"), Index("asin")])
 data class Book(
     @PrimaryKey val id: String, val title: String, val author: String,
     val description: String = "", val coverPath: String? = null,
     val status: String = "UNREAD", val position: Int = 0, val lastOpened: Long = 0, @androidx.room.ColumnInfo(defaultValue = "0") val positionRevision: Long = 0,
     val importedAt: Long = System.currentTimeMillis(), @androidx.room.ColumnInfo(defaultValue = "0") val progressPercent: Int = 0, @androidx.room.ColumnInfo(defaultValue = "0") val epubScrollOffset: Int = 0, val epubLocator: String? = null,
-    @androidx.room.ColumnInfo(defaultValue = "''") val series: String = "", val seriesNumber: Int? = null
+    @androidx.room.ColumnInfo(defaultValue = "''") val series: String = "", val seriesNumber: Int? = null,
+    @androidx.room.ColumnInfo(defaultValue = "'ACTIVE'") val libraryState: String = "ACTIVE",
+    val archivedAt: Long? = null, val trashedAt: Long? = null,
+    val isbn: String? = null, val asin: String? = null, val publisher: String? = null,
+    val publicationDate: String? = null, val language: String? = null
 )
 
 @Entity(tableName = "book_files", foreignKeys = [ForeignKey(entity = Book::class,
@@ -43,6 +52,21 @@ data class BookFile(
     val relativePath: String, val bytes: Long, val sha256: String
 )
 
+@Entity(tableName = "cloud_copies", foreignKeys = [ForeignKey(entity = Book::class,
+    parentColumns = ["id"], childColumns = ["bookId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("bookId"), Index(value = ["providerId", "objectId"], unique = true)])
+data class CloudCopy(
+    @PrimaryKey val bookId: String,
+    val providerId: String,
+    val objectId: String,
+    val objectKey: String,
+    val displayName: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val sha256: String,
+    val verified: Boolean,
+    val updatedAt: Long = System.currentTimeMillis()
+)
 @Entity(tableName = "bookmarks", foreignKeys = [ForeignKey(entity = Book::class,
     parentColumns = ["id"], childColumns = ["bookId"], onDelete = ForeignKey.CASCADE)],
     indices = [Index("bookId")])
@@ -63,14 +87,71 @@ data class ListeningPosition(@PrimaryKey val fileId: String, val positionMs: Lon
     val speed: Float, val lastPlayed: Long, val completed: Boolean, val revision: Long,
     @androidx.room.ColumnInfo(defaultValue = "0") val trackIndex: Int = 0)
 
+/** A user's explicit Google Books decision, retained independently of the current recommendation feed. */
+@Entity(tableName = "recommendation_decisions", indices = [Index("workKey"), Index("updatedAt")])
+data class RecommendationDecision(
+    @PrimaryKey val volumeId: String,
+    val workKey: String,
+    val title: String,
+    val author: String,
+    val decision: String,
+    val updatedAt: Long = System.currentTimeMillis(),
+    val metadataJson: String? = null
+) {
+    init {
+        require(volumeId.isNotBlank() && workKey.isNotBlank() && title.isNotBlank())
+        require(decision in setOf("SAVED", "OWNED", "DISMISSED"))
+    }
+}
+
 data class ShelfItem(val id: String, val title: String, val author: String, val description: String,
     val coverPath: String?, val status: String, val position: Int, val lastOpened: Long, val positionRevision: Long,
-    val importedAt: Long, val progressPercent: Int, val epubScrollOffset: Int, val epubLocator: String?, val series: String, val seriesNumber: Int?, val format: String, val relativePath: String, val bytes: Long, val sha256: String)
+    val importedAt: Long, val progressPercent: Int, val epubScrollOffset: Int, val epubLocator: String?, val series: String, val seriesNumber: Int?, val format: String, val relativePath: String, val bytes: Long, val sha256: String, val isbn: String? = null, val asin: String? = null, val publisher: String? = null, val publicationDate: String? = null, val language: String? = null)
 
 @Dao
 abstract class LibraryDao {
-    @Query("SELECT books.*, book_files.format, book_files.relativePath, book_files.bytes, book_files.sha256 FROM books JOIN book_files ON books.id = book_files.bookId ORDER BY books.importedAt DESC")
+    @Query("SELECT books.*, book_files.format, book_files.relativePath, book_files.bytes, book_files.sha256 FROM books JOIN book_files ON books.id = book_files.bookId WHERE books.libraryState = 'ACTIVE' ORDER BY books.importedAt DESC")
     abstract fun shelf(): Flow<List<ShelfItem>>
+    @Query("SELECT books.*, book_files.format, book_files.relativePath, book_files.bytes, book_files.sha256 FROM books JOIN book_files ON books.id = book_files.bookId WHERE books.libraryState = 'ARCHIVED' ORDER BY books.archivedAt DESC, books.importedAt DESC")
+    abstract fun archivedShelf(): Flow<List<ShelfItem>>
+    @Query("SELECT books.*, book_files.format, book_files.relativePath, book_files.bytes, book_files.sha256 FROM books JOIN book_files ON books.id = book_files.bookId WHERE books.libraryState = 'TRASHED' ORDER BY books.trashedAt DESC, books.importedAt DESC")
+    abstract fun trashShelf(): Flow<List<ShelfItem>>
+    @Query("UPDATE books SET libraryState = 'ARCHIVED', archivedAt = :now WHERE id = :id AND libraryState = 'ACTIVE'")
+    abstract suspend fun archiveBook(id: String, now: Long = System.currentTimeMillis()): Int
+    @Query("UPDATE books SET libraryState = 'ACTIVE', archivedAt = NULL WHERE id = :id AND libraryState = 'ARCHIVED'")
+    abstract suspend fun restoreArchivedBook(id: String): Int
+    @Query("UPDATE books SET libraryState = 'TRASHED', trashedAt = :now WHERE id = :id AND libraryState IN ('ACTIVE', 'ARCHIVED')")
+    abstract suspend fun moveBookToTrash(id: String, now: Long = System.currentTimeMillis()): Int
+    @Query("UPDATE books SET libraryState = CASE WHEN archivedAt IS NULL THEN 'ACTIVE' ELSE 'ARCHIVED' END, trashedAt = NULL WHERE id = :id AND libraryState = 'TRASHED'")
+    abstract suspend fun restoreTrashedBook(id: String): Int
+    @Query("UPDATE books SET libraryState = 'ARCHIVED', archivedAt = :now WHERE id IN (:ids) AND libraryState = 'ACTIVE'")
+    abstract suspend fun archiveBooks(ids: List<String>, now: Long = System.currentTimeMillis()): Int
+    @Query("UPDATE books SET libraryState = 'ACTIVE', archivedAt = NULL WHERE id IN (:ids) AND libraryState = 'ARCHIVED'")
+    abstract suspend fun restoreArchivedBooks(ids: List<String>): Int
+    @Query("UPDATE books SET libraryState = 'TRASHED', trashedAt = :now WHERE id IN (:ids) AND libraryState IN ('ACTIVE', 'ARCHIVED')")
+    abstract suspend fun moveBooksToTrash(ids: List<String>, now: Long = System.currentTimeMillis()): Int
+    @Query("UPDATE books SET libraryState = CASE WHEN archivedAt IS NULL THEN 'ACTIVE' ELSE 'ARCHIVED' END, trashedAt = NULL WHERE id IN (:ids) AND libraryState = 'TRASHED'")
+    abstract suspend fun restoreTrashedBooks(ids: List<String>): Int
+    @androidx.room.Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertCloudTransfer(transfer: com.crimsonlibrary.app.storage.CloudTransferRecord)
+    @Query("SELECT * FROM cloud_transfers WHERE id = :id LIMIT 1")
+    abstract suspend fun cloudTransfer(id: String): com.crimsonlibrary.app.storage.CloudTransferRecord?
+    @Query("SELECT * FROM cloud_transfers WHERE status IN ('QUEUED','RUNNING','WAITING_FOR_NETWORK','WAITING_FOR_AUTH','PAUSED','RETRYABLE_FAILURE','NEEDS_SOURCE') ORDER BY createdAt")
+    abstract fun activeCloudTransfers(): Flow<List<com.crimsonlibrary.app.storage.CloudTransferRecord>>
+    @Query("SELECT * FROM cloud_transfers ORDER BY updatedAt DESC")
+    abstract fun cloudTransfers(): Flow<List<com.crimsonlibrary.app.storage.CloudTransferRecord>>
+    @Query("UPDATE cloud_transfers SET status = :nextStatus, phase = :nextPhase, lastErrorCode = :errorCode, lastError = :error, updatedAt = :updatedAt WHERE id = :id AND status IN (:expectedStatuses)")
+    abstract suspend fun transitionCloudTransfer(id: String, expectedStatuses: List<String>, nextStatus: String, nextPhase: String, errorCode: String?, error: String?, updatedAt: Long = System.currentTimeMillis()): Int
+    @Query("UPDATE cloud_transfers SET bytesTransferred = :bytes, totalBytes = :total, phase = :phase, updatedAt = :updatedAt WHERE id = :id AND status = 'RUNNING'")
+    abstract suspend fun updateCloudTransferProgress(id: String, bytes: Long, total: Long?, phase: String, updatedAt: Long = System.currentTimeMillis()): Int
+    @Query("UPDATE cloud_transfers SET attemptCount = attemptCount + 1, updatedAt = :updatedAt WHERE id = :id AND status IN ('QUEUED','RUNNING','WAITING_FOR_NETWORK','RETRYABLE_FAILURE')")
+    abstract suspend fun incrementCloudTransferAttempt(id: String, updatedAt: Long = System.currentTimeMillis()): Int
+    @Query("DELETE FROM cloud_transfers WHERE id = :id AND status IN ('SUCCEEDED','CANCELLED')")
+    abstract suspend fun deleteTerminalCloudTransfer(id: String): Int
+
+    @Query("SELECT * FROM cloud_copies WHERE bookId = :bookId LIMIT 1") abstract suspend fun cloudCopy(bookId: String): CloudCopy?
+    @Query("SELECT * FROM cloud_copies ORDER BY updatedAt DESC") abstract fun cloudCopies(): Flow<List<CloudCopy>>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun saveCloudCopy(copy: CloudCopy)
     @Query("SELECT * FROM books WHERE id = :id LIMIT 1")
     abstract suspend fun getBook(id: String): Book?
     @Query("SELECT COUNT(*) FROM books WHERE id = :id")
@@ -80,6 +161,9 @@ abstract class LibraryDao {
     @Query("SELECT * FROM book_files WHERE id = :id LIMIT 1") abstract suspend fun fileById(id: String): BookFile?
     @Query("SELECT * FROM book_files WHERE bookId = :bookId AND format IN ('AUDIO', 'AUDIO_BUNDLE') LIMIT 1") abstract suspend fun audioForBook(bookId: String): BookFile?
     @Query("SELECT * FROM listening_positions WHERE fileId = :fileId LIMIT 1") abstract suspend fun listeningPosition(fileId: String): ListeningPosition?
+    @Query("SELECT * FROM listening_positions WHERE fileId IN (SELECT id FROM book_files WHERE bookId = :bookId) ORDER BY lastPlayed DESC")
+    abstract suspend fun manifestListeningPositions(bookId: String): List<ListeningPosition>
+    @Query("SELECT * FROM book_files WHERE bookId = :bookId") abstract suspend fun filesForBook(bookId: String): List<BookFile>
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertListeningPosition(position: ListeningPosition): Long
     @Query("UPDATE listening_positions SET positionMs = :positionMs, durationMs = :durationMs, speed = :speed, lastPlayed = :lastPlayed, completed = :completed, revision = :revision, trackIndex = :trackIndex WHERE fileId = :fileId AND revision < :revision")
     abstract suspend fun updateListeningPosition(fileId: String, positionMs: Long, durationMs: Long, speed: Float, lastPlayed: Long, completed: Boolean, revision: Long, trackIndex: Int): Int
@@ -98,14 +182,66 @@ abstract class LibraryDao {
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertBook(book: Book)
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertFile(file: BookFile)
     @Transaction open suspend fun add(book: Book, file: BookFile) { insertBook(book); insertFile(file) }
+    @Transaction open suspend fun addCloudImportedBook(book: Book, file: BookFile, copy: CloudCopy) {
+        insertBook(book)
+        insertFile(file)
+        saveCloudCopy(copy)
+    }
+    @Transaction open suspend fun addRestoredBook(
+        book: Book, file: BookFile, copy: CloudCopy, manifest: CloudLibraryManifest? = null
+    ) {
+        insertBook(book)
+        insertFile(file)
+        saveCloudCopy(copy)
+        if (manifest != null) {
+            manifest.collections.forEach { item ->
+                val collection = collectionByName(item.name) ?: LibraryCollection(
+                    if (collectionById(item.id) == null) item.id else UUID.randomUUID().toString(), item.name
+                ).also { insertManifestCollection(it) }
+                addToCollection(CollectionBook(collection.id, book.id))
+            }
+            manifest.bookmarks.forEach { item ->
+                insertManifestBookmark(Bookmark(item.id, book.id, item.position, item.label, item.createdAtEpochMillis, item.locator))
+            }
+            if (file.format == "AUDIO") {
+                manifest.listeningProgress.firstOrNull()?.let { state ->
+                    insertListeningPosition(ListeningPosition(
+                        fileId = file.id, positionMs = state.positionMs, durationMs = state.durationMs,
+                        speed = state.speed, lastPlayed = state.lastPlayedEpochMillis,
+                        completed = state.completed, revision = state.revision
+                    ))
+                }
+            }
+        }
+    }
     @Query("UPDATE books SET title = :title, author = :author, description = :description WHERE id = :id")
     abstract suspend fun updateMetadata(id: String, title: String, author: String, description: String): Int
-    @Query("UPDATE books SET title = :title, author = :author, description = :description, series = :series, seriesNumber = :number WHERE id = :id")
-    abstract suspend fun updateCatalogueMetadata(id: String, title: String, author: String, description: String, series: String, number: Int?): Int
+    @Query("UPDATE books SET coverPath = :coverPath WHERE id = :id")
+    abstract suspend fun updateCoverPath(id: String, coverPath: String?): Int
+    @Query("UPDATE books SET title = :title, author = :author, description = :description, series = :series, seriesNumber = :number, isbn = :isbn, asin = :asin, publisher = :publisher, publicationDate = :publicationDate, language = :language WHERE id = :id")
+    abstract suspend fun updateCatalogueMetadata(id: String, title: String, author: String, description: String, series: String, number: Int?, isbn: String?, asin: String?, publisher: String?, publicationDate: String?, language: String?): Int
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun saveRecommendationDecision(decision: RecommendationDecision)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun saveRecommendationDecisions(decisions: List<RecommendationDecision>)
+    @Query("SELECT * FROM recommendation_decisions ORDER BY updatedAt DESC")
+    abstract fun recommendationDecisions(): Flow<List<RecommendationDecision>>
+    @Query("SELECT * FROM recommendation_decisions ORDER BY updatedAt DESC")
+    abstract suspend fun allRecommendationDecisions(): List<RecommendationDecision>
+    @Query("SELECT * FROM recommendation_decisions WHERE decision = :decision ORDER BY updatedAt DESC")
+    abstract suspend fun recommendationDecisions(decision: String): List<RecommendationDecision>
+    @Query("DELETE FROM recommendation_decisions WHERE volumeId = :volumeId")
+    abstract suspend fun removeRecommendationDecision(volumeId: String): Int
+    @Query("SELECT title FROM books") abstract fun allBookTitles(): Flow<List<String>>
     @Query("SELECT * FROM collections ORDER BY name COLLATE NOCASE") abstract fun collections(): Flow<List<LibraryCollection>>
     @Query("SELECT * FROM collection_books") abstract fun collectionMemberships(): Flow<List<CollectionBook>>
     @Query("SELECT COUNT(*) FROM collections WHERE name = :name COLLATE NOCASE") abstract suspend fun collectionNameCount(name: String): Int
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertCollection(collection: LibraryCollection)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertManifestCollection(collection: LibraryCollection)
+    @Query("SELECT * FROM collections WHERE name = :name COLLATE NOCASE LIMIT 1")
+    abstract suspend fun collectionByName(name: String): LibraryCollection?
+    @Query("SELECT * FROM collections WHERE id = :id LIMIT 1")
+    abstract suspend fun collectionById(id: String): LibraryCollection?
     @Transaction open suspend fun createCollection(name: String): Boolean {
         val clean = CatalogueRules.collectionName(name) ?: return false
         if (collectionNameCount(clean) != 0) return false
@@ -113,10 +249,22 @@ abstract class LibraryDao {
         return true
     }
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun addToCollection(member: CollectionBook): Long
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun addToCollections(members: List<CollectionBook>): List<Long>
     @Query("DELETE FROM collection_books WHERE collectionId = :collectionId AND bookId = :bookId") abstract suspend fun removeFromCollection(collectionId: String, bookId: String): Int
+    @Query("DELETE FROM collection_books WHERE collectionId = :collectionId AND bookId IN (:bookIds)") abstract suspend fun removeBooksFromCollection(collectionId: String, bookIds: List<String>): Int
+    @Transaction open suspend fun setBooksInCollection(collectionId: String, bookIds: List<String>, included: Boolean) {
+        val uniqueIds = bookIds.distinct()
+        if (uniqueIds.isEmpty()) return
+        if (included) addToCollections(uniqueIds.map { CollectionBook(collectionId, it) })
+        else removeBooksFromCollection(collectionId, uniqueIds)
+    }
     @Query("DELETE FROM collections WHERE id = :id") abstract suspend fun deleteCollection(id: String): Int
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun addBookmark(bookmark: Bookmark)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertManifestBookmark(bookmark: Bookmark)
     @Query("SELECT * FROM bookmarks WHERE bookId = :bookId ORDER BY createdAt DESC") abstract fun bookmarks(bookId: String): Flow<List<Bookmark>>
+    @Query("SELECT * FROM bookmarks WHERE bookId = :bookId ORDER BY createdAt DESC") abstract suspend fun manifestBookmarks(bookId: String): List<Bookmark>
+    @Query("SELECT collections.id, collections.name FROM collections JOIN collection_books ON collections.id = collection_books.collectionId WHERE collection_books.bookId = :bookId ORDER BY collections.name COLLATE NOCASE")
+    abstract suspend fun manifestCollections(bookId: String): List<LibraryCollection>
     @Query("DELETE FROM bookmarks WHERE id = :id AND bookId = :bookId") abstract suspend fun removeBookmark(id: String, bookId: String): Int
     @Query("UPDATE books SET position = :position, progressPercent = :percent, epubScrollOffset = :scrollOffset, lastOpened = :opened, positionRevision = :revision, status = 'READING' WHERE id = :id AND positionRevision < :revision")
     abstract suspend fun saveEpubPosition(id: String, position: Int, percent: Int, scrollOffset: Int, opened: Long, revision: Long): Int
@@ -130,7 +278,7 @@ abstract class LibraryDao {
     abstract suspend fun savePosition(id: String, position: Int, opened: Long, revision: Long): Int
 }
 
-@Database(entities = [Book::class, BookFile::class, Bookmark::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class], version = 8, exportSchema = false)
+@Database(entities = [Book::class, BookFile::class, Bookmark::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class, CloudCopy::class, RecommendationDecision::class, com.crimsonlibrary.app.storage.CloudTransferRecord::class], version = 14, exportSchema = false)
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
     companion object {
@@ -170,7 +318,72 @@ abstract class LibraryDatabase : RoomDatabase() {
         }
         val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL("ALTER TABLE listening_positions ADD COLUMN trackIndex INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE books ADD COLUMN libraryState TEXT NOT NULL DEFAULT 'ACTIVE'")
+                db.execSQL("ALTER TABLE books ADD COLUMN archivedAt INTEGER")
+                db.execSQL("ALTER TABLE books ADD COLUMN trashedAt INTEGER")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_books_libraryState ON books(libraryState)")
+            }
+        }
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Two unreleased branches independently used v8: #7 added trackIndex;
+                // #9 added lifecycle columns. Bring #7's v8 forward without data loss.
+                val columns = db.query("PRAGMA table_info(books)").use { cursor ->
+                    val names = mutableSetOf<String>()
+                    val column = cursor.getColumnIndexOrThrow("name")
+                    while (cursor.moveToNext()) names.add(cursor.getString(column))
+                    names
+                }
+                if ("libraryState" !in columns) db.execSQL("ALTER TABLE books ADD COLUMN libraryState TEXT NOT NULL DEFAULT 'ACTIVE'")
+                if ("archivedAt" !in columns) db.execSQL("ALTER TABLE books ADD COLUMN archivedAt INTEGER")
+                if ("trashedAt" !in columns) db.execSQL("ALTER TABLE books ADD COLUMN trashedAt INTEGER")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_books_libraryState ON books(libraryState)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS cloud_copies (bookId TEXT NOT NULL PRIMARY KEY, providerId TEXT NOT NULL, objectId TEXT NOT NULL, objectKey TEXT NOT NULL, displayName TEXT NOT NULL, mimeType TEXT NOT NULL, sizeBytes INTEGER NOT NULL, sha256 TEXT NOT NULL, verified INTEGER NOT NULL, updatedAt INTEGER NOT NULL, FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_cloud_copies_bookId ON cloud_copies(bookId)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_cloud_copies_providerId_objectId ON cloud_copies(providerId, objectId)")
+            }
+        }
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE books ADD COLUMN isbn TEXT")
+                db.execSQL("ALTER TABLE books ADD COLUMN asin TEXT")
+                db.execSQL("ALTER TABLE books ADD COLUMN publisher TEXT")
+                db.execSQL("ALTER TABLE books ADD COLUMN publicationDate TEXT")
+                db.execSQL("ALTER TABLE books ADD COLUMN language TEXT")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_books_isbn ON books(isbn)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_books_asin ON books(asin)")
+            }
+        }
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS recommendation_decisions (volumeId TEXT NOT NULL PRIMARY KEY, workKey TEXT NOT NULL, title TEXT NOT NULL, author TEXT NOT NULL, decision TEXT NOT NULL, updatedAt INTEGER NOT NULL)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_recommendation_decisions_workKey ON recommendation_decisions(workKey)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_recommendation_decisions_updatedAt ON recommendation_decisions(updatedAt)")
+            }
+        }
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE recommendation_decisions ADD COLUMN metadataJson TEXT")
+            }
+        }
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS cloud_transfers (id TEXT NOT NULL PRIMARY KEY, direction TEXT NOT NULL, status TEXT NOT NULL, phase TEXT NOT NULL, bookId TEXT, providerId TEXT NOT NULL, sourceUri TEXT, sourceDisplayName TEXT NOT NULL, mimeType TEXT NOT NULL, format TEXT, stageRelativePath TEXT, expectedBytes INTEGER, expectedSha256 TEXT, objectKey TEXT, remoteObjectId TEXT, coverObjectId TEXT, manifestObjectId TEXT, bytesTransferred INTEGER NOT NULL, totalBytes INTEGER, attemptCount INTEGER NOT NULL, lastErrorCode TEXT, lastError TEXT, allowMeteredNetwork INTEGER NOT NULL, persistedSourceGrant INTEGER NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, completedAt INTEGER)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_cloud_transfers_status ON cloud_transfers(status)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_cloud_transfers_updatedAt ON cloud_transfers(updatedAt)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_cloud_transfers_objectKey ON cloud_transfers(objectKey)")
+            }
+        }
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // PR #9 v13 lacks the audiobook track index introduced by PR #7 v8.
+                val hasTrack = db.query("PRAGMA table_info(listening_positions)").use { cursor ->
+                    val column = cursor.getColumnIndexOrThrow("name")
+                    var found = false
+                    while (cursor.moveToNext()) if (cursor.getString(column) == "trackIndex") found = true
+                    found
+                }
+                if (!hasTrack) db.execSQL("ALTER TABLE listening_positions ADD COLUMN trackIndex INTEGER NOT NULL DEFAULT 0")
             }
         }
         fun get(context: Context): LibraryDatabase = INSTANCE ?: synchronized(this) {
@@ -179,12 +392,14 @@ abstract class LibraryDatabase : RoomDatabase() {
                     override fun migrate(db: SupportSQLiteDatabase) {
                         db.execSQL("ALTER TABLE books ADD COLUMN positionRevision INTEGER NOT NULL DEFAULT 0")
                     }
-                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build().also { INSTANCE = it }
+                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14).build().also { INSTANCE = it }
         }
     }
 }
 
 private object ImportLock { val mutex = Mutex() }
+
+data class ImportBudgetAssessment(val decision: StorageBudgetPolicy.Decision, val estimatedAdditionalBytes: Long?)
 
 /** Copies only selected documents, never moves/deletes provider originals. No network or cloud code. */
 class LocalImporter(private val context: Context, private val dao: LibraryDao) {
@@ -197,7 +412,27 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             if (index < 0 || cursor.isNull(index)) null else cursor.getLong(index).takeIf { it >= 0 }
         }
     }
-    suspend fun importFile(uri: Uri, onProgress: suspend (String) -> Unit = {}): String = withContext(Dispatchers.IO) { ImportLock.mutex.withLock {
+
+    /** Counts every resident original, cover and cache payload, including interrupted partial files. */
+    private fun currentDevicePayloadBytes(): Long = sequenceOf(root, File(context.filesDir, "covers"), context.cacheDir)
+        .flatMap { directory -> directory.walkTopDown().asSequence() }
+        .filter { it.isFile }
+        .fold(0L) { total, file ->
+            if (Long.MAX_VALUE - total < file.length()) Long.MAX_VALUE else total + file.length()
+        }
+
+    suspend fun assessBudget(uri: Uri, alreadySelectedBytes: Long = 0L): ImportBudgetAssessment = withContext(Dispatchers.IO) {
+        ImportLock.mutex.withLock {
+            val size = sourceSize(uri)
+            val estimate = size ?: 512L * 1024L * 1024L
+            val current = currentDevicePayloadBytes()
+            val selected = alreadySelectedBytes.coerceAtLeast(0L)
+            val projectedBase = if (Long.MAX_VALUE - current < selected) Long.MAX_VALUE else current + selected
+            ImportBudgetAssessment(StorageBudgetPolicy.evaluate(projectedBase, estimate), size)
+        }
+    }
+
+    suspend fun importFile(uri: Uri, allowOverBudget: Boolean = false, onProgress: suspend (String) -> Unit = {}): String = withContext(Dispatchers.IO) { ImportLock.mutex.withLock {
         root.mkdirs()
         val metadata = runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
@@ -212,6 +447,25 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
         }.getOrNull()
         val name = metadata?.first ?: "Untitled"
         val expectedSize = metadata?.second
+        val budgetEstimate = expectedSize ?: 512L * 1024L * 1024L
+        // Capture the resident baseline before staging so the staged bytes are not double-counted.
+        val residentPayloadBytes = currentDevicePayloadBytes()
+        when (StorageBudgetPolicy.evaluate(residentPayloadBytes, budgetEstimate)) {
+            StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD ->
+                return@withLock "Import blocked: this book could take local originals to 1 GiB or more. Back up or offload other books first."
+            StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION -> if (!allowOverBudget) {
+                return@withLock "Storage confirmation required: this import exceeds the 200 MiB default local budget."
+            }
+            StorageBudgetPolicy.Decision.ALLOW_WITHIN_BUDGET -> Unit
+        }
+        // Leave one byte below the hard threshold while staging. If provider metadata
+        // understates the source, the stream is stopped before the phone crosses 1 GiB.
+        val hardRemaining = (StorageBudgetPolicy.PROTECTION_THRESHOLD_BYTES - residentPayloadBytes - 1L)
+            .coerceAtLeast(0L)
+        val maxCopyBytes = minOf(512L * 1024L * 1024L, hardRemaining)
+        if (maxCopyBytes <= 0L) {
+            return@withLock "Import blocked: the device is already at Crimson's 1 GiB protection threshold."
+        }
         val id = UUID.randomUUID().toString()
         val stage = File(root, ".$id.partial")
         var publishedId: String? = null
@@ -221,12 +475,27 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             onProgress("Copying original")
             val stream = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected file")
             val copied = stream.use { input -> stage.outputStream().use { output ->
-                val result = ImportBytes.copy(input, output, 512L * 1024 * 1024)
+                val result = ImportBytes.copy(input, output, maxCopyBytes)
                 output.fd.sync()
                 result
             } }
             val size = copied.size
             val hash = copied.sha256
+            // Content providers can lie or omit DISPLAY_NAME/SIZE. Enforce the hard
+            // protection threshold against the bytes actually copied, not just metadata.
+            when (StorageBudgetPolicy.evaluate(residentPayloadBytes, size)) {
+                StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD -> {
+                    stage.delete()
+                    ImportStateLog.write(root, id, ImportState.FAILED)
+                    return@withLock "Import blocked: the actual file size would reach the 1 GiB device protection limit."
+                }
+                StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION -> if (!allowOverBudget) {
+                    stage.delete()
+                    ImportStateLog.write(root, id, ImportState.FAILED)
+                    return@withLock "Storage confirmation required: actual size $size bytes."
+                }
+                StorageBudgetPolicy.Decision.ALLOW_WITHIN_BUDGET -> Unit
+            }
             ImportStateLog.write(root, id, ImportState.VERIFYING)
             onProgress("Verifying source")
             val sizeAfter = sourceSize(uri)
@@ -251,11 +520,22 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             check(ImportJournal.matches(dest, pending)) { "Saved copy failed integrity verification" }
             onProgress("Saving to library")
             dao.add(Book(id = id, title = title, author = extracted.author ?: "Unknown author",
-                description = extracted.description.orEmpty(), coverPath = extracted.coverPath),
+                description = extracted.description.orEmpty(), coverPath = extracted.coverPath,
+                isbn = extracted.isbn, asin = extracted.asin, publisher = extracted.publisher,
+                publicationDate = extracted.publicationDate, language = extracted.language),
                 BookFile(UUID.randomUUID().toString(), id, format, id, size, hash))
             runCatching { ImportStateLog.write(root, id, ImportState.COMMITTED) }
             ImportJournal.path(root, id).delete() // journal only; never the user's original
             "Imported: $name"
+        } catch (e: ImportLimitExceededException) {
+            stage.delete()
+            runCatching { ImportStateLog.write(root, id, ImportState.FAILED) }
+            val reason = if (maxCopyBytes < 512L * 1024L * 1024L) {
+                "the actual file would reach the 1 GiB device protection limit"
+            } else {
+                "the file exceeds the current 512 MiB per-import staging limit"
+            }
+            return@withLock "Import blocked: $reason. No local copy was published."
         } catch (e: Exception) {
             // An interrupted database commit may have succeeded: never delete a published copy here.
             // An orphan can be reconciled later; the source selected by the user is never touched.
@@ -266,9 +546,183 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
         } // Incomplete stages are retained for review, never silently discarded.
     } }
 
+    /**
+     * Imports a document to the remote library first. The only device copy is a
+     * bounded temporary staging file; no permanent original is published locally.
+     * The catalogue row is committed only after both the original and manifest
+     * have independently passed remote SHA-256 verification.
+     */
+    suspend fun importCloudFirst(
+        uri: Uri,
+        provider: CloudStorageProvider,
+        allowOverBudget: Boolean = false,
+        onProgress: suspend (String) -> Unit = {}
+    ): String = withContext(Dispatchers.IO) { ImportLock.mutex.withLock {
+        val metadata = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                if (!cursor.moveToFirst()) null else {
+                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    val name = if (nameIndex >= 0 && !cursor.isNull(nameIndex)) cursor.getString(nameIndex) else null
+                    val size = if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex).takeIf { it >= 0 } else null
+                    name to size
+                }
+            }
+        }.getOrNull()
+        val name = metadata?.first?.takeIf { it.isNotBlank() } ?: "Untitled"
+        val expectedSize = metadata?.second
+        val baselineBytes = currentDevicePayloadBytes()
+        val estimate = expectedSize ?: 512L * 1024L * 1024L
+        when (StorageBudgetPolicy.evaluate(baselineBytes, estimate)) {
+            StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD ->
+                return@withLock "Import blocked: temporary cloud-first staging would reach the 1 GiB device protection limit."
+            StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION -> if (!allowOverBudget) {
+                return@withLock "Storage confirmation required: this cloud-first import exceeds the 200 MiB default staging budget."
+            }
+            StorageBudgetPolicy.Decision.ALLOW_WITHIN_BUDGET -> Unit
+        }
+        val hardRemaining = (StorageBudgetPolicy.PROTECTION_THRESHOLD_BYTES - baselineBytes - 1L).coerceAtLeast(0L)
+        val maxCopyBytes = hardRemaining
+        if (maxCopyBytes <= 0L) return@withLock "Import blocked: the device is already at Crimson's 1 GiB protection threshold."
+        val id = UUID.randomUUID().toString()
+        val stagingRoot = File(context.cacheDir, "cloud-payloads").apply { mkdirs() }
+        val stage = File(stagingRoot, ".$id.partial")
+        var uploadedOriginalId: String? = null
+        var uploadedManifestId: String? = null
+        var uploadedCoverId: String? = null
+        var createdCoverPath: String? = null
+        try {
+            onProgress("Staging selected source")
+            val input = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected file")
+            val copied = input.use { source -> stage.outputStream().use { output ->
+                val result = ImportBytes.copy(source, output, maxCopyBytes)
+                output.fd.sync()
+                result
+            } }
+            val size = copied.size
+            val hash = copied.sha256
+            when (StorageBudgetPolicy.evaluate(baselineBytes, size)) {
+                StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD ->
+                    return@withLock "Import blocked: actual staging bytes would reach the 1 GiB device protection limit."
+                StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION -> if (!allowOverBudget) {
+                    return@withLock "Storage confirmation required: actual size $size bytes."
+                }
+                StorageBudgetPolicy.Decision.ALLOW_WITHIN_BUDGET -> Unit
+            }
+            val secondSize = runCatching { sourceSize(uri) }.getOrNull()
+            val secondSource = context.contentResolver.openInputStream(uri) ?: error("Cannot reread source for verification")
+            SourceVerification.verify(expectedSize, secondSize, copied, secondSource, maxCopyBytes)
+            require(sourceSize(uri) == expectedSize) { "The selected source changed during cloud-first import." }
+            val format = FileInspector.detect(stage, name)
+            require(format != "AUDIO") {
+                "Cloud-first audiobook import is deferred until grouped tracks and listening state can be backed up together."
+            }
+            require(format in setOf("EPUB", "PDF", "HTML", "HTML_BUNDLE", "MOBI", "AZW3", "DOCX", "TXT")) {
+                "This file format is not supported for cloud-first import."
+            }
+            if (dao.countHash(hash) > 0) return@withLock "Already in your library: $name."
+            onProgress("Reading book metadata")
+            val extracted = BookMetadata.extract(stage, format, context.filesDir, id)
+            createdCoverPath = extracted.coverPath
+            val title = extracted.title ?: name.substringBeforeLast('.', name).ifBlank { "Untitled" }
+            val mime = when (format) {
+                "PDF" -> "application/pdf"
+                "EPUB" -> "application/epub+zip"
+                "HTML" -> "text/html"
+                "HTML_BUNDLE" -> "application/zip"
+                "MOBI" -> "application/x-mobipocket-ebook"
+                "AZW3" -> "application/vnd.amazon.ebook"
+                "DOCX" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                "TXT" -> "text/plain"
+                else -> "application/octet-stream"
+            }
+            onProgress("Uploading original to Google Drive")
+            val uploaded = provider.upload(stage, id, name, mime, hash, format) { _, _ -> }
+            uploadedOriginalId = uploaded.objectId
+            val verifiedOriginal = provider.verifyRemote(uploaded.objectId, hash)
+            require(verifiedOriginal.objectType == "original" && verifiedOriginal.objectKey == id &&
+                verifiedOriginal.sizeBytes == size && verifiedOriginal.sha256.equals(hash, true)) {
+                "The remote original failed its final identity and integrity check."
+            }
+            var coverObjectKey: String? = null
+            var coverSha256: String? = null
+            val coverFile = extracted.coverPath?.let { File(it) }?.takeIf { it.isFile }
+            if (coverFile != null && provider is GoogleDriveStorageProvider) {
+                runCatching {
+                    val coverHash = sha256File(coverFile)
+                    val remoteCover = provider.uploadCover(coverFile, id, coverHash)
+                    uploadedCoverId = remoteCover.objectId
+                    coverObjectKey = remoteCover.objectKey
+                    coverSha256 = coverHash
+                }
+            }
+            onProgress("Uploading catalogue manifest")
+            val manifest = CloudLibraryManifest(
+                bookId = id, originalObjectKey = id, originalSha256 = hash,
+                originalSizeBytes = size, displayName = name, mimeType = mime, format = format,
+                title = title, author = extracted.author ?: "Unknown author",
+                description = extracted.description.orEmpty(), isbn = extracted.isbn, asin = extracted.asin,
+                publisher = extracted.publisher, publicationDate = extracted.publicationDate,
+                language = extracted.language, coverObjectKey = coverObjectKey,
+                coverSha256 = coverSha256, updatedAtEpochMillis = System.currentTimeMillis()
+            )
+            val manifestFile = File(stagingRoot, "$id.crimson.json.partial")
+            try {
+                manifestFile.writeText(manifest.toJson(), Charsets.UTF_8)
+                require(manifestFile.length() in 1L..(2L * 1024L * 1024L)) { "The catalogue manifest exceeds its size limit." }
+                val manifestHash = sha256File(manifestFile)
+                val remoteManifest = provider.uploadManifest(manifestFile, id, manifestHash)
+                uploadedManifestId = remoteManifest.objectId
+                val verifiedManifest = provider.verifyRemote(remoteManifest.objectId, manifestHash)
+                require(verifiedManifest.objectType == "manifest" && verifiedManifest.objectKey == "manifest:$id" &&
+                    verifiedManifest.sizeBytes == manifestFile.length() && verifiedManifest.sha256.equals(manifestHash, true)) {
+                    "The remote catalogue manifest failed its final identity and integrity check."
+                }
+            } finally { manifestFile.delete() }
+            onProgress("Adding cloud-only book to your library")
+            val file = BookFile(UUID.randomUUID().toString(), id, format, ".cloud-only-$id", size, hash)
+            val copy = CloudCopy(
+                bookId = id, providerId = verifiedOriginal.providerId, objectId = verifiedOriginal.objectId,
+                objectKey = verifiedOriginal.objectKey, displayName = name, mimeType = mime,
+                sizeBytes = verifiedOriginal.sizeBytes, sha256 = hash, verified = true
+            )
+            dao.addCloudImportedBook(
+                Book(id = id, title = title, author = extracted.author ?: "Unknown author",
+                    description = extracted.description.orEmpty(), coverPath = extracted.coverPath,
+                    isbn = extracted.isbn, asin = extracted.asin, publisher = extracted.publisher,
+                    publicationDate = extracted.publicationDate, language = extracted.language),
+                file, copy
+            )
+            "Imported to Google Drive (cloud-only): $name"
+        } catch (failure: Exception) {
+            uploadedManifestId?.let { runCatching { provider.delete(it) } }
+            uploadedCoverId?.let { runCatching { provider.delete(it) } }
+            uploadedOriginalId?.let { runCatching { provider.delete(it) } }
+            createdCoverPath?.let { runCatching { File(it).delete() } }
+            if (failure is CancellationException) throw failure
+            "Cloud-first import failed for $name: ${failure.message ?: "unknown error"}. No cloud-only catalogue entry was created."
+        } finally {
+            stage.delete()
+        }
+    } }
+
+    private fun sha256File(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
     /** Full byte verification; reports damage without deleting any originals. */
     suspend fun auditFiles(): Set<String> = withContext(Dispatchers.IO) { ImportLock.mutex.withLock {
         dao.allFiles().filter { record ->
+            if (record.relativePath.startsWith(".cloud-only-")) return@filter false
             runCatching {
                 val expected = PendingImport(record.bookId, "", record.format, record.bytes, record.sha256)
                 val file = File(root, record.relativePath)
@@ -309,7 +763,9 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
                 if (p.format == "AUDIO_BUNDLE") AudioBundle.validate(context, dest, p.id)
                 val metadata = if (p.format == "AUDIO") AudioMetadata.extract(dest, context.filesDir, p.id) else BookMetadata.extract(dest, p.format, context.filesDir, p.id)
                 dao.add(Book(id = p.id, title = metadata.title ?: p.title, author = metadata.author ?: "Unknown author",
-                    description = metadata.description.orEmpty(), coverPath = metadata.coverPath),
+                    description = metadata.description.orEmpty(), coverPath = metadata.coverPath,
+                    isbn = metadata.isbn, asin = metadata.asin, publisher = metadata.publisher,
+                    publicationDate = metadata.publicationDate, language = metadata.language),
                     BookFile(UUID.randomUUID().toString(), p.id, p.format, p.id, p.size, p.sha256))
                 runCatching { ImportStateLog.write(root, p.id, ImportState.COMMITTED, recovery = true) }
                 journal.delete()

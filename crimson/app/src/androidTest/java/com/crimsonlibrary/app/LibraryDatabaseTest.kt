@@ -25,6 +25,15 @@ class LibraryDatabaseTest {
         assertEquals(1, dao.countHash("same"))
         assertEquals(0, dao.countBook("b"))
     }
+    @Test fun verifiedCloudCopyMetadataPersistsWithBook() = runBlocking {
+        val dao = db.library()
+        dao.add(Book("cloud-book", "Cloud book", "Author"), BookFile("cloud-file", "cloud-book", "PDF", "cloud-book", 12, "cloud-hash"))
+        val copy = CloudCopy("cloud-book", "google_drive", "drive-id", "cloud-book", "Cloud book", "application/pdf", 12, "abc123", true)
+        dao.saveCloudCopy(copy)
+        assertEquals(copy, dao.cloudCopy("cloud-book"))
+        assertEquals(1, dao.cloudCopies().first().size)
+    }
+
     @Test fun stalePositionCannotOverwriteNewerRevision() = runBlocking {
         val dao = db.library()
         dao.add(Book("a", "One", "Unknown"), BookFile("f1", "a", "TXT", "a", 1, "hash"))
@@ -127,7 +136,7 @@ class LibraryDatabaseTest {
             raw.execSQL("INSERT INTO book_files VALUES ('f','b','TXT','b',3,'hash')")
             raw.version = 2
         } finally { raw.close() }
-        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8).build()
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9, LibraryDatabase.MIGRATION_9_10, LibraryDatabase.MIGRATION_10_11, LibraryDatabase.MIGRATION_11_12, LibraryDatabase.MIGRATION_12_13, LibraryDatabase.MIGRATION_13_14).build()
         try {
             val dao = migrated.library()
             assertEquals(12, dao.getBook("b")!!.position)
@@ -152,7 +161,7 @@ class LibraryDatabaseTest {
             raw.execSQL("INSERT INTO bookmarks VALUES ('m','b',10003,'Old mark',1)")
             raw.version = 4
         } finally { raw.close() }
-        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8).build()
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9, LibraryDatabase.MIGRATION_9_10, LibraryDatabase.MIGRATION_10_11, LibraryDatabase.MIGRATION_11_12, LibraryDatabase.MIGRATION_12_13, LibraryDatabase.MIGRATION_13_14).build()
         try {
             val dao = migrated.library()
             val old = dao.getBook("b")!!
@@ -211,7 +220,7 @@ class LibraryDatabaseTest {
             val collection = dao.collections().first().single()
             dao.addToCollection(CollectionBook(collection.id, "a"))
             dao.addToCollection(CollectionBook(collection.id, "a"))
-            assertEquals(1, dao.updateCatalogueMetadata("a", "A", "Author", "Description", "Moon Cycle", 2))
+            assertEquals(1, dao.updateCatalogueMetadata("a", "A", "Author", "Description", "Moon Cycle", 2, null, null, null, null, null))
             assertEquals(1, dao.collectionMemberships().first().size)
         } finally { first.close() }
         val reopened = Room.databaseBuilder(app, LibraryDatabase::class.java, name).build()
@@ -245,7 +254,7 @@ class LibraryDatabaseTest {
             raw.execSQL("INSERT INTO bookmarks VALUES ('m','b',7,'Mark',1,'bookmark-locator')")
             raw.version = 5
         } finally { raw.close() }
-        val db = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8).build()
+        val db = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9, LibraryDatabase.MIGRATION_9_10, LibraryDatabase.MIGRATION_10_11, LibraryDatabase.MIGRATION_11_12, LibraryDatabase.MIGRATION_12_13, LibraryDatabase.MIGRATION_13_14).build()
         try {
             val dao = db.library(); val book = dao.getBook("b")!!
             assertEquals("Existing", book.title); assertEquals("covers/old.png", book.coverPath)
@@ -255,6 +264,68 @@ class LibraryDatabaseTest {
             assertEquals("hash", dao.fileByHash("hash")!!.sha256)
             assertTrue(dao.collections().first().isEmpty())
         } finally { db.close(); app.deleteDatabase(name) }
+    }
+
+
+    @Test fun recommendationDecisionsAndMetadataSurviveDatabaseReopen() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val name = "recommendations-" + java.util.UUID.randomUUID() + ".db"
+        val metadata = """{"id":"volume-1","title":"The Book","authors":["Writer"],"categories":["Fantasy"]}"""
+        val first = Room.databaseBuilder(app, LibraryDatabase::class.java, name).build()
+        try {
+            val dao = first.library()
+            dao.saveRecommendationDecision(RecommendationDecision("volume-1", "title:the book|author:writer", "The Book", "Writer", "SAVED", 10, metadata))
+            dao.saveRecommendationDecision(RecommendationDecision("volume-2", "title:another|author:writer", "Another", "Writer", "OWNED", 20, null))
+            dao.saveRecommendationDecision(RecommendationDecision("volume-3", "title:third|author:writer", "Third", "Writer", "DISMISSED", 30, null))
+            dao.saveRecommendationDecision(RecommendationDecision("volume-1", "isbn:9780000000001", "The Book", "Writer", "OWNED", 40, """{"id":"volume-1","title":"The Book","authors":["Writer"],"categories":["Fantasy","Adventure"]}"""))
+            assertEquals(3, dao.allRecommendationDecisions().size)
+            assertEquals(0, dao.recommendationDecisions("SAVED").size)
+            assertEquals("isbn:9780000000001", dao.recommendationDecisions("OWNED").first { it.volumeId == "volume-1" }.workKey)
+        } finally { first.close() }
+
+        val reopened = Room.databaseBuilder(app, LibraryDatabase::class.java, name).build()
+        try {
+            val dao = reopened.library()
+            assertEquals(listOf("DISMISSED", "OWNED", "SAVED"), dao.allRecommendationDecisions().map { it.decision })
+            assertEquals(metadata, dao.recommendationDecisions("SAVED").single().metadataJson)
+            assertEquals(1, dao.removeRecommendationDecision("volume-1"))
+            assertEquals(2, dao.allRecommendationDecisions().size)
+        } finally { reopened.close(); app.deleteDatabase(name) }
+    }
+
+    @Test fun archiveAndTrashPreserveFilesAndRestorePreviousShelfState() = runBlocking {
+        val dao = db.library()
+        dao.add(Book("book", "Book", "Author"), BookFile("file", "book", "EPUB", "book", 3, "hash"))
+        assertEquals(1, dao.saveEpubLocator("book", "saved-locator", 42, 1, 5))
+        dao.addBookmark(Bookmark("mark", "book", 42, "A saved place"))
+        assertEquals(1, dao.archiveBook("book", 100))
+        assertTrue(dao.shelf().first().isEmpty())
+        assertEquals(1, dao.archivedShelf().first().size)
+
+        assertEquals(1, dao.moveBookToTrash("book", 200))
+        assertTrue(dao.archivedShelf().first().isEmpty())
+        assertEquals(1, dao.trashShelf().first().size)
+        assertEquals("TRASHED", dao.getBook("book")!!.libraryState)
+
+        assertEquals(1, dao.restoreTrashedBook("book"))
+        assertEquals(1, dao.archivedShelf().first().size)
+        assertEquals("ARCHIVED", dao.getBook("book")!!.libraryState)
+        assertEquals(1, dao.restoreArchivedBook("book"))
+        assertEquals(1, dao.shelf().first().size)
+
+        assertEquals("saved-locator", dao.getBook("book")!!.epubLocator)
+        assertEquals("A saved place", dao.bookmarks("book").first().single().label)
+        assertEquals("hash", dao.fileById("file")!!.sha256)
+    }
+
+    @Test fun trashRestoreReturnsAnActiveBookToTheMainShelf() = runBlocking {
+        val dao = db.library()
+        dao.add(Book("active", "Active", "Author"), BookFile("file-active", "active", "TXT", "active", 1, "active-hash"))
+        assertEquals(1, dao.moveBookToTrash("active", 300))
+        assertEquals(1, dao.restoreTrashedBook("active"))
+        assertEquals(1, dao.shelf().first().size)
+        assertTrue(dao.archivedShelf().first().isEmpty())
+        assertTrue(dao.trashShelf().first().isEmpty())
     }
 
     @Test fun listeningProgressIsIndependentAndRevisionGuarded() = runBlocking {
@@ -274,23 +345,137 @@ class LibraryDatabaseTest {
     }
     @Test fun versionSixMigrationAddsListeningStateWithoutTouchingBooks() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val name = "audio-migration-" + java.util.UUID.randomUUID() + ".db"
-        val first = Room.databaseBuilder(app, LibraryDatabase::class.java, name).build()
+        val name = "audio-v6-migration-" + java.util.UUID.randomUUID() + ".db"
+        val raw = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(
+            app.getDatabasePath(name).also { it.parentFile?.mkdirs() }, null
+        )
         try {
-            first.library().add(Book("b", "Book", "Author"), BookFile("f", "b", "EPUB", "b", 1, "hash"))
-            first.library().saveEpubLocator("b", "old-passage", 45, 1, 2)
-        } finally { first.close() }
-        val raw = android.database.sqlite.SQLiteDatabase.openDatabase(app.getDatabasePath(name).path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE)
-        try { raw.execSQL("DROP TABLE listening_positions"); raw.execSQL("DROP TABLE IF EXISTS room_master_table"); raw.version = 6 } finally { raw.close() }
-        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8).build()
+            raw.execSQL("CREATE TABLE books (id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, author TEXT NOT NULL, description TEXT NOT NULL, coverPath TEXT, status TEXT NOT NULL, position INTEGER NOT NULL, lastOpened INTEGER NOT NULL, positionRevision INTEGER NOT NULL DEFAULT 0, importedAt INTEGER NOT NULL, progressPercent INTEGER NOT NULL DEFAULT 0, epubScrollOffset INTEGER NOT NULL DEFAULT 0, epubLocator TEXT, series TEXT NOT NULL DEFAULT '', seriesNumber INTEGER)")
+            raw.execSQL("CREATE TABLE book_files (id TEXT NOT NULL PRIMARY KEY, bookId TEXT NOT NULL, format TEXT NOT NULL, relativePath TEXT NOT NULL, bytes INTEGER NOT NULL, sha256 TEXT NOT NULL, FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+            raw.execSQL("CREATE INDEX index_book_files_bookId ON book_files(bookId)")
+            raw.execSQL("CREATE UNIQUE INDEX index_book_files_sha256 ON book_files(sha256)")
+            raw.execSQL("CREATE TABLE bookmarks (id TEXT NOT NULL PRIMARY KEY, bookId TEXT NOT NULL, position INTEGER NOT NULL, label TEXT NOT NULL, createdAt INTEGER NOT NULL, locator TEXT, FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+            raw.execSQL("CREATE INDEX index_bookmarks_bookId ON bookmarks(bookId)")
+            raw.execSQL("CREATE TABLE collections (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL)")
+            raw.execSQL("CREATE UNIQUE INDEX index_collections_name ON collections(name)")
+            raw.execSQL("CREATE TABLE collection_books (collectionId TEXT NOT NULL, bookId TEXT NOT NULL, PRIMARY KEY(collectionId, bookId), FOREIGN KEY(collectionId) REFERENCES collections(id) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+            raw.execSQL("CREATE INDEX index_collection_books_bookId ON collection_books(bookId)")
+            raw.execSQL("INSERT INTO books VALUES ('b','Existing','Author','Description',NULL,'READING',7,1,3,1,42,21,'locator','Series',2)")
+            raw.execSQL("INSERT INTO book_files VALUES ('f','b','EPUB','b',3,'hash')")
+            raw.execSQL("INSERT INTO bookmarks VALUES ('m','b',7,'Mark',1,'bookmark-locator')")
+            raw.version = 6
+        } finally { raw.close() }
+
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name)
+            .addMigrations(LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9, LibraryDatabase.MIGRATION_9_10, LibraryDatabase.MIGRATION_10_11, LibraryDatabase.MIGRATION_11_12, LibraryDatabase.MIGRATION_12_13, LibraryDatabase.MIGRATION_13_14).build()
         try {
-            assertEquals("old-passage", migrated.library().getBook("b")!!.epubLocator)
-            assertEquals(45, migrated.library().getBook("b")!!.progressPercent)
-            assertEquals(null, migrated.library().listeningPosition("f"))
+            val dao = migrated.library()
+            val book = dao.getBook("b")!!
+            assertEquals("Existing", book.title)
+            assertEquals("locator", book.epubLocator)
+            assertEquals("ACTIVE", book.libraryState)
+            assertEquals(null, book.archivedAt)
+            assertEquals(null, book.trashedAt)
+            assertEquals(7, book.position)
+            assertEquals("bookmark-locator", dao.bookmarks("b").first().single().locator)
+            assertEquals(1, dao.shelf().first().size)
+            assertTrue(dao.archivedShelf().first().isEmpty())
+            assertTrue(dao.trashShelf().first().isEmpty())
+            assertTrue(dao.cloudCopies().first().isEmpty())
         } finally { migrated.close(); app.deleteDatabase(name) }
     }
 
-    @Test fun versionSevenMigrationPreservesListeningAndAddsTrackIndex() = runBlocking {
+    @Test fun versionSevenMigrationAddsLifecycleStateWithoutTouchingBooks() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val name = "lifecycle-migration-" + java.util.UUID.randomUUID() + ".db"
+        val raw = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(
+            app.getDatabasePath(name).also { it.parentFile?.mkdirs() }, null
+        )
+        try {
+            raw.execSQL("CREATE TABLE books (id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, author TEXT NOT NULL, description TEXT NOT NULL, coverPath TEXT, status TEXT NOT NULL, position INTEGER NOT NULL, lastOpened INTEGER NOT NULL, positionRevision INTEGER NOT NULL DEFAULT 0, importedAt INTEGER NOT NULL, progressPercent INTEGER NOT NULL DEFAULT 0, epubScrollOffset INTEGER NOT NULL DEFAULT 0, epubLocator TEXT, series TEXT NOT NULL DEFAULT '', seriesNumber INTEGER)")
+            raw.execSQL("CREATE TABLE book_files (id TEXT NOT NULL PRIMARY KEY, bookId TEXT NOT NULL, format TEXT NOT NULL, relativePath TEXT NOT NULL, bytes INTEGER NOT NULL, sha256 TEXT NOT NULL, FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+            raw.execSQL("CREATE INDEX index_book_files_bookId ON book_files(bookId)")
+            raw.execSQL("CREATE UNIQUE INDEX index_book_files_sha256 ON book_files(sha256)")
+            raw.execSQL("CREATE TABLE bookmarks (id TEXT NOT NULL PRIMARY KEY, bookId TEXT NOT NULL, position INTEGER NOT NULL, label TEXT NOT NULL, createdAt INTEGER NOT NULL, locator TEXT, FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+            raw.execSQL("CREATE INDEX index_bookmarks_bookId ON bookmarks(bookId)")
+            raw.execSQL("CREATE TABLE collections (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL)")
+            raw.execSQL("CREATE UNIQUE INDEX index_collections_name ON collections(name)")
+            raw.execSQL("CREATE TABLE collection_books (collectionId TEXT NOT NULL, bookId TEXT NOT NULL, PRIMARY KEY(collectionId, bookId), FOREIGN KEY(collectionId) REFERENCES collections(id) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+            raw.execSQL("CREATE INDEX index_collection_books_bookId ON collection_books(bookId)")
+            raw.execSQL("CREATE TABLE listening_positions (fileId TEXT NOT NULL PRIMARY KEY, positionMs INTEGER NOT NULL, durationMs INTEGER NOT NULL, speed REAL NOT NULL, lastPlayed INTEGER NOT NULL, completed INTEGER NOT NULL, revision INTEGER NOT NULL, FOREIGN KEY(fileId) REFERENCES book_files(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+            raw.execSQL("INSERT INTO books VALUES ('b','Existing','Author','Description',NULL,'READING',7,1,3,1,42,21,'locator','Series',2)")
+            raw.execSQL("INSERT INTO book_files VALUES ('f','b','EPUB','b',3,'hash')")
+            raw.execSQL("INSERT INTO bookmarks VALUES ('m','b',7,'Mark',1,'bookmark-locator')")
+            raw.version = 7
+        } finally { raw.close() }
+
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name)
+            .addMigrations(LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9, LibraryDatabase.MIGRATION_9_10, LibraryDatabase.MIGRATION_10_11, LibraryDatabase.MIGRATION_11_12, LibraryDatabase.MIGRATION_12_13, LibraryDatabase.MIGRATION_13_14).build()
+        try {
+            val dao = migrated.library()
+            val book = dao.getBook("b")!!
+            assertEquals("Existing", book.title)
+            assertEquals("locator", book.epubLocator)
+            assertEquals("ACTIVE", book.libraryState)
+            assertEquals(null, book.archivedAt)
+            assertEquals(null, book.trashedAt)
+            assertEquals(7, book.position)
+            assertEquals("bookmark-locator", dao.bookmarks("b").first().single().locator)
+            assertEquals(1, dao.shelf().first().size)
+            assertTrue(dao.archivedShelf().first().isEmpty())
+            assertTrue(dao.trashShelf().first().isEmpty())
+            assertTrue(dao.cloudCopies().first().isEmpty())
+        } finally { migrated.close(); app.deleteDatabase(name) }
+    }
+
+    @Test fun divergentVersionEightFromReaderBranchRetainsTrackAndAddsLifecycle() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val name = "reader-v8-migration-" + java.util.UUID.randomUUID() + ".db"
+        val raw = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(
+            app.getDatabasePath(name).also { it.parentFile?.mkdirs() }, null
+        )
+        try {
+            raw.execSQL("CREATE TABLE books (id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, author TEXT NOT NULL, description TEXT NOT NULL, coverPath TEXT, status TEXT NOT NULL, position INTEGER NOT NULL, lastOpened INTEGER NOT NULL, positionRevision INTEGER NOT NULL DEFAULT 0, importedAt INTEGER NOT NULL, progressPercent INTEGER NOT NULL DEFAULT 0, epubScrollOffset INTEGER NOT NULL DEFAULT 0, epubLocator TEXT, series TEXT NOT NULL DEFAULT '', seriesNumber INTEGER)")
+            raw.execSQL("CREATE TABLE book_files (id TEXT NOT NULL PRIMARY KEY, bookId TEXT NOT NULL, format TEXT NOT NULL, relativePath TEXT NOT NULL, bytes INTEGER NOT NULL, sha256 TEXT NOT NULL, FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+            raw.execSQL("CREATE INDEX index_book_files_bookId ON book_files(bookId)")
+            raw.execSQL("CREATE UNIQUE INDEX index_book_files_sha256 ON book_files(sha256)")
+            raw.execSQL("CREATE TABLE bookmarks (id TEXT NOT NULL PRIMARY KEY, bookId TEXT NOT NULL, position INTEGER NOT NULL, label TEXT NOT NULL, createdAt INTEGER NOT NULL, locator TEXT, FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+            raw.execSQL("CREATE INDEX index_bookmarks_bookId ON bookmarks(bookId)")
+            raw.execSQL("CREATE TABLE collections (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL)")
+            raw.execSQL("CREATE UNIQUE INDEX index_collections_name ON collections(name)")
+            raw.execSQL("CREATE TABLE collection_books (collectionId TEXT NOT NULL, bookId TEXT NOT NULL, PRIMARY KEY(collectionId, bookId), FOREIGN KEY(collectionId) REFERENCES collections(id) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(bookId) REFERENCES books(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+            raw.execSQL("CREATE INDEX index_collection_books_bookId ON collection_books(bookId)")
+            raw.execSQL("CREATE TABLE listening_positions (fileId TEXT NOT NULL PRIMARY KEY, positionMs INTEGER NOT NULL, durationMs INTEGER NOT NULL, speed REAL NOT NULL, lastPlayed INTEGER NOT NULL, completed INTEGER NOT NULL, revision INTEGER NOT NULL, FOREIGN KEY(fileId) REFERENCES book_files(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
+            raw.execSQL("INSERT INTO books VALUES ('b','Existing','Author','Description',NULL,'READING',7,1,3,1,42,21,'locator','Series',2)")
+            raw.execSQL("INSERT INTO book_files VALUES ('f','b','EPUB','b',3,'hash')")
+            raw.execSQL("INSERT INTO bookmarks VALUES ('m','b',7,'Mark',1,'bookmark-locator')")
+            raw.execSQL("ALTER TABLE listening_positions ADD COLUMN trackIndex INTEGER NOT NULL DEFAULT 0")
+            raw.execSQL("INSERT INTO listening_positions VALUES ('f',12000,90000,1.25,42,0,11,2)")
+            raw.version = 8
+        } finally { raw.close() }
+
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name)
+            .addMigrations(LibraryDatabase.MIGRATION_8_9, LibraryDatabase.MIGRATION_9_10, LibraryDatabase.MIGRATION_10_11, LibraryDatabase.MIGRATION_11_12, LibraryDatabase.MIGRATION_12_13, LibraryDatabase.MIGRATION_13_14).build()
+        try {
+            val dao = migrated.library()
+            val book = dao.getBook("b")!!
+            assertEquals(2, dao.listeningPosition("f")!!.trackIndex)
+            assertEquals(12000L, dao.listeningPosition("f")!!.positionMs)
+            assertEquals("Existing", book.title)
+            assertEquals("locator", book.epubLocator)
+            assertEquals("ACTIVE", book.libraryState)
+            assertEquals(null, book.archivedAt)
+            assertEquals(null, book.trashedAt)
+            assertEquals(7, book.position)
+            assertEquals("bookmark-locator", dao.bookmarks("b").first().single().locator)
+            assertEquals(1, dao.shelf().first().size)
+            assertTrue(dao.archivedShelf().first().isEmpty())
+            assertTrue(dao.trashShelf().first().isEmpty())
+            assertTrue(dao.cloudCopies().first().isEmpty())
+        } finally { migrated.close(); app.deleteDatabase(name) }
+    }
+
+    @Test fun versionThirteenMigrationPreservesListeningAndAddsTrackIndex() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<android.content.Context>()
         val name = "audio-v7-" + java.util.UUID.randomUUID() + ".db"
         val initial = Room.databaseBuilder(app, LibraryDatabase::class.java, name).build()
@@ -304,9 +489,9 @@ class LibraryDatabaseTest {
             raw.execSQL("ALTER TABLE listening_positions RENAME TO listening_v8")
             raw.execSQL("CREATE TABLE listening_positions (fileId TEXT NOT NULL PRIMARY KEY, positionMs INTEGER NOT NULL, durationMs INTEGER NOT NULL, speed REAL NOT NULL, lastPlayed INTEGER NOT NULL, completed INTEGER NOT NULL, revision INTEGER NOT NULL, FOREIGN KEY(fileId) REFERENCES book_files(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
             raw.execSQL("INSERT INTO listening_positions SELECT fileId,positionMs,durationMs,speed,lastPlayed,completed,revision FROM listening_v8")
-            raw.execSQL("DROP TABLE listening_v8"); raw.execSQL("DROP TABLE IF EXISTS room_master_table"); raw.version = 7
+            raw.execSQL("DROP TABLE listening_v8"); raw.execSQL("DROP TABLE IF EXISTS room_master_table"); raw.version = 13
         } finally { raw.close() }
-        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_7_8).build()
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_13_14).build()
         try {
             val dao = migrated.library(); val saved = dao.listeningPosition("f")!!
             assertEquals(12000L, saved.positionMs); assertEquals(1.25f, saved.speed, 0.001f); assertEquals(0, saved.trackIndex); assertEquals(44, dao.getBook("a")!!.position)
@@ -315,4 +500,48 @@ class LibraryDatabaseTest {
             assertEquals(2, dao.listeningPosition("f")!!.trackIndex)
         } finally { migrated.close(); app.deleteDatabase(name) }
     }
+
+    @Test fun durableCloudTransferStateAndProgressPersistInRoom() = runBlocking {
+        val dao = db.library()
+        val transfer = com.crimsonlibrary.app.storage.CloudTransferRecord(
+            id = "transfer-1",
+            direction = com.crimsonlibrary.app.storage.CloudTransferDirection.IMPORT_UPLOAD,
+            status = com.crimsonlibrary.app.storage.CloudTransferStatus.QUEUED,
+            phase = com.crimsonlibrary.app.storage.CloudTransferPhase.ACQUIRE_SOURCE,
+            sourceUri = "content://provider/document/1",
+            sourceDisplayName = "A book.epub",
+            persistedSourceGrant = true
+        )
+        dao.insertCloudTransfer(transfer)
+        assertEquals(transfer, dao.cloudTransfer("transfer-1"))
+        assertEquals(1, dao.transitionCloudTransfer(
+            "transfer-1", listOf("QUEUED"), "RUNNING", "STAGE_SOURCE", null, null
+        ))
+        assertEquals(1, dao.updateCloudTransferProgress("transfer-1", 512L, 1024L, "STAGE_SOURCE"))
+        assertEquals(1, dao.transitionCloudTransfer(
+            "transfer-1", listOf("RUNNING"), "WAITING_FOR_AUTH", "UPLOAD_ORIGINAL",
+            "AUTH_REQUIRED", "Drive permission needs attention"
+        ))
+        val saved = dao.activeCloudTransfers().first().single()
+        assertEquals("WAITING_FOR_AUTH", saved.status)
+        assertEquals(512L, saved.bytesTransferred)
+        assertEquals(1024L, saved.totalBytes)
+        assertEquals("content://provider/document/1", saved.sourceUri)
+        assertEquals(0, dao.updateCloudTransferProgress("transfer-1", 900L, 1024L, "UPLOAD_ORIGINAL"))
+    }
+
+    @Test fun terminalTransferCannotBeRevivedByStaleWorkerTransition() = runBlocking {
+        val dao = db.library()
+        dao.insertCloudTransfer(com.crimsonlibrary.app.storage.CloudTransferRecord(
+            id = "terminal", direction = "IMPORT_UPLOAD", status = "SUCCEEDED",
+            phase = "CLEANUP", completedAt = 100L
+        ))
+        assertEquals(0, dao.transitionCloudTransfer(
+            "terminal", listOf("QUEUED", "RUNNING"), "RUNNING", "UPLOAD_ORIGINAL", null, null
+        ))
+        assertEquals("SUCCEEDED", dao.cloudTransfer("terminal")!!.status)
+        assertEquals(1, dao.deleteTerminalCloudTransfer("terminal"))
+        assertEquals(null, dao.cloudTransfer("terminal"))
+    }
+
 }

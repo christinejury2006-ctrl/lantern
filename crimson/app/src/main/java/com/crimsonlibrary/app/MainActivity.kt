@@ -9,6 +9,20 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.IntentSenderRequest
+import com.crimsonlibrary.app.storage.GoogleDriveAuthorization
+import com.crimsonlibrary.app.storage.GoogleDriveStorageProvider
+import com.crimsonlibrary.app.storage.GoogleDriveV3Gateway
+import com.crimsonlibrary.app.storage.CloudLibraryManifest
+import com.crimsonlibrary.app.storage.CloudPayloadCache
+import com.crimsonlibrary.app.storage.cleanupInterruptedCloudPayloads
+import com.crimsonlibrary.app.storage.ManifestCollection
+import com.crimsonlibrary.app.storage.ManifestBookmark
+import com.crimsonlibrary.app.storage.ManifestReadingProgress
+import com.crimsonlibrary.app.storage.ManifestListeningProgress
+import com.crimsonlibrary.app.storage.RemoteObject
+import com.crimsonlibrary.app.storage.StorageBudgetPolicy
+import com.crimsonlibrary.app.discovery.GoogleBooksDiscoveryDialog
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
@@ -39,6 +53,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
 import org.jsoup.Jsoup
 import java.io.File
+import java.util.UUID
 
 private val checkpointScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -56,21 +71,158 @@ class MainActivity : ComponentActivity() {
                 var audioExpanded by remember { mutableStateOf(false) }
                 DisposableEffect(audioClient) { onDispose { audioClient.close() } }
                 val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+                var coverTarget by remember { mutableStateOf<ShelfItem?>(null) }
+                var driveAccessToken by remember { mutableStateOf<String?>(null) }
+                var booksAccessToken by remember { mutableStateOf<String?>(null) }
+                var booksStatus by remember { mutableStateOf("Not connected") }
+                var driveStatus by remember { mutableStateOf("Not authorized") }
+                var driveUploadBusy by remember { mutableStateOf(false) }
+                var driveDiscoveryBusy by remember { mutableStateOf(false) }
+                var driveRemoteObjects by remember { mutableStateOf<List<RemoteObject>>(emptyList()) }
+                var pendingRemoteRestore by remember { mutableStateOf<RemoteObject?>(null) }
+                var driveRestoreBusy by remember { mutableStateOf(false) }
+                val driveAuthorizationClient = remember { GoogleDriveAuthorization.client(this@MainActivity) }
+                val driveAuthorizationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+                    if (result.resultCode == android.app.Activity.RESULT_OK && result.data != null) {
+                        runCatching { GoogleDriveAuthorization.accessToken(GoogleDriveAuthorization.resultFromIntent(this@MainActivity, result.data!!)) }
+                            .onSuccess { token ->
+                                driveAccessToken = token
+                                driveStatus = "Drive permission granted for this session. Verified backups are ready."
+                            }
+                            .onFailure { error -> driveStatus = "Google Drive authorization failed: " + (error.message ?: "unknown error") }
+                    } else {
+                        driveStatus = "Google Drive authorization was cancelled."
+                    }
+                }
+                val requestDriveAuthorization: () -> Unit = {
+                    driveStatus = "Requesting Google Drive access…"
+                    driveAuthorizationClient.authorize(GoogleDriveAuthorization.request())
+                        .addOnSuccessListener { authorization ->
+                            if (authorization.hasResolution()) {
+                                val pendingIntent = authorization.pendingIntent
+                                if (pendingIntent == null) driveStatus = "Google Drive authorization needs another attempt."
+                                else driveAuthorizationLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+                            } else {
+                                runCatching { GoogleDriveAuthorization.accessToken(authorization) }
+                                    .onSuccess { token ->
+                                        driveAccessToken = token
+                                        driveStatus = "Drive permission granted for this session. Transfers are not connected yet."
+                                    }
+                                    .onFailure { error -> driveStatus = "Google Drive authorization failed: " + (error.message ?: "unknown error") }
+                            }
+                        }
+                        .addOnFailureListener { error -> driveStatus = "Google Drive authorization failed: " + (error.message ?: "unknown error") }
+                }
+
+                val booksAuthorizationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+                    if (result.resultCode == android.app.Activity.RESULT_OK && result.data != null) {
+                        runCatching { GoogleDriveAuthorization.accessToken(GoogleDriveAuthorization.resultFromIntent(this@MainActivity, result.data!!)) }
+                            .onSuccess { token ->
+                                booksAccessToken = token
+                                booksStatus = "Personalized Google Books recommendations connected for this session."
+                            }
+                            .onFailure { error -> booksStatus = "Google Books authorization failed: " + (error.message ?: "unknown error") }
+                    } else {
+                        booksStatus = "Google Books authorization was cancelled."
+                    }
+                }
+                val requestBooksAuthorization: () -> Unit = {
+                    booksStatus = "Requesting Google Books access…"
+                    driveAuthorizationClient.authorize(GoogleDriveAuthorization.booksRequest())
+                        .addOnSuccessListener { authorization ->
+                            if (authorization.hasResolution()) {
+                                val pendingIntent = authorization.pendingIntent
+                                if (pendingIntent == null) booksStatus = "Google Books authorization needs another attempt."
+                                else booksAuthorizationLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+                            } else {
+                                runCatching { GoogleDriveAuthorization.accessToken(authorization) }
+                                    .onSuccess { token ->
+                                        booksAccessToken = token
+                                        booksStatus = "Personalized Google Books recommendations connected for this session."
+                                    }
+                                    .onFailure { error -> booksStatus = "Google Books authorization failed: " + (error.message ?: "unknown error") }
+                            }
+                        }
+                        .addOnFailureListener { error -> booksStatus = "Google Books authorization failed: " + (error.message ?: "unknown error") }
+                }
                 val books by dao.shelf().collectAsState(initial = null)
+                val archivedBooks by dao.archivedShelf().collectAsState(initial = null)
+                val trashedBooks by dao.trashShelf().collectAsState(initial = null)
+                var shelfView by remember { mutableStateOf("Library") }
+                var lifecycleConfirmation by remember { mutableStateOf<Pair<ShelfItem, String>?>(null) }
                 val collections by dao.collections().collectAsState(initial = emptyList())
+                val allBookTitles by dao.allBookTitles().collectAsState(initial = emptyList())
+                val cloudCopies by dao.cloudCopies().collectAsState(initial = emptyList())
                 val memberships by dao.collectionMemberships().collectAsState(initial = emptyList())
                 var query by remember { mutableStateOf("") }
                 val focusManager = LocalFocusManager.current
                 val shelfState = rememberSaveableStateHolder()
                 var selected by remember { mutableStateOf<ShelfItem?>(null) }
                 var reading by remember { mutableStateOf<ShelfItem?>(null) }
+                var resolvedCloudFiles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+                var pendingCloudOpen by remember { mutableStateOf<ShelfItem?>(null) }
+                var pendingOffload by remember { mutableStateOf<ShelfItem?>(null) }
+                var offloadBusy by remember { mutableStateOf(false) }
+                var cloudOpenBusy by remember { mutableStateOf(false) }
+                val closeReader: () -> Unit = {
+                    reading?.let { current ->
+                        resolvedCloudFiles[current.id]?.let { File(it).delete() }
+                        resolvedCloudFiles = resolvedCloudFiles - current.id
+                    }
+                    reading = null
+                }
                 var editing by remember { mutableStateOf<ShelfItem?>(null) }
                 var collectionBook by remember { mutableStateOf<ShelfItem?>(null) }
+                var collectionBooks by remember { mutableStateOf<List<ShelfItem>>(emptyList()) }
                 var showCollections by remember { mutableStateOf(false) }
                 var showStorageInventory by remember { mutableStateOf(false) }
+                var showStorage by remember { mutableStateOf(false) }
+                var showDiscovery by remember { mutableStateOf(false) }
+                var storageSnapshot by remember { mutableStateOf<StorageSnapshot?>(null) }
+                var storageLoading by remember { mutableStateOf(false) }
+                var storageError by remember { mutableStateOf<String?>(null) }
+                LaunchedEffect(showStorage) {
+                    if (showStorage) {
+                        storageLoading = true
+                        storageError = null
+                        try {
+                            storageSnapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
+                        } catch (error: Exception) {
+                            storageSnapshot = null
+                            storageError = error.message ?: "Unknown storage measurement error"
+                        } finally {
+                            storageLoading = false
+                        }
+                    }
+                }
                 var importing by remember { mutableStateOf(false) }
                 var importStage by remember { mutableStateOf("") }
                 var message by remember { mutableStateOf("") }
+                val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                    val target = coverTarget
+                    coverTarget = null
+                    if (uri != null && target != null) scope.launch {
+                        var replacementPath: String? = null
+                        try {
+                            replacementPath = CoverStore.importCover(applicationContext, uri)
+                            val changed = dao.updateCoverPath(target.id, replacementPath)
+                            if (changed == 1) {
+                                CoverStore.deleteOwned(applicationContext, target.coverPath)
+                                message = "Cover updated for ${target.title}."
+                            } else {
+                                CoverStore.deleteOwned(applicationContext, replacementPath)
+                                message = "The book changed before its cover could be saved. Try again."
+                            }
+                        } catch (error: Exception) {
+                            replacementPath?.let { CoverStore.deleteOwned(applicationContext, it) }
+                            message = "Could not update cover: ${error.message ?: "unsupported image"}"
+                        }
+                    }
+                }
+                var pendingImportUris by remember { mutableStateOf<List<android.net.Uri>>(emptyList()) }
+                var pendingImportBytes by remember { mutableLongStateOf(0L) }
+                var pendingImportCloudFirst by remember { mutableStateOf(false) }
+                var cloudFirstImportMode by remember { mutableStateOf(false) }
                 var saveError by remember { mutableStateOf<String?>(null) }
                 var latestRequested by remember { mutableLongStateOf(0L) }
                 val positionSaver = remember(dao) { PositionSaver { id, pos, opened, rev -> dao.savePosition(id, pos, opened, rev) } }
@@ -78,6 +230,7 @@ class MainActivity : ComponentActivity() {
                 var damaged by remember { mutableStateOf<Set<String>>(emptySet()) }
                 LaunchedEffect(Unit) {
                     try {
+                        withContext(Dispatchers.IO) { cleanupInterruptedCloudPayloads(cacheDir) }
                         val issues = importer.recover()
                         damaged = importer.auditFiles()
                         message = (issues + if (damaged.isNotEmpty()) listOf("${damaged.size} book file(s) are missing or changed; originals were not deleted.") else emptyList()).joinToString("\n")
@@ -86,20 +239,612 @@ class MainActivity : ComponentActivity() {
                         message = "Library recovery failed; no files were removed. Restart to retry: ${e.message ?: "unknown error"}"
                     }
                 }
-                val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                val executeImports: (List<android.net.Uri>, Boolean) -> Unit = { uris, allowOverBudget ->
                     if (uris.isNotEmpty()) scope.launch {
                         importing = true
                         val results = mutableListOf<String>()
                         try {
-                            uris.forEachIndexed { index, uri ->
+                            for ((index, uri) in uris.withIndex()) {
                                 message = "Importing ${index + 1} of ${uris.size}…"
-                                results += importer.importFile(uri) { stage ->
+                                val result = importer.importFile(uri, allowOverBudget) { stage ->
                                     withContext(Dispatchers.Main) { importStage = "${index + 1} of ${uris.size} · $stage" }
                                 }
+                                if (result.startsWith("Storage confirmation required:")) {
+                                    // A provider may under-report SIZE. Ask again using the
+                                    // measured byte count and retry only this and later files.
+                                    pendingImportUris = uris.drop(index)
+                                    var remainingEstimate = Regex("actual size (\\d+) bytes").find(result)
+                                        ?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
+                                    uris.drop(index + 1).forEach { remainingUri ->
+                                        val assessment = importer.assessBudget(remainingUri, remainingEstimate)
+                                        val next = assessment.estimatedAdditionalBytes ?: (512L * 1024L * 1024L)
+                                        remainingEstimate = if (Long.MAX_VALUE - remainingEstimate < next) Long.MAX_VALUE
+                                            else remainingEstimate + next
+                                    }
+                                    pendingImportBytes = remainingEstimate
+                                    message = results.joinToString("\n")
+                                    break
+                                }
+                                if (result.startsWith("Import blocked:")) {
+                                    results += result
+                                    break
+                                }
+                                results += result
+                            }
+                            damaged = importer.auditFiles()
+                            if (pendingImportUris.isEmpty()) message = results.joinToString("\n")
+                        } finally { importing = false; importStage = "" }
+                    }
+                }
+                val executeCloudImports: (List<android.net.Uri>, Boolean) -> Unit = { uris, allowOverBudget ->
+                    if (uris.isNotEmpty()) scope.launch {
+                        importing = true
+                        val results = mutableListOf<String>()
+                        try {
+                            val token = driveAccessToken?.takeIf { it.isNotBlank() }
+                                ?: error("Authorize Google Drive in Storage before importing directly to your cloud library.")
+                            val gateway = GoogleDriveV3Gateway(applicationContext) { token }
+                            val provider = GoogleDriveStorageProvider(gateway)
+                            for ((index, uri) in uris.withIndex()) {
+                                message = "Cloud-importing ${index + 1} of ${uris.size}…"
+                                val result = importer.importCloudFirst(uri, provider, allowOverBudget) { stage ->
+                                    withContext(Dispatchers.Main) { importStage = "${index + 1} of ${uris.size} · $stage" }
+                                }
+                                if (result.startsWith("Storage confirmation required:")) {
+                                    pendingImportUris = uris.drop(index)
+                                    pendingImportCloudFirst = true
+                                    var remainingEstimate = Regex("actual size (\\d+) bytes").find(result)
+                                        ?.groupValues?.getOrNull(1)?.toLongOrNull()
+                                        ?: importer.assessBudget(uri).estimatedAdditionalBytes
+                                        ?: (512L * 1024L * 1024L)
+                                    uris.drop(index + 1).forEach { remainingUri ->
+                                        val next = importer.assessBudget(remainingUri, remainingEstimate).estimatedAdditionalBytes
+                                            ?: (512L * 1024L * 1024L)
+                                        remainingEstimate = if (Long.MAX_VALUE - remainingEstimate < next) Long.MAX_VALUE
+                                            else remainingEstimate + next
+                                    }
+                                    pendingImportBytes = remainingEstimate
+                                    results += "Waiting for confirmation before staging the remaining cloud-first imports."
+                                    break
+                                }
+                                results += result
+                                if (result.startsWith("Import blocked:") || result.startsWith("Cloud-first import failed")) break
                             }
                             damaged = importer.auditFiles()
                             message = results.joinToString("\n")
+                            if (showStorage) storageSnapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
+                        } catch (failure: Exception) {
+                            message = failure.message ?: "Cloud-first import could not be completed."
                         } finally { importing = false; importStage = "" }
+                    }
+                }
+                val openBook: (ShelfItem, Boolean) -> Unit = { book, confirmedOverBudget ->
+                    if (!cloudOpenBusy && !importing && !offloadBusy && !driveRestoreBusy && !driveUploadBusy) scope.launch {
+                        cloudOpenBusy = true
+                        try {
+                            val originalsRoot = File(filesDir, "originals").canonicalFile
+                            val original = File(originalsRoot, book.relativePath).canonicalFile
+                            require(original.parentFile == originalsRoot) { "Invalid local book path." }
+                            val authorizedToken = driveAccessToken
+                            val localIsTrusted = original.isFile && book.id !in damaged
+                            val cloudCopy = if (localIsTrusted) null else dao.cloudCopy(book.id)
+                                ?: error("This book has no verified Google Drive backup. Reconnect or restore it first.")
+                            if (cloudCopy != null) require(cloudCopy.verified && cloudCopy.providerId == GoogleDriveStorageProvider.PROVIDER_ID) {
+                                "Only a verified Google Drive copy can be used for cloud-only opening."
+                            }
+                            if (book.format in listOf("AUDIO", "AUDIO_BUNDLE") && !localIsTrusted) {
+                                error("Cloud-only audiobook playback is not enabled yet. Restore this audiobook locally for now.")
+                            }
+                            var resolved = original
+                            if (cloudCopy != null) {
+                                val token = authorizedToken?.takeIf { it.isNotBlank() }
+                                val gateway = GoogleDriveV3Gateway(applicationContext) {
+                                    token ?: error("Authorize Google Drive to download this cloud-only book.")
+                                }
+                                val provider = GoogleDriveStorageProvider(gateway)
+                                val cache = CloudPayloadCache(cacheDir, provider, gateway::sha256)
+                                // A previously verified cache is already on-device. Reusing it adds
+                                // zero bytes and should work offline without demanding Drive auth.
+                                val cached = cache.existingVerified(book.id, book.sha256)
+                                if (cached != null) {
+                                    resolved = cached
+                                } else {
+                                    if (token == null) error("Authorize Google Drive to download this cloud-only book.")
+                                    val remote = provider.inspect(cloudCopy.objectId)
+                                        ?: error("The Google Drive copy is no longer available.")
+                                    require(remote.objectType == "original" && remote.objectKey == book.id &&
+                                        remote.sha256.equals(book.sha256, true)) {
+                                        "The cloud copy does not match this book's saved catalogue checksum."
+                                    }
+                                    val snapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
+                                    val currentPayload = snapshot.originalsBytes + snapshot.coversBytes + snapshot.cacheBytes
+                                    val decision = StorageBudgetPolicy.evaluate(currentPayload, cloudCopy.sizeBytes)
+                                    if (decision == StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD) {
+                                        error("Opening this book would reach the 1 GiB device protection limit. Clear local cache or offload another verified copy first.")
+                                    }
+                                    if (decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION && !confirmedOverBudget) {
+                                        pendingCloudOpen = book
+                                        return@launch
+                                    }
+                                    resolved = cache.resolve(book.id, cloudCopy.objectId, book.sha256)
+                                }
+                                resolvedCloudFiles = resolvedCloudFiles + (book.id to resolved.absolutePath)
+                            }
+                            selected = null
+                            latestRequested = 0L
+                            saveError = null
+                            if (book.format == "EPUB") {
+                                startActivity(android.content.Intent(this@MainActivity, ReadiumReaderActivity::class.java)
+                                    .putExtra("bookId", book.id)
+                                    .putExtra("payloadPath", if (cloudCopy != null) resolved.absolutePath else ""))
+                                resolvedCloudFiles = resolvedCloudFiles - book.id
+                            } else if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) {
+                                if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                audioClient.open(book); audioExpanded = true
+                            } else reading = book
+                        } catch (failure: Exception) {
+                            message = failure.message ?: "Could not open this book."
+                        } finally { cloudOpenBusy = false }
+                    }
+                }
+                val ensureCloudCover: suspend (ShelfItem, GoogleDriveStorageProvider, GoogleDriveV3Gateway) -> Pair<String?, String?> = { book, provider, gateway ->
+                    val relative = book.coverPath
+                    if (relative.isNullOrBlank()) null to null else {
+                        val coversRoot = File(filesDir, "covers").canonicalFile
+                        val cover = File(filesDir, relative).canonicalFile
+                        if (cover.parentFile != coversRoot || !cover.isFile) {
+                            null to null
+                        } else {
+                            val hash = gateway.sha256(cover)
+                            val existing = provider.listCovers().firstOrNull {
+                                it.objectKey == "cover:" + book.id && it.sha256.equals(hash, true)
+                            }
+                            val remote = if (existing != null) provider.verifyRemote(existing.objectId, hash)
+                                else provider.uploadCover(cover, book.id, hash)
+                            require(remote.objectType == "cover" && remote.objectKey == "cover:" + book.id &&
+                                remote.sha256.equals(hash, true) && remote.sizeBytes == cover.length()) {
+                                "The cloud cover could not be independently verified."
+                            }
+                            ("cover:" + book.id) to hash
+                        }
+                    }
+                }
+                val offloadBook: (ShelfItem) -> Unit = { book ->
+                    if (!offloadBusy && !cloudOpenBusy && !driveUploadBusy && !driveRestoreBusy && !importing && reading?.id != book.id && getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null) != book.id) scope.launch {
+                        offloadBusy = true
+                        try {
+                            require(book.format !in listOf("AUDIO", "AUDIO_BUNDLE")) { "Audiobook offloading is held until multi-file listening state is fully supported." }
+                            val originalsRoot = File(filesDir, "originals").canonicalFile
+                            val localFile = File(originalsRoot, book.relativePath).canonicalFile
+                            require(localFile.parentFile == originalsRoot && localFile.isFile) { "The local original is not available to offload." }
+                            val gateway = GoogleDriveV3Gateway(applicationContext) {
+                                driveAccessToken ?: error("Reconnect Google Drive and retry.")
+                            }
+                            val provider = GoogleDriveStorageProvider(gateway)
+                            val cloudCopy = dao.cloudCopy(book.id) ?: error("Back up this book to Google Drive before offloading it.")
+                            require(cloudCopy.verified && cloudCopy.providerId == GoogleDriveStorageProvider.PROVIDER_ID) {
+                                "Only a previously verified Google Drive copy can be offloaded."
+                            }
+                            val localHash = gateway.sha256(localFile)
+                            require(localHash.equals(book.sha256, true)) { "The local original changed. It was retained." }
+                            val remote = provider.verifyRemote(cloudCopy.objectId, book.sha256)
+                            require(remote.objectType == "original" && remote.objectKey == book.id && remote.sizeBytes == localFile.length()) {
+                                "The remote original does not match this local book. It was retained."
+                            }
+                            val bookmarks = dao.manifestBookmarks(book.id).map {
+                                ManifestBookmark(it.id, it.position, it.label, it.createdAt, it.locator)
+                            }
+                            val collections = dao.manifestCollections(book.id).map {
+                                ManifestCollection(it.id, it.name)
+                            }
+                            val audioState = dao.manifestListeningPositions(book.id).map { state ->
+                                ManifestListeningProgress(state.fileId, state.positionMs, state.durationMs,
+                                    state.speed, state.lastPlayed, state.completed, state.revision)
+                            }
+                            val (coverObjectKey, coverSha256) = ensureCloudCover(book, provider, gateway)
+                            val manifest = CloudLibraryManifest(
+                                bookId = book.id,
+                                originalObjectKey = remote.objectKey,
+                                coverObjectKey = coverObjectKey,
+                                coverSha256 = coverSha256,
+                                originalSha256 = book.sha256,
+                                originalSizeBytes = remote.sizeBytes,
+                                displayName = remote.displayName,
+                                mimeType = remote.mimeType,
+                                format = book.format,
+                                title = book.title,
+                                author = book.author,
+                                description = book.description,
+                                isbn = book.isbn, asin = book.asin, publisher = book.publisher,
+                                publicationDate = book.publicationDate, language = book.language,
+                                series = book.series,
+                                seriesNumber = book.seriesNumber,
+                                collections = collections,
+                                bookmarks = bookmarks,
+                                readingProgress = ManifestReadingProgress(
+                                    book.position, book.progressPercent, book.epubScrollOffset, book.epubLocator,
+                                    book.status, book.lastOpened, book.positionRevision
+                                ),
+                                listeningProgress = audioState,
+                                updatedAtEpochMillis = System.currentTimeMillis()
+                            )
+                            val manifestFile = File(cacheDir, "offload-manifest-" + UUID.randomUUID() + ".json")
+                            try {
+                                manifestFile.writeText(manifest.toJson(), Charsets.UTF_8)
+                                require(manifestFile.length() <= 2L * 1024L * 1024L) { "The catalogue manifest is too large to safely discover on another device." }
+                                val manifestHash = gateway.sha256(manifestFile)
+                                val uploadedManifest = provider.uploadManifest(manifestFile, book.id, manifestHash)
+                                val verifiedManifest = provider.verifyRemote(uploadedManifest.objectId, manifestHash)
+                                require(verifiedManifest.objectType == "manifest" && verifiedManifest.objectKey == "manifest:" + book.id && verifiedManifest.sizeBytes == manifestFile.length()) {
+                                    "The catalogue manifest could not be independently verified. The local original was retained."
+                                }
+                            } finally { manifestFile.delete() }
+                            require(gateway.sha256(localFile).equals(book.sha256, true)) {
+                                "The local original changed during verification. It was retained."
+                            }
+                            check(localFile.delete()) { "The cloud backup is verified, but the local original could not be removed." }
+                            CloudPayloadCache(cacheDir, provider, gateway::sha256).discard(book.id)
+                            val latest = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
+                            storageSnapshot = latest
+                            driveStatus = "Local original offloaded. Google Drive original and latest catalogue manifest were independently verified. The book remains in your cloud library."
+                            message = driveStatus
+                            damaged = damaged - book.id
+                        } catch (failure: Exception) {
+                            message = failure.message ?: "Offloading failed. The local original was retained unless deletion had already completed."
+                        } finally { offloadBusy = false }
+                    }
+                }
+                val uploadBookToDrive: (ShelfItem) -> Unit = { book ->
+                    if (driveAccessToken.isNullOrBlank()) {
+                        driveStatus = "Authorize Google Drive in Storage before backing up a book."
+                    } else if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) {
+                        driveStatus = "Audiobook cloud backup is held until every grouped track and its listening state can be backed up together. The local audiobook is untouched."
+                    } else if (!driveUploadBusy) {
+                        scope.launch {
+                            driveUploadBusy = true
+                            driveStatus = "Preparing verified upload for " + book.title
+                            try {
+                                val originalsRoot = File(filesDir, "originals").canonicalFile
+                                val localFile = File(originalsRoot, book.relativePath).canonicalFile
+                                require(localFile.parentFile == originalsRoot && localFile.isFile) { "The local original is missing or its path is invalid." }
+                                val authorizedToken = driveAccessToken ?: error("Reconnect Google Drive and retry.")
+                                val gateway = GoogleDriveV3Gateway(applicationContext) { authorizedToken }
+                                val provider = GoogleDriveStorageProvider(gateway)
+                                val checksum = gateway.sha256(localFile)
+                                val mime = when (book.format.uppercase()) {
+                                    "PDF" -> "application/pdf"
+                                    "EPUB" -> "application/epub+zip"
+                                    "HTML" -> "text/html"
+                                    "HTML_BUNDLE" -> "application/zip"
+                                    "MOBI" -> "application/x-mobipocket-ebook"
+                                    "AZW3" -> "application/vnd.amazon.ebook"
+                                    "TXT" -> "text/plain"
+                                    "DOCX" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                                    "AUDIO" -> "audio/*"
+                                    else -> "application/octet-stream"
+                                }
+                                val remote = provider.upload(localFile, book.id, book.title, mime, checksum, book.format) { sent, total ->
+                                    driveStatus = "Uploading " + book.title + ": " + ((sent * 100L) / total.coerceAtLeast(1L)) + "%"
+                                }
+                                dao.saveCloudCopy(CloudCopy(
+                                    bookId = book.id,
+                                    providerId = remote.providerId,
+                                    objectId = remote.objectId,
+                                    objectKey = remote.objectKey,
+                                    displayName = remote.displayName,
+                                    mimeType = remote.mimeType,
+                                    sizeBytes = remote.sizeBytes,
+                                    sha256 = checksum,
+                                    verified = remote.verified
+                                ))
+                                driveStatus = "Book verified. Preparing its cover and library manifest…"
+                                val (coverObjectKey, coverSha256) = ensureCloudCover(book, provider, gateway)
+                                val bookmarks = dao.manifestBookmarks(book.id).map {
+                                    ManifestBookmark(it.id, it.position, it.label, it.createdAt, it.locator)
+                                }
+                                val collections = dao.manifestCollections(book.id).map {
+                                    ManifestCollection(it.id, it.name)
+                                }
+                                val audioState = dao.manifestListeningPositions(book.id).map { state ->
+                                    ManifestListeningProgress(
+                                        fileKey = state.fileId,
+                                        positionMs = state.positionMs,
+                                        durationMs = state.durationMs,
+                                        speed = state.speed,
+                                        lastPlayedEpochMillis = state.lastPlayed,
+                                        completed = state.completed,
+                                        revision = state.revision
+                                    )
+                                }
+                                val manifest = CloudLibraryManifest(
+                                    bookId = book.id,
+                                    originalObjectKey = remote.objectKey,
+                                    coverObjectKey = coverObjectKey,
+                                    coverSha256 = coverSha256,
+                                    originalSha256 = checksum,
+                                    originalSizeBytes = remote.sizeBytes,
+                                    displayName = remote.displayName,
+                                    mimeType = remote.mimeType,
+                                    format = book.format,
+                                    title = book.title,
+                                    author = book.author,
+                                    description = book.description,
+                                    isbn = book.isbn, asin = book.asin, publisher = book.publisher,
+                                    publicationDate = book.publicationDate, language = book.language,
+                                    series = book.series,
+                                    seriesNumber = book.seriesNumber,
+                                    collections = collections,
+                                    bookmarks = bookmarks,
+                                    readingProgress = ManifestReadingProgress(
+                                        position = book.position,
+                                        progressPercent = book.progressPercent,
+                                        epubScrollOffset = book.epubScrollOffset,
+                                        epubLocator = book.epubLocator,
+                                        status = book.status,
+                                        lastOpenedEpochMillis = book.lastOpened,
+                                        revision = book.positionRevision
+                                    ),
+                                    listeningProgress = audioState,
+                                    updatedAtEpochMillis = System.currentTimeMillis()
+                                )
+                                val manifestFile = File(cacheDir, "manifest-" + book.id + ".json")
+                                try {
+                                    manifestFile.writeText(manifest.toJson(), Charsets.UTF_8)
+                                    require(manifestFile.length() <= 2L * 1024L * 1024L) { "The catalogue manifest is too large to safely discover on another device." }
+                                    val manifestHash = gateway.sha256(manifestFile)
+                                    provider.uploadManifest(manifestFile, book.id, manifestHash)
+                                } finally {
+                                    manifestFile.delete()
+                                }
+                                driveStatus = "Verified book and catalogue manifest backed up to Google Drive: " + book.title + ". Local original retained."
+                            } catch (failure: Exception) {
+                                driveStatus = failure.message ?: "Google Drive upload failed. Local original retained."
+                            } finally { driveUploadBusy = false }
+                        }
+                    }
+                }
+                val refreshDriveLibrary: () -> Unit = {
+                    val authorizedToken = driveAccessToken
+                    if (authorizedToken.isNullOrBlank()) {
+                        driveStatus = "Authorize Google Drive before discovering your cloud library."
+                    } else if (!driveDiscoveryBusy) {
+                        scope.launch {
+                            driveDiscoveryBusy = true
+                            driveStatus = "Discovering your Crimson books in Google Drive…"
+                            try {
+                                val provider = GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { authorizedToken })
+                                val discovered = provider.listObjects()
+                                val manifests = provider.listManifests()
+                                val manifestByBook = manifests.mapNotNull { remoteManifest ->
+                                    runCatching {
+                                        require(remoteManifest.sizeBytes in 1L..(2L * 1024L * 1024L)) {
+                                            "Manifest exceeds the safe metadata size limit."
+                                        }
+                                        val temp = File(cacheDir, "discover-manifest-" + java.util.UUID.randomUUID() + ".json")
+                                        try {
+                                            val verified = provider.download(remoteManifest.objectId, temp)
+                                            require(temp.length() <= 2L * 1024L * 1024L) { "Downloaded manifest exceeds the safe metadata size limit." }
+                                            require(verified.verified) { "Manifest integrity verification failed." }
+                                            val parsed = CloudLibraryManifest.fromJson(temp.readText(Charsets.UTF_8))
+                                            require(remoteManifest.objectKey == "manifest:" + parsed.originalObjectKey)
+                                            val original = discovered.firstOrNull { it.objectKey == parsed.originalObjectKey }
+                                                ?: error("The manifest has no matching remote original.")
+                                            parsed.validateFor(original)
+                                            parsed.bookId to parsed
+                                        } finally { temp.delete() }
+                                    }.getOrNull()
+                                }.toMap()
+                                driveRemoteObjects = discovered.map { original ->
+                                    val manifest = manifestByBook[original.objectKey]
+                                    if (manifest != null && manifest.originalSha256.equals(original.sha256, ignoreCase = true)) {
+                                        original.copy(displayName = manifest.title, bookFormat = manifest.format)
+                                    } else original
+                                }.sortedBy { it.displayName.lowercase() }
+                                val enriched = driveRemoteObjects.count { item ->
+                                    discovered.firstOrNull { source -> source.objectKey == item.objectKey }?.displayName != item.displayName
+                                }
+                                driveStatus = if (discovered.isEmpty()) "No Crimson book backups were found in this Drive folder."
+                                    else "Found ${discovered.size} cloud book(s). Read ${enriched} verified catalogue manifest(s). Book files remain in Google Drive and were not downloaded."
+                            } catch (failure: Exception) {
+                                driveStatus = failure.message ?: "Could not discover the Google Drive library."
+                            } finally { driveDiscoveryBusy = false }
+                        }
+                    }
+                }
+                val restoreRemoteBook: (RemoteObject, Boolean) -> Unit = { remote, confirmedOverBudget ->
+                    val authorizedToken = driveAccessToken
+                    if (authorizedToken.isNullOrBlank()) {
+                        driveStatus = "Authorize Google Drive before restoring a book."
+                    } else if (!driveRestoreBusy) {
+                        scope.launch {
+                            driveRestoreBusy = true
+                            var destination: File? = null
+                            var restoredCoverFile: File? = null
+                            try {
+                                require(remote.bookFormat?.equals("AUDIO", ignoreCase = true) != true &&
+                                    !remote.mimeType.startsWith("audio/", ignoreCase = true)) {
+                                    "Audiobook cloud restore is held until grouped tracks and listening state are supported."
+                                }
+                                val existing = dao.getBook(remote.objectKey)
+                                if (existing != null) {
+                                    driveStatus = "This book is already present in your local catalogue."
+                                } else {
+                                    val snapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
+                                    val decision = StorageBudgetPolicy.evaluate(snapshot.originalsBytes + snapshot.coversBytes + snapshot.cacheBytes, remote.sizeBytes)
+                                    if (decision == StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD) {
+                                        driveStatus = "Restore blocked: this book would take local originals to 1 GiB or more. Remove other local copies first."
+                                    } else if (decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION && !confirmedOverBudget) {
+                                        pendingRemoteRestore = remote
+                                    } else {
+                                        require(remote.sha256?.isNotBlank() == true) { "This Drive item has no SHA-256 metadata and cannot be safely restored yet." }
+                                        val originalsRoot = File(filesDir, "originals").canonicalFile
+                                        originalsRoot.mkdirs()
+                                        val target = File(originalsRoot, remote.objectKey).canonicalFile
+                                        destination = target
+                                        require(target.parentFile == originalsRoot && !target.exists()) { "A local file already occupies this library path." }
+                                        val provider = GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { authorizedToken })
+                                        driveStatus = "Restoring " + remote.displayName + "…"
+                                        val downloaded = provider.download(remote.objectId, target) { received, total ->
+                                            driveStatus = "Restoring " + remote.displayName + ": " +
+                                                if (total != null && total > 0L) ((received * 100L) / total).toString() + "%" else received.toString() + " bytes"
+                                        }
+                                        var restoredManifest: CloudLibraryManifest? = null
+                                        val manifestObject = provider.listManifests().firstOrNull {
+                                            it.objectKey == "manifest:" + remote.objectKey
+                                        }
+                                        if (manifestObject != null) {
+                                            require(manifestObject.sizeBytes in 1L..(2L * 1024L * 1024L)) {
+                                                "The catalogue manifest exceeds the safe metadata size limit."
+                                            }
+                                            val manifestFile = File(cacheDir, "restore-manifest-" + java.util.UUID.randomUUID() + ".json")
+                                            try {
+                                                val manifestDownload = provider.download(manifestObject.objectId, manifestFile)
+                                                require(manifestFile.length() <= 2L * 1024L * 1024L) { "Downloaded manifest exceeds the safe metadata size limit." }
+                                                require(manifestDownload.verified) { "The cloud manifest could not be verified." }
+                                                val parsed = CloudLibraryManifest.fromJson(manifestFile.readText(Charsets.UTF_8))
+                                                val validated = parsed.validateFor(remote)
+                                                require(validated.originalSha256.equals(downloaded.sha256, ignoreCase = true)) {
+                                                    "The manifest checksum does not match the restored book."
+                                                }
+                                                require(validated.format.uppercase() != "AUDIO") {
+                                                    "This catalogue manifest describes a grouped audiobook. Restore is held until all tracks can be reconstructed together."
+                                                }
+                                                restoredManifest = validated
+                                            } finally {
+                                                manifestFile.delete()
+                                            }
+                                        }
+                                        val format = restoredManifest?.format?.uppercase() ?: remote.bookFormat?.uppercase() ?: when {
+                                            remote.mimeType == "application/pdf" -> "PDF"
+                                            remote.mimeType == "application/epub+zip" -> "EPUB"
+                                            remote.mimeType == "text/html" -> "HTML"
+                                            remote.mimeType == "text/plain" -> "TXT"
+                                            remote.mimeType == "application/zip" -> "HTML_BUNDLE"
+                                            remote.mimeType == "application/x-mobipocket-ebook" -> "MOBI"
+                                            remote.mimeType == "application/vnd.amazon.ebook" -> "AZW3"
+                                            remote.mimeType.contains("wordprocessingml") -> "DOCX"
+                                            remote.mimeType.startsWith("audio/") -> "AUDIO"
+                                            remote.displayName.endsWith(".mobi", true) -> "MOBI"
+                                            remote.displayName.endsWith(".azw3", true) -> "AZW3"
+                                            else -> error("Crimson cannot identify this book format safely.")
+                                        }
+                                        var restoredCoverPath: String? = null
+                                        val manifestCoverKey = restoredManifest?.coverObjectKey
+                                        val manifestCoverHash = restoredManifest?.coverSha256
+                                        if (manifestCoverKey != null && manifestCoverHash != null) {
+                                            runCatching {
+                                                val coverRemote = provider.listCovers().firstOrNull { it.objectKey == manifestCoverKey }
+                                                    ?: error("The backed-up cover is unavailable.")
+                                                require(coverRemote.sizeBytes in 1L..(8L * 1024L * 1024L)) { "The cloud cover exceeds the 8 MiB cover limit." }
+                                                val coverSnapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
+                                                val coverBudget = StorageBudgetPolicy.evaluate(
+                                                    coverSnapshot.originalsBytes + coverSnapshot.coversBytes + coverSnapshot.cacheBytes,
+                                                    coverRemote.sizeBytes
+                                                )
+                                                require(coverBudget == StorageBudgetPolicy.Decision.ALLOW_WITHIN_BUDGET) {
+                                                    "The cover was left in Google Drive to preserve the phone storage budget."
+                                                }
+                                                require(coverRemote.sha256.equals(manifestCoverHash, ignoreCase = true)) {
+                                                    "The cloud cover checksum does not match its manifest."
+                                                }
+                                                val coverExtension = when (coverRemote.mimeType) {
+                                                    "image/png" -> "png"
+                                                    "image/webp" -> "webp"
+                                                    "image/gif" -> "gif"
+                                                    else -> "jpg"
+                                                }
+                                                val coversRoot = File(filesDir, "covers").canonicalFile
+                                                coversRoot.mkdirs()
+                                                val coverFile = File(coversRoot, UUID.randomUUID().toString() + "." + coverExtension).canonicalFile
+                                                require(coverFile.parentFile == coversRoot && !coverFile.exists())
+                                                restoredCoverFile = coverFile
+                                                val coverDownloaded = provider.download(coverRemote.objectId, coverFile)
+                                                require(coverDownloaded.verified && coverDownloaded.sha256.equals(manifestCoverHash, true)) {
+                                                    "The restored cover failed integrity verification."
+                                                }
+                                                restoredCoverPath = "covers/" + coverFile.name
+                                            }.onFailure {
+                                                restoredCoverFile?.delete()
+                                                restoredCoverFile = null
+                                                restoredCoverPath = null
+                                            }
+                                        }
+                                        val title = restoredManifest?.title
+                                            ?: remote.displayName.substringBeforeLast('.', remote.displayName).ifBlank { remote.displayName }
+                                        val restoredFile = BookFile(
+                                            UUID.randomUUID().toString(), remote.objectKey, format,
+                                            remote.objectKey, downloaded.sizeBytes, downloaded.sha256!!
+                                        )
+                                        val restoredBook = Book(
+                                            id = remote.objectKey,
+                                            title = title,
+                                            author = restoredManifest?.author ?: "Unknown author",
+                                            description = restoredManifest?.description.orEmpty(),
+                                            coverPath = restoredCoverPath,
+                                            status = restoredManifest?.readingProgress?.status ?: "UNREAD",
+                                            position = restoredManifest?.readingProgress?.position ?: 0,
+                                            lastOpened = restoredManifest?.readingProgress?.lastOpenedEpochMillis ?: 0L,
+                                            positionRevision = restoredManifest?.readingProgress?.revision ?: 0L,
+                                            progressPercent = restoredManifest?.readingProgress?.progressPercent ?: 0,
+                                            epubScrollOffset = restoredManifest?.readingProgress?.epubScrollOffset ?: 0,
+                                            epubLocator = restoredManifest?.readingProgress?.epubLocator,
+                                            series = restoredManifest?.series.orEmpty(),
+                                            seriesNumber = restoredManifest?.seriesNumber,
+                                            isbn = restoredManifest?.isbn, asin = restoredManifest?.asin,
+                                            publisher = restoredManifest?.publisher,
+                                            publicationDate = restoredManifest?.publicationDate,
+                                            language = restoredManifest?.language
+                                        )
+                                        dao.addRestoredBook(
+                                            restoredBook,
+                                            restoredFile,
+                                            CloudCopy(
+                                                bookId = remote.objectKey, providerId = downloaded.providerId,
+                                                objectId = downloaded.objectId, objectKey = downloaded.objectKey,
+                                                displayName = downloaded.displayName, mimeType = downloaded.mimeType,
+                                                sizeBytes = downloaded.sizeBytes, sha256 = downloaded.sha256,
+                                                verified = true, updatedAt = downloaded.createdAtEpochMillis ?: System.currentTimeMillis()
+                                            ),
+                                            restoredManifest
+                                        )
+                                        driveStatus = if (restoredManifest == null) {
+                                            "Restored and verified: " + remote.displayName + ". No catalogue manifest was found, so only basic file metadata was restored."
+                                        } else {
+                                            "Restored book, metadata, bookmarks and library state: " + remote.displayName
+                                        }
+                                    }
+                                }
+                            } catch (failure: Exception) {
+                                destination?.delete()
+                                restoredCoverFile?.delete()
+                                driveStatus = failure.message ?: "The cloud book could not be restored."
+                            } finally { driveRestoreBusy = false }
+                        }
+                    }
+                }
+                val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                    val cloudFirst = cloudFirstImportMode
+                    cloudFirstImportMode = false
+                    if (uris.isNotEmpty() && cloudFirst) {
+                        executeCloudImports(uris, false)
+                    } else if (uris.isNotEmpty()) scope.launch {
+                        var selectedBytes = 0L
+                        val assessments = uris.map { uri ->
+                            val assessment = importer.assessBudget(uri, selectedBytes)
+                            val next = assessment.estimatedAdditionalBytes ?: (512L * 1024L * 1024L)
+                            selectedBytes = if (Long.MAX_VALUE - selectedBytes < next) Long.MAX_VALUE else selectedBytes + next
+                            assessment
+                        }
+                        val blocked = assessments.any { it.decision == StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD }
+                        val needsConfirmation = assessments.any { it.decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION }
+                        if (blocked) {
+                            message = "One or more selected books would reach the 1 GiB local protection threshold. Back up or offload books before importing them."
+                        } else if (needsConfirmation) {
+                            pendingImportUris = uris
+                            pendingImportBytes = assessments.sumOf { it.estimatedAdditionalBytes ?: (512L * 1024L * 1024L) }
+                        } else {
+                            executeImports(uris, false)
+                        }
                     }
                 }
                 val htmlFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -116,7 +861,7 @@ class MainActivity : ComponentActivity() {
                     val current = reading
                     if (current != null) {
                         if (current.format == "EPUB") {
-                            EpubReader(current, File(filesDir, "originals/${current.relativePath}"), dao, saveError,
+                            EpubReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), dao, saveError,
                                 onPosition = { position, percent, scrollOffset ->
                                     val revision = PositionClock.next(current.positionRevision)
                                     latestRequested = revision
@@ -132,9 +877,9 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     }
-                                }, onBack = { reading = null })
-                        } else if (current.format == "PDF") PdfReader(current, File(filesDir, "originals/${current.relativePath}"), dao, onBack = { reading = null })
-                        else if (current.format == "HTML_BUNDLE") HtmlBundleReader(current, File(filesDir, "originals/${current.relativePath}"), saveError,
+                                }, onBack = closeReader)
+                        } else if (current.format == "PDF") PdfReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), dao, onBack = closeReader)
+                        else if (current.format == "HTML_BUNDLE") HtmlBundleReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), saveError,
                             onPosition = { position, locator ->
                                 val revision = PositionClock.next(current.positionRevision)
                                 latestRequested = revision
@@ -149,8 +894,8 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                            }, onBack = { reading = null })
-                        else if (current.format == "HTML") HtmlReader(current, File(filesDir, "originals/${current.relativePath}"), File(filesDir, "originals"), saveError,
+                            }, onBack = closeReader)
+                        else if (current.format == "HTML") HtmlReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), (resolvedCloudFiles[current.id]?.let { File(it).parentFile } ?: File(filesDir, "originals")), saveError,
                             onPosition = { position ->
                                 val revision = PositionClock.next(current.positionRevision)
                                 latestRequested = revision
@@ -165,8 +910,8 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                            }, onBack = { reading = null })
-                        else if (current.format in listOf("DOCX", "MOBI")) DocxReader(current, File(filesDir, "originals/${current.relativePath}"), dao, saveError,
+                            }, onBack = closeReader)
+                        else if (current.format in listOf("DOCX", "MOBI")) DocxReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), dao, saveError,
                             onPosition = { position, percent ->
                                 val revision = PositionClock.next(current.positionRevision)
                                 latestRequested = revision
@@ -181,8 +926,8 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                            }, onBack = { reading = null })
-                        else if (current.format == "TXT") TextReader(current, File(filesDir, "originals/${current.relativePath}"), saveError,
+                            }, onBack = closeReader)
+                        else if (current.format == "TXT") TextReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), saveError,
                             onPosition = { position ->
                                 val revision = PositionClock.next(current.positionRevision)
                                 latestRequested = revision
@@ -197,8 +942,8 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                            }, onBack = { reading = null })
-                        else Reader(current, File(filesDir, "originals/${current.relativePath}"), saveError,
+                            }, onBack = closeReader)
+                        else Reader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), saveError,
                             onPosition = { position ->
                                 val revision = PositionClock.next(current.positionRevision)
                                 latestRequested = revision
@@ -213,7 +958,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
-                            }, onBack = { reading = null })
+                            }, onBack = closeReader)
                     } else {
                         shelfState.SaveableStateProvider("shelf") {
                         Column(Modifier.fillMaxSize().padding(20.dp)) {
@@ -221,16 +966,37 @@ class MainActivity : ComponentActivity() {
                             AudioNowPlaying(audioClient, audioExpanded, onExpand = { audioExpanded = true }, onClose = { audioExpanded = false })
                             Text("YOUR PRIVATE LIBRARY", style = MaterialTheme.typography.labelSmall, color = Color(0xFFDA9AA3))
                             Spacer(Modifier.height(20.dp))
-                            Text("Your reading shelf", style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif)
-                            OutlinedTextField(query, { query = it }, label = { Text("Search titles or authors") },
+                            Text(when (shelfView) { "Archive" -> "Your Archive"; "Trash" -> "Your Trash"; else -> "Your reading shelf" }, style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif)
+                            OutlinedTextField(query, { query = it }, label = { Text("Search titles, authors, series or details") },
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("shelf-search"), singleLine = true,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                 keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }))
-                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream", "application/zip", "application/x-mobipocket-ebook", "audio/*", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")) }, enabled = !importing && recoveryComplete) {
-                                    Text(if (importing) "Importing…" else "Import books")
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream", "application/zip", "application/x-mobipocket-ebook", "audio/*", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")) }, enabled = !importing && recoveryComplete) {
+                                        Text(if (importing) "Importing…" else "Import books")
+                                    }
+                                    if (!driveAccessToken.isNullOrBlank()) {
+                                        TextButton(onClick = {
+                                            cloudFirstImportMode = true
+                                            picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream", "application/zip", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+                                        }, enabled = !importing && recoveryComplete && !driveUploadBusy && !driveRestoreBusy) {
+                                            Text("Import to Drive")
+                                        }
+                                    }
+                                    TextButton(onClick = { collectionBook = null; showCollections = true }, modifier = Modifier.testTag("manage-collections")) { Text("✿ Collections") }
                                 }
-                                TextButton(onClick = { collectionBook = null; showCollections = true }, modifier = Modifier.testTag("manage-collections")) { Text("✿  Collections") }
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    TextButton(onClick = { showDiscovery = true }, modifier = Modifier.testTag("open-reading-nook")) { Text("Reading Nook") }
+                                    TextButton(onClick = { showStorage = true }, modifier = Modifier.testTag("manage-storage")) { Text("Storage") }
+                                }
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("Library", "Archive", "Trash").forEach { destination ->
+                                    FilterChip(selected = shelfView == destination, onClick = { shelfView = destination; query = "" }, label = { Text(destination) }, modifier = Modifier.testTag("shelf-view-" + destination.lowercase()))
+                                }
                             }
                             Row {
                                 TextButton(onClick = { htmlFolderPicker.launch(null) }, enabled = !importing && recoveryComplete) { Text("Import HTML folder") }
@@ -249,9 +1015,25 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                            val shelf = books
+                            val shelf = when (shelfView) { "Archive" -> archivedBooks; "Trash" -> trashedBooks; else -> books }
                             if (!recoveryComplete || shelf == null) Text("Checking library and retained imports…", modifier = Modifier.padding(top = 20.dp))
-                            else LibraryShelf(shelf, query, damaged, filesDir, collections, memberships) { selected = it }
+                            else LibraryShelf(shelf, query, damaged, filesDir, collections, memberships, onSelect = { selected = it }, shelfView = shelfView, onBulkAction = { selectedBooks, action ->
+                                if (action == "COLLECTIONS") {
+                                    collectionBook = null
+                                    collectionBooks = selectedBooks
+                                    showCollections = true
+                                } else scope.launch {
+                                    val ids = selectedBooks.map { it.id }
+                                    val changed = when (action) {
+                                        "ARCHIVE" -> dao.archiveBooks(ids)
+                                        "TRASH" -> dao.moveBooksToTrash(ids)
+                                        "RESTORE_ARCHIVE" -> dao.restoreArchivedBooks(ids)
+                                        "RESTORE_TRASH" -> dao.restoreTrashedBooks(ids)
+                                        else -> 0
+                                    }
+                                    message = "$changed of ${selectedBooks.size} book(s) updated."
+                                }
+                            }, emptyMessage = when (shelfView) { "Archive" -> "Your Archive is empty."; "Trash" -> "Your Trash is empty."; else -> "Your shelf is empty. Import books from your device to begin." })
                         }
                         }
                     }
@@ -263,35 +1045,165 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.height(8.dp))
                             Text("${book.author}\n${book.format} · ${book.bytes} bytes\n\n${book.description}")
                             if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) AudiobookDetails(book, dao, filesDir)
+                            val editionDetails = listOfNotNull(
+                                book.isbn?.let { "ISBN: $it" }, book.asin?.let { "ASIN: $it" },
+                                book.publisher?.let { "Publisher: $it" },
+                                book.publicationDate?.let { "Published: $it" },
+                                book.language?.let { "Language: $it" }
+                            )
+                            if (editionDetails.isNotEmpty()) Text(editionDetails.joinToString("\n"), style = MaterialTheme.typography.bodySmall)
                             if (book.series.isNotBlank()) Text("Series: ${book.series}" + (book.seriesNumber?.let { " · #$it" } ?: ""))
                             val names = collections.filter { collection -> memberships.any { it.collectionId == collection.id && it.bookId == book.id } }.joinToString { it.name }
                             if (names.isNotBlank()) Text("Collections: $names", style = MaterialTheme.typography.bodySmall)
                             if (book.format in listOf("EPUB", "PDF", "DOCX", "MOBI")) Text("Reading progress: ${book.progressPercent}%", style = MaterialTheme.typography.bodySmall)
                         } },
-                        confirmButton = { TextButton(onClick = { selected = null; latestRequested = 0L; saveError = null; if (book.format == "EPUB") startActivity(android.content.Intent(this@MainActivity, ReadiumReaderActivity::class.java).putExtra("bookId", book.id)) else if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) {
-                            if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                            audioClient.open(book); audioExpanded = true
-                        } else reading = book }, enabled = book.id !in damaged) { Text(if (book.id in damaged) "File unavailable" else if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) "Listen" else "Read") } },
-                        dismissButton = { Row {
-                            if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) TextButton(onClick = {
-                                selected = null
-                                if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                                audioClient.enqueue(book); message = "Adding audiobook to queue from the beginning…"
-                            }) { Text("Queue") }
-                            TextButton(onClick = { selected = null; collectionBook = book; showCollections = true }) { Text("Collections") }
-                            TextButton(onClick = { selected = null; editing = book }) { Text("Edit details") }
-                            TextButton(onClick = { selected = null }) { Text("Close") }
+                        confirmButton = { TextButton(onClick = { openBook(book, false) }, enabled = (book.id !in damaged || cloudCopies.any { it.bookId == book.id && it.verified }) && !cloudOpenBusy) { Text(if (cloudOpenBusy) "Opening…" else if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) "Listen" else "Read") } },
+                        dismissButton = { Column {
+                            Row(horizontalArrangement = Arrangement.End) {
+                                if (driveAccessToken != null && shelfView != "Trash") {
+                                    val hasLocalPayload = File(filesDir, "originals/" + book.relativePath).isFile
+                                    if (hasLocalPayload) {
+                                        TextButton(onClick = { uploadBookToDrive(book) }, enabled = !driveUploadBusy && !offloadBusy) {
+                                            Text(if (driveUploadBusy) "Backing up…" else "Back up to Drive")
+                                        }
+                                    }
+                                    if (cloudCopies.any { it.bookId == book.id && it.verified } && hasLocalPayload && book.format !in listOf("AUDIO", "AUDIO_BUNDLE")) {
+                                        TextButton(onClick = { pendingOffload = book; selected = null },
+                                            enabled = !offloadBusy && !cloudOpenBusy && !driveUploadBusy && !driveRestoreBusy && reading?.id != book.id) { Text("Remove local copy") }
+                                    } else if (cloudCopies.any { it.bookId == book.id && it.verified } && !hasLocalPayload) {
+                                        Text("Cloud-only copy", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                                if (shelfView == "Library") {
+                                    TextButton(onClick = { lifecycleConfirmation = book to "ARCHIVE"; selected = null }) { Text("Archive") }
+                                    TextButton(onClick = { lifecycleConfirmation = book to "TRASH"; selected = null }) { Text("Move to Trash") }
+                                } else if (shelfView == "Archive") {
+                                    TextButton(onClick = { lifecycleConfirmation = book to "RESTORE_ARCHIVE"; selected = null }) { Text("Restore") }
+                                    TextButton(onClick = { lifecycleConfirmation = book to "TRASH"; selected = null }) { Text("Move to Trash") }
+                                } else {
+                                    TextButton(onClick = { lifecycleConfirmation = book to "RESTORE_TRASH"; selected = null }) { Text("Restore") }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.End) {
+                                if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) TextButton(onClick = {
+                                    selected = null
+                                    if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                    audioClient.enqueue(book); message = "Adding audiobook to queue from the beginning…"
+                                }) { Text("Queue") }
+                                TextButton(onClick = { coverTarget = book; coverPicker.launch("image/*") }) { Text("Change cover") }
+                                TextButton(onClick = { selected = null; collectionBook = book; showCollections = true }) { Text("Collections") }
+                                TextButton(onClick = { selected = null; editing = book }) { Text("Edit details") }
+                                TextButton(onClick = { selected = null }) { Text("Close") }
+                            }
                         } })
                 }
                 if (showStorageInventory) StorageInventoryDialog { showStorageInventory = false }
-                if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook) { showCollections = false; collectionBook = null }
+                if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook, onDismiss = { showCollections = false; collectionBook = null; collectionBooks = emptyList() }, selectedBooks = collectionBooks)
+                if (showDiscovery) GoogleBooksDiscoveryDialog(
+                    dao = dao,
+                    excludedTitles = allBookTitles,
+                    excludedBooks = (books.orEmpty() + archivedBooks.orEmpty() + trashedBooks.orEmpty()).distinctBy { it.id },
+                    personalizedAccessToken = booksAccessToken,
+                    personalizedStatus = booksStatus,
+                    onConnectPersonalized = requestBooksAuthorization
+                ) { showDiscovery = false }
+                if (showStorage) StorageOverviewDialog(storageSnapshot, storageLoading, storageError, driveStatus, !driveAccessToken.isNullOrBlank(), cloudCopies.filter { it.verified }.sumOf { it.sizeBytes }, driveRemoteObjects, driveDiscoveryBusy, requestDriveAuthorization, refreshDriveLibrary, { remote -> restoreRemoteBook(remote, false) }) { showStorage = false }
+                if (pendingImportUris.isNotEmpty()) {
+                    AlertDialog(
+                        onDismissRequest = { pendingImportUris = emptyList(); pendingImportBytes = 0L },
+                        title = { Text(if (pendingImportCloudFirst) "Use temporary staging for cloud import?" else "Use more local storage?") },
+                        text = { Text("These selected books are estimated at ${pendingImportBytes / (1024L * 1024L)} MiB. This exceeds Crimson's 200 MiB default device-resident payload budget. Cloud-first import uses a temporary staging copy, uploads and verifies the Drive original and catalogue manifest, then removes the staging file. Crimson still blocks staging that would reach 1 GiB. Continue?") },
+                        confirmButton = { TextButton(onClick = {
+                            val uris = pendingImportUris
+                            val cloudFirst = pendingImportCloudFirst
+                            pendingImportUris = emptyList()
+                            pendingImportBytes = 0L
+                            pendingImportCloudFirst = false
+                            if (cloudFirst) executeCloudImports(uris, true) else executeImports(uris, true)
+                        }) { Text("Continue") } },
+                        dismissButton = { TextButton(onClick = { pendingImportUris = emptyList(); pendingImportBytes = 0L; pendingImportCloudFirst = false }) { Text("Cancel") } }
+                    )
+                }
+                pendingOffload?.let { book ->
+                    AlertDialog(
+                        onDismissRequest = { pendingOffload = null },
+                        title = { Text("Offload this book from this phone?") },
+                        text = { Text("Crimson will re-check the local checksum, stream and hash the Google Drive original, upload and independently verify the latest catalogue manifest, then remove only the local original. Your catalogue record, bookmarks and progress stay on this phone. The book will need an internet connection to open again.") },
+                        confirmButton = { TextButton(onClick = {
+                            pendingOffload = null
+                            offloadBook(book)
+                        }, enabled = !offloadBusy) { Text("Verify and offload") } },
+                        dismissButton = { TextButton(onClick = { pendingOffload = null }) { Text("Keep local copy") } }
+                    )
+                }
+                pendingCloudOpen?.let { book ->
+                    AlertDialog(
+                        onDismissRequest = { pendingCloudOpen = null },
+                        title = { Text("Use temporary storage to open this book?") },
+                        text = { Text("Opening ${book.title} requires a verified temporary download. This exceeds the 200 MiB default device budget, but remains below the 1 GiB protection limit. The temporary copy will be cleared when you leave the reader.") },
+                        confirmButton = { TextButton(onClick = {
+                            pendingCloudOpen = null
+                            openBook(book, true)
+                        }) { Text("Download and open") } },
+                        dismissButton = { TextButton(onClick = { pendingCloudOpen = null }) { Text("Cancel") } }
+                    )
+                }
+                pendingRemoteRestore?.let { remote ->
+                    AlertDialog(
+                        onDismissRequest = { pendingRemoteRestore = null },
+                        title = { Text("Restore beyond the default storage budget?") },
+                        text = { Text("${remote.displayName} is larger than the 200 MiB default local budget. Restoring it will use phone storage. Crimson will still block a restore that would reach 1 GiB. Continue?") },
+                        confirmButton = { TextButton(onClick = {
+                            pendingRemoteRestore = null
+                            restoreRemoteBook(remote, true)
+                        }) { Text("Restore anyway") } },
+                        dismissButton = { TextButton(onClick = { pendingRemoteRestore = null }) { Text("Cancel") } }
+                    )
+                }
+                lifecycleConfirmation?.let { (book, action) ->
+                    val movingToTrash = action == "TRASH"
+                    val heading = when (action) { "ARCHIVE" -> "Archive this book?"; "TRASH" -> "Move this book to Trash?"; else -> "Restore this book?" }
+                    AlertDialog(
+                        onDismissRequest = { lifecycleConfirmation = null },
+                        title = { Text(heading) },
+                        text = { Text(when (action) {
+                            "ARCHIVE" -> "The book will leave your main shelf. Its file, reading progress, bookmarks and collection links will be retained. You can restore it later."
+                            "TRASH" -> "The book will leave your shelf and move to Trash. Its private file and reading data will remain untouched. Permanent deletion is not available yet."
+                            "RESTORE_ARCHIVE" -> "The book will return to your main shelf with its existing reading data."
+                            else -> "The book will be restored to its previous shelf. Its private file and reading data have been retained."
+                        }) },
+                        confirmButton = { TextButton(onClick = {
+                            lifecycleConfirmation = null
+                            scope.launch {
+                                val changed = when (action) {
+                                    "ARCHIVE" -> dao.archiveBook(book.id)
+                                    "TRASH" -> dao.moveBookToTrash(book.id)
+                                    "RESTORE_ARCHIVE" -> dao.restoreArchivedBook(book.id)
+                                    else -> dao.restoreTrashedBook(book.id)
+                                }
+                                message = if (changed == 1) when (action) {
+                                    "ARCHIVE" -> "Moved to Archive."
+                                    "TRASH" -> "Moved to Trash. Your original file is still retained."
+                                    else -> "Book restored."
+                                } else "The book could not be updated. Refresh and try again."
+                            }
+                        }) { Text(if (movingToTrash) "Move to Trash" else if (action.startsWith("RESTORE")) "Restore" else "Archive") } },
+                        dismissButton = { TextButton(onClick = { lifecycleConfirmation = null }) { Text("Cancel") } }
+                    )
+                }
                 editing?.let { book ->
                     var title by remember(book.id) { mutableStateOf(book.title) }
                     var author by remember(book.id) { mutableStateOf(book.author) }
                     var description by remember(book.id) { mutableStateOf(book.description) }
                     var series by remember(book.id) { mutableStateOf(book.series) }
                     var seriesNumber by remember(book.id) { mutableStateOf(book.seriesNumber?.toString() ?: "") }
+                    var isbn by remember(book.id) { mutableStateOf(book.isbn.orEmpty()) }
+                    var asin by remember(book.id) { mutableStateOf(book.asin.orEmpty()) }
+                    var publisher by remember(book.id) { mutableStateOf(book.publisher.orEmpty()) }
+                    var publicationDate by remember(book.id) { mutableStateOf(book.publicationDate.orEmpty()) }
+                    var language by remember(book.id) { mutableStateOf(book.language.orEmpty()) }
                     val numberValid = CatalogueRules.validSeriesNumber(series, seriesNumber)
+                    val identifiersValid = CatalogueRules.validEditionIdentifiers(isbn, asin)
                     var saving by remember(book.id) { mutableStateOf(false) }
                     var editError by remember(book.id) { mutableStateOf<String?>(null) }
                     AlertDialog(
@@ -303,16 +1215,29 @@ class MainActivity : ComponentActivity() {
                             OutlinedTextField(description, { description = it }, label = { Text("Description") }, maxLines = 3)
                             OutlinedTextField(series, { series = it }, label = { Text("Series (optional)") }, modifier = Modifier.testTag("edit-series"), singleLine = true)
                             OutlinedTextField(seriesNumber, { seriesNumber = it }, label = { Text("Series number (optional)") }, modifier = Modifier.testTag("edit-series-number"), singleLine = true, isError = !numberValid, keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+                            OutlinedTextField(isbn, { isbn = it }, label = { Text("ISBN (optional)") }, singleLine = true, isError = isbn.isNotBlank() && CatalogueRules.normaliseIsbn(isbn) == null)
+                            OutlinedTextField(asin, { asin = it }, label = { Text("ASIN (optional)") }, singleLine = true, isError = asin.isNotBlank() && CatalogueRules.normaliseAsin(asin) == null)
+                            OutlinedTextField(publisher, { publisher = it }, label = { Text("Publisher (optional)") }, singleLine = true)
+                            OutlinedTextField(publicationDate, { publicationDate = it }, label = { Text("Publication date (optional)") }, singleLine = true)
+                            OutlinedTextField(language, { language = it }, label = { Text("Language (optional)") }, singleLine = true)
                             if (!numberValid) Text("Enter a positive number and series name.", color = MaterialTheme.colorScheme.error)
+                            if (!identifiersValid) Text("Enter a valid ISBN-10/13 or a 10-character ASIN.", color = MaterialTheme.colorScheme.error)
                             if (editError != null) Text(editError.orEmpty(), color = MaterialTheme.colorScheme.error)
                         } },
-                        confirmButton = { TextButton(enabled = !saving && title.isNotBlank() && numberValid, onClick = {
+                        confirmButton = { TextButton(enabled = !saving && title.isNotBlank() && numberValid && identifiersValid, onClick = {
                             saving = true
                             val cleanTitle = title.trim()
                             val cleanAuthor = author.trim().ifBlank { "Unknown author" }
                             scope.launch {
                                 try {
-                                    if (dao.updateCatalogueMetadata(book.id, cleanTitle, cleanAuthor, description.trim(), series.trim(), seriesNumber.toIntOrNull()) == 1) {
+                                    if (dao.updateCatalogueMetadata(
+                                        book.id, cleanTitle, cleanAuthor, description.trim(), series.trim(),
+                                        seriesNumber.toIntOrNull(), isbn.takeIf { it.isNotBlank() }?.let(CatalogueRules::normaliseIsbn),
+                                        asin.takeIf { it.isNotBlank() }?.let(CatalogueRules::normaliseAsin),
+                                        publisher.trim().takeIf { it.isNotEmpty() },
+                                        publicationDate.trim().takeIf { it.isNotEmpty() },
+                                        language.trim().lowercase().takeIf { it.isNotEmpty() }
+                                    ) == 1) {
                                         editing = null
                                         message = "Book details saved."
                                     } else editError = "Book no longer exists."

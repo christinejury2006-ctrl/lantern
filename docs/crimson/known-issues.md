@@ -27,10 +27,6 @@ Last updated: Assignment 08H. This is a working register, not an acceptance decl
 - DOCX is a bounded simplified text reader, tested with a generated fixture on API 29 only. Rich formatting, images, links, table layout, complex numbering, footnotes and tracked changes are not faithfully supported; save/restore is paragraph-level. Independently authored files, force-stop and reboot need testing. See `assignment-08j.md`.
 - This branch still has no grouped work/edition picker and its existing per-book position cannot be represented as independent progress for multiple editions of one work.
 
-### HTML bundle increment
-- ZIP bundle reader is tested with a generated HTML/CSS/PNG fixture on API 29; fonts, independently authored bundles, real-device behavior and actual process death during import are not proven. External content and scripts are blocked; other-document links are not supported. Position is approximate WebView pixel offset and can shift with layout.
-- There is no product UI for deleting books or their retained files; HTML bundle deletion integration is therefore not implemented. Reconstructible extraction caches are removed on normal reader close, but crash leftovers can remain until reopen or OS cache cleanup. See `html-bundle-increment.md`.
-
 ### Assignment 09 partial reader expansion
 - This supersedes the earlier DOCX note that said images/table layout were wholly absent: simple rows/cells and bounded embedded images now render, but rich Word fidelity and real-world DOCX compatibility remain unproven. Headers/footers, merged/nested table fidelity, page navigation, complex numbering and style inheritance remain incomplete.
 - An independently authored legacy MOBI sample passed an offline emulator journey, but the custom reader is intentionally limited to unencrypted KF7 BOOKMOBI with uncompressed/PalmDOC text and UTF-8/CP1252. HUFF/CDIC and AZW3/KF8 are unsupported. Do not interpret one sample as broad Kindle compatibility. See `format-capabilities.md` and `assignment-09.md`.
@@ -50,8 +46,6 @@ Last updated: Assignment 08H. This is a working register, not an acceptance decl
 - Missing current track/book, actual emulator reboot with explicit app relaunch, and repeated transient/permanent focus requests from a separate test APK were exercised on API 29. The fallback is paused and warns; its position is not transferred to another book. Missing-file behavior after reboot is tested separately rather than in one combined scenario.
 - Physical headphones, Bluetooth and telephony remain unverified; one-service/two-controller testing does not prove every possible session race. See `assignment-11.md` for actual results.
 
-### Assignment 12 HTML increment (partial)
-- Standalone HTML/HTM imports one selected document, not its sibling resources; relative CSS, fonts and images must currently be supplied inside a ZIP bundle. Standalone loading is confined to a per-book resource directory and no longer exposes the entire private originals directory.
-- Bundles allow entry-document fragment links but not navigation to other HTML files. Bookmark/progress positions are pixel offsets and may shift with font size, theme, layout or device. Force-stop restoration is proven only for a generated ZIP fixture.
-- Theme selection exists; dark rendering for one generated HTM was exercised on API 29. System-theme behavior, bundle themes, independent fonts, real-device selection/copy, missing resources, malformed content and broader security probes need targeted verification. ZIP extraction is into per-book private cache, not a persistent private resource directory. There is no Archive, Trash or restore feature in this Crimson branch; none was removed.
-- Broad foundation [47539469199](https://github.com/christinejury2006-ctrl/lantern/actions/runs/47539469199) failed its real EPUB saved-location assertion; attribution to the HTML changes is not established. A manual workflow rerun request returned HTTP 403. Focused HTML, audio, PDF and document workflows passed on the same application commit.
+### Retired format: HTML
+
+- HTML/HTM and HTML ZIP bundles are not part of Crimson's supported format set. Their reader, import paths, tests and CI job have been removed. Do not restore them unless the user explicitly changes this decision.

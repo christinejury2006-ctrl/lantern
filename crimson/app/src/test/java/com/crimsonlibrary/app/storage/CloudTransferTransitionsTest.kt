@@ -9,11 +9,14 @@ class CloudTransferTransitionsTest {
         assertTrue(CloudTransferTransitions.canMove(CloudTransferStatus.QUEUED, CloudTransferStatus.RUNNING))
         assertTrue(CloudTransferTransitions.canMove(CloudTransferStatus.RETRYABLE_FAILURE, CloudTransferStatus.RUNNING))
         assertTrue(CloudTransferTransitions.canMove(CloudTransferStatus.WAITING_FOR_NETWORK, CloudTransferStatus.RUNNING))
+        assertTrue(CloudTransferTransitions.canMove(CloudTransferStatus.WAITING_FOR_AUTH, CloudTransferStatus.RUNNING))
     }
 
     @Test fun completedAndCancelledTransfersCannotBeRevived() {
         assertFalse(CloudTransferTransitions.canMove(CloudTransferStatus.SUCCEEDED, CloudTransferStatus.RUNNING))
         assertFalse(CloudTransferTransitions.canMove(CloudTransferStatus.CANCELLED, CloudTransferStatus.QUEUED))
+        assertFalse(CloudTransferTransitions.canMove(CloudTransferStatus.WAITING_FOR_AUTH, CloudTransferStatus.SUCCEEDED))
+        assertFalse(CloudTransferTransitions.canMove(CloudTransferStatus.QUEUED, CloudTransferStatus.SUCCEEDED))
     }
 
     @Test fun permanentFailureRequiresExplicitRequeue() {

@@ -34,7 +34,7 @@ data class EpubHighlightRecord(
     val locatorJson: String,
     val quote: String,
     val tintArgb: Int,
-    val anchorVersion: Int = CURRENT_ANCHOR_VERSION
+    val anchorVersion: Int = ReadiumEpubAnnotationBridge.CURRENT_ANCHOR_VERSION
 )
 
 data class EpubDecorationResult(

@@ -4,8 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
-import org.jsoup.Jsoup
-import org.jsoup.parser.Parser
 import java.io.File
 import java.net.URI
 import java.util.zip.ZipFile
@@ -68,7 +66,6 @@ object BookMetadata {
         } finally { bitmap.recycle() }
     }
     fun extract(file: File, format: String, root: File, id: String): ExtractedMetadata = when (format) {
-        "TXT" -> TextMetadata.plainText(file)
         "PDF" -> {
             val bitmap = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
                 PdfRenderer(descriptor).use { renderer ->
@@ -86,7 +83,6 @@ object BookMetadata {
             ExtractedMetadata(coverPath = runCatching { saveCover(root, id, bitmap) }.getOrNull())
         }
         "MOBI" -> MobiDocument.read(file).let { ExtractedMetadata(title = it.title, author = it.author) }
-        "DOCX" -> DocxDocument.read(file).let { ExtractedMetadata(title = it.title, author = it.author) }
         "EPUB" -> ZipFile(file).use { zip ->
             require(zip.size() <= 10000) { "EPUB has too many entries" }
             val container = Jsoup.parse(bytes(zip, "META-INF/container.xml", XML_LIMIT).toString(Charsets.UTF_8), "", Parser.xmlParser())

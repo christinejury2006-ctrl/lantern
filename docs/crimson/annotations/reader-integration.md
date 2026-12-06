@@ -16,7 +16,9 @@ The Readium reader activity now owns the annotation lifecycle for the EPUB curre
 
 The current PR #7 database is Room schema v8. PR #9 has a divergent migration chain that already uses versions 9 through 13. Adding an annotation table to PR #7 now would create a migration-number collision when the branches are reconciled.
 
-For this reader integration slice, EpubAnnotationFileStore therefore stores records in one private JSON sidecar per BookFile ID. The filename is a SHA-256 digest of that opaque ID, not a title or source path. Writes use a temporary file and atomic replacement. Corrupt sidecars are retained and reported as needing recovery; opening the EPUB itself is not blocked by a sidecar read failure.
+For this reader integration slice, EpubAnnotationFileStore therefore stores records in one private JSON sidecar per BookFile ID. The filename is a SHA-256 digest of that opaque ID, not a title or source path. Writes use a temporary file, flush its contents, and request an atomic same-directory replacement. If the filesystem reports that atomic moves are unsupported, the store falls back to a same-directory replacement move. Temporary files are cleaned up after either outcome.
+
+Corrupt sidecars are retained and reported as needing recovery; opening the EPUB itself is not blocked by a sidecar read failure. A failed read prevents a subsequent upsert from overwriting the unreadable file, preserving the original bytes for recovery.
 
 This is a local persistence adapter only. It is not included in cloud manifests, does not sync between devices, and is not a substitute for the eventual Room repository. The record DTO and file-scoped identity remain independent of this storage choice.
 

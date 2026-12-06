@@ -33,7 +33,7 @@ object FileInspector {
                 when {
                     zip.getEntry("META-INF/container.xml") != null -> "EPUB"
                     zip.getEntry("[Content_Types].xml") != null && zip.getEntry("word/document.xml") != null -> "DOCX"
-                    else -> if (AudioBundle.isAudioZip(file)) "AUDIO_BUNDLE" else { HtmlBundle.inspect(file); "HTML_BUNDLE" }
+                    else -> { require(AudioBundle.isAudioZip(file)) { "Unsupported ZIP archive. Only EPUB, DOCX and audiobook bundles are supported." }; "AUDIO_BUNDLE" }
                 }
             }
         }
@@ -49,7 +49,7 @@ object FileInspector {
             return "TXT"
         }
         require(!head.contains(0.toByte())) { "Unsupported binary format" }
-        require(lower.endsWith(".txt") || lower.endsWith(".html") || lower.endsWith(".htm")) { "Unsupported format" }
-        return if (lower.endsWith(".txt")) "TXT" else "HTML"
+        require(lower.endsWith(".txt")) { "Unsupported format. Crimson supports EPUB, PDF, MOBI, AZW3/KF8, DOCX, TXT and audiobooks." }
+        return "TXT"
     }
 }

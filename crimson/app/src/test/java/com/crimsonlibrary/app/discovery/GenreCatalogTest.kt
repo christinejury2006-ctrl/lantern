@@ -24,5 +24,12 @@ class GenreCatalogTest {
             GenreCatalog.queries(setOf("romantasy", "dark_romance"))
         )
     }
+    @Test fun subgenreRankingIncludesParentGenreTerms() {
+        assertEquals(
+            listOf("romantasy", "fantasy", "romance", "dark romance"),
+            GenreCatalog.matchTerms(setOf("romantasy", "dark_romance"))
+        )
+    }
+
 
 }

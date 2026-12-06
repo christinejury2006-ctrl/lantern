@@ -83,6 +83,14 @@ object BookMetadata {
             ExtractedMetadata(coverPath = runCatching { saveCover(root, id, bitmap) }.getOrNull())
         }
         "MOBI" -> MobiDocument.read(file).let { ExtractedMetadata(title = it.title, author = it.author) }
+        ComicArchive.CBZ, ComicArchive.CBR -> {
+            val first = ComicArchive.pages(file, format).first()
+            val bitmap = ComicArchive.decodePage(file, format, first.name, root)
+            ExtractedMetadata(coverPath = runCatching { saveCover(root, id, bitmap) }.getOrElse {
+                bitmap.takeUnless { it.isRecycled }?.recycle()
+                null
+            })
+        }
         "EPUB" -> ZipFile(file).use { zip ->
             require(zip.size() <= 10000) { "EPUB has too many entries" }
             val container = Jsoup.parse(bytes(zip, "META-INF/container.xml", XML_LIMIT).toString(Charsets.UTF_8), "", Parser.xmlParser())

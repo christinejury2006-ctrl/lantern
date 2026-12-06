@@ -32,8 +32,7 @@ internal class EpubAnnotationRepository(private val dao: LibraryDao) {
                 quote = record.quote,
                 tintArgb = record.tintArgb,
                 anchorVersion = record.anchorVersion,
-                createdAt = existing?.let { dao.epubAnnotations(fileAssetId).first { row -> row.id == record.id }.createdAt }
-                    ?: System.currentTimeMillis(),
+                createdAt = existing?.createdAt ?: System.currentTimeMillis(),
                 updatedAt = System.currentTimeMillis()
             )
         )

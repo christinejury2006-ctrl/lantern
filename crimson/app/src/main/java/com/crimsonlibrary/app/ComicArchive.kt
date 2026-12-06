@@ -6,6 +6,7 @@ import com.github.junrar.Archive
 import com.github.junrar.rarfile.FileHeader
 import java.io.File
 import java.io.InputStream
+import java.io.OutputStream
 import java.util.zip.ZipFile
 
 data class ComicPageEntry(val name: String, val sizeBytes: Long)
@@ -109,7 +110,7 @@ object ComicArchive {
                 }
                 CBR -> Archive(file).use { archive ->
                     require(!archive.isEncrypted) { "Password-protected comic archives are not supported" }
-                    var copied = false
+                    var target: FileHeader? = null
                     while (true) {
                         val header = archive.nextFileHeader() ?: break
                         if (header.isDirectory || safeName(header.fileName) != page.name) continue
@@ -117,11 +118,33 @@ object ComicArchive {
                             "Encrypted or multi-volume comic pages are not supported"
                         }
                         require(header.fullUnpackSize == page.sizeBytes) { "Comic page changed during reading" }
-                        archive.getInputStream(header).use { copyBounded(it, temp, MAX_PAGE_BYTES) }
-                        copied = true
+                        target = header
                         break
                     }
-                    require(copied) { "Comic page could not be extracted" }
+                    val selected = target ?: error("Comic page could not be extracted")
+                    if (selected.isSolid) {
+                        // Solid RAR entries depend on earlier entries. Replay them to a discard
+                        // sink so the decoder reaches the correct dictionary state without
+                        // unpacking the entire book to storage.
+                        Archive(file).use { replay ->
+                            var total = 0L
+                            while (true) {
+                                val header = replay.nextFileHeader() ?: break
+                                if (header.isDirectory) continue
+                                if (safeName(header.fileName) == page.name) {
+                                    require(!header.isEncrypted && !header.isSplitBefore && !header.isSplitAfter)
+                                    replay.getInputStream(header).use { copyBounded(it, temp, MAX_PAGE_BYTES) }
+                                    break
+                                }
+                                require(!header.isEncrypted) { "Encrypted entries in solid comic archives are not supported" }
+                                total = Math.addExact(total, header.fullUnpackSize)
+                                require(total <= MAX_TOTAL_PAGE_BYTES) { "Solid comic archive exceeds the 2 GiB replay limit" }
+                                replay.extractFile(header, DiscardOutputStream)
+                            }
+                        }
+                    } else {
+                        archive.getInputStream(selected).use { copyBounded(it, temp, MAX_PAGE_BYTES) }
+                    }
                 }
                 else -> error("Unsupported comic archive")
             }
@@ -138,6 +161,11 @@ object ComicArchive {
         } finally {
             temp.delete()
         }
+    }
+
+    private object DiscardOutputStream : OutputStream() {
+        override fun write(value: Int) = Unit
+        override fun write(buffer: ByteArray, offset: Int, length: Int) = Unit
     }
 
     private fun copyBounded(input: InputStream, target: File, limit: Long) {

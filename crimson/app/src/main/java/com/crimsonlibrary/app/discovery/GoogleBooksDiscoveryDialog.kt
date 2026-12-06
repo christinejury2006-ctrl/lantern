@@ -219,6 +219,7 @@ fun GoogleBooksDiscoveryDialog(
     }
 
     val subjects = subjectsText.split(",").map(String::trim).filter(String::isNotEmpty).distinct()
+    val rankingSubjects = GenreCatalog.matchTerms(selectedGenreIds)
     val libraryIdentity = remember(excludedBooks) {
         excludedBooks.distinctBy { it.id }.map { LibraryWorkIdentity(it.title, it.author, it.isbn) }
     }
@@ -230,7 +231,7 @@ fun GoogleBooksDiscoveryDialog(
     fun filterPool(source: List<GoogleBook>): List<GoogleBook> =
         RecommendationEngine.filterAndRank(
             candidates = source,
-            subjects = subjects,
+            subjects = rankingSubjects,
             library = libraryIdentity,
             excludedTitles = excludedTitles,
             savedIds = savedIds,
@@ -281,7 +282,7 @@ fun GoogleBooksDiscoveryDialog(
                 val source = if (replacePool) fetched else candidatePool + fetched
                 val ranked = RecommendationEngine.filterAndRank(
                     candidates = source,
-                    subjects = subjects,
+                    subjects = rankingSubjects,
                     library = libraryIdentity,
                     excludedTitles = excludedTitles,
                     savedIds = savedIds,

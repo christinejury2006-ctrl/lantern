@@ -34,6 +34,8 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.9.0")
     kapt("androidx.room:room-compiler:2.6.1")
     implementation("org.jsoup:jsoup:1.17.2")
+    // Read-only RAR/CBR extraction. UnRAR license permits archive handling, but not RAR archiver development.
+    implementation("com.github.junrar:junrar:8.1.0")
     implementation("androidx.media3:media3-exoplayer:1.3.1")
     implementation("androidx.media3:media3-session:1.3.1")
     testImplementation("junit:junit:4.13.2")

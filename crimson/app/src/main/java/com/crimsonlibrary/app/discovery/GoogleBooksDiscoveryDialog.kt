@@ -29,6 +29,7 @@ import org.json.JSONObject
 
 private const val PREFS = "crimson_google_books_discovery"
 private const val KEY_SUBJECTS = "subjects"
+private const val KEY_GENRE_IDS = "genre_ids"
 private const val KEY_SAVED = "saved_ids"
 private const val KEY_DISMISSED = "dismissed_ids"
 private const val KEY_OWNED = "owned_ids"
@@ -123,8 +124,15 @@ fun GoogleBooksDiscoveryDialog(
     val roomDecisions by dao.recommendationDecisions().collectAsState(initial = emptyList())
     var roomDecisionsLoaded by remember { mutableStateOf(false) }
 
+    val storedGenreIds = remember { prefs.getStringSet(KEY_GENRE_IDS, null)?.toSet() }
+    var selectedGenreIds by remember { mutableStateOf(storedGenreIds.orEmpty()) }
+    var genresChosen by remember { mutableStateOf(!storedGenreIds.isNullOrEmpty()) }
+    var editingGenres by remember { mutableStateOf(false) }
     var subjectsText by remember {
-        mutableStateOf(prefs.getString(KEY_SUBJECTS, "Fiction, Fantasy, Mystery, Romance, Science") ?: "")
+        mutableStateOf(
+            if (!storedGenreIds.isNullOrEmpty()) GenreCatalog.labels(storedGenreIds).joinToString(", ")
+            else prefs.getString(KEY_SUBJECTS, "") ?: ""
+        )
     }
     var books by remember { mutableStateOf(emptyList<GoogleBook>()) }
     var candidatePool by remember { mutableStateOf(emptyList<GoogleBook>()) }
@@ -211,6 +219,7 @@ fun GoogleBooksDiscoveryDialog(
     }
 
     val subjects = subjectsText.split(",").map(String::trim).filter(String::isNotEmpty).distinct()
+    val rankingSubjects = GenreCatalog.matchTerms(selectedGenreIds)
     val libraryIdentity = remember(excludedBooks) {
         excludedBooks.distinctBy { it.id }.map { LibraryWorkIdentity(it.title, it.author, it.isbn) }
     }
@@ -222,7 +231,7 @@ fun GoogleBooksDiscoveryDialog(
     fun filterPool(source: List<GoogleBook>): List<GoogleBook> =
         RecommendationEngine.filterAndRank(
             candidates = source,
-            subjects = subjects,
+            subjects = rankingSubjects,
             library = libraryIdentity,
             excludedTitles = excludedTitles,
             savedIds = savedIds,
@@ -252,20 +261,20 @@ fun GoogleBooksDiscoveryDialog(
                         emptyList()
                     }
                 } else emptyList()
+                // The selected genres always drive the candidate pool. Google's optional
+                // account-personalized feed may enrich it, but cannot replace the user's choices.
+                val genreResults = client.searchQueries(
+                    GenreCatalog.queries(selectedGenreIds),
+                    maxResultsPerQuery = 20,
+                    startIndex = (requestedPage % 3) * 20,
+                    orderBy = if (requestedPage % 2 == 1) "newest" else "relevance"
+                )
                 val fetched = if (personalized.isNotEmpty()) {
-                    recommendationSource = "Google Books personalized recommendations"
-                    val supplements = if (personalized.size < VISIBLE_RECOMMENDATIONS && subjects.isNotEmpty()) {
-                        client.searchSubjects(subjects, maxResultsPerSubject = 20)
-                    } else emptyList()
-                    personalized + supplements
+                    recommendationSource = "Your genres + Google Books personalized recommendations"
+                    personalized + genreResults
                 } else {
-                    recommendationSource = "Subject-based discoveries"
-                    client.searchSubjects(
-                        subjects,
-                        maxResultsPerSubject = 20,
-                        startIndex = (requestedPage % 3) * 20,
-                        orderBy = if (requestedPage % 2 == 1) "newest" else "relevance"
-                    )
+                    recommendationSource = "Your selected genres"
+                    genreResults
                 }
                 if (requestVersion != refreshVersion) return@launch
 
@@ -273,7 +282,7 @@ fun GoogleBooksDiscoveryDialog(
                 val source = if (replacePool) fetched else candidatePool + fetched
                 val ranked = RecommendationEngine.filterAndRank(
                     candidates = source,
-                    subjects = subjects,
+                    subjects = rankingSubjects,
                     library = libraryIdentity,
                     excludedTitles = excludedTitles,
                     savedIds = savedIds,
@@ -378,7 +387,8 @@ fun GoogleBooksDiscoveryDialog(
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(subjectsText, genresChosen) {
+        if (genresChosen) {
         val cached = runCatching {
             val array = JSONArray(prefs.getString(KEY_CACHE, "[]"))
             (0 until array.length()).mapNotNull { index ->
@@ -401,15 +411,35 @@ fun GoogleBooksDiscoveryDialog(
         } else {
             refresh()
         }
+        }
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = { if (genresChosen) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             Modifier.fillMaxWidth(0.97f).fillMaxHeight(0.94f),
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.background
         ) {
-            Column(Modifier.fillMaxSize().padding(18.dp)) {
+            if (!genresChosen || editingGenres) {
+                GenreOnboardingScreen(
+                    initialSelected = selectedGenreIds,
+                    onContinue = { chosen ->
+                        selectedGenreIds = chosen
+                        genresChosen = true
+                        editingGenres = false
+                        subjectsText = GenreCatalog.labels(chosen).joinToString(", ")
+                        prefs.edit()
+                            .putStringSet(KEY_GENRE_IDS, chosen)
+                            .putString(KEY_SUBJECTS, subjectsText)
+                            .putInt(KEY_PAGE_GENERATION, 0)
+                            .apply()
+                        candidatePool = emptyList()
+                        books = emptyList()
+                        pageGeneration = 0
+                    },
+                    onCancel = if (genresChosen) ({ editingGenres = false }) else null
+                )
+            } else Column(Modifier.fillMaxSize().padding(18.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
                         Text("Reading Nook", style = MaterialTheme.typography.headlineSmall)
@@ -434,18 +464,16 @@ fun GoogleBooksDiscoveryDialog(
                     }
                 }
                 if (!wishlist) {
-                    OutlinedTextField(
-                        value = subjectsText,
-                        onValueChange = { subjectsText = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Genres and subjects") },
-                        supportingText = { Text("Separate subjects with commas. These stay on this device.") },
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
-                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Your genres", style = MaterialTheme.typography.labelLarge)
+                            Text(subjectsText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(onClick = { editingGenres = true }) { Text("Edit genres") }
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         TextButton(
                             onClick = {
-                                prefs.edit().putString(KEY_SUBJECTS, subjectsText).apply()
                                 candidatePool = emptyList()
                                 books = emptyList()
                                 pageGeneration = 0
@@ -453,20 +481,7 @@ fun GoogleBooksDiscoveryDialog(
                                 refresh(replacePool = true)
                             },
                             enabled = !loading && subjects.isNotEmpty()
-                        ) {
-                            Text("Refresh picks")
-                        }
-                        TextButton(
-                            onClick = {
-                                prefs.edit().putString(KEY_SUBJECTS, subjectsText).apply()
-                                candidatePool = emptyList()
-                                books = emptyList()
-                                pageGeneration = 0
-                                prefs.edit().putInt(KEY_PAGE_GENERATION, 0).apply()
-                                refresh(replacePool = true)
-                            },
-                            enabled = !loading && subjects.isNotEmpty()
-                        ) { Text("Update recommendations") }
+                        ) { Text("Refresh recommendations") }
                     }
                 }
                 if (loading && books.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())

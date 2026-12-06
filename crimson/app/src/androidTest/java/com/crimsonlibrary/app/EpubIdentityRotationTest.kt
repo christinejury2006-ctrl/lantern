@@ -27,7 +27,7 @@ class EpubIdentityRotationTest {
         val id = UUID.randomUUID().toString()
         val file = File(app.filesDir, "originals/$id.epub").apply { parentFile!!.mkdirs() }
         EpubReaderJourneyTest().fixture(file, "Changed original", true, false)
-        file.appendBytes(byteArrayOf(0x41)) // Trailing bytes leave the ZIP readable.
+        file.appendBytes(byteArrayOf(0x41))
         val db = LibraryDatabase.get(app); val dao = db.library()
         dao.add(Book(id, "Changed original", "Author"), BookFile(UUID.randomUUID().toString(), id, "EPUB", "$id.epub", file.length(), hash(file)))
         val device = UiDevice.getInstance(inst)
@@ -39,7 +39,7 @@ class EpubIdentityRotationTest {
             }
             val saved = dao.getBook(id)!!.epubLocator
             assertNotNull("No saved locator", saved)
-            java.io.RandomAccessFile(file, "rw").use { it.seek(it.length() - 1); it.write(0x42) } // Same size, different SHA-256.
+            java.io.RandomAccessFile(file, "rw").use { it.seek(it.length() - 1); it.write(0x42) }
             ActivityScenario.launch<ReadiumReaderActivity>(intent).use {
                 assertTrue("Changed original was not reported", device.wait(Until.hasObject(By.textContains("EPUB file changed")), 12000))
                 assertEquals("Changed original must not replace the old locator", saved, dao.getBook(id)!!.epubLocator)
@@ -70,6 +70,37 @@ class EpubIdentityRotationTest {
                 assertTrue("Acknowledged quote lost after recreation", ReadiumTestProbe.waitForQuote(inst, quote, selector))
             }
         } finally {
+            db.openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(id))
+            file.delete()
+        }
+    }
+
+    @Test fun acknowledgedPassageRemainsVisibleAcrossRealOrientationChanges() = runBlocking {
+        val inst = InstrumentationRegistry.getInstrumentation(); val app = inst.targetContext
+        val id = UUID.randomUUID().toString()
+        val file = File(app.filesDir, "originals/$id.epub").apply { parentFile!!.mkdirs() }
+        EpubReaderJourneyTest().fixture(file, "Orientation fixture", true, false)
+        val db = LibraryDatabase.get(app); val dao = db.library()
+        dao.add(Book(id, "Orientation fixture", "Author"), BookFile(UUID.randomUUID().toString(), id, "EPUB", "$id.epub", file.length(), hash(file)))
+        val device = UiDevice.getInstance(inst)
+        try {
+            ActivityScenario.launch<ReadiumReaderActivity>(Intent(app, ReadiumReaderActivity::class.java).putExtra("bookId", id)).use {
+                assertTrue("Initial passage did not render", device.wait(Until.hasObject(By.textContains("first story opens")), 30000))
+                assertTrue("Initial position was not acknowledged", device.wait(Until.hasObject(By.textContains("Position saved")), 30000))
+                val raw = dao.getBook(id)!!.epubLocator!!
+                val locator = JSONObject(raw)
+                val quote = locator.getJSONObject("text").getString("highlight")
+                val selector = locator.getJSONObject("locations").getString("cssSelector")
+                assertTrue("Seed passage was not visible", ReadiumTestProbe.waitForQuote(inst, quote, selector))
+
+                device.setOrientationLeft()
+                assertTrue("Passage was lost after landscape rotation", ReadiumTestProbe.waitForQuote(inst, quote, selector))
+                device.setOrientationNatural()
+                assertTrue("Passage was lost after portrait rotation", ReadiumTestProbe.waitForQuote(inst, quote, selector))
+                assertEquals("Rotation must not corrupt the acknowledged locator", raw, dao.getBook(id)!!.epubLocator)
+            }
+        } finally {
+            runCatching { device.setOrientationNatural() }
             db.openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(id))
             file.delete()
         }

@@ -44,6 +44,10 @@ private val readerCheckpointScope = CoroutineScope(SupervisorJob() + Dispatchers
 @OptIn(ExperimentalReadiumApi::class)
 class ReadiumReaderActivity : FragmentActivity() {
     private val dao by lazy { LibraryDatabase.get(applicationContext).library() }
+    private val annotationStore by lazy { EpubAnnotationFileStore(applicationContext) }
+    private var activeFileAssetId: String? = null
+    private var activeReaderSessionId: String? = null
+    private var annotationBridge: ReadiumEpubAnnotationBridge? = null
     private val preferences by lazy { getSharedPreferences("epub-reader-settings", MODE_PRIVATE) }
     private var publication: Publication? = null
     private var navigator: EpubNavigatorFragment? = null
@@ -67,6 +71,8 @@ class ReadiumReaderActivity : FragmentActivity() {
         action("Library") { finish() }
         action("Contents") { showContents() }
         action("Marks") { showBookmarks() }
+        action("Highlight") { saveHighlight() }
+        action("Notes") { showHighlights() }
         action("Aa") { showSettings() }
         root.addView(toolbar)
         status = TextView(this).apply { text = "Opening EPUB…"; setTextColor(0xff392d2b.toInt()); setPadding(16, 4, 16, 4) }
@@ -91,6 +97,7 @@ class ReadiumReaderActivity : FragmentActivity() {
             try {
                 val row = withContext(Dispatchers.IO) { dao.getBook(id) } ?: error("Book no longer exists")
                 val record = withContext(Dispatchers.IO) { dao.allFiles().firstOrNull { it.bookId == id && it.format == "EPUB" } } ?: error("EPUB file not found")
+                activeFileAssetId = record.id
                 val file = File(filesDir, "originals/${record.relativePath}")
                 require(file.isFile) { "EPUB file is unavailable" }
                 // Do not apply or overwrite a saved locator against different bytes at the
@@ -116,11 +123,23 @@ class ReadiumReaderActivity : FragmentActivity() {
                 supportFragmentManager.beginTransaction().add(container.id, EpubNavigatorFragment::class.java, null, "epub").commitNow()
                 val nav = supportFragmentManager.findFragmentByTag("epub") as EpubNavigatorFragment
                 navigator = nav
+                val sessionId = UUID.randomUUID().toString()
+                activeReaderSessionId = sessionId
+                annotationBridge = ReadiumEpubAnnotationBridge(nav, record.id, sessionId)
+                val restoredRead = withContext(Dispatchers.IO) {
+                    runCatching { annotationStore.read(record.id) }
+                }
+                val restoredResult = restoredRead.getOrNull()?.let { annotationBridge?.render(it) }
                 if (saved == null && row.position > 0) {
                     legacyWarning.text = "Earlier position mapped approximately to its chapter; the exact section was not available."
                     legacyWarning.visibility = View.VISIBLE
                 }
-                status.text = "Reading"
+                status.text = when {
+                    restoredRead.isFailure -> "Reading · saved highlights need recovery"
+                    restoredResult?.unsupportedIds?.isNotEmpty() == true ->
+                        "Reading · ${restoredResult.unsupportedIds.size} highlight(s) need recovery"
+                    else -> "Reading"
+                }
                 nav.currentLocator.collectLatest { location ->
                     // WebView layout and Readium's visible-element query can briefly disagree.
                     // Retry while the same locator is current; collectLatest cancels on navigation.
@@ -195,6 +214,77 @@ class ReadiumReaderActivity : FragmentActivity() {
                 withContext(Dispatchers.IO) { dao.addBookmark(Bookmark(UUID.randomUUID().toString(), current.id, 0, nav.currentLocator.value.title ?: "Bookmark", locator = anchor.toJSON().toString())) }
                 status.text = if (textless) "Approximate bookmark saved" else "Bookmark saved"
             } catch (e: CancellationException) { throw e } catch (e: Exception) { status.text = "Could not save bookmark" }
+        }
+    }
+
+    private fun saveHighlight() {
+        val bridge = annotationBridge ?: run { status.text = "EPUB is still opening"; return }
+        val expectedFileId = activeFileAssetId ?: return
+        val expectedSessionId = activeReaderSessionId ?: return
+        lifecycleScope.launch {
+            try {
+                val draft = bridge.captureSelection()
+                if (draft == null) {
+                    status.text = "Select a passage first, then choose Highlight"
+                    return@launch
+                }
+                if (!EpubAnnotationRecordPolicy.belongsToActiveSession(
+                        draft, expectedFileId, expectedSessionId
+                    ) || expectedFileId != activeFileAssetId || expectedSessionId != activeReaderSessionId
+                ) {
+                    status.text = "Selection changed books; highlight was not saved"
+                    return@launch
+                }
+                val record = EpubHighlightRecord(
+                    id = draft.id,
+                    fileAssetId = draft.fileAssetId,
+                    locatorJson = draft.locatorJson,
+                    quote = draft.quote,
+                    tintArgb = draft.tintArgb,
+                    anchorVersion = draft.anchorVersion
+                )
+                withContext(Dispatchers.IO) { annotationStore.upsert(expectedFileId, record) }
+                val currentRecords = withContext(Dispatchers.IO) { annotationStore.read(expectedFileId) }
+                val result = bridge.render(currentRecords)
+                bridge.clearSelection()
+                status.text = if (draft.id in result.appliedIds) "Highlight saved" else "Highlight saved · display needs recovery"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                status.text = "Could not save highlight: ${e.message ?: "storage error"}"
+            }
+        }
+    }
+
+    private fun showHighlights() {
+        val fileId = activeFileAssetId ?: return
+        if (annotationBridge == null) return
+        lifecycleScope.launch {
+            try {
+                val records = withContext(Dispatchers.IO) { annotationStore.read(fileId) }
+                if (records.isEmpty()) {
+                    AlertDialog.Builder(this@ReadiumReaderActivity)
+                        .setMessage("No saved highlights in this EPUB yet.")
+                        .setPositiveButton("Close", null).show()
+                    return@launch
+                }
+                AlertDialog.Builder(this@ReadiumReaderActivity)
+                    .setTitle("Highlights")
+                    .setItems(records.map { it.quote.replace(Regex("\\s+"), " ").take(100) }.toTypedArray()) { _, index ->
+                        val record = records[index]
+                        val target = parseLocator(record.locatorJson)
+                        if (target != null && record.fileAssetId == activeFileAssetId) {
+                            navigator?.go(target)
+                        } else {
+                            status.text = "Highlight location needs recovery"
+                        }
+                    }
+                    .setNegativeButton("Close", null).show()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                status.text = "Could not open highlights: ${e.message ?: "storage error"}"
+            }
         }
     }
 

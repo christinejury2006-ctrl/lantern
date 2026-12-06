@@ -98,9 +98,7 @@ object ComicArchive {
 
     fun validate(file: File, format: String) { pages(file, format) }
 
-    fun decodePage(file: File, format: String, pageName: String, cacheDir: File, maxDimension: Int = 2400): Bitmap {
-        val page = pages(file, format).firstOrNull { it.name == pageName }
-            ?: error("Comic page is no longer present in the archive")
+    fun decodePage(file: File, format: String, page: ComicPageEntry, cacheDir: File, maxDimension: Int = 2400): Bitmap {
         val temp = File.createTempFile("crimson-comic-", ".page", cacheDir)
         try {
             when (format) {

@@ -96,20 +96,16 @@ class ReadiumEpubAnnotationBridge(
 
         val seenIds = mutableSetOf<String>()
         records.forEach { record ->
-            // Decoration IDs must be unique within Readium's group. Reject duplicate or blank
-            // IDs rather than allowing one saved record to overwrite another unpredictably.
-            if (record.id.isBlank() || !seenIds.add(record.id)) {
-                unsupported += record.id
-                return@forEach
-            }
-            if (record.fileAssetId != fileAssetId || record.anchorVersion != CURRENT_ANCHOR_VERSION) {
-                unsupported += record.id
-                return@forEach
-            }
             val locator = runCatching {
                 Locator.fromJSON(JSONObject(record.locatorJson))
             }.getOrNull()
-            if (locator == null || record.quote.isBlank() || locator.text.highlight != record.quote) {
+            if (locator == null || !EpubAnnotationRecordPolicy.isEligible(
+                    record = record,
+                    expectedFileAssetId = fileAssetId,
+                    seenIds = seenIds,
+                    locatorHighlight = locator.text.highlight
+                )
+            ) {
                 unsupported += record.id
                 return@forEach
             }

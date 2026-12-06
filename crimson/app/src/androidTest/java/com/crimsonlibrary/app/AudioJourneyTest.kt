@@ -49,6 +49,7 @@ class AudioJourneyTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("audiobook")); compose.onNodeWithTag("book-card-${book.id}").performClick()
+                compose.waitUntil(10000) { compose.onAllNodesWithText("Listen").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("Listen").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("Pause").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("+15s").performClick()

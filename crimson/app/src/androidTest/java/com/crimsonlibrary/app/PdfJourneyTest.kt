@@ -31,6 +31,7 @@ class PdfJourneyTest {
         else -> Color.rgb(195, 120, 20)
     }
     fun visiblePage(page: Int, screenshot: String? = null) {
+        val inst = InstrumentationRegistry.getInstrumentation()
         val target = colorFor(page)
         val until = SystemClock.uptimeMillis() + 15000
         var matched = false

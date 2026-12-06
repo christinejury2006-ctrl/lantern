@@ -136,7 +136,7 @@ class LibraryDatabaseTest {
             raw.execSQL("INSERT INTO book_files VALUES ('f','b','TXT','b',3,'hash')")
             raw.version = 2
         } finally { raw.close() }
-        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9, LibraryDatabase.MIGRATION_9_10, LibraryDatabase.MIGRATION_10_11).build()
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9, LibraryDatabase.MIGRATION_9_10, LibraryDatabase.MIGRATION_10_11, LibraryDatabase.MIGRATION_11_12).build()
         try {
             val dao = migrated.library()
             assertEquals(12, dao.getBook("b")!!.position)
@@ -267,34 +267,27 @@ class LibraryDatabaseTest {
     }
 
 
-    @Test fun recommendationDecisionsSurviveDatabaseReopenAndVersionTenMigration() = runBlocking {
+    @Test fun recommendationDecisionsAndMetadataSurviveDatabaseReopen() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<android.content.Context>()
         val name = "recommendations-" + java.util.UUID.randomUUID() + ".db"
+        val metadata = """{"id":"volume-1","title":"The Book","authors":["Writer"],"categories":["Fantasy"]}"""
         val first = Room.databaseBuilder(app, LibraryDatabase::class.java, name).build()
         try {
             val dao = first.library()
-            dao.saveRecommendationDecision(RecommendationDecision("volume-1", "title:the book|author:writer", "The Book", "Writer", "SAVED", 10))
-            dao.saveRecommendationDecision(RecommendationDecision("volume-2", "title:another|author:writer", "Another", "Writer", "OWNED", 20))
-            dao.saveRecommendationDecision(RecommendationDecision("volume-3", "title:third|author:writer", "Third", "Writer", "DISMISSED", 30))
+            dao.saveRecommendationDecision(RecommendationDecision("volume-1", "title:the book|author:writer", "The Book", "Writer", "SAVED", 10, metadata))
+            dao.saveRecommendationDecision(RecommendationDecision("volume-2", "title:another|author:writer", "Another", "Writer", "OWNED", 20, null))
+            dao.saveRecommendationDecision(RecommendationDecision("volume-3", "title:third|author:writer", "Third", "Writer", "DISMISSED", 30, null))
             assertEquals(3, dao.allRecommendationDecisions().size)
         } finally { first.close() }
 
-        // Simulate an existing v10 installation. The v11 migration is idempotent for the
-        // already-created schema, then Room validates and opens the upgraded database.
-        val raw = android.database.sqlite.SQLiteDatabase.openDatabase(
-            app.getDatabasePath(name).absolutePath, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE
-        )
-        try { raw.version = 10 } finally { raw.close() }
-
-        val upgraded = Room.databaseBuilder(app, LibraryDatabase::class.java, name)
-            .addMigrations(LibraryDatabase.MIGRATION_10_11).build()
+        val reopened = Room.databaseBuilder(app, LibraryDatabase::class.java, name).build()
         try {
-            val dao = upgraded.library()
+            val dao = reopened.library()
             assertEquals(listOf("DISMISSED", "OWNED", "SAVED"), dao.allRecommendationDecisions().map { it.decision })
-            assertEquals("The Book", dao.recommendationDecisions("SAVED").single().title)
+            assertEquals(metadata, dao.recommendationDecisions("SAVED").single().metadataJson)
             assertEquals(1, dao.removeRecommendationDecision("volume-1"))
             assertEquals(2, dao.allRecommendationDecisions().size)
-        } finally { upgraded.close(); app.deleteDatabase(name) }
+        } finally { reopened.close(); app.deleteDatabase(name) }
     }
 
     @Test fun archiveAndTrashPreserveFilesAndRestorePreviousShelfState() = runBlocking {

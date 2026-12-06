@@ -515,9 +515,6 @@ class MainActivity : ComponentActivity() {
                                     "PDF" -> "application/pdf"
                                     "EPUB" -> "application/epub+zip"
                                     "MOBI" -> "application/x-mobipocket-ebook"
-                                    "AZW3" -> "application/vnd.amazon.ebook"
-                                    "TXT" -> "text/plain"
-                                    "DOCX" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                                     "AUDIO" -> "audio/*"
                                     else -> "application/octet-stream"
                                 }
@@ -715,13 +712,9 @@ class MainActivity : ComponentActivity() {
                                         val format = restoredManifest?.format?.uppercase() ?: remote.bookFormat?.uppercase() ?: when {
                                             remote.mimeType == "application/pdf" -> "PDF"
                                             remote.mimeType == "application/epub+zip" -> "EPUB"
-                                            remote.mimeType == "text/plain" -> "TXT"
                                             remote.mimeType == "application/x-mobipocket-ebook" -> "MOBI"
-                                            remote.mimeType == "application/vnd.amazon.ebook" -> "AZW3"
-                                            remote.mimeType.contains("wordprocessingml") -> "DOCX"
                                             remote.mimeType.startsWith("audio/") -> "AUDIO"
                                             remote.displayName.endsWith(".mobi", true) -> "MOBI"
-                                            remote.displayName.endsWith(".azw3", true) -> "AZW3"
                                             else -> error("Crimson cannot identify this book format safely.")
                                         }
                                         var restoredCoverPath: String? = null
@@ -865,29 +858,13 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }, onBack = closeReader)
                         } else if (current.format == "PDF") PdfReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), dao, onBack = closeReader)
-                        else if (current.format in listOf("DOCX", "MOBI")) DocxReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), dao, saveError,
+                        else if (current.format == "MOBI") MobiReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), dao, saveError,
                             onPosition = { position, percent ->
                                 val revision = PositionClock.next(current.positionRevision)
                                 latestRequested = revision
                                 saveError = "Saving position…"
                                 checkpointScope.launch {
                                     val result = PositionSaver { id, pos, opened, rev -> dao.savePdfPosition(id, pos, percent, opened, rev) }.save(current.id, position, System.currentTimeMillis(), revision)
-                                    withContext(Dispatchers.Main) {
-                                        if (revision == latestRequested) saveError = when (result) {
-                                            is PositionSaveResult.Committed -> "Position saved"
-                                            is PositionSaveResult.Superseded -> "Position was not saved; a newer checkpoint exists."
-                                            is PositionSaveResult.Failed -> "Could not save position. Your last saved position may be older."
-                                        }
-                                    }
-                                }
-                            }, onBack = closeReader)
-                        else if (current.format == "TXT") TextReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), saveError,
-                            onPosition = { position ->
-                                val revision = PositionClock.next(current.positionRevision)
-                                latestRequested = revision
-                                saveError = "Saving position…"
-                                checkpointScope.launch {
-                                    val result = positionSaver.save(current.id, position, System.currentTimeMillis(), revision)
                                     withContext(Dispatchers.Main) {
                                         if (revision == latestRequested) saveError = when (result) {
                                             is PositionSaveResult.Committed -> "Position saved"
@@ -1006,7 +983,7 @@ class MainActivity : ComponentActivity() {
                             if (book.series.isNotBlank()) Text("Series: ${book.series}" + (book.seriesNumber?.let { " · #$it" } ?: ""))
                             val names = collections.filter { collection -> memberships.any { it.collectionId == collection.id && it.bookId == book.id } }.joinToString { it.name }
                             if (names.isNotBlank()) Text("Collections: $names", style = MaterialTheme.typography.bodySmall)
-                            if (book.format in listOf("EPUB", "PDF", "DOCX", "MOBI")) Text("Reading progress: ${book.progressPercent}%", style = MaterialTheme.typography.bodySmall)
+                             Text("Reading progress: ${book.progressPercent}%", style = MaterialTheme.typography.bodySmall)
                         } },
                         confirmButton = { TextButton(onClick = { openBook(book, false) }, enabled = (book.id !in damaged || cloudCopies.any { it.bookId == book.id && it.verified }) && !cloudOpenBusy) { Text(if (cloudOpenBusy) "Opening…" else if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) "Listen" else "Read") } },
                         dismissButton = { Column {
@@ -1214,15 +1191,11 @@ private fun Reader(book: ShelfItem, file: File, saveError: String?, onPosition: 
     var error by remember(book.id) { mutableStateOf<String?>(null) }
     var bitmap by remember(book.id) { mutableStateOf<Bitmap?>(null) }
     var count by remember(book.id) { mutableIntStateOf(0) }
-    val scroll = rememberScrollState(initial = if (book.format == "TXT") book.position.coerceAtLeast(0) else 0)
+    val scroll = rememberScrollState()
     LaunchedEffect(book.id, page) {
         error = null
         try {
             when (book.format) {
-                "TXT" -> if (content == null) content = withContext(Dispatchers.IO) {
-                    require(file.length() <= 5L * 1024 * 1024) { "Text is too large for this experimental reader" }
-                    file.readText(Charsets.UTF_8)
-                }
                 "PDF" -> {
                     val rendered = withContext(Dispatchers.IO) {
                         ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
@@ -1257,8 +1230,7 @@ private fun Reader(book: ShelfItem, file: File, saveError: String?, onPosition: 
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = closeReader) { Text("← Library") }
             Text(book.title, modifier = Modifier.weight(1f).padding(top = 12.dp), maxLines = 1)
-            if (book.format == "TXT") TextButton(onClick = { size = if (size >= 28) 16 else size + 2 }) { Text("Aa") }
-        }
+                    }
         if (saveError != null) Text(saveError, Modifier.padding(horizontal = 12.dp), color = Color(0xFFFFA5A5))
         when {
             error != null -> Text(error.orEmpty(), Modifier.padding(20.dp))
@@ -1275,12 +1247,4 @@ private fun Reader(book: ShelfItem, file: File, saveError: String?, onPosition: 
         }
     }
     // Checkpoint scrolling while reading instead of relying solely on the back button.
-    LaunchedEffect(book.id, content) {
-        if ((book.format == "TXT") && content != null) {
-            // Wait for the text layout before restoring; do not persist the initial zero position.
-            withFrameNanos { }
-            scroll.scrollTo(book.position.coerceAtLeast(0))
-            snapshotFlow { scroll.value }.drop(1).collect { value -> onPosition(value) }
-        }
-    }
 }

@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
                 var editing by remember { mutableStateOf<ShelfItem?>(null) }
                 var collectionBook by remember { mutableStateOf<ShelfItem?>(null) }
                 var showCollections by remember { mutableStateOf(false) }
+                var showStorageInventory by remember { mutableStateOf(false) }
                 var importing by remember { mutableStateOf(false) }
                 var importStage by remember { mutableStateOf("") }
                 var message by remember { mutableStateOf("") }
@@ -231,7 +232,10 @@ class MainActivity : ComponentActivity() {
                                 }
                                 TextButton(onClick = { collectionBook = null; showCollections = true }, modifier = Modifier.testTag("manage-collections")) { Text("✿  Collections") }
                             }
-                            TextButton(onClick = { htmlFolderPicker.launch(null) }, enabled = !importing && recoveryComplete) { Text("Import HTML folder") }
+                            Row {
+                                TextButton(onClick = { htmlFolderPicker.launch(null) }, enabled = !importing && recoveryComplete) { Text("Import HTML folder") }
+                                TextButton(onClick = { showStorageInventory = true }, modifier = Modifier.testTag("storage-inventory")) { Text("Storage") }
+                            }
                             if (importing) {
                                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                                 Text(importStage.ifBlank { "Preparing import…" }, style = MaterialTheme.typography.bodySmall)
@@ -279,6 +283,7 @@ class MainActivity : ComponentActivity() {
                             TextButton(onClick = { selected = null }) { Text("Close") }
                         } })
                 }
+                if (showStorageInventory) StorageInventoryDialog { showStorageInventory = false }
                 if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook) { showCollections = false; collectionBook = null }
                 editing?.let { book ->
                     var title by remember(book.id) { mutableStateOf(book.title) }

@@ -101,6 +101,10 @@ class LibraryJourneyTest {
             assertTrue(File(app.filesDir, pdf.coverPath!!).isFile)
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 compose.waitUntil(15000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("storage-inventory").performClick()
+                compose.waitUntil(15000) { compose.onAllNodesWithText("Originals and retained import stages:", substring = true).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText("Approximate snapshot, not a storage limit.", substring = true).assertExists()
+                compose.onNodeWithText("Close").performClick()
                 // Re-select a duplicate through the actual retry button; the system picker result
                 // is supplied by an ActivityMonitor, not by a real DocumentsUI interaction.
                 compose.waitUntil(10000) { compose.onAllNodesWithText("Retry: select files").fetchSemanticsNodes().isNotEmpty() }

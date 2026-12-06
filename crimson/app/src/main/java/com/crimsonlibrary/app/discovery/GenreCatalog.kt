@@ -26,4 +26,20 @@ object GenreCatalog {
 
     fun labels(ids: Set<String>): List<String> = all.filter { it.id in ids }.map { it.label }
     fun queries(ids: Set<String>): List<String> = all.filter { it.id in ids }.flatMap { it.queries }.distinct()
+
+    /** Category/title terms used by Lore's relevance ranking, including parent genres for subgenres. */
+    fun matchTerms(ids: Set<String>): List<String> = all.filter { it.id in ids }.flatMap { genre ->
+        when (genre.id) {
+            "romantasy" -> listOf("romantasy", "fantasy", "romance")
+            "dark_romance" -> listOf("dark romance", "romance")
+            "cozy_mystery" -> listOf("cozy mystery", "mystery")
+            "hist_romance" -> listOf("historical romance", "romance", "historical")
+            "contemporary" -> listOf("contemporary romance", "romance")
+            "scifi" -> listOf("science fiction", "sci fi")
+            "historical" -> listOf("historical fiction", "historical")
+            "ya" -> listOf("young adult")
+            "na" -> listOf("new adult")
+            else -> listOf(genre.label.lowercase())
+        }
+    }.distinct()
 }

@@ -52,7 +52,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
-import org.jsoup.Jsoup
 import java.io.File
 import java.util.UUID
 
@@ -515,8 +514,6 @@ class MainActivity : ComponentActivity() {
                                 val mime = when (book.format.uppercase()) {
                                     "PDF" -> "application/pdf"
                                     "EPUB" -> "application/epub+zip"
-                                    "HTML" -> "text/html"
-                                    "HTML_BUNDLE" -> "application/zip"
                                     "MOBI" -> "application/x-mobipocket-ebook"
                                     "AZW3" -> "application/vnd.amazon.ebook"
                                     "TXT" -> "text/plain"
@@ -718,9 +715,7 @@ class MainActivity : ComponentActivity() {
                                         val format = restoredManifest?.format?.uppercase() ?: remote.bookFormat?.uppercase() ?: when {
                                             remote.mimeType == "application/pdf" -> "PDF"
                                             remote.mimeType == "application/epub+zip" -> "EPUB"
-                                            remote.mimeType == "text/html" -> "HTML"
                                             remote.mimeType == "text/plain" -> "TXT"
-                                            remote.mimeType == "application/zip" -> "HTML_BUNDLE"
                                             remote.mimeType == "application/x-mobipocket-ebook" -> "MOBI"
                                             remote.mimeType == "application/vnd.amazon.ebook" -> "AZW3"
                                             remote.mimeType.contains("wordprocessingml") -> "DOCX"
@@ -848,16 +843,6 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                val htmlFolderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-                    if (uri != null) scope.launch {
-                        importing = true
-                        try {
-                            importStage = "Copying and verifying HTML folder…"
-                            message = HtmlFolderImporter.import(applicationContext, uri, importer)
-                            damaged = importer.auditFiles()
-                        } finally { importing = false; importStage = "" }
-                    }
-                }
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val current = reading
                     if (current != null) {
@@ -880,38 +865,6 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }, onBack = closeReader)
                         } else if (current.format == "PDF") PdfReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), dao, onBack = closeReader)
-                        else if (current.format == "HTML_BUNDLE") HtmlBundleReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), saveError,
-                            onPosition = { position, locator ->
-                                val revision = PositionClock.next(current.positionRevision)
-                                latestRequested = revision
-                                saveError = "Saving position…"
-                                checkpointScope.launch {
-                                    val result = PositionSaver { id, pos, opened, rev -> dao.saveHtmlPosition(id, pos, locator, opened, rev) }.save(current.id, position, System.currentTimeMillis(), revision)
-                                    withContext(Dispatchers.Main) {
-                                        if (revision == latestRequested) saveError = when (result) {
-                                            is PositionSaveResult.Committed -> "Position saved"
-                                            is PositionSaveResult.Superseded -> "Position was not saved; a newer checkpoint exists."
-                                            is PositionSaveResult.Failed -> "Could not save position. Your last saved position may be older."
-                                        }
-                                    }
-                                }
-                            }, onBack = closeReader)
-                        else if (current.format == "HTML") HtmlReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), (resolvedCloudFiles[current.id]?.let { File(it).parentFile } ?: File(filesDir, "originals")), saveError,
-                            onPosition = { position ->
-                                val revision = PositionClock.next(current.positionRevision)
-                                latestRequested = revision
-                                saveError = "Saving position…"
-                                checkpointScope.launch {
-                                    val result = positionSaver.save(current.id, position, System.currentTimeMillis(), revision)
-                                    withContext(Dispatchers.Main) {
-                                        if (revision == latestRequested) saveError = when (result) {
-                                            is PositionSaveResult.Committed -> "Position saved"
-                                            is PositionSaveResult.Superseded -> "Position was not saved; a newer checkpoint exists."
-                                            is PositionSaveResult.Failed -> "Could not save position. Your last saved position may be older."
-                                        }
-                                    }
-                                }
-                            }, onBack = closeReader)
                         else if (current.format in listOf("DOCX", "MOBI")) DocxReader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), dao, saveError,
                             onPosition = { position, percent ->
                                 val revision = PositionClock.next(current.positionRevision)
@@ -975,13 +928,13 @@ class MainActivity : ComponentActivity() {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream", "application/zip", "application/x-mobipocket-ebook", "audio/*", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")) }, enabled = !importing && recoveryComplete) {
+                                    Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "application/octet-stream", "application/zip", "application/x-mobipocket-ebook", "audio/*", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")) }, enabled = !importing && recoveryComplete) {
                                         Text(if (importing) "Importing…" else "Import books")
                                     }
                                     if (!driveAccessToken.isNullOrBlank()) {
                                         TextButton(onClick = {
                                             cloudFirstImportMode = true
-                                            picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream", "application/zip", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+                                            picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "application/octet-stream", "application/zip", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
                                         }, enabled = !importing && recoveryComplete && !driveUploadBusy && !driveRestoreBusy) {
                                             Text("Import to Drive")
                                         }
@@ -999,10 +952,7 @@ class MainActivity : ComponentActivity() {
                                     FilterChip(selected = shelfView == destination, onClick = { shelfView = destination; query = "" }, label = { Text(destination) }, modifier = Modifier.testTag("shelf-view-" + destination.lowercase()))
                                 }
                             }
-                            Row {
-                                TextButton(onClick = { htmlFolderPicker.launch(null) }, enabled = !importing && recoveryComplete) { Text("Import HTML folder") }
-                                TextButton(onClick = { showStorageInventory = true }, modifier = Modifier.testTag("storage-inventory")) { Text("Storage") }
-                            }
+
                             if (importing) {
                                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                                 Text(importStage.ifBlank { "Preparing import…" }, style = MaterialTheme.typography.bodySmall)
@@ -1012,7 +962,7 @@ class MainActivity : ComponentActivity() {
                                     Text(message, modifier = Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall)
                                     Row {
                                         TextButton(onClick = { message = "" }) { Text("Dismiss") }
-                                        TextButton(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "text/html", "application/octet-stream", "application/zip", "application/x-mobipocket-ebook", "audio/*", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")) }, enabled = recoveryComplete) { Text("Retry: select files") }
+                                        TextButton(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "text/plain", "application/octet-stream", "application/zip", "application/x-mobipocket-ebook", "audio/*", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")) }, enabled = recoveryComplete) { Text("Retry: select files") }
                                     }
                                 }
                             }
@@ -1264,15 +1214,14 @@ private fun Reader(book: ShelfItem, file: File, saveError: String?, onPosition: 
     var error by remember(book.id) { mutableStateOf<String?>(null) }
     var bitmap by remember(book.id) { mutableStateOf<Bitmap?>(null) }
     var count by remember(book.id) { mutableIntStateOf(0) }
-    val scroll = rememberScrollState(initial = if (book.format == "TXT" || book.format == "HTML") book.position.coerceAtLeast(0) else 0)
+    val scroll = rememberScrollState(initial = if (book.format == "TXT") book.position.coerceAtLeast(0) else 0)
     LaunchedEffect(book.id, page) {
         error = null
         try {
             when (book.format) {
-                "TXT", "HTML" -> if (content == null) content = withContext(Dispatchers.IO) {
+                "TXT" -> if (content == null) content = withContext(Dispatchers.IO) {
                     require(file.length() <= 5L * 1024 * 1024) { "Text is too large for this experimental reader" }
-                    val raw = file.readText(Charsets.UTF_8)
-                    if (book.format == "HTML") Jsoup.parse(raw).apply { select("script,style,iframe,object").remove() }.text() else raw
+                    file.readText(Charsets.UTF_8)
                 }
                 "PDF" -> {
                     val rendered = withContext(Dispatchers.IO) {
@@ -1308,7 +1257,7 @@ private fun Reader(book: ShelfItem, file: File, saveError: String?, onPosition: 
         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = closeReader) { Text("← Library") }
             Text(book.title, modifier = Modifier.weight(1f).padding(top = 12.dp), maxLines = 1)
-            if (book.format == "TXT" || book.format == "HTML") TextButton(onClick = { size = if (size >= 28) 16 else size + 2 }) { Text("Aa") }
+            if (book.format == "TXT") TextButton(onClick = { size = if (size >= 28) 16 else size + 2 }) { Text("Aa") }
         }
         if (saveError != null) Text(saveError, Modifier.padding(horizontal = 12.dp), color = Color(0xFFFFA5A5))
         when {
@@ -1327,7 +1276,7 @@ private fun Reader(book: ShelfItem, file: File, saveError: String?, onPosition: 
     }
     // Checkpoint scrolling while reading instead of relying solely on the back button.
     LaunchedEffect(book.id, content) {
-        if ((book.format == "TXT" || book.format == "HTML") && content != null) {
+        if ((book.format == "TXT") && content != null) {
             // Wait for the text layout before restoring; do not persist the initial zero position.
             withFrameNanos { }
             scroll.scrollTo(book.position.coerceAtLeast(0))

@@ -13,7 +13,6 @@ Last updated: Assignment 08H. This is a working register, not an acceptance decl
 - EPUB image-only content has approximate progression/bookmark fallback, explicitly labelled; exact legacy chapter/offset mapping is unavailable. No promise is made for all complex text layouts or changed EPUB contents.
 - Collections are local named groups, and series metadata is manually entered per book. No sync, collection rename/reorder, automated series discovery or fractional series numbering yet. Removing a collection does not delete books.
 - Audiobook coverage is limited to generated samples on API 29; broad codec/container diversity and API 33+ notification permission behavior remain unverified. See Assignment 10 below.
-- AZW3 is unsupported; MOBI and DOCX have bounded readers with substantial limitations described below. PDF zoom is button-driven; text selection and annotations remain unimplemented.
 - Readium runtime license declarations and notices require pinned provenance, shipping/NOTICE review and legal sign-off before release; see assignment 08E. Media3 adds transitive dependencies; refresh the runtime inventory and distribution notices before release.
 
 ## Unverified behaviour / acceptance gates
@@ -22,13 +21,10 @@ Last updated: Assignment 08H. This is a working register, not an acceptance decl
 - Offline reboot with a saved book and reconnect without restarting remain unverified. 08G corrected earlier claims that disabling radios alone established network disconnection.
 - PDF/EPUB coverage remains limited to tested fixtures and API 29 emulator; multi-device compatibility, complex PDFs and broad real-world EPUB corpus remain unverified. Overall offline acceptance remains **FAIL**.
 
-### PDF zoom and DOCX increment
 - PDF zoom is button-driven and scales a bounded raster; high magnification may be soft. Zoom/pan are not persisted, and pinch/tiling have not been implemented or proven.
-- DOCX is a bounded simplified text reader, tested with a generated fixture on API 29 only. Rich formatting, images, links, table layout, complex numbering, footnotes and tracked changes are not faithfully supported; save/restore is paragraph-level. Independently authored files, force-stop and reboot need testing. See `assignment-08j.md`.
 - This branch still has no grouped work/edition picker and its existing per-book position cannot be represented as independent progress for multiple editions of one work.
 
 ### Assignment 09 partial reader expansion
-- This supersedes the earlier DOCX note that said images/table layout were wholly absent: simple rows/cells and bounded embedded images now render, but rich Word fidelity and real-world DOCX compatibility remain unproven. Headers/footers, merged/nested table fidelity, page navigation, complex numbering and style inheritance remain incomplete.
 - An independently authored legacy MOBI sample passed an offline emulator journey, but the custom reader is intentionally limited to unencrypted KF7 BOOKMOBI with uncompressed/PalmDOC text and UTF-8/CP1252. HUFF/CDIC and AZW3/KF8 are unsupported. Do not interpret one sample as broad Kindle compatibility. See `format-capabilities.md` and `assignment-09.md`.
 
 ### Assignment 10 audiobook increment
@@ -49,3 +45,7 @@ Last updated: Assignment 08H. This is a working register, not an acceptance decl
 ### Retired format: HTML
 
 - HTML/HTM and HTML ZIP bundles are not part of Crimson's supported format set. Their reader, import paths, tests and CI job have been removed. Do not restore them unless the user explicitly changes this decision.
+
+
+### Comic reader not yet implemented
+- CBZ/CBR are the intended comic archive formats. The dedicated image-page reader, archive validation, natural page ordering, bounded image decoding, reading direction, progress/bookmarks and large-page tests remain outstanding. Do not claim comic support until the end-to-end reader journey passes.

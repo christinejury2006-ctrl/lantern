@@ -102,7 +102,8 @@ class LibraryJourneyTest {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 compose.waitUntil(15000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("storage-inventory").performClick()
-                compose.waitUntil(15000) { compose.onAllNodesWithText("Originals and retained import stages:", substring = true).fetchSemanticsNodes().isNotEmpty() }
+                try { compose.waitUntil(15000) { compose.onAllNodesWithText("Originals and retained import stages:", substring = true).fetchSemanticsNodes().isNotEmpty() } }
+                catch (e: Throwable) { throw AssertionError("Inventory UI: " + compose.onAllNodes(isRoot()).fetchSemanticsNodes().joinToString { it.config.toString() } + "; error=" + compose.onAllNodesWithText("Could not inspect local storage.", substring = true).fetchSemanticsNodes().size + "; loading=" + compose.onAllNodesWithText("Measuring app files…").fetchSemanticsNodes().size + "; title=" + compose.onAllNodesWithText("Local storage snapshot").fetchSemanticsNodes().size, e) }
                 compose.onNodeWithText("Approximate snapshot, not a storage limit.", substring = true).assertExists()
                 compose.onNodeWithText("Close").performClick()
                 // Re-select a duplicate through the actual retry button; the system picker result

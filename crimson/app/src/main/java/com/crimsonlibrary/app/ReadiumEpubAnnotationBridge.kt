@@ -81,7 +81,8 @@ class ReadiumEpubAnnotationBridge(
     /**
      * Replaces this reader's annotation decoration group. Records for another asset, unknown
      * anchor versions, or malformed locators are reported as unsupported and remain untouched
-     * in the caller's repository.
+     * in the caller's repository. IDs are claimed before parsing so malformed duplicates cannot
+     * be shadowed by a later record with the same identifier.
      */
     suspend fun render(records: List<EpubHighlightRecord>): EpubDecorationResult {
         val decorations = mutableListOf<Decoration>()
@@ -96,13 +97,16 @@ class ReadiumEpubAnnotationBridge(
 
         val seenIds = mutableSetOf<String>()
         records.forEach { record ->
+            if (!EpubAnnotationRecordPolicy.claimId(record, seenIds)) {
+                unsupported += record.id
+                return@forEach
+            }
             val locator = runCatching {
                 Locator.fromJSON(JSONObject(record.locatorJson))
             }.getOrNull()
             if (locator == null || !EpubAnnotationRecordPolicy.isEligible(
                     record = record,
                     expectedFileAssetId = fileAssetId,
-                    seenIds = seenIds,
                     locatorHighlight = locator.text.highlight
                 )
             ) {

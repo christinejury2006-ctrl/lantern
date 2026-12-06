@@ -20,7 +20,7 @@ object FileInspector {
         if (head.size >= 68 && head.copyOfRange(60, 68).toString(Charsets.US_ASCII) == "BOOKMOBI") {
             val kindle = KindleContainer.inspect(file)
             require(!kindle.encrypted) { "Encrypted or DRM-protected Kindle books are not supported" }
-            require(kindle.generation != KindleContainer.Generation.KF8) { "AZW3/KF8 is not a supported Crimson format" }
+            require(kindle.generation != KindleContainer.Generation.KF8) { "KF8/AZW3 is not a supported Crimson format" }
             require(kindle.generation == KindleContainer.Generation.LEGACY) { "Unsupported Kindle format version ${kindle.version}" }
             require(kindle.compression in listOf(1, 2)) { "Unsupported Kindle compression (including HUFF/CDIC)" }
             MobiDocument.read(file)

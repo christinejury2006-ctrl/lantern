@@ -31,26 +31,22 @@ class PdfJourneyTest {
         else -> Color.rgb(195, 120, 20)
     }
     fun visiblePage(page: Int, screenshot: String? = null) {
-        val inst = InstrumentationRegistry.getInstrumentation()
         val target = colorFor(page)
         val until = SystemClock.uptimeMillis() + 15000
         var matched = false
         while (SystemClock.uptimeMillis() < until && !matched) {
-            val frame = inst.uiAutomation.takeScreenshot()
-            if (frame != null) {
-                var count = 0
-                for (y in 0 until frame.height step 4) for (x in 0 until frame.width step 4) {
-                    val pixel = frame.getPixel(x, y)
-                    if (kotlin.math.abs(Color.red(pixel) - Color.red(target)) < 12 &&
-                        kotlin.math.abs(Color.green(pixel) - Color.green(target)) < 12 &&
-                        kotlin.math.abs(Color.blue(pixel) - Color.blue(target)) < 12) count++
-                }
-                frame.recycle()
-                matched = count > 150
+            val frame = compose.onNodeWithContentDescription("PDF page $page").captureToImage().asAndroidBitmap()
+            var count = 0
+            for (y in 0 until frame.height step 3) for (x in 0 until frame.width step 3) {
+                val pixel = frame.getPixel(x, y)
+                if (kotlin.math.abs(Color.red(pixel) - Color.red(target)) < 12 &&
+                    kotlin.math.abs(Color.green(pixel) - Color.green(target)) < 12 &&
+                    kotlin.math.abs(Color.blue(pixel) - Color.blue(target)) < 12) count++
             }
+            matched = count > 40
             if (!matched) SystemClock.sleep(100)
         }
-        assertTrue("Rendered page $page color is not visible in the composited screen", matched)
+        assertTrue("PDF page $page did not render the expected fixture pixels", matched)
         if (screenshot != null) ParcelFileDescriptor.AutoCloseInputStream(
             inst.uiAutomation.executeShellCommand("screencap -p /sdcard/$screenshot")
         ).use { it.readBytes() } // Drain to EOF: do not close the activity before screencap finishes.

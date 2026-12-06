@@ -72,7 +72,7 @@ class CloudLibraryManifestTest {
     }
 
     @Test fun rejectsUnknownSchemaVersion() {
-        val json = sample().toJson().replace("\"schemaVersion\":2", "\"schemaVersion\":99")
+        val json = sample().toJson().replace("\"schemaVersion\":3", "\"schemaVersion\":99")
         assertThrows(IllegalArgumentException::class.java) { CloudLibraryManifest.fromJson(json) }
     }
 

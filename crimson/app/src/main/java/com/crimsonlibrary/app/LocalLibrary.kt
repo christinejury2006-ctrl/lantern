@@ -254,7 +254,7 @@ abstract class LibraryDao {
     abstract suspend fun savePosition(id: String, position: Int, opened: Long, revision: Long): Int
 }
 
-@Database(entities = [Book::class, BookFile::class, Bookmark::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class, CloudCopy::class, RecommendationDecision::class], version = 11, exportSchema = false)
+@Database(entities = [Book::class, BookFile::class, Bookmark::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class, CloudCopy::class, RecommendationDecision::class], version = 12, exportSchema = false)
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
     companion object {

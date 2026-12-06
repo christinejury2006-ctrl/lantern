@@ -1,0 +1,21 @@
+package com.crimsonlibrary.app
+
+import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+
+/** Complete the real first-run dialog when present; these journeys exercise the shelf, not discovery. */
+internal fun ComposeTestRule.awaitShelfAfterOnboarding() {
+    waitUntil(20000) { onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
+    if (onAllNodesWithText("What do you love to read?").fetchSemanticsNodes().isNotEmpty()) {
+        onNodeWithText("Fantasy").performClick()
+        onNodeWithText("Show me my books").performScrollTo().performClick()
+        waitUntil(10000) { onAllNodesWithText("Reading Nook").fetchSemanticsNodes().isNotEmpty() &&
+            onAllNodesWithText("Close").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Close").performClick()
+        waitUntil(10000) { onAllNodesWithText("What do you love to read?").fetchSemanticsNodes().isEmpty() }
+    }
+}

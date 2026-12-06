@@ -111,7 +111,7 @@ class HeavyEpubJourneyTest {
         val source = File(app.cacheDir, "heavy-reader-stress.epub")
         writeHeavyEpub(source)
         val imported = runBlocking {
-            LocalImporter(app, dao).importFile(Uri.parse("content://com.crimsonlibrary.app.test.fixtures/heavy-reader-stress.epub"))
+            importStressFixture(LocalImporter(app, dao), Uri.parse("content://com.crimsonlibrary.app.test.fixtures/heavy-reader-stress.epub"))
         }
         assertTrue(imported, imported.startsWith("Imported:"))
         val book = runBlocking { dao.shelf().first().first { it.title == "Heavy Reader Stress Fixture" } }
@@ -119,6 +119,7 @@ class HeavyEpubJourneyTest {
         try {
             assertTrue("Import must retain its own verified EPUB", source.delete())
             ActivityScenario.launch(MainActivity::class.java).use {
+                compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText(book.title))
                 compose.onNodeWithText(book.title).performClick()

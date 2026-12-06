@@ -47,9 +47,18 @@ class AudioJourneyTest {
         try {
             assertTrue(source.delete()); assertTrue(File(app.filesDir, "originals/${file.relativePath}").isFile)
             ActivityScenario.launch(MainActivity::class.java).use {
+                compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("audiobook")); compose.onNodeWithTag("book-card-${book.id}").performClick()
-                compose.waitUntil(10000) { compose.onAllNodesWithText("Listen").fetchSemanticsNodes().isNotEmpty() }
+                try {
+                    compose.waitUntil(10000) { compose.onAllNodesWithText("Listen").fetchSemanticsNodes().isNotEmpty() }
+                } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+                    val texts = compose.onAllNodes(hasText("", substring = true), useUnmergedTree = true)
+                        .fetchSemanticsNodes().joinToString(" | ") { it.config.toString() }.take(2000)
+                    throw AssertionError("Audio detail did not open (API ${android.os.Build.VERSION.SDK_INT}; " +
+                        "notification permission=${androidx.core.content.ContextCompat.checkSelfPermission(app, "android.permission.POST_NOTIFICATIONS")}; " +
+                        "visible semantics=$texts)", e)
+                }
                 compose.onNodeWithText("Listen").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("Pause").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("+15s").performClick()

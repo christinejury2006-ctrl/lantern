@@ -100,6 +100,7 @@ class LibraryJourneyTest {
             assertTrue(File(app.filesDir, epub.coverPath!!).isFile)
             assertTrue(File(app.filesDir, pdf.coverPath!!).isFile)
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(15000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("storage-inventory").performClick()
                 try { compose.waitUntil(15000) { compose.onAllNodesWithText("Originals and retained import stages:", substring = true).fetchSemanticsNodes().isNotEmpty() } }
@@ -158,7 +159,7 @@ class LibraryJourneyTest {
                 compose.onNodeWithContentDescription("Cover of sample").assertExists()
                 compose.onNodeWithText("List").performClick()
                 compose.onNodeWithText("Grid").assertExists()
-                compose.onNodeWithText("Filter: All ▾").performClick()
+                compose.onNodeWithText("Format: All ▾").performClick()
                 compose.onNodeWithText("EPUB", useUnmergedTree = true).performClick()
                 compose.onNodeWithText("Sort: Recent ▾").performClick()
                 compose.onNodeWithText("Title", useUnmergedTree = true).performClick()
@@ -177,23 +178,25 @@ class LibraryJourneyTest {
                 compose.onNodeWithText("Sort: Title ▾").performClick()
                 compose.onNodeWithText("Author", useUnmergedTree = true).performClick()
                 assertOrder("Quiet Book", "Petal Library")
-                compose.onNodeWithText("Filter: EPUB ▾").performClick()
+                compose.onNodeWithText("Format: EPUB ▾").performClick()
                 compose.onNodeWithText("PDF", useUnmergedTree = true).performClick()
                 compose.waitUntil(10000) { compose.onAllNodesWithText("sample").fetchSemanticsNodes().isNotEmpty() && compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isEmpty() }
-                compose.onNodeWithText("Filter: PDF ▾").performClick()
+                compose.onNodeWithText("Format: PDF ▾").performClick()
                 compose.onNodeWithText("All", useUnmergedTree = true).performClick()
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Petal Library"))
                 compose.onNodeWithText("Petal Library").assertExists()
                 compose.onNodeWithText("Grid").performClick()
                 compose.waitForIdle()
                 instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-shelf.png").close()
-                compose.onNodeWithText("sample").performClick()
+                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag("book-card-${pdf.id}"))
+                compose.onNodeWithTag("book-card-${pdf.id}").performClick()
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(15000) { compose.onAllNodesWithContentDescription("PDF page 1").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithContentDescription("PDF page 1").assertExists()
                 compose.onNodeWithText("← Library").performClick()
             }
             ActivityScenario.launch(MainActivity::class.java).use {
+                compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(15000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Petal Library"))
                 try { compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of Petal Library").fetchSemanticsNodes().isNotEmpty() } }

@@ -62,7 +62,7 @@ class HeavyPdfJourneyTest {
             }
             source.outputStream().use(pdf::writeTo)
         } finally { pdf.close() }
-        val result = runBlocking { LocalImporter(app, dao).importFile(Uri.parse("content://com.crimsonlibrary.app.test.fixtures/long.pdf")) }
+        val result = runBlocking { importStressFixture(LocalImporter(app, dao), Uri.parse("content://com.crimsonlibrary.app.test.fixtures/long.pdf")) }
         assertTrue(result, result.startsWith("Imported:"))
         val book = runBlocking { dao.shelf().first().first { it.title == "long" } }
         try {
@@ -74,6 +74,7 @@ class HeavyPdfJourneyTest {
                 compose.onNodeWithText("Read").performClick()
             }
             ActivityScenario.launch(MainActivity::class.java).use {
+                compose.awaitShelfAfterOnboarding()
                 open()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("1 / 1000").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("1 / 1000").performClick()
@@ -85,6 +86,7 @@ class HeavyPdfJourneyTest {
                 compose.waitUntil(30000) { runBlocking { dao.getBook(book.id)?.position == 999 } }
             }
             ActivityScenario.launch(MainActivity::class.java).use {
+                compose.awaitShelfAfterOnboarding()
                 open()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("1000 / 1000").fetchSemanticsNodes().isNotEmpty() }
                 assertLastPagePixels()
@@ -125,13 +127,14 @@ class HeavyPdfJourneyTest {
         assertEquals("The scanned page raster must stay within the configured 1000×2000 bound",
             1000 to 1500, PdfPageSizing.rasterSize(300, 450))
         val imported = runBlocking {
-            LocalImporter(app, dao).importFile(Uri.parse("content://com.crimsonlibrary.app.test.fixtures/image-heavy.pdf"))
+            importStressFixture(LocalImporter(app, dao), Uri.parse("content://com.crimsonlibrary.app.test.fixtures/image-heavy.pdf"))
         }
         assertTrue(imported, imported.startsWith("Imported:"))
         val book = runBlocking { dao.shelf().first().first { it.title == "image-heavy" } }
         try {
             assertTrue("The app must retain its own verified PDF copy", source.delete())
             ActivityScenario.launch(MainActivity::class.java).use {
+                compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("image-heavy"))
                 compose.onNodeWithText("image-heavy").performClick()

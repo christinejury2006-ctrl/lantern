@@ -122,7 +122,7 @@ fun HtmlReader(
                 AndroidView(
                     modifier = Modifier.fillMaxSize().testTag("html-reader-webview"),
                     factory = { context ->
-                        CheckpointHtmlWebView(context) { y -> scrollPosition = y }.apply {
+                        createOnMainLooper { CheckpointHtmlWebView(context) { y -> scrollPosition = y }.apply {
                             webView = this
                             setBackgroundColor(AndroidColor.rgb(245, 235, 220))
                             settings.javaScriptEnabled = false
@@ -159,7 +159,7 @@ fun HtmlReader(
                                 }
                             }
                             loadDataWithBaseURL(prepared.baseUrl, HtmlAppearance.decorate(prepared.html, darkMode), "text/html", "UTF-8", null)
-                        }
+                        } }
                     },
                     update = { view -> view.settings.textZoom = textZoom }
                 )

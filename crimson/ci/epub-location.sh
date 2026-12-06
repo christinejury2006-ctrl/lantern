@@ -49,6 +49,8 @@ for attempt in $(seq 1 60); do
 done
 if [ "$ready" -ne 1 ]; then
   echo '::error::Pending-write seed did not signal readiness; diagnostic output follows.'
+  stage=$(adb shell run-as com.crimsonlibrary.app cat files/pending-write-stage.txt 2>&1 || true)
+  printf '::error::Pending-write last stage: %s\n' "$stage"
   tail -100 /tmp/epub-pending-seed.log | tail -c 10000 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Pending-write seed: /'
   adb devices -l || true
   kill "$seed_pid" 2>/dev/null || true

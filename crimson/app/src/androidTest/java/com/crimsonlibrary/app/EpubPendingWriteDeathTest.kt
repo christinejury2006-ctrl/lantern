@@ -21,23 +21,31 @@ class EpubPendingWriteDeathTest {
         val app = InstrumentationRegistry.getInstrumentation().targetContext
         val db = LibraryDatabase.get(app); val dao = db.library()
         val marker = File(app.filesDir, "pending-write-blocked.marker")
+        val trace = File(app.filesDir, "pending-write-stage.txt")
+        fun stage(value: String) { trace.writeText(value) }
+        stage("started")
         marker.delete()
         File(app.filesDir, "pending-write-completed.marker").delete()
         db.openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(id))
+        stage("deleted-old-fixture")
         runBlocking {
             dao.add(Book(id, "Pending write", "Author"), BookFile(id, id, "EPUB", id, 1, id))
+            stage("book-inserted")
             assertEquals(1, dao.saveEpubLocator(id, "acknowledged", 10, 1, 1))
         }
+        stage("initial-commit-complete")
         val locked = CountDownLatch(1); val release = CountDownLatch(1); val writeStarted = CountDownLatch(1)
         thread(name = "hold-room-transaction") {
             db.runInTransaction { locked.countDown(); release.await(90, TimeUnit.SECONDS) }
         }
         assertTrue("Could not hold Room transaction", locked.await(15, TimeUnit.SECONDS))
+        stage("transaction-locked")
         thread(name = "pending-position-write") {
             runBlocking { writeStarted.countDown(); dao.saveEpubLocator(id, "unacknowledged", 90, 2, 2) }
             File(app.filesDir, "pending-write-completed.marker").writeText("unexpected completion")
         }
         assertTrue(writeStarted.await(10, TimeUnit.SECONDS))
+        stage("write-requested")
         marker.writeText("transaction held; newer write requested, not acknowledged")
         // The shell force-stops this process. Timing out is failure, not an acknowledgement.
         assertTrue("Harness did not force-stop pending writer", release.await(90, TimeUnit.SECONDS))

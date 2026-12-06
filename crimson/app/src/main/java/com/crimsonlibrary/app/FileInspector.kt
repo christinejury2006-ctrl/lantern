@@ -32,24 +32,12 @@ object FileInspector {
                 require(zip.size() <= 10000) { "ZIP has too many entries" }
                 when {
                     zip.getEntry("META-INF/container.xml") != null -> "EPUB"
-                    zip.getEntry("[Content_Types].xml") != null && zip.getEntry("word/document.xml") != null -> "DOCX"
-                    else -> { require(AudioBundle.isAudioZip(file)) { "Unsupported ZIP archive. Only EPUB, DOCX and audiobook bundles are supported." }; "AUDIO_BUNDLE" }
+                    else -> { require(AudioBundle.isAudioZip(file)) { "Unsupported archive. Crimson supports EPUB, PDF, MOBI, audiobooks and comic books." }; "AUDIO_BUNDLE" }
                 }
             }
         }
         if (name.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT) in setOf("mp3", "m4a", "m4b", "aac", "flac", "ogg", "wav")) return "AUDIO"
-        val lower = name.lowercase(java.util.Locale.ROOT)
-        val hasUtf16Bom = head.size >= 2 &&
-            ((head[0] == 0xFF.toByte() && head[1] == 0xFE.toByte()) ||
-             (head[0] == 0xFE.toByte() && head[1] == 0xFF.toByte()))
-        if (lower.endsWith(".txt") && hasUtf16Bom) {
-            // UTF-16 text naturally contains zero bytes. Validate it with the same bounded,
-            // strict decoder used by the reader before bypassing the generic binary check.
-            TextDocument.read(file)
-            return "TXT"
-        }
-        require(!head.contains(0.toByte())) { "Unsupported binary format" }
-        require(lower.endsWith(".txt")) { "Unsupported format. Crimson supports EPUB, PDF, MOBI, AZW3/KF8, DOCX, TXT and audiobooks." }
-        return "TXT"
+        require(false) { "Unsupported format. Crimson supports PDF, EPUB, MOBI, audiobooks and comic books." }
+        return ""
     }
 }

@@ -153,9 +153,11 @@ class ReadiumReaderActivity : FragmentActivity() {
                         val selector = saved.locations.otherLocations["cssSelector"] as? String
                         val confirmed = withTimeoutOrNull(10000) {
                             while (true) {
-                                if (nav.currentLocator.value.href == saved.href &&
-                                    (if (quote != null) textQuoteVisible(nav, quote, selector)
-                                     else nav.firstVisibleElementLocator() != null)) return@withTimeoutOrNull true
+                                val current = nav.currentLocator.value
+                                if (current.href == saved.href && captureIfCurrent(current, { nav.currentLocator.value }) {
+                                        if (quote != null) textQuoteVisible(nav, quote, selector)
+                                        else nav.firstVisibleElementLocator() != null
+                                    } == true) return@withTimeoutOrNull true
                                 delay(100)
                             }
                             @Suppress("UNREACHABLE_CODE") false

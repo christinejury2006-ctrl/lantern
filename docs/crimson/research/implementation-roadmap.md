@@ -25,3 +25,9 @@ The source review found **no aggregate local budget** despite 512 MiB imports, 1
 3. Implement behind adapters with fallback and explicit capability reporting; migrate lazily/reversibly.
 4. Focused parser and journey suites, then HTML/EPUB/PDF/document/audio/foundation; record exact commit, runs and failures. Add real devices separately.
 5. Promote only after safe legacy restoration and resource-budget invariants pass. Regularly refresh this dossier as upstream and Android APIs change.
+
+## First implementation and CI evidence
+
+`d0f87b6` adds the read-only shelf inventory and tests; `038514f` adds a dedicated offline emulator workflow. [Storage run 47616310635](https://github.com/christinejury2006-ctrl/lantern/actions/runs/47616310635) **failed** waiting for the inventory result. Diagnostic-only commit `45305ed` did not change application behavior or weaken the assertion; [storage run 47616671975](https://github.com/christinejury2006-ctrl/lantern/actions/runs/47616671975) **passed** unit tests, APK builds and the API 29 offline library journey. The earlier timeout remains unexplained; a later pass is not a fix or proof of reliable operation.
+
+The shared baseline already had a failing HTML Looper assertion in [47614205452](https://github.com/christinejury2006-ctrl/lantern/actions/runs/47614205452) and [foundation 47614205458](https://github.com/christinejury2006-ctrl/lantern/actions/runs/47614205458); the same assertion failed in [HTML 47616672003](https://github.com/christinejury2006-ctrl/lantern/actions/runs/47616672003). The workspace contains divergent local versions of the corresponding HTML/audio files; those were preserved and not included in this work. The storage snapshot is approximate and read-only; it does not implement budget enforcement or Drive sync.

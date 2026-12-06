@@ -7,6 +7,7 @@ Evidence labels: **runtime** = actually exercised; **static** = artifact content
 - [BookFusion 2.25.1](bookfusion/README.md) — existing artifact evidence and official behavioral documentation.
 - [Librera](librera-unverified/README.md), [KOReader](koreader-unverified/README.md), [Voice](voice-unverified/README.md), [Moon+](moonreader-10.8/README.md), [ReadEra](readera-26.12.04/README.md) — inventory and explicit investigation gaps.
 - [Audiobook engine decision](audiobook-engine-decision.md) and [earlier audiobook research](audiobook-research.md).
+- [Heavy-book rendering and comic-reader investigation](heavy-book-rendering-and-comics.md) — LightReader/BookFusion evidence, performance benchmark protocol, CBZ/CBR design.
 - [Architecture comparison](application-comparison.md), [storage research](cloud-storage-research.md), [licensing](dependency-and-licensing-audit.md).
 - [Current acceptance matrix](../acceptance/core-library-storage-matrix.md); [CI failure investigation](../investigation/failure-root-cause-report.md); [consolidation audit](../consolidation-audit.md).
 

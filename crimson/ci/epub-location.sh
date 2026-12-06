@@ -28,3 +28,7 @@ for attempt in 1 2 3 4 5 6 7 8; do
   grep -q 'OK (1 test)' /tmp/epub-location.log || { tail -100 /tmp/epub-location.log | tail -c 3500 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::EPUB location: /'; exit 1; }
   echo "::notice::Real EPUB location navigation iteration $attempt passed"
 done
+adb shell am force-stop com.crimsonlibrary.app
+adb shell am instrument -w -r -e class com.crimsonlibrary.app.EpubIdentityRotationTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/epub-identity-rotation.log 2>&1 || true
+grep -q 'OK (2 tests)' /tmp/epub-identity-rotation.log || { tail -100 /tmp/epub-identity-rotation.log; exit 1; }
+echo '::notice::EPUB identity and recreation tests passed'

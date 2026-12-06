@@ -34,6 +34,24 @@ class FileInspectorTest {
         // This tests only marker classification, not EPUB validity or safe rendering.
         assertEquals("EPUB", FileInspector.detect(f, "x.epub"))
     }
+    @Test fun cbzIsDetectedAndPagesUseNaturalNumericOrder() {
+        val archive = File.createTempFile("crimson-comic", ".cbz").apply { deleteOnExit() }
+        ZipOutputStream(archive.outputStream()).use { zip ->
+            listOf("pages/10.jpg", "pages/2.jpg", "pages/1.jpg").forEach { name ->
+                zip.putNextEntry(ZipEntry(name)); zip.write(byteArrayOf(1, 2, 3)); zip.closeEntry()
+            }
+        }
+        assertEquals(ComicArchive.CBZ, FileInspector.detect(archive, "sample.cbz"))
+        assertEquals(listOf("pages/1.jpg", "pages/2.jpg", "pages/10.jpg"),
+            ComicArchive.pages(archive, ComicArchive.CBZ).map { it.name })
+    }
+
+    @Test fun rarSignatureIdentifiesCbrContainer() {
+        assertEquals(true, ComicArchive.isRarSignature(byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00)))
+        assertEquals(true, ComicArchive.isRarSignature(byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00)))
+        assertEquals(false, ComicArchive.isRarSignature(byteArrayOf(0x50, 0x4B, 0x03, 0x04)))
+    }
+
     @Test fun audioExtensionsAreCandidatesNotPlaybackValidation() {
         val fake = file(byteArrayOf(0, 1, 2, 3))
         listOf("mp3", "m4a", "m4b", "aac", "flac", "ogg", "wav").forEach { ext ->

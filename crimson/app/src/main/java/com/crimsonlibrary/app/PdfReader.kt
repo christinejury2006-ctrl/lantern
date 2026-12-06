@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
@@ -36,6 +37,7 @@ private val pdfSaveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 @Composable
 fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val bookmarks by dao.bookmarks(book.id).collectAsState(initial = emptyList())
     var page by remember(book.id) { mutableIntStateOf(book.position.coerceAtLeast(0)) }
     var count by remember(book.id) { mutableIntStateOf(0) }
@@ -46,12 +48,22 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
     var lastRequest by remember(book.id) { mutableLongStateOf(0L) }
     var jump by remember(book.id) { mutableStateOf(false) }
     var marks by remember(book.id) { mutableStateOf(false) }
+    var contents by remember(book.id) { mutableStateOf(false) }
+    var outlineLoading by remember(book.id, file.absolutePath) { mutableStateOf(true) }
+    var outline by remember(book.id, file.absolutePath) { mutableStateOf<List<PdfOutlineEntry>>(emptyList()) }
     var pageInput by remember(book.id) { mutableStateOf("") }
     var markBusy by remember(book.id) { mutableStateOf(false) }
     var zoom by remember(book.id) { mutableFloatStateOf(1f) }
     val horizontal = rememberScrollState()
     val vertical = rememberScrollState()
     LaunchedEffect(book.id, page) { horizontal.scrollTo(0); vertical.scrollTo(0) }
+    LaunchedEffect(book.id, file.absolutePath) {
+        outlineLoading = true
+        outline = withContext(Dispatchers.IO) {
+            PdfOutlineReader.read(context.applicationContext, file)
+        }
+        outlineLoading = false
+    }
     fun checkpoint(p: Int, total: Int) {
         val revision = PositionClock.next(book.positionRevision)
         lastRequest = revision
@@ -128,6 +140,7 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
         Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = onBack) { Text("← Library") }
             Text(book.title, Modifier.weight(1f).padding(top = 12.dp), maxLines = 1)
+            TextButton(onClick = { contents = true }) { Text("Contents") }
             TextButton(onClick = { marks = true }) { Text("Marks") }
         }
         if (message.isNotBlank()) Text(message, Modifier.padding(horizontal = 12.dp).testTag("pdf-save-status"))
@@ -178,6 +191,39 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
         }
     }, confirmButton = { TextButton(enabled = (pageInput.toIntOrNull() ?: 0) in 1..count, onClick = { page = pageInput.toInt() - 1; jump = false }) { Text("Go") } },
         dismissButton = { TextButton(onClick = { jump = false }) { Text("Cancel") } })
+    if (contents) AlertDialog(
+        onDismissRequest = { contents = false },
+        title = { Text("Table of contents") },
+        text = {
+            Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                when {
+                    outlineLoading -> Text("Reading PDF contents…")
+                    outline.isEmpty() -> Text("This PDF does not contain a usable table of contents.")
+                    else -> outline.forEach { entry ->
+                        val destinationAvailable = entry.pageIndex in 0 until count
+                        TextButton(
+                            onClick = {
+                                if (destinationAvailable) {
+                                    page = entry.pageIndex
+                                    contents = false
+                                }
+                            },
+                            enabled = destinationAvailable,
+                            modifier = Modifier.fillMaxWidth().padding(start = (entry.level * 12).dp)
+                        ) {
+                            Text(
+                                if (destinationAvailable) "${entry.title}  ·  ${entry.pageIndex + 1}"
+                                else "${entry.title}  ·  destination unavailable",
+                                modifier = Modifier.fillMaxWidth(),
+                                maxLines = 2
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { contents = false }) { Text("Close") } }
+    )
     if (marks) AlertDialog(onDismissRequest = { marks = false }, title = { Text("Bookmarks") }, text = {
         Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
             if (bookmarks.isEmpty()) Text("No bookmarks yet")

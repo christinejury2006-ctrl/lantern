@@ -78,3 +78,7 @@ The first PR #10 build exposed two unresolved references to the companion anchor
 ## Record-policy tests
 
 The adapter now delegates file-asset, anchor-version, quote-consistency, blank-ID and duplicate-ID checks to the pure `EpubAnnotationRecordPolicy`. JUnit coverage exercises the accepted record path and each rejection class. The bridge still owns Readium locator JSON parsing and decoration submission; this test seam does not pretend to test WebView rendering or device lifecycle behavior.
+
+## Duplicate-ID ordering hardening
+
+A review found an ordering edge case: if a record's locator JSON failed to parse before its ID was entered into the duplicate set, a later record with the same ID could be accepted. The bridge now claims each nonblank ID before parsing or validating the record. The first occurrence therefore owns the ID even when malformed or otherwise unsupported; later duplicates are rejected deterministically. A focused policy test covers this malformed-first-record ordering case. This remains record-policy coverage, not a full navigator/WebView integration test.

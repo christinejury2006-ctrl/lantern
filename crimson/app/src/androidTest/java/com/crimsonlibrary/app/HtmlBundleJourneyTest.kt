@@ -140,7 +140,8 @@ class HtmlBundleJourneyTest {
                     WebView(app)
                 }
             }.get(10, TimeUnit.SECONDS)
-            assertSame(Looper.getMainLooper(), view.handler?.looper)
+            // An unattached View may have no handler; the factory assertion above
+            // checks the actual construction thread.
         } finally {
             view?.let { created -> inst.runOnMainSync { created.stopLoading(); created.destroy() } }
             executor.shutdownNow()

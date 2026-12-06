@@ -31,6 +31,7 @@ dependencies {
     implementation("com.google.android.gms:play-services-auth:22.0.0")
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
+    implementation("androidx.work:work-runtime-ktx:2.9.0")
     kapt("androidx.room:room-compiler:2.6.1")
     implementation("org.jsoup:jsoup:1.17.2")
     implementation("androidx.media3:media3-exoplayer:1.3.1")

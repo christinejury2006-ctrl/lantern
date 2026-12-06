@@ -130,6 +130,7 @@ fun HtmlBundleReader(book: ShelfItem, file: File, saveStatus: String?, onPositio
         when {
             error != null -> Text(error.orEmpty(), Modifier.padding(20.dp), color = Color(0xFF6A2334))
             data != null -> AndroidView(modifier = Modifier.weight(1f).fillMaxWidth().testTag("html-bundle-webview"), factory = { ctx ->
+                createOnMainLooper {
                 val requested = currentPath?.let { bundleDocument(data.first, Uri.fromFile(File(data.first, it))) }
                 val url = Uri.fromFile(requested ?: File(data.first, data.second.entry)).toString()
                 WebView(ctx).apply {
@@ -158,6 +159,7 @@ fun HtmlBundleReader(book: ShelfItem, file: File, saveStatus: String?, onPositio
                     setOnScrollChangeListener { _, _, y, _, oldY -> if (restored && pageReady && !restoringTheme && y != oldY) scrollPosition = y.coerceAtLeast(0) }
                     web = this
                     loadUrl(url)
+                }
                 }
             })
             else -> Text("Opening…", Modifier.padding(20.dp), color = Color(0xFF292025))

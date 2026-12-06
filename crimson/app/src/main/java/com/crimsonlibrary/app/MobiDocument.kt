@@ -46,7 +46,7 @@ object MobiDocument {
         }
         return out.copyOf(count)
     }
-    fun read(file: File): DocxDocument.Document {
+    fun read(file: File): MobiBookDocument.Document {
         require(file.length() in 80..MAX_FILE.toLong()) { "MOBI file exceeds supported size or is truncated" }
         val data = file.readBytes(); require(data.size.toLong() == file.length()) { "MOBI file changed while reading" }
         require(String(data,60,8,Charsets.ISO_8859_1) == "BOOKMOBI") { "Not a supported MOBI document" }
@@ -87,15 +87,15 @@ object MobiDocument {
                 }
             }
         }
-        val paragraphs = mutableListOf<DocxDocument.Paragraph>()
+        val paragraphs = mutableListOf<MobiBookDocument.Paragraph>()
         val anchors = mutableMapOf<String, Int>()
         fun paragraph(element: Element) {
-            val runs = mutableListOf<DocxDocument.Run>()
+            val runs = mutableListOf<MobiBookDocument.Run>()
             fun visit(node: Node, bold: Boolean, italic: Boolean, underline: Boolean, href: String?, depth: Int) {
                 require(depth <= 128) { "MOBI markup is too deeply nested" }
-                if (node is TextNode) { val value = node.wholeText; if (value.isNotEmpty()) runs += DocxDocument.Run(value,bold,italic,underline,link=href); return }
+                if (node is TextNode) { val value = node.wholeText; if (value.isNotEmpty()) runs += MobiBookDocument.Run(value,bold,italic,underline,link=href); return }
                 if (node !is Element) return
-                val tag = node.normalName(); if (tag == "br") { runs += DocxDocument.Run("\n",bold,italic,underline,link=href); return }
+                val tag = node.normalName(); if (tag == "br") { runs += MobiBookDocument.Run("\n",bold,italic,underline,link=href); return }
                 val link = if (tag == "a") node.attr("href").takeIf {
                     (it.startsWith("#") && it.length in 2..257 && it.drop(1).none { c -> c.isISOControl() }) || SafeExternalLink.isAllowed(it)
                 } else href
@@ -113,7 +113,7 @@ object MobiDocument {
                     if (name.isNotBlank() && name.length <= 256) anchors.putIfAbsent(name, paragraphIndex)
                 }
             }
-            paragraphs += DocxDocument.Paragraph(str,heading,if (tag == "li") 0 else null,if (tag == "li") "•" else null,runs,images=refs)
+            paragraphs += MobiBookDocument.Paragraph(str,heading,if (tag == "li") 0 else null,if (tag == "li") "•" else null,runs,images=refs)
         }
         fun walk(node: Element, depth: Int) {
             require(depth <= 128) { "MOBI markup is too deeply nested" }
@@ -140,6 +140,6 @@ object MobiDocument {
                 cursor += size
             }
         }
-        return DocxDocument.Document(paragraphs,title,author,images=images,anchors=anchors)
+        return MobiBookDocument.Document(paragraphs,title,author,images=images,anchors=anchors)
     }
 }

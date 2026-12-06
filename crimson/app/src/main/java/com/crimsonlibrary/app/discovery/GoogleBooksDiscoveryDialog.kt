@@ -413,7 +413,7 @@ fun GoogleBooksDiscoveryDialog(
         }
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = { if (genresChosen) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             Modifier.fillMaxWidth(0.97f).fillMaxHeight(0.94f),
             shape = RoundedCornerShape(28.dp),

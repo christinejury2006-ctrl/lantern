@@ -118,7 +118,7 @@ data class CloudLibraryManifest(
 
     companion object {
         const val CURRENT_VERSION = 2
-        private val SUPPORTED_FORMATS = setOf("EPUB", "PDF", "HTML", "HTML_BUNDLE", "MOBI", "AZW3", "DOCX", "TXT", "AUDIO")
+        private val SUPPORTED_FORMATS = setOf("EPUB", "PDF", "MOBI", "COMIC_CBZ", "COMIC_CBR", "AUDIO")
 
         fun fromJson(source: String): CloudLibraryManifest {
             val root = JSONObject(source)

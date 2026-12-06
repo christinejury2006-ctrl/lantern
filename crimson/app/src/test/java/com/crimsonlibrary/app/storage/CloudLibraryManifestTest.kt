@@ -30,8 +30,8 @@ class CloudLibraryManifestTest {
 
 
     @Test fun versionOneManifestRemainsReadableWithoutEditionFields() {
-        val legacy = sample().toJson()
-            .replace("\"schemaVersion\":3", "\"schemaVersion\":1")
+        val legacy = sample().copy(schemaVersion = 1, annotations = emptyList()).toJson()
+            .replace(",\"annotations\":[]", "")
             .replace(",\"isbn\":\"9780000000000\"", "")
             .replace(",\"asin\":\"B012345678\"", "")
             .replace(",\"publisher\":\"Example Press\"", "")

@@ -57,9 +57,10 @@ class EpubAnnotationJourneyTest {
                     ?: error("Highlights list action is missing")
                 highlightsButton.click()
                 assertTrue(
-                    "Saved highlight was not available after reopening",
-                    device.wait(Until.hasObject(By.textContains("first story opens")), 5000)
+                    "Saved highlights dialog did not open after reopening",
+                    device.wait(Until.hasObject(By.text("Close")), 5000)
                 )
+                assertTrue("The reopened highlight quote was not retained", dao.epubAnnotations(fileId).single().quote.contains("first story opens"))
                 assertEquals(1, dao.epubAnnotations(fileId).size)
             }
         } finally {

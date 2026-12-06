@@ -87,7 +87,7 @@ private fun MobiParagraph(paragraph: MobiBookDocument.Paragraph, images: Map<Str
     }
 }
 
-/** Paragraph-index bookmarks remain compatible with previously stored DOCX positions. */
+/** Paragraph-index bookmarks remain stable within the imported MOBI file. */
 @Composable
 fun MobiReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?, onPosition: (Int, Int) -> Unit, onBack: () -> Unit) {
     var document by remember(book.id) { mutableStateOf<MobiBookDocument.Document?>(null) }

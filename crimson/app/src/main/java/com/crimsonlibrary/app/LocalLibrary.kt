@@ -285,7 +285,6 @@ abstract class LibraryDao {
     @Query("DELETE FROM bookmarks WHERE id = :id AND bookId = :bookId") abstract suspend fun removeBookmark(id: String, bookId: String): Int
     @Query("UPDATE books SET position = :position, progressPercent = :percent, epubScrollOffset = :scrollOffset, lastOpened = :opened, positionRevision = :revision, status = 'READING' WHERE id = :id AND positionRevision < :revision")
     abstract suspend fun saveEpubPosition(id: String, position: Int, percent: Int, scrollOffset: Int, opened: Long, revision: Long): Int
-    @Query("UPDATE books SET position = :position, epubLocator = :locator, lastOpened = :opened, positionRevision = :revision, status = 'READING' WHERE id = :id AND positionRevision < :revision")
     @Query("UPDATE books SET epubLocator = :locator, progressPercent = :percent, lastOpened = :opened, positionRevision = :revision, status = 'READING' WHERE id = :id AND positionRevision < :revision")
     abstract suspend fun saveEpubLocator(id: String, locator: String, percent: Int, opened: Long, revision: Long): Int
     @Query("UPDATE books SET position = :position, progressPercent = :percent, lastOpened = :opened, positionRevision = :revision, status = 'READING' WHERE id = :id AND positionRevision < :revision")

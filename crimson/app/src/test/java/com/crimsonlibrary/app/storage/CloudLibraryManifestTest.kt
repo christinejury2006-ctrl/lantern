@@ -107,7 +107,7 @@ class CloudLibraryManifestTest {
             Triple("COMIC_CBZ", "Example.cbz", "application/vnd.comicbook+zip"),
             Triple("COMIC_CBR", "Example.cbr", "application/x-cbr")
         ).forEach { (format, name, mime) ->
-            val comic = sample().copy(format = format, displayName = name, mimeType = mime)
+            val comic = sample().copy(format = format, displayName = name, mimeType = mime, annotations = emptyList())
             val remote = matchingRemote().copy(displayName = name, mimeType = mime, bookFormat = format)
             assertEquals(comic, comic.validateFor(remote))
         }

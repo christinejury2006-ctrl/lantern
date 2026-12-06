@@ -46,6 +46,7 @@ class EpubRestartTest {
                 compose.onNodeWithText("Reader Journey").performClick()
                 compose.onNodeWithText("Read").performClick()
                 assertTrue("The saved passage is not visible after force-stop", ReadiumTestProbe.waitForQuote(instrumentation, quote, selector))
+                assertTrue("Exact restored passage was not reported", device.wait(Until.hasObject(By.textContains("EXACT: Saved passage is visible")), 15000))
                 assertTrue("The original passage drifted across force-stop cycles", ReadiumTestProbe.waitForQuote(instrumentation, originalQuote, originalSelector))
                 val passageNumber = selector.removePrefix("#passage-")
                 assertTrue("Restored passage is not exposed as visible reader content", device.wait(Until.hasObject(By.textContains("Passage number $passageNumber")), 30000))

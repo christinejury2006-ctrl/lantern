@@ -26,6 +26,10 @@ adb shell am force-stop com.crimsonlibrary.app
 adb shell am instrument -w -r -e class com.crimsonlibrary.app.EpubIdentityRotationTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/epub-identity-rotation.log 2>&1 || true
 grep -q 'OK (3 tests)' /tmp/epub-identity-rotation.log || { tail -100 /tmp/epub-identity-rotation.log | tail -c 10000 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::EPUB identity\/rotation: /'; exit 1; }
 echo '::notice::EPUB identity and orientation tests passed'
+adb shell am force-stop com.crimsonlibrary.app
+adb shell am instrument -w -r -e class com.crimsonlibrary.app.EpubRestoreQualityTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/epub-restore-quality.log 2>&1 || true
+grep -q 'OK (1 test)' /tmp/epub-restore-quality.log || { tail -100 /tmp/epub-restore-quality.log | tail -c 10000 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Restore quality: /'; exit 1; }
+echo '::notice::Restore quality regression passed'
 # Keep the Room transaction locked while a newer position write is pending, then
 # force-stop the app and verify the last committed position in a new process.
 adb shell am force-stop com.crimsonlibrary.app

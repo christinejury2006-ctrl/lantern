@@ -41,6 +41,8 @@ import java.util.UUID
 // Checkpoints continue after the reader activity leaves; only a completed Room update is acknowledged.
 private val readerCheckpointScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+internal enum class RestoreQuality { EXACT, APPROXIMATE, UNAVAILABLE, SOURCE_CHANGED }
+
 @OptIn(ExperimentalReadiumApi::class)
 class ReadiumReaderActivity : FragmentActivity() {
     private val dao by lazy { LibraryDatabase.get(applicationContext).library() }
@@ -53,6 +55,7 @@ class ReadiumReaderActivity : FragmentActivity() {
     private var checkpointSequence = 0L
     private var closing = false
     private var reflowInProgress = false
+    private var restoreLocked = false
     private var settingsJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -75,6 +78,10 @@ class ReadiumReaderActivity : FragmentActivity() {
             setTextColor(0xff7a1d32.toInt()); setPadding(16, 4, 16, 4); visibility = View.GONE
         }
         root.addView(legacyWarning)
+        fun restoreOutcome(quality: RestoreQuality, explanation: String) {
+            legacyWarning.text = "${quality.name}: $explanation"
+            legacyWarning.visibility = View.VISIBLE
+        }
         val container = FragmentContainerView(this).apply { id = View.generateViewId(); contentDescription = "EPUB document" }
         root.addView(container, LinearLayout.LayoutParams(-1, 0, 1f))
         val footer = LinearLayout(this)
@@ -92,13 +99,19 @@ class ReadiumReaderActivity : FragmentActivity() {
                 val row = withContext(Dispatchers.IO) { dao.getBook(id) } ?: error("Book no longer exists")
                 val record = withContext(Dispatchers.IO) { dao.allFiles().firstOrNull { it.bookId == id && it.format == "EPUB" } } ?: error("EPUB file not found")
                 val file = File(filesDir, "originals/${record.relativePath}")
-                require(file.isFile) { "EPUB file is unavailable" }
+                if (!file.isFile) {
+                    restoreOutcome(RestoreQuality.UNAVAILABLE, "EPUB file is unavailable; saved position was retained.")
+                    error("EPUB file is unavailable")
+                }
                 // Do not apply or overwrite a saved locator against different bytes at the
                 // same path. Verify off the main thread before opening the publication.
                 val matches = withContext(Dispatchers.IO) {
                     ImportJournal.matches(file, PendingImport(record.id, "", record.format, record.bytes, record.sha256))
                 }
-                require(matches) { "EPUB file changed or is corrupt; saved position was retained" }
+                if (!matches) {
+                    restoreOutcome(RestoreQuality.SOURCE_CHANGED, "EPUB file changed or is corrupt; saved position was retained.")
+                    error("EPUB file changed or is corrupt; saved position was retained")
+                }
                 val http = DefaultHttpClient()
                 val retriever = AssetRetriever(contentResolver, http)
                 val opened = withContext(Dispatchers.IO) {
@@ -108,8 +121,22 @@ class ReadiumReaderActivity : FragmentActivity() {
                 publication = opened
                 require(opened.conformsTo(Publication.Profile.EPUB) && opened.readingOrder.isNotEmpty()) { "Unsupported EPUB" }
                 book = row
-                val saved = row.epubLocator?.let { parseLocator(it) ?: error("Saved reading location is invalid; it was retained") }
+                val saved = row.epubLocator?.let { raw ->
+                    parseLocator(raw) ?: run {
+                        restoreOutcome(RestoreQuality.UNAVAILABLE, "Saved reading location is invalid; it was retained.")
+                        error("Saved reading location is invalid; it was retained")
+                    }
+                }
+                if (saved != null && opened.readingOrder.none { it.href == saved.href }) {
+                    restoreOutcome(RestoreQuality.UNAVAILABLE, "Saved resource is missing; position was retained.")
+                    error("Saved resource is missing; position was retained")
+                }
                 val initial = saved ?: legacyLocator(opened, row.position)
+                if (saved == null && row.position > 0 && initial == null) {
+                    restoreOutcome(RestoreQuality.UNAVAILABLE, "Earlier position cannot be mapped; it was retained.")
+                    error("Earlier position cannot be mapped; it was retained")
+                }
+                restoreLocked = saved != null
                 lastAnchor = saved
                 val factory = EpubNavigatorFactory(opened).createFragmentFactory(initialLocator = initial, initialPreferences = readerPreferences())
                 supportFragmentManager.fragmentFactory = factory
@@ -117,11 +144,30 @@ class ReadiumReaderActivity : FragmentActivity() {
                 val nav = supportFragmentManager.findFragmentByTag("epub") as EpubNavigatorFragment
                 navigator = nav
                 if (saved == null && row.position > 0) {
-                    legacyWarning.text = "Earlier position mapped approximately to its chapter; the exact section was not available."
-                    legacyWarning.visibility = View.VISIBLE
+                    restoreOutcome(RestoreQuality.APPROXIMATE, "Earlier position mapped to its chapter; the exact passage is unavailable.")
                 }
                 status.text = "Reading"
                 nav.currentLocator.collectLatest { location ->
+                    if (restoreLocked && saved != null) {
+                        val quote = saved.text.highlight?.takeIf { it.isNotBlank() }
+                        val selector = saved.locations.otherLocations["cssSelector"] as? String
+                        val confirmed = withTimeoutOrNull(10000) {
+                            while (true) {
+                                if (nav.currentLocator.value.href == saved.href &&
+                                    (if (quote != null) textQuoteVisible(nav, quote, selector)
+                                     else nav.firstVisibleElementLocator() != null)) return@withTimeoutOrNull true
+                                delay(100)
+                            }
+                            @Suppress("UNREACHABLE_CODE") false
+                        } ?: false
+                        if (!confirmed) {
+                            restoreOutcome(RestoreQuality.UNAVAILABLE, "Could not confirm the saved passage; position was retained.")
+                            return@collectLatest
+                        }
+                        restoreLocked = false
+                        if (quote != null) restoreOutcome(RestoreQuality.EXACT, "Saved passage is visible.")
+                        else restoreOutcome(RestoreQuality.APPROXIMATE, "Saved resource was opened without an exact text quote.")
+                    }
                     // WebView layout and Readium's visible-element query can briefly disagree.
                     // Retry while the same locator is current; collectLatest cancels on navigation.
                     if (reflowInProgress) return@collectLatest
@@ -156,6 +202,7 @@ class ReadiumReaderActivity : FragmentActivity() {
         pub.readingOrder.getOrNull(oldPosition.coerceAtLeast(0) / 10000)?.let { pub.locatorFromLink(it) }
 
     private fun checkpoint(anchor: Locator, percent: Int) {
+        if (restoreLocked) return
         val current = book ?: return
         val revision = PositionClock.next(current.positionRevision)
         checkpointSequence = revision

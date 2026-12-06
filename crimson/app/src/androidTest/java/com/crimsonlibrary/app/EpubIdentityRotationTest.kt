@@ -42,6 +42,7 @@ class EpubIdentityRotationTest {
             java.io.RandomAccessFile(file, "rw").use { it.seek(it.length() - 1); it.write(0x42) } // Same size, different SHA-256.
             ActivityScenario.launch<ReadiumReaderActivity>(intent).use {
                 assertTrue("Changed original was not reported", device.wait(Until.hasObject(By.textContains("EPUB file changed")), 12000))
+                assertTrue("Source change quality not exposed", device.hasObject(By.textContains("SOURCE_CHANGED")))
                 assertEquals("Changed original must not replace the old locator", saved, dao.getBook(id)!!.epubLocator)
             }
         } finally {

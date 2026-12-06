@@ -58,24 +58,37 @@ class GoogleBooksClient(
         language: String = "en",
         startIndex: Int = 0,
         orderBy: String = "relevance"
+    ): List<GoogleBook> = searchQueries(
+        subjects.map { "subject:\"$it\"" },
+        maxResultsPerQuery = maxResultsPerSubject,
+        language = language,
+        startIndex = startIndex,
+        orderBy = orderBy
+    )
+
+    /** Runs the exact query recipes from Lore's genre catalog, including custom romance subgenres. */
+    suspend fun searchQueries(
+        queries: List<String>,
+        maxResultsPerQuery: Int = 20,
+        language: String = "en",
+        startIndex: Int = 0,
+        orderBy: String = "relevance"
     ): List<GoogleBook> = withContext(Dispatchers.IO) {
-        val cleanSubjects = subjects.map(String::trim).filter(String::isNotEmpty).distinct()
-        if (cleanSubjects.isEmpty()) return@withContext emptyList()
-        require(maxResultsPerSubject in 1..40) { "maxResultsPerSubject must be between 1 and 40" }
+        val cleanQueries = queries.map(String::trim).filter(String::isNotEmpty).distinct()
+        if (cleanQueries.isEmpty()) return@withContext emptyList()
+        require(maxResultsPerQuery in 1..40) { "maxResultsPerQuery must be between 1 and 40" }
         require(orderBy == "relevance" || orderBy == "newest") { "orderBy must be relevance or newest" }
 
-        // Lore's fetcher uses small concurrent waves: faster than serial requests without
-        // flooding Google Books. A failed subject does not discard successful subjects.
-        val groups = cleanSubjects.chunked(3)
-        val resultsBySubject = mutableListOf<List<GoogleBook>>()
+        val groups = cleanQueries.chunked(3)
+        val resultsByQuery = mutableListOf<List<GoogleBook>>()
         val failures = mutableListOf<Throwable>()
         groups.forEachIndexed { wave, group ->
             if (wave > 0) delay(280)
             val batch = coroutineScope {
-                group.map { subject ->
+                group.map { query ->
                     async {
                         try {
-                            Result.success(fetchSubject(subject, maxResultsPerSubject, language, startIndex, orderBy))
+                            Result.success(fetchQuery(query, maxResultsPerQuery, language, startIndex, orderBy))
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (failure: Exception) {
@@ -85,14 +98,14 @@ class GoogleBooksClient(
                 }.awaitAll()
             }
             batch.forEach { result ->
-                result.onSuccess { resultsBySubject.add(it) }
+                result.onSuccess { resultsByQuery.add(it) }
                     .onFailure { failures += it }
             }
         }
-        if (resultsBySubject.isEmpty() && failures.isNotEmpty()) {
+        if (resultsByQuery.isEmpty() && failures.isNotEmpty()) {
             throw GoogleBooksException("Could not load Google Books results. Check your connection and try again.", failures.first())
         }
-        DiscoveryEligibility.interleave(resultsBySubject)
+        DiscoveryEligibility.interleave(resultsByQuery)
     }
 
     suspend fun search(query: String, maxResults: Int = 20, language: String = "en"): List<GoogleBook> =
@@ -155,14 +168,14 @@ class GoogleBooksClient(
         }
     }
 
-    private fun fetchSubject(
-        subject: String,
+    private fun fetchQuery(
+        query: String,
         maxResults: Int,
         language: String,
         startIndex: Int,
         orderBy: String
     ): List<GoogleBook> = requestVolumes(
-        "q=" + encode("subject:\"$subject\""),
+        "q=" + encode(query),
         maxResults,
         language,
         startIndex,

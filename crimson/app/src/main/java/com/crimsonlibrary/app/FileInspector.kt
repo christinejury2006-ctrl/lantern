@@ -38,8 +38,17 @@ object FileInspector {
             }
         }
         if (name.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT) in setOf("mp3", "m4a", "m4b", "aac", "flac", "ogg", "wav")) return "AUDIO"
-        require(!head.contains(0.toByte())) { "Unsupported binary format" }
         val lower = name.lowercase(java.util.Locale.ROOT)
+        val hasUtf16Bom = head.size >= 2 &&
+            ((head[0] == 0xFF.toByte() && head[1] == 0xFE.toByte()) ||
+             (head[0] == 0xFE.toByte() && head[1] == 0xFF.toByte()))
+        if (lower.endsWith(".txt") && hasUtf16Bom) {
+            // UTF-16 text naturally contains zero bytes. Validate it with the same bounded,
+            // strict decoder used by the reader before bypassing the generic binary check.
+            TextDocument.read(file)
+            return "TXT"
+        }
+        require(!head.contains(0.toByte())) { "Unsupported binary format" }
         require(lower.endsWith(".txt") || lower.endsWith(".html") || lower.endsWith(".htm")) { "Unsupported format" }
         return if (lower.endsWith(".txt")) "TXT" else "HTML"
     }

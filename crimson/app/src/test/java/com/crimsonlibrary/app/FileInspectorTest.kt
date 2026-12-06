@@ -17,6 +17,12 @@ class FileInspectorTest {
         assertEquals("TXT", FileInspector.detect(f, "BOOK.TXT"))
         assertEquals("HTML", FileInspector.detect(f, "book.html"))
     }
+    @Test fun utf16BomTextIsDetectedBeforeBinaryNullByteRejection() {
+        val littleEndian = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + "Hello".toByteArray(Charsets.UTF_16LE)
+        val bigEndian = byteArrayOf(0xFE.toByte(), 0xFF.toByte()) + "World".toByteArray(Charsets.UTF_16BE)
+        assertEquals("TXT", FileInspector.detect(file(littleEndian), "little-endian.txt"))
+        assertEquals("TXT", FileInspector.detect(file(bigEndian), "big-endian.txt"))
+    }
     @Test fun unsupportedBinaryAndEmptyAreRejected() {
         assertThrows(IllegalArgumentException::class.java) { FileInspector.detect(file(byteArrayOf(0, 1)), "x.txt") }
         assertThrows(IllegalArgumentException::class.java) { FileInspector.detect(file(byteArrayOf()), "x.txt") }

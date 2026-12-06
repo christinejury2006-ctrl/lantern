@@ -94,7 +94,14 @@ class ReadiumEpubAnnotationBridge(
             )
         }
 
+        val seenIds = mutableSetOf<String>()
         records.forEach { record ->
+            // Decoration IDs must be unique within Readium's group. Reject duplicate or blank
+            // IDs rather than allowing one saved record to overwrite another unpredictably.
+            if (record.id.isBlank() || !seenIds.add(record.id)) {
+                unsupported += record.id
+                return@forEach
+            }
             if (record.fileAssetId != fileAssetId || record.anchorVersion != CURRENT_ANCHOR_VERSION) {
                 unsupported += record.id
                 return@forEach

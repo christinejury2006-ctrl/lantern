@@ -127,7 +127,7 @@ class ReadiumReaderActivity : FragmentActivity() {
                         error("Saved reading location is invalid; it was retained")
                     }
                 }
-                if (saved != null && opened.readingOrder.none { it.href == saved.href }) {
+                if (saved != null && opened.readingOrder.none { opened.locatorFromLink(it)?.href == saved.href }) {
                     restoreOutcome(RestoreQuality.UNAVAILABLE, "Saved resource is missing; position was retained.")
                     error("Saved resource is missing; position was retained")
                 }

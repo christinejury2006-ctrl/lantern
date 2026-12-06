@@ -99,16 +99,46 @@ object CloudTransferPhase {
 
 /** Pure transition rules keep stale workers from reviving terminal transfer records. */
 object CloudTransferTransitions {
+    private val allowed = mapOf(
+        CloudTransferStatus.QUEUED to setOf(
+            CloudTransferStatus.RUNNING, CloudTransferStatus.PAUSED,
+            CloudTransferStatus.CANCELLED, CloudTransferStatus.PERMANENT_FAILURE,
+            CloudTransferStatus.NEEDS_SOURCE
+        ),
+        CloudTransferStatus.RUNNING to setOf(
+            CloudTransferStatus.WAITING_FOR_NETWORK, CloudTransferStatus.WAITING_FOR_AUTH,
+            CloudTransferStatus.PAUSED, CloudTransferStatus.RETRYABLE_FAILURE,
+            CloudTransferStatus.PERMANENT_FAILURE, CloudTransferStatus.NEEDS_SOURCE,
+            CloudTransferStatus.SUCCEEDED, CloudTransferStatus.CANCELLED
+        ),
+        CloudTransferStatus.WAITING_FOR_NETWORK to setOf(
+            CloudTransferStatus.RUNNING, CloudTransferStatus.PAUSED,
+            CloudTransferStatus.CANCELLED, CloudTransferStatus.PERMANENT_FAILURE
+        ),
+        CloudTransferStatus.WAITING_FOR_AUTH to setOf(
+            CloudTransferStatus.RUNNING, CloudTransferStatus.PAUSED,
+            CloudTransferStatus.CANCELLED, CloudTransferStatus.PERMANENT_FAILURE
+        ),
+        CloudTransferStatus.PAUSED to setOf(
+            CloudTransferStatus.QUEUED, CloudTransferStatus.RUNNING, CloudTransferStatus.CANCELLED
+        ),
+        CloudTransferStatus.RETRYABLE_FAILURE to setOf(
+            CloudTransferStatus.QUEUED, CloudTransferStatus.RUNNING,
+            CloudTransferStatus.CANCELLED, CloudTransferStatus.PERMANENT_FAILURE
+        ),
+        CloudTransferStatus.PERMANENT_FAILURE to setOf(
+            CloudTransferStatus.QUEUED, CloudTransferStatus.CANCELLED
+        ),
+        CloudTransferStatus.NEEDS_SOURCE to setOf(
+            CloudTransferStatus.QUEUED, CloudTransferStatus.CANCELLED
+        ),
+        CloudTransferStatus.SUCCEEDED to emptySet(),
+        CloudTransferStatus.CANCELLED to emptySet()
+    )
+
     fun canMove(from: String, to: String): Boolean {
         if (from !in CloudTransferStatus.ALL || to !in CloudTransferStatus.ALL) return false
-        if (from == to) return true
-        if (from == CloudTransferStatus.SUCCEEDED || from == CloudTransferStatus.CANCELLED) return false
-        if (from == CloudTransferStatus.PERMANENT_FAILURE) {
-            return to == CloudTransferStatus.QUEUED || to == CloudTransferStatus.CANCELLED
-        }
-        return to != CloudTransferStatus.RUNNING ||
-            from in setOf(CloudTransferStatus.QUEUED, CloudTransferStatus.WAITING_FOR_NETWORK,
-                CloudTransferStatus.RETRYABLE_FAILURE, CloudTransferStatus.PAUSED)
+        return from == to || allowed[from].orEmpty().contains(to)
     }
 
     fun isRetryableHttpStatus(code: Int): Boolean =

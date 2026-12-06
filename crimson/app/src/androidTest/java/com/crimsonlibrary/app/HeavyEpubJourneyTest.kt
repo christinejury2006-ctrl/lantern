@@ -12,12 +12,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.waitUntil
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiScrollable
+import androidx.test.uiautomator.UiSelector
 import androidx.test.uiautomator.Until
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -134,6 +135,8 @@ class HeavyEpubJourneyTest {
                 val contents = device.wait(Until.findObject(By.text("Contents")), 15000)
                 assertNotNull("Contents navigation is unavailable", contents)
                 contents.click()
+                val tocList = UiScrollable(UiSelector().scrollable(true))
+                assertTrue("Could not scroll the table of contents to its last item", tocList.scrollTextIntoView("Chapter 120"))
                 val lastChapter = device.wait(Until.findObject(By.text("Chapter 120")), 20000)
                 assertNotNull("Last spine item is missing from the table of contents", lastChapter)
                 lastChapter.click()

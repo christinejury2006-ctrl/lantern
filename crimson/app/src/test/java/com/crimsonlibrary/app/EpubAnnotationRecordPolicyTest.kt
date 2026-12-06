@@ -22,7 +22,7 @@ class EpubAnnotationRecordPolicyTest {
     @Test fun acceptsMatchingRecord() {
         assertTrue(
             EpubAnnotationRecordPolicy.isEligible(
-                record(), "file-a", mutableSetOf(), "A sentence from the book."
+                record(), "file-a", "A sentence from the book."
             )
         )
     }
@@ -30,7 +30,7 @@ class EpubAnnotationRecordPolicyTest {
     @Test fun rejectsDifferentFileAsset() {
         assertFalse(
             EpubAnnotationRecordPolicy.isEligible(
-                record(fileAssetId = "file-b"), "file-a", mutableSetOf(), "A sentence from the book."
+                record(fileAssetId = "file-b"), "file-a", "A sentence from the book."
             )
         )
     }
@@ -39,7 +39,7 @@ class EpubAnnotationRecordPolicyTest {
         assertFalse(
             EpubAnnotationRecordPolicy.isEligible(
                 record(anchorVersion = ReadiumEpubAnnotationBridge.CURRENT_ANCHOR_VERSION + 1),
-                "file-a", mutableSetOf(), "A sentence from the book."
+                "file-a", "A sentence from the book."
             )
         )
     }
@@ -47,32 +47,27 @@ class EpubAnnotationRecordPolicyTest {
     @Test fun rejectsBlankOrMismatchedQuote() {
         assertFalse(
             EpubAnnotationRecordPolicy.isEligible(
-                record(quote = " "), "file-a", mutableSetOf(), " "
+                record(quote = " "), "file-a", " "
             )
         )
         assertFalse(
             EpubAnnotationRecordPolicy.isEligible(
-                record(), "file-a", mutableSetOf(), "A different sentence."
+                record(), "file-a", "A different sentence."
             )
         )
     }
 
     @Test fun rejectsBlankAndDuplicateIds() {
         val seen = mutableSetOf<String>()
-        assertFalse(
-            EpubAnnotationRecordPolicy.isEligible(
-                record(id = " "), "file-a", seen, "A sentence from the book."
-            )
-        )
-        assertTrue(
-            EpubAnnotationRecordPolicy.isEligible(
-                record(), "file-a", seen, "A sentence from the book."
-            )
-        )
-        assertFalse(
-            EpubAnnotationRecordPolicy.isEligible(
-                record(), "file-a", seen, "A sentence from the book."
-            )
-        )
+        assertFalse(EpubAnnotationRecordPolicy.claimId(record(id = " "), seen))
+        assertTrue(EpubAnnotationRecordPolicy.claimId(record(), seen))
+        assertFalse(EpubAnnotationRecordPolicy.claimId(record(), seen))
+    }
+
+    @Test fun malformedFirstRecordStillClaimsItsId() {
+        val seen = mutableSetOf<String>()
+        val malformedFirst = record().copy(locatorJson = "{")
+        assertTrue(EpubAnnotationRecordPolicy.claimId(malformedFirst, seen))
+        assertFalse(EpubAnnotationRecordPolicy.claimId(record(), seen))
     }
 }

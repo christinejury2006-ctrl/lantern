@@ -1,0 +1,13 @@
+# Crimson reader and storage research index
+
+Evidence labels: **runtime** = actually exercised; **static** = artifact contents, not behavior; **official** = vendor or project documentation; **inference** = hypothesis needing tests. Do not copy proprietary code, assets, databases or undocumented protocols. Keep original APKs out of Git.
+
+- [Selected Drive inventory](apk-inventory.md) — seven relevant package archives, their hashes, scope and inspection gaps.
+- [LightReader 1.7.2.3](lightreader-1.7.2.3/README.md) — format-specific static findings and rights limits.
+- [BookFusion 2.25.1](bookfusion/README.md) — existing artifact evidence and official behavioral documentation.
+- [Librera](librera-unverified/README.md), [KOReader](koreader-unverified/README.md), [Voice](voice-unverified/README.md), [Moon+](moonreader-10.8/README.md), [ReadEra](readera-26.12.04/README.md) — inventory and explicit investigation gaps.
+- [Audiobook engine decision](audiobook-engine-decision.md) and [earlier audiobook research](audiobook-research.md).
+- [Architecture comparison](application-comparison.md), [storage research](cloud-storage-research.md), [licensing](dependency-and-licensing-audit.md).
+- [Current acceptance matrix](../acceptance/core-library-storage-matrix.md); [CI failure investigation](../investigation/failure-root-cause-report.md); [consolidation audit](../consolidation-audit.md).
+
+Presence of an archive or component does not establish provenance authenticity, functionality, interoperability, or license. Findings are research inputs and acceptance-test ideas, not authority to reuse binaries or implementation.

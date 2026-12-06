@@ -13,4 +13,14 @@ class PdfPageSizingTest {
         assertThrows(IllegalArgumentException::class.java) { PdfPageSizing.rasterSize(0, 10) }
         assertThrows(IllegalArgumentException::class.java) { PdfPageSizing.rasterSize(10, -1) }
     }
+    @Test fun extremePageDimensionsAlwaysRespectRasterAllocationBounds() {
+        val dimensions = listOf(1, 2, 100, 1000, 100_000, Int.MAX_VALUE)
+        for (width in dimensions) for (height in dimensions) {
+            val (rasterWidth, rasterHeight) = PdfPageSizing.rasterSize(width, height)
+            assertTrue("width $width x $height", rasterWidth in 1..1000)
+            assertTrue("height $width x $height", rasterHeight in 1..2000)
+            assertTrue("ARGB raster bound", rasterWidth.toLong() * rasterHeight * 4L <= 8_000_000L)
+        }
+    }
+
 }

@@ -20,7 +20,7 @@ for attempt in 1 2 3; do
 done
 adb shell am force-stop com.crimsonlibrary.app
 adb shell am instrument -w -r -e class com.crimsonlibrary.app.EpubReliabilityTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/epub-reliability.log 2>&1 || true
-grep -q 'OK (3 tests)' /tmp/epub-reliability.log || { tail -100 /tmp/epub-reliability.log; exit 1; }
+grep -q 'OK (4 tests)' /tmp/epub-reliability.log || { tail -100 /tmp/epub-reliability.log; exit 1; }
 echo '::notice::EPUB reliability tests passed'
 for attempt in 1 2 3 4 5 6 7 8; do
   adb shell am force-stop com.crimsonlibrary.app

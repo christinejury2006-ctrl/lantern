@@ -66,6 +66,26 @@ class EpubReliabilityTest {
         }
     }
 
+    @Test fun missingPublicationReportsErrorWithoutDiscardingSavedPosition() = runBlocking {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val app = inst.targetContext
+        val id = UUID.randomUUID().toString()
+        val db = LibraryDatabase.get(app)
+        val dao = db.library()
+        val saved = "saved-location-must-survive"
+        dao.add(Book(id, "Missing EPUB fixture", "Reader Author", epubLocator = saved),
+            BookFile(UUID.randomUUID().toString(), id, "EPUB", "$id-missing.epub", 1, id))
+        try {
+            ActivityScenario.launch<ReadiumReaderActivity>(Intent(app, ReadiumReaderActivity::class.java).putExtra("bookId", id)).use {
+                val device = UiDevice.getInstance(inst)
+                assertTrue("Missing EPUB was not reported", device.wait(Until.hasObject(By.textContains("EPUB file is unavailable")), 30000))
+                assertEquals(saved, dao.getBook(id)!!.epubLocator)
+            }
+        } finally {
+            db.openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(id))
+        }
+    }
+
     @Test fun navigationToAnotherResourceSavesTheVisiblePassage() = runBlocking {
         val inst = InstrumentationRegistry.getInstrumentation()
         val app = inst.targetContext

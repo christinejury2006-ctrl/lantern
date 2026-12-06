@@ -38,9 +38,9 @@ class MobiJourneyTest {
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Libmobi test sample")); compose.onNodeWithText("Libmobi test sample").performClick(); compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("This is a sample for testing libmobi project.").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithTag("docx-content").performScrollToIndex(imageIndex)
+                compose.onNodeWithTag("mobi-content").performScrollToIndex(imageIndex)
                 compose.waitUntil(20000) { compose.onAllNodesWithContentDescription("Embedded document image").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithTag("docx-content").performScrollToIndex(5)
+                compose.onNodeWithTag("mobi-content").performScrollToIndex(5)
                 compose.onNodeWithText("Bookmark").performClick()
                 compose.waitUntil(20000) { compose.onAllNodesWithText("Bookmark saved").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("← Library").performClick()

@@ -95,7 +95,7 @@ class ReadiumEpubAnnotationBridge(
             val locator = runCatching {
                 Locator.fromJSON(JSONObject(record.locatorJson))
             }.getOrNull()
-            if (locator == null || record.quote.isBlank()) {
+            if (locator == null || record.quote.isBlank() || locator.text.highlight != record.quote) {
                 unsupported += record.id
                 return@forEach
             }

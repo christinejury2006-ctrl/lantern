@@ -68,6 +68,7 @@ class ComicReaderJourneyTest {
                 compose.onNodeWithText(book.title).performClick()
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(20000) { compose.onAllNodesWithText("2 / 3").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitUntil(20000) { compose.onAllNodesWithContentDescription("Comic page 2").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithContentDescription("Comic page 2").assertExists()
             }
         } finally {

@@ -18,4 +18,4 @@ From the repository root, run the Crimson module checks with:
 crimson/ci/gradle-retry.sh :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
 ```
 
-The single Crimson GitHub Actions workflow is `.github/workflows/crimson-ci.yml`. It retains foundation, storage inventory, EPUB position/recovery, PDF, HTML, DOCX/MOBI, and audiobook API 29/API 33 checks as jobs against the same integrated application branch.
+The single Crimson GitHub Actions workflow is `.github/workflows/crimson-ci.yml`. It retains foundation, storage inventory, EPUB position/recovery, PDF, DOCX/MOBI, and audiobook API 29/API 33 checks as jobs against the same integrated application branch.

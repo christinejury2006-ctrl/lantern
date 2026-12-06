@@ -1,6 +1,9 @@
 package com.crimsonlibrary.app
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.RectF
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
@@ -94,4 +97,57 @@ class HeavyPdfJourneyTest {
             source.delete()
         }
     }
+
+    @Test fun imageHeavyScannedPdfOpensWithBoundedPageRasterOffline() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val dao = LibraryDatabase.get(app).library()
+        val source = File(app.cacheDir, "image-heavy.pdf")
+        val scan = Bitmap.createBitmap(2400, 3600, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(scan)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+            for (band in 0 until 36) {
+                paint.color = if (band % 2 == 0) Color.rgb(238, 226, 204) else Color.rgb(215, 202, 181)
+                canvas.drawRect(0f, band * 100f, 2400f, (band + 1) * 100f, paint)
+                paint.color = Color.rgb(35 + band * 3, 28, 45)
+                paint.textSize = 42f
+                canvas.drawText("SCANNED PAGE LINE ${band + 1}: ARCHIVE AND READER STRESS FIXTURE", 90f, band * 100f + 65f, paint)
+            }
+            val document = PdfDocument()
+            try {
+                val page = document.startPage(PdfDocument.PageInfo.Builder(300, 450, 1).create())
+                page.canvas.drawBitmap(scan, null, RectF(0f, 0f, 300f, 450f), Paint(Paint.FILTER_BITMAP_FLAG))
+                document.finishPage(page)
+                source.outputStream().use(document::writeTo)
+            } finally { document.close() }
+        } finally { scan.recycle() }
+
+        assertEquals("The scanned page raster must stay within the configured 1000×2000 bound",
+            1000 to 1500, PdfPageSizing.rasterSize(300, 450))
+        val imported = runBlocking {
+            LocalImporter(app, dao).importFile(Uri.parse("content://com.crimsonlibrary.app.test.fixtures/image-heavy.pdf"))
+        }
+        assertTrue(imported, imported.startsWith("Imported:"))
+        val book = runBlocking { dao.shelf().first().first { it.title == "image-heavy" } }
+        try {
+            assertTrue("The app must retain its own verified PDF copy", source.delete())
+            ActivityScenario.launch(MainActivity::class.java).use {
+                compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("image-heavy"))
+                compose.onNodeWithText("image-heavy").performClick()
+                compose.onNodeWithText("Read").performClick()
+                compose.waitUntil(30000) {
+                    compose.onAllNodesWithContentDescription("PDF page 1").fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithContentDescription("PDF page 1").assertExists()
+                compose.onNodeWithTag("pdf-zoom").assertExists()
+            }
+        } finally {
+            LibraryDatabase.get(app).openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(book.id))
+            File(app.filesDir, "originals/${book.relativePath}").delete()
+            book.coverPath?.let { File(app.filesDir, it).delete() }
+            source.delete()
+        }
+    }
+
 }

@@ -12,16 +12,14 @@ class FileInspectorTest {
     @Test fun pdfDetectedFromBytesNotName() {
         assertEquals("PDF", FileInspector.detect(file("%PDF-1.7\n".toByteArray()), "renamed.txt"))
     }
-    @Test fun textAndHtmlAllowed() {
-        val f = file("hello".toByteArray())
-        assertEquals("TXT", FileInspector.detect(f, "BOOK.TXT"))
-        assertEquals("HTML", FileInspector.detect(f, "book.html"))
-    }
-    @Test fun utf16BomTextIsDetectedBeforeBinaryNullByteRejection() {
-        val littleEndian = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + "Hello".toByteArray(Charsets.UTF_16LE)
-        val bigEndian = byteArrayOf(0xFE.toByte(), 0xFF.toByte()) + "World".toByteArray(Charsets.UTF_16BE)
-        assertEquals("TXT", FileInspector.detect(file(littleEndian), "little-endian.txt"))
-        assertEquals("TXT", FileInspector.detect(file(bigEndian), "big-endian.txt"))
+    @Test fun docxTextAndHtmlAreNotSupported() {
+        val plain = file("hello".toByteArray())
+        assertThrows(IllegalArgumentException::class.java) { FileInspector.detect(plain, "BOOK.TXT") }
+        assertThrows(IllegalArgumentException::class.java) { FileInspector.detect(plain, "book.html") }
+        val docx = File.createTempFile("crimson-docx-retired", ".docx").apply {
+            ZipOutputStream(outputStream()).use { zip -> zip.putNextEntry(ZipEntry("[Content_Types].xml")); zip.write("<Types/>".toByteArray()); zip.closeEntry() }
+        }
+        assertThrows(IllegalArgumentException::class.java) { FileInspector.detect(docx, "book.docx") }
     }
     @Test fun unsupportedBinaryAndEmptyAreRejected() {
         assertThrows(IllegalArgumentException::class.java) { FileInspector.detect(file(byteArrayOf(0, 1)), "x.txt") }

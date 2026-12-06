@@ -896,22 +896,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }, onBack = closeReader)
-                        else Reader(current, resolvedCloudFiles[current.id]?.let { File(it) } ?: File(filesDir, "originals/${current.relativePath}"), saveError,
-                            onPosition = { position ->
-                                val revision = PositionClock.next(current.positionRevision)
-                                latestRequested = revision
-                                saveError = "Saving position…"
-                                checkpointScope.launch {
-                                    val result = positionSaver.save(current.id, position, System.currentTimeMillis(), revision)
-                                    withContext(Dispatchers.Main) {
-                                        if (revision == latestRequested) saveError = when (result) {
-                                            is PositionSaveResult.Committed -> "Position saved"
-                                            is PositionSaveResult.Superseded -> "Position was not saved; a newer checkpoint exists."
-                                            is PositionSaveResult.Failed -> "Could not save position. Your last saved position may be older."
-                                        }
-                                    }
-                                }
-                            }, onBack = closeReader)
+                        else UnsupportedFormatReader(current, onBack = closeReader)
                     } else {
                         shelfState.SaveableStateProvider("shelf") {
                         Column(Modifier.fillMaxSize().padding(20.dp)) {
@@ -1205,68 +1190,11 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Reader(book: ShelfItem, file: File, saveError: String?, onPosition: (Int) -> Unit, onBack: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var size by remember { mutableIntStateOf(20) }
-    var page by remember(book.id) { mutableIntStateOf(book.position.coerceAtLeast(0)) }
-    var content by remember(book.id) { mutableStateOf<String?>(null) }
-    var error by remember(book.id) { mutableStateOf<String?>(null) }
-    var bitmap by remember(book.id) { mutableStateOf<Bitmap?>(null) }
-    var count by remember(book.id) { mutableIntStateOf(0) }
-    val scroll = rememberScrollState()
-    LaunchedEffect(book.id, page) {
-        error = null
-        try {
-            when (book.format) {
-                "PDF" -> {
-                    val rendered = withContext(Dispatchers.IO) {
-                        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
-                            PdfRenderer(descriptor).use { renderer ->
-                                require(renderer.pageCount > 0) { "PDF has no pages" }
-                                val selected = page.coerceIn(0, renderer.pageCount - 1)
-                                renderer.openPage(selected).use { pdfPage ->
-                                    val w = 1000
-                                    val h = (w.toFloat() * pdfPage.height / pdfPage.width).toInt().coerceIn(1, 2000)
-                                    val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                                    result.eraseColor(android.graphics.Color.WHITE)
-                                    pdfPage.render(result, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                    Triple(result, renderer.pageCount, selected)
-                                }
-                            }
-                        }
-                    }
-                    bitmap = rendered.first; count = rendered.second
-                    if (page != rendered.third) page = rendered.third
-                }
-                else -> error = "EPUB reader is not yet available. The original file remains safely stored."
-            }
-        } catch (e: Exception) { error = "Unable to open this book: ${e.message ?: "invalid or unsupported file"}" }
+private fun UnsupportedFormatReader(book: ShelfItem, onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+        Text("This format is not supported by Crimson", style = MaterialTheme.typography.titleLarge)
+        Text("${book.format} files are outside the current library format set. Your stored original has not been deleted.", modifier = Modifier.padding(vertical = 12.dp))
+        TextButton(onClick = onBack) { Text("← Back to library") }
     }
-    val closeReader = {
-        if (error == null && (book.format == "PDF" && bitmap != null || content != null))
-            onPosition(if (book.format == "PDF") page else scroll.value)
-        onBack()
-    }
-    BackHandler(onBack = closeReader)
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = closeReader) { Text("← Library") }
-            Text(book.title, modifier = Modifier.weight(1f).padding(top = 12.dp), maxLines = 1)
-                    }
-        if (saveError != null) Text(saveError, Modifier.padding(horizontal = 12.dp), color = Color(0xFFFFA5A5))
-        when {
-            error != null -> Text(error.orEmpty(), Modifier.padding(20.dp))
-            book.format == "PDF" && bitmap != null -> {
-                Image(bitmap!!.asImageBitmap(), contentDescription = "PDF page ${page + 1}", modifier = Modifier.weight(1f).fillMaxWidth())
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    TextButton(onClick = { page--; onPosition(page) }, enabled = page > 0) { Text("Previous") }
-                    Text("${page + 1} / $count", modifier = Modifier.padding(top = 12.dp))
-                    TextButton(onClick = { page++; onPosition(page) }, enabled = page + 1 < count) { Text("Next") }
-                }
-            }
-            content != null -> Text(content.orEmpty(), Modifier.weight(1f).verticalScroll(scroll).padding(22.dp), fontSize = size.sp, lineHeight = (size * 1.5).sp)
-            else -> Text("Opening…", Modifier.padding(20.dp))
-        }
-    }
-    // Checkpoint scrolling while reading instead of relying solely on the back button.
 }

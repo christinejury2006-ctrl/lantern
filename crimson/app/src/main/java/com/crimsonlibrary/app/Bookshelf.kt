@@ -38,6 +38,7 @@ private fun Choice(label: String, selected: String, options: List<String>, onSel
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, filesDir: File,
     collections: List<LibraryCollection>, memberships: List<CollectionBook>, onSelect: (ShelfItem) -> Unit,
@@ -119,10 +120,10 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(visible, key = { it.id }) { book ->
                     val isSelected = book.id in selectedIds
-                    Card(Modifier.fillMaxWidth().clickable {
+                    Card(onClick = {
                         if (selectionMode) selectedIds = if (isSelected) selectedIds - book.id else selectedIds + book.id
                         else onSelect(book)
-                    }.testTag("book-card-${book.id}"), shape = RoundedCornerShape(12.dp),
+                    }, modifier = Modifier.fillMaxWidth().testTag("book-card-${book.id}"), shape = RoundedCornerShape(12.dp),
                         border = if (isSelected) androidx.compose.foundation.BorderStroke(2.dp, rose) else null,
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF271E2B))) {
                         if (selectionMode) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {

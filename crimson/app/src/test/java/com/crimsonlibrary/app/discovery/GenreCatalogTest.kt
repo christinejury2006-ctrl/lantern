@@ -18,4 +18,11 @@ class GenreCatalogTest {
             GenreCatalog.labels(setOf("mystery", "romantasy", "fantasy"))
         )
     }
+    @Test fun selectedGenresResolveToLoreQueryRecipes() {
+        assertEquals(
+            listOf("romantasy", "subject:Fantasy subject:Romance", "\"dark romance\""),
+            GenreCatalog.queries(setOf("romantasy", "dark_romance"))
+        )
+    }
+
 }

@@ -1,12 +1,11 @@
 # Crimson offline format capability registry
 
-This is a capability/verification summary, not a guarantee that every document of a format will open. Originals are kept in Crimson private storage through the existing verified import path.
+This is a capability/verification summary, not a guarantee that every document of a format will open. HTML/HTM is not a supported Crimson format and has no reader or import route. Originals are kept in Crimson private storage through the existing verified import path.
 
 | Format | Current capability | Evidence and limitations |
 | --- | --- | --- |
 | EPUB | Readium-based offline reader, navigation and saved locators | Existing reader journeys; passage restoration and diverse EPUB compatibility remain under investigation. |
 | PDF | Android PdfRenderer, page navigation, bookmarks, progress, button zoom/pan | API 29 journeys and an independently published sample; zoom uses a bounded raster, can be soft and is not persisted. |
-| HTML / HTM | Single-file WebView reader and bounded ZIP bundles; text-size, light/dark/system selection and bookmarks | API 29 generated standalone HTM and ZIP CSS/PNG offline journeys passed; bundle position and bookmark survived force-stop. Relative assets are available in ZIPs only; standalone sibling files are not imported. Inter-document links, fonts, copy/selection and broad real-world compatibility remain unverified or unsupported. Network and scripts blocked. See `assignment-12.md`. |
 | TXT | Local text reader | Encoding-aware reader present; broad physical-device and encoding coverage not established here. |
 | DOCX | Offline structured reader: headings, paragraphs, direct bold/italic/underline, explicit sizes and alignment, basic lists, simple table rows/cells, embedded raster images, confirmed external hyperlinks, headings navigation, bookmarks and per-book progress | Generated API 29 fixture and JVM structure tests. No independently authored DOCX or real-device verification this increment. Full Word fidelity, merged/nested table layout, headers/footers, styles inheritance, drawings, text boxes, footnotes, tracked changes, page layout and complex numbering unsupported or incomplete. Display warns about omitted complex content. |
 | MOBI (KF7 legacy) | Bounded offline subset: BOOKMOBI versions 1–7, uncompressed/PalmDOC compression, UTF-8/Windows-1252, text, HTML headings and runs, limited raster images, title/EXTH author, heading navigation, bookmarks and paragraph-level progress | One independently authored legacy CP1252 sample tested on API 29. Other books and codecs are not generally verified. HUFF/CDIC, dictionaries, advanced MOBI markup, filepos links and layout are not fully supported; parser is not a complete format engine. |

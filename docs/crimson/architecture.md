@@ -52,7 +52,7 @@ Versions below are taken from the checked-in Gradle files, not inferred from cur
 | Room | 2.6.1 | Local catalogue and reading state |
 | Readium Kotlin Toolkit | 3.0.0 (streamer and navigator) | EPUB publication parsing and navigation |
 | AndroidX Media3 | 1.3.1 (ExoPlayer and session) | Audiobook playback and media session |
-| Jsoup | 1.17.2 | HTML parsing |
+| Jsoup | 1.17.2 | EPUB package metadata parsing |
 | Coil Compose | 2.6.0 | Image loading in Compose |
 | Play Services Auth | 22.0.0 | Google account authorization |
 | AndroidX Activity Compose | 1.8.2 | Activity/Compose integration |
@@ -105,7 +105,7 @@ Archive and Trash are reversible catalogue states. These actions do not physical
 
 ## 4. Import, local files and metadata
 
-The ordinary local import path stores originals under app-private `filesDir/originals`; covers are under `filesDir/covers`. The Room database stores metadata and relative file paths. HTML bundle extraction and temporary reader/cloud payloads use app cache. Storage accounting includes originals, covers, database/WAL/SHM, cache and recovery material as implemented by the storage overview.
+The ordinary local import path stores originals under app-private `filesDir/originals`; covers are under `filesDir/covers`. The Room database stores metadata and relative file paths. Temporary cloud payloads use app cache. Storage accounting includes originals, covers, database/WAL/SHM, cache and recovery material as implemented by the storage overview.
 
 Import and file handling should preserve these invariants:
 - Treat the selected Android document as a source, not as proof of a completed backup.
@@ -117,8 +117,6 @@ Import and file handling should preserve these invariants:
 
 Metadata behavior documented in the current implementation notes:
 - EPUB reads package-document metadata, including identifiers and edition fields where available.
-- Standalone HTML and TXT use bounded, best-effort extraction (2 MiB prefix).
-- HTML recognizes common standard/Open Graph metadata, title/author/description and edition fields.
 - TXT can use a short first non-empty line as a possible title and following text as description.
 - DOCX reads core title/author properties; reader support is simplified rather than full Word fidelity.
 - PDF first-page cover generation exists; embedded PDF title/author metadata extraction remains outstanding.
@@ -138,7 +136,6 @@ Reader code is in the Crimson app package. The verified reader engines and curre
 | DOCX | Local simplified Open XML text extraction/reader | Not full Word fidelity. Rich formatting, complex numbering, footnotes, tracked changes and other OOXML features are limited or unsupported. |
 | MOBI | Assignment 09 report describes a limited legacy KF7 reader | Unencrypted PalmDOC/uncompressed text path only; KF8/AZW3, HUFF/CDIC and DRM are not supported. Verify the current source and focused tests before extending this claim. |
 | AZW3 | Not established as supported | Do not claim support. |
-| HTML/HTM | Assignment 12 partial implementation | Standalone HTML and ZIP-bundled HTML have separate paths. Shared controls include bookmarks, text sizing and light/dark/system appearance. ZIP resource isolation is implemented; sibling-resource import and navigation between HTML documents remain gaps in the report. |
 | TXT | Bounded metadata extraction is documented | A complete polished TXT reader journey is not established by the evidence inspected for this document. |
 | Audiobooks | Media3 ExoPlayer + MediaSessionService | Local playback and per-file listening checkpoints exist. Only WAV has end-to-end emulator playback evidence in the cited reports. Do not promise all candidate codecs or grouped multi-track book support. |
 
@@ -148,9 +145,9 @@ Reader code is in the Crimson app package. The verified reader engines and curre
 
 Known audio gaps from the project reports include codec diversity beyond WAV, multi-file/grouped audiobooks, embedded chapter navigation, sleep timer, API 33+ notification behavior and cloud-only audio playback. Cloud-first audiobook backup/restore is explicitly held until the grouped-track model is ready.
 
-### HTML Assignment 12
+### Retired HTML research (historical only)
 
-The Arena-owned PR #7 branch contains `docs/crimson/assignment-12.md`, titled “HTML reader — partial”. That report is not present on the PR #9 base branch used for this documentation branch; consult it on `arena/a383a1e2-lantern` or PR #7. It records shared HTML bookmarks/text zoom/appearance controls, isolated per-book ZIP extraction and safety restrictions. It also records that standalone HTML sibling resources are not imported and links to other HTML documents are blocked. The report records a focused API 29 run for generated fixtures, including force-stop/relaunch bookmark restoration; that is not physical-device acceptance or general compatibility proof. Consult the report for exact run IDs and remaining cases.
+Historical Assignment 12 notes describe an HTML reader experiment. That experiment is retired and is not part of Crimson's supported formats. Its report is retained only as development history, not as an implementation or acceptance target.
 
 ## 6. Cloud storage and device-storage policy
 
@@ -214,7 +211,7 @@ As inspected on 2026-12-05:
 
 | Workstream | Branch / PR | State and ownership |
 |---|---|---|
-| Reader, HTML and audiobook foundation | `arena/a383a1e2-lantern`, PR #7 | Open and draft. Arena-owned. Assignment 12 is partial. Do not merge while its acceptance work remains open. |
+| Reader and audiobook foundation | `arena/a383a1e2-lantern`, PR #7 | Open and draft. Arena-owned. HTML is retired. Do not merge while its acceptance work remains open. |
 | Library lifecycle, cloud and discovery | `crimson/library-lifecycle-design`, PR #9 | Open and draft. Separate from PR #7 and stacked on the Arena branch. Do not merge or rewrite its base casually. |
 | This architecture document | `docs/crimson-architecture` | Documentation-only branch created from the PR #9 branch head. It does not modify either workstream branch. |
 
@@ -225,7 +222,7 @@ The intended eventual integration order, only after the relevant work is complet
 ## 9. Known gaps, evidence discipline and next work
 
 ### Confirmed gaps / not yet proven
-- Assignment 12 HTML work is explicitly partial; sibling-resource import, cross-document HTML navigation and remaining security/font/selection cases require completion or verification.
+- HTML/HTM and HTML ZIP bundle reading were retired from the product on 2026-12-06. The reader, import routes, tests and CI job were removed; historical research remains for provenance only.
 - Overall offline acceptance remains **FAIL** in the reader reports. API 29 emulator fixture tests do not establish physical-device or broad real-world compatibility.
 - EPUB locator/progress and audiobook restoration have had intermittent historical test failures; later passing runs do not prove the root causes are eliminated.
 - Audio playback evidence is limited to WAV; other codecs and grouped audiobook behavior are unverified.

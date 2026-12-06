@@ -22,6 +22,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -66,8 +69,17 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
             }
         }
     }
+    DisposableEffect(bitmap) {
+        val owned = bitmap
+        onDispose { owned?.takeUnless { it.isRecycled }?.recycle() }
+    }
     LaunchedEffect(book.id, page) {
+        // Drop the previous page before allocating another raster. The bitmap is a
+        // derived cache entry, never the authoritative PDF, so it can be discarded.
+        bitmap = null
+        renderedPage = -1
         error = null
+        var unowned: Bitmap? = null
         try {
             val rendered = withContext(Dispatchers.IO) {
                 ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
@@ -77,22 +89,39 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
                         pdf.openPage(actual).use { p ->
                             val (width, height) = PdfPageSizing.rasterSize(p.width, p.height)
                             val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                            image.eraseColor(android.graphics.Color.WHITE)
-                            p.render(image, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                            Triple(image, pdf.pageCount, actual)
+                            unowned = image
+                            try {
+                                image.eraseColor(android.graphics.Color.WHITE)
+                                p.render(image, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                Triple(image, pdf.pageCount, actual)
+                            } catch (failure: Throwable) {
+                                image.recycle()
+                                unowned = null
+                                throw failure
+                            }
                         }
                     }
                 }
             }
+            currentCoroutineContext().ensureActive()
             count = rendered.second
-            if (page != rendered.third) page = rendered.third
-            else {
+            if (page != rendered.third) {
+                rendered.first.takeUnless { it.isRecycled }?.recycle()
+                unowned = null
+                page = rendered.third
+            } else {
                 bitmap = rendered.first
+                unowned = null
                 renderedPage = page
                 checkpoint(page, count)
             }
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-          catch (e: Exception) { error = "Unable to open PDF: ${e.message ?: "invalid or unsupported file"}" }
+        } catch (e: CancellationException) {
+            unowned?.takeUnless { it.isRecycled }?.recycle()
+            throw e
+        } catch (e: Exception) {
+            unowned?.takeUnless { it.isRecycled }?.recycle()
+            error = "Unable to open PDF: ${e.message ?: "invalid or unsupported file"}"
+        }
     }
     BackHandler(onBack = onBack)
     Column(Modifier.fillMaxSize()) {

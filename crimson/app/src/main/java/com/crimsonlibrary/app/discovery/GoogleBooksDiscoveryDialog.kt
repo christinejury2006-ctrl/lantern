@@ -386,7 +386,7 @@ fun GoogleBooksDiscoveryDialog(
         }
     }
 
-    LaunchedEffect(genresChosen) {
+    LaunchedEffect(subjectsText, genresChosen) {
         if (genresChosen) {
         val cached = runCatching {
             val array = JSONArray(prefs.getString(KEY_CACHE, "[]"))
@@ -435,7 +435,6 @@ fun GoogleBooksDiscoveryDialog(
                         candidatePool = emptyList()
                         books = emptyList()
                         pageGeneration = 0
-                        refresh(replacePool = true)
                     },
                     onCancel = if (genresChosen) ({ editingGenres = false }) else null
                 )

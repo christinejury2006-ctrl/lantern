@@ -24,8 +24,26 @@ grep -q 'OK (4 tests)' /tmp/epub-reliability.log || { tail -100 /tmp/epub-reliab
 echo '::notice::EPUB reliability tests passed'
 adb shell am force-stop com.crimsonlibrary.app
 adb shell am instrument -w -r -e class com.crimsonlibrary.app.EpubIdentityRotationTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/epub-identity-rotation.log 2>&1 || true
-grep -q 'OK (2 tests)' /tmp/epub-identity-rotation.log || { tail -100 /tmp/epub-identity-rotation.log | tail -c 10000 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::EPUB identity\/rotation: /'; exit 1; }
-echo '::notice::EPUB identity and recreation tests passed'
+grep -q 'OK (3 tests)' /tmp/epub-identity-rotation.log || { tail -100 /tmp/epub-identity-rotation.log | tail -c 10000 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::EPUB identity\/rotation: /'; exit 1; }
+echo '::notice::EPUB identity and orientation tests passed'
+# Keep the Room transaction locked while a newer position write is pending, then
+# force-stop the app and verify the last committed position in a new process.
+adb shell am force-stop com.crimsonlibrary.app
+adb shell run-as com.crimsonlibrary.app rm -f files/pending-write-blocked.marker files/pending-write-completed.marker
+adb shell am instrument -w -r -e pendingWritePhase seed -e class 'com.crimsonlibrary.app.EpubPendingWriteDeathTest#seedBlockedWrite' com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/epub-pending-seed.log 2>&1 &
+seed_pid=$!
+ready=0
+for attempt in $(seq 1 60); do
+  if adb shell run-as com.crimsonlibrary.app test -f files/pending-write-blocked.marker >/dev/null 2>&1; then ready=1; break; fi
+  if ! kill -0 "$seed_pid" 2>/dev/null; then break; fi
+  sleep 1
+done
+if [ "$ready" -ne 1 ]; then cat /tmp/epub-pending-seed.log; kill "$seed_pid" 2>/dev/null || true; exit 1; fi
+adb shell am force-stop com.crimsonlibrary.app
+wait "$seed_pid" || true
+adb shell am instrument -w -r -e pendingWritePhase verify -e class 'com.crimsonlibrary.app.EpubPendingWriteDeathTest#verifyAcknowledgedPositionAfterDeath' com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/epub-pending-verify.log 2>&1 || true
+grep -q 'OK (1 test)' /tmp/epub-pending-verify.log || { tail -100 /tmp/epub-pending-verify.log | tail -c 10000 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Pending position death: /'; exit 1; }
+echo '::notice::Blocked pending position was unacknowledged after force-stop; committed position retained'
 for attempt in 1 2 3 4 5 6 7 8; do
   adb shell am force-stop com.crimsonlibrary.app
   adb shell am instrument -w -r -e class com.crimsonlibrary.app.RealEpubJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/epub-location.log 2>&1 || true

@@ -52,8 +52,7 @@ internal suspend fun visibleTextLocator(nav: EpubNavigatorFragment, current: Loc
           return null;
         })()
     """.trimIndent()
-    val raw = nav.evaluateJavascript(script) ?: return null
-    if (nav.currentLocator.value.href != current.href) return null
+    val raw = captureIfCurrent(current, { nav.currentLocator.value }) { nav.evaluateJavascript(script) } ?: return null
     val quote = runCatching { JSONObject(raw) }.getOrNull() ?: return null
     val selector = quote.optString("selector").takeIf { it.isNotBlank() } ?: return null
     val highlight = quote.optString("highlight").takeIf { it.isNotBlank() } ?: return null

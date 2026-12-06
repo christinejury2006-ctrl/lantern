@@ -50,6 +50,45 @@ class EpubIdentityRotationTest {
         }
     }
 
+    @Test fun acknowledgedPassageSurvivesRealOrientationChanges() = runBlocking {
+        val inst = InstrumentationRegistry.getInstrumentation(); val app = inst.targetContext
+        val id = UUID.randomUUID().toString()
+        val file = File(app.filesDir, "originals/$id.epub").apply { parentFile!!.mkdirs() }
+        EpubReaderJourneyTest().fixture(file, "Orientation fixture", true, false)
+        val db = LibraryDatabase.get(app); val dao = db.library()
+        dao.add(Book(id, "Orientation fixture", "Author"), BookFile(UUID.randomUUID().toString(), id, "EPUB", "$id.epub", file.length(), hash(file)))
+        val device = UiDevice.getInstance(inst)
+        try {
+            ActivityScenario.launch<ReadiumReaderActivity>(Intent(app, ReadiumReaderActivity::class.java).putExtra("bookId", id)).use { scenario ->
+                fun setOrientation(requested: Int, expected: Int) {
+                    scenario.onActivity { it.requestedOrientation = requested }
+                    val deadline = android.os.SystemClock.uptimeMillis() + 20000
+                    var actual = 0
+                    while (android.os.SystemClock.uptimeMillis() < deadline) {
+                        scenario.onActivity { actual = it.resources.configuration.orientation }
+                        if (actual == expected) return
+                        android.os.SystemClock.sleep(100)
+                    }
+                    fail("Requested orientation $expected but configuration remained $actual")
+                }
+                setOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, android.content.res.Configuration.ORIENTATION_PORTRAIT)
+                assertTrue(device.wait(Until.hasObject(By.textContains("first story opens")), 30000))
+                assertTrue(device.wait(Until.hasObject(By.textContains("Position saved")), 30000))
+                val locator = JSONObject(dao.getBook(id)!!.epubLocator!!)
+                val quote = locator.getJSONObject("text").getString("highlight")
+                val selector = locator.getJSONObject("locations").getString("cssSelector")
+                assertTrue("Seed quote not visible", ReadiumTestProbe.waitForQuote(inst, quote, selector))
+                setOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+                assertTrue("Passage lost in landscape", ReadiumTestProbe.waitForQuote(inst, quote, selector))
+                setOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, android.content.res.Configuration.ORIENTATION_PORTRAIT)
+                assertTrue("Passage lost returning to portrait", ReadiumTestProbe.waitForQuote(inst, quote, selector))
+            }
+        } finally {
+            db.openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?", arrayOf(id))
+            file.delete()
+        }
+    }
+
     @Test fun acknowledgedVisiblePassageSurvivesActivityRecreation() = runBlocking {
         val inst = InstrumentationRegistry.getInstrumentation(); val app = inst.targetContext
         val id = UUID.randomUUID().toString()

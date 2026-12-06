@@ -178,7 +178,7 @@ class MainActivity : ComponentActivity() {
                 var showCollections by remember { mutableStateOf(false) }
                 var showStorageInventory by remember { mutableStateOf(false) }
                 var showStorage by remember { mutableStateOf(false) }
-                var showDiscovery by remember { mutableStateOf(false) }
+                var showDiscovery by remember { mutableStateOf(getSharedPreferences("crimson_google_books_discovery", MODE_PRIVATE).getStringSet("genre_ids", emptySet()).isNullOrEmpty()) }
                 var storageSnapshot by remember { mutableStateOf<StorageSnapshot?>(null) }
                 var storageLoading by remember { mutableStateOf(false) }
                 var storageError by remember { mutableStateOf<String?>(null) }

@@ -1,9 +1,8 @@
 package com.crimsonlibrary.app
 
-import org.jsoup.Jsoup
 import java.io.File
 
-/** Conservative, bounded metadata extraction for standalone text and HTML documents. */
+/** Conservative, bounded metadata extraction for plain-text documents. */
 object TextMetadata {
     private const val INPUT_LIMIT = 2 * 1024 * 1024
 
@@ -19,33 +18,6 @@ object TextMetadata {
             if (count > 0) output.write(buffer, 0, count)
         }
         output.toByteArray().toString(Charsets.UTF_8)
-    }
-
-    fun html(file: File): ExtractedMetadata {
-        val document = Jsoup.parse(readPrefix(file))
-        fun meta(vararg keys: String): String? {
-            for (key in keys) {
-                val element = document.selectFirst("meta[name=$key], meta[property=$key], meta[itemprop=$key]")
-                clean(element?.attr("content"))?.let { return it }
-            }
-            return null
-        }
-        val title = clean(meta("og:title", "twitter:title") ?: document.title())
-            ?: clean(document.selectFirst("h1")?.text())
-        val author = meta("author", "dc.creator", "article:author", "og:article:author")
-        val description = meta("description", "og:description", "twitter:description", "dc.description")
-            ?: clean(document.body()?.clone()?.apply { select("h1,h2").remove() }?.text())?.take(1200)
-        val rawIsbn = meta("isbn", "dc.identifier", "book:isbn", "citation_isbn")
-        val isbn = rawIsbn?.let(CatalogueRules::normaliseIsbn)
-        val asin = meta("asin", "amazon:asin")?.let(CatalogueRules::normaliseAsin)
-        val publisher = meta("publisher", "dc.publisher", "citation_publisher")
-        val publicationDate = meta("date", "dc.date", "article:published_time", "citation_publication_date")
-        val language = (meta("language", "dc.language") ?: document.selectFirst("html")?.attr("lang"))
-            ?.lowercase()?.takeIf { it.matches(Regex("[a-z]{2,3}(?:-[a-z0-9]{2,8})*")) }
-        return ExtractedMetadata(
-            title = title, author = author, description = description, isbn = isbn, asin = asin,
-            publisher = publisher, publicationDate = publicationDate, language = language
-        )
     }
 
     fun plainText(file: File): ExtractedMetadata {

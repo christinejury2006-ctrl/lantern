@@ -136,7 +136,7 @@ class LibraryDatabaseTest {
             raw.execSQL("INSERT INTO book_files VALUES ('f','b','TXT','b',3,'hash')")
             raw.version = 2
         } finally { raw.close() }
-        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9, LibraryDatabase.MIGRATION_9_10, LibraryDatabase.MIGRATION_10_11, LibraryDatabase.MIGRATION_11_12).build()
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_2_3, LibraryDatabase.MIGRATION_3_4, LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9, LibraryDatabase.MIGRATION_9_10, LibraryDatabase.MIGRATION_10_11, LibraryDatabase.MIGRATION_11_12, LibraryDatabase.MIGRATION_12_13).build()
         try {
             val dao = migrated.library()
             assertEquals(12, dao.getBook("b")!!.position)
@@ -161,7 +161,7 @@ class LibraryDatabaseTest {
             raw.execSQL("INSERT INTO bookmarks VALUES ('m','b',10003,'Old mark',1)")
             raw.version = 4
         } finally { raw.close() }
-        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9, LibraryDatabase.MIGRATION_9_10, LibraryDatabase.MIGRATION_10_11, LibraryDatabase.MIGRATION_11_12).build()
+        val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_4_5, LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9, LibraryDatabase.MIGRATION_9_10, LibraryDatabase.MIGRATION_10_11, LibraryDatabase.MIGRATION_11_12, LibraryDatabase.MIGRATION_12_13).build()
         try {
             val dao = migrated.library()
             val old = dao.getBook("b")!!
@@ -254,7 +254,7 @@ class LibraryDatabaseTest {
             raw.execSQL("INSERT INTO bookmarks VALUES ('m','b',7,'Mark',1,'bookmark-locator')")
             raw.version = 5
         } finally { raw.close() }
-        val db = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9, LibraryDatabase.MIGRATION_9_10, LibraryDatabase.MIGRATION_10_11, LibraryDatabase.MIGRATION_11_12).build()
+        val db = Room.databaseBuilder(app, LibraryDatabase::class.java, name).addMigrations(LibraryDatabase.MIGRATION_5_6, LibraryDatabase.MIGRATION_6_7, LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9, LibraryDatabase.MIGRATION_9_10, LibraryDatabase.MIGRATION_10_11, LibraryDatabase.MIGRATION_11_12, LibraryDatabase.MIGRATION_12_13).build()
         try {
             val dao = db.library(); val book = dao.getBook("b")!!
             assertEquals("Existing", book.title); assertEquals("covers/old.png", book.coverPath)
@@ -364,7 +364,7 @@ class LibraryDatabaseTest {
         } finally { raw.close() }
 
         val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name)
-            .addMigrations(LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9, LibraryDatabase.MIGRATION_9_10, LibraryDatabase.MIGRATION_10_11, LibraryDatabase.MIGRATION_11_12).build()
+            .addMigrations(LibraryDatabase.MIGRATION_7_8, LibraryDatabase.MIGRATION_8_9, LibraryDatabase.MIGRATION_9_10, LibraryDatabase.MIGRATION_10_11, LibraryDatabase.MIGRATION_11_12, LibraryDatabase.MIGRATION_12_13).build()
         try {
             val dao = migrated.library()
             val book = dao.getBook("b")!!
@@ -380,6 +380,50 @@ class LibraryDatabaseTest {
             assertTrue(dao.trashShelf().first().isEmpty())
             assertTrue(dao.cloudCopies().first().isEmpty())
         } finally { migrated.close(); app.deleteDatabase(name) }
+    }
+
+
+    @Test fun durableCloudTransferStateAndProgressPersistInRoom() = runBlocking {
+        val dao = db.library()
+        val transfer = com.crimsonlibrary.app.storage.CloudTransferRecord(
+            id = "transfer-1",
+            direction = com.crimsonlibrary.app.storage.CloudTransferDirection.IMPORT_UPLOAD,
+            status = com.crimsonlibrary.app.storage.CloudTransferStatus.QUEUED,
+            phase = com.crimsonlibrary.app.storage.CloudTransferPhase.ACQUIRE_SOURCE,
+            sourceUri = "content://provider/document/1",
+            sourceDisplayName = "A book.epub",
+            persistedSourceGrant = true
+        )
+        dao.insertCloudTransfer(transfer)
+        assertEquals(transfer, dao.cloudTransfer("transfer-1"))
+        assertEquals(1, dao.transitionCloudTransfer(
+            "transfer-1", listOf("QUEUED"), "RUNNING", "STAGE_SOURCE", null, null
+        ))
+        assertEquals(1, dao.updateCloudTransferProgress("transfer-1", 512L, 1024L, "STAGE_SOURCE"))
+        assertEquals(1, dao.transitionCloudTransfer(
+            "transfer-1", listOf("RUNNING"), "WAITING_FOR_AUTH", "UPLOAD_ORIGINAL",
+            "AUTH_REQUIRED", "Drive permission needs attention"
+        ))
+        val saved = dao.activeCloudTransfers().first().single()
+        assertEquals("WAITING_FOR_AUTH", saved.status)
+        assertEquals(512L, saved.bytesTransferred)
+        assertEquals(1024L, saved.totalBytes)
+        assertEquals("content://provider/document/1", saved.sourceUri)
+        assertEquals(0, dao.updateCloudTransferProgress("transfer-1", 900L, 1024L, "UPLOAD_ORIGINAL"))
+    }
+
+    @Test fun terminalTransferCannotBeRevivedByStaleWorkerTransition() = runBlocking {
+        val dao = db.library()
+        dao.insertCloudTransfer(com.crimsonlibrary.app.storage.CloudTransferRecord(
+            id = "terminal", direction = "IMPORT_UPLOAD", status = "SUCCEEDED",
+            phase = "CLEANUP", completedAt = 100L
+        ))
+        assertEquals(0, dao.transitionCloudTransfer(
+            "terminal", listOf("QUEUED", "RUNNING"), "RUNNING", "UPLOAD_ORIGINAL", null, null
+        ))
+        assertEquals("SUCCEEDED", dao.cloudTransfer("terminal")!!.status)
+        assertEquals(1, dao.deleteTerminalCloudTransfer("terminal"))
+        assertEquals(null, dao.cloudTransfer("terminal"))
     }
 
 }

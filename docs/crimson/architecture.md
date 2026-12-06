@@ -1,6 +1,6 @@
 # Crimson architecture
 
-> **Status:** working architecture record, based on repository inspection on 2026-12-05. This document describes the code on the `crimson/library-lifecycle-design` branch (which is stacked on `arena/a383a1e2-lantern`) and the documented state of the reader work. It is not a release-readiness declaration. Where code, assignment reports and older issue notes disagree, the discrepancy is called out instead of silently choosing the most optimistic claim.
+> **Status:** refreshed 2026-12-06 against the canonical Crimson branch `arena/a383a1e2-lantern` (PR #7). This is an architecture record, not a release-readiness declaration. The current user-approved scope is PDF, EPUB, legacy MOBI, audiobooks and comics only. DOCX, TXT, HTML/HTM and AZW3/KF8 are retired or unsupported. Older sections below may retain historical notes; the current source and `format-capabilities.md` take precedence.
 
 ## 1. Project boundaries and repository layout
 
@@ -31,9 +31,10 @@ Relevant source locations confirmed in the current branch:
 | Google Books discovery | `crimson/app/src/main/java/com/crimsonlibrary/app/discovery/GoogleBooksClient.kt`, `GoogleBooksDiscoveryDialog.kt`, `DiscoveryEligibility.kt` |
 | Library management and discovery notes | `docs/crimson/library-management-and-discovery.md` |
 | Storage architecture and policy notes | `docs/crimson/storage-budget-and-cloud-architecture.md` |
-| HTML Assignment 12 report (Arena / PR #7 branch) | `docs/crimson/assignment-12.md` |
+| Comic archive reader and page rendering | `crimson/app/src/main/java/com/crimsonlibrary/app/ComicArchive.kt`, `ComicReader.kt` |
+| Current format support and limits | `docs/crimson/format-capabilities.md` |
 
-The application is currently organized largely as a single Android app module. The source paths above are verified. Do not assume there are separate Gradle modules for each reader or a conventional version-catalog setup: `crimson/gradle/libs.versions.toml` was not present at the inspected path.
+The application is currently organized largely as a single Android app module. All Crimson feature work remains on `arena/a383a1e2-lantern` and PR #7; do not create parallel feature branches or PRs. The source paths above are verified. Do not assume there are separate Gradle modules for each reader or a conventional version-catalog setup: `crimson/gradle/libs.versions.toml` was not present at the inspected path.
 
 ## 2. Technology stack
 
@@ -53,6 +54,7 @@ Versions below are taken from the checked-in Gradle files, not inferred from cur
 | Readium Kotlin Toolkit | 3.0.0 (streamer and navigator) | EPUB publication parsing and navigation |
 | AndroidX Media3 | 1.3.1 (ExoPlayer and session) | Audiobook playback and media session |
 | Jsoup | 1.17.2 | EPUB package metadata parsing |
+| Junrar | 8.1.2 | Read-only CBR/RAR archive extraction under the UnRAR license |
 | Coil Compose | 2.6.0 | Image loading in Compose |
 | Play Services Auth | 22.0.0 | Google account authorization |
 | AndroidX Activity Compose | 1.8.2 | Activity/Compose integration |
@@ -68,7 +70,7 @@ The app manifest declares Internet, foreground-service, media-playback foregroun
 
 ### Database location and version
 
-The database is created by `LibraryDatabase` in `LocalLibrary.kt`, using Room and the filename `crimson-library.db`. The inspected `crimson/library-lifecycle-design` branch declares Room schema **version 10** and `exportSchema = false`.
+The database is created by `LibraryDatabase` in `LocalLibrary.kt`, using Room and the filename `crimson-library.db`. The current canonical branch declares Room schema **version 15** and `exportSchema = false`. Treat the migration list below as historical unless verified against the current `LocalLibrary.kt`; never apply an old schema number to the active branch.
 
 The migration chain is explicit:
 - 1→2: inline migration in the database builder; adds `positionRevision` to books.
@@ -117,10 +119,9 @@ Import and file handling should preserve these invariants:
 
 Metadata behavior documented in the current implementation notes:
 - EPUB reads package-document metadata, including identifiers and edition fields where available.
-- TXT can use a short first non-empty line as a possible title and following text as description.
-- DOCX reads core title/author properties; reader support is simplified rather than full Word fidelity.
 - PDF first-page cover generation exists; embedded PDF title/author metadata extraction remains outstanding.
-- MOBI/AZW3 metadata extraction remains outstanding.
+- MOBI title/EXTH author extraction is best-effort; AZW3/KF8 is unsupported.
+- Comic import derives a bounded cover thumbnail from the first naturally sorted page; ComicInfo metadata extraction is not yet implemented.
 - ISBN normalization/check-digit validation and ASIN normalization are implemented as catalogue rules, but extraction is not complete for every format.
 
 Cover replacement is bounded: current notes specify an 8 MiB input limit, raster decoding, an 80-megapixel ceiling and downsampling to at most 1200×1800 before storing a Crimson-owned cover.
@@ -131,13 +132,11 @@ Reader code is in the Crimson app package. The verified reader engines and curre
 
 | Format | Engine / current state | Important qualification |
 |---|---|---|
-| EPUB | Readium 3.0.0 via `ReadiumReaderActivity` | Progress and bookmarks are persisted. Complex EPUB layouts and exact image-only progression have known limits. |
-| PDF | Android `PdfRenderer` | Page rendering/navigation/bookmarks exist. The Assignment 08J report describes button zoom using a bounded raster, not tiled high-resolution or pinch zoom. |
-| DOCX | Local simplified Open XML text extraction/reader | Not full Word fidelity. Rich formatting, complex numbering, footnotes, tracked changes and other OOXML features are limited or unsupported. |
-| MOBI | Assignment 09 report describes a limited legacy KF7 reader | Unencrypted PalmDOC/uncompressed text path only; KF8/AZW3, HUFF/CDIC and DRM are not supported. Verify the current source and focused tests before extending this claim. |
-| AZW3 | Not established as supported | Do not claim support. |
-| TXT | Bounded metadata extraction is documented | A complete polished TXT reader journey is not established by the evidence inspected for this document. |
-| Audiobooks | Media3 ExoPlayer + MediaSessionService | Local playback and per-file listening checkpoints exist. Only WAV has end-to-end emulator playback evidence in the cited reports. Do not promise all candidate codecs or grouped multi-track book support. |
+| EPUB | Readium Kotlin Toolkit 3.0.0 via `ReadiumReaderActivity` | Progress, bookmarks and file-scoped annotations are persisted. Complex EPUB layouts and image-only progression have known limits. |
+| PDF | Android `PdfRenderer` via `PdfReader` | Page rendering/navigation/bookmarks and bounded raster zoom exist. Very large scanned-page memory and device diversity still need benchmarks. |
+| MOBI | Dedicated `MobiReader` and legacy KF7 parser | Unencrypted BOOKMOBI legacy subset only. HUFF/CDIC, DRM and AZW3/KF8 are excluded. |
+| Audiobooks | Media3 ExoPlayer + MediaSessionService | Single files and grouped ZIP imports; listening checkpoints and generated-codec emulator coverage exist. Physical headset/Bluetooth and broad device compatibility remain unverified. |
+| Comics | `ComicArchive` + `ComicReader`; CBZ via ZIP and CBR via Junrar | Natural page order, bounded page extraction/decoding, page progress and bookmarks. CBZ emulator journey is added; CBR still needs a real RAR fixture and end-to-end acceptance. Solid RAR performance is not benchmarked. |
 
 ### Audio flow
 
@@ -222,7 +221,7 @@ The intended eventual integration order, only after the relevant work is complet
 ## 9. Known gaps, evidence discipline and next work
 
 ### Confirmed gaps / not yet proven
-- HTML/HTM and HTML ZIP bundle reading were retired from the product on 2026-12-06. The reader, import routes, tests and CI job were removed; historical research remains for provenance only.
+- HTML/HTM, DOCX, TXT and AZW3/KF8 are not supported product formats. Their active reader/import paths and format-specific CI gates must remain absent. Historical notes are provenance only.
 - Overall offline acceptance remains **FAIL** in the reader reports. API 29 emulator fixture tests do not establish physical-device or broad real-world compatibility.
 - EPUB locator/progress and audiobook restoration have had intermittent historical test failures; later passing runs do not prove the root causes are eliminated.
 - Audio playback evidence is limited to WAV; other codecs and grouped audiobook behavior are unverified.

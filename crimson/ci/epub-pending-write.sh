@@ -34,7 +34,19 @@ listing=$(adb shell run-as com.crimsonlibrary.app ls files | tr -d '\r') || fail
 if grep -Fxq 'pending-write-completed.marker' <<< "$listing"; then fail 'Blocked write completed before force-stop.'; fi
 printf 'seed pid %s; blocked marker present; completed marker absent\n' "$seed_pid" | tee "$out/sequence.log"
 adb shell am force-stop com.crimsonlibrary.app || fail 'ADB force-stop failed.'
-if adb shell kill -0 "$seed_pid" >/dev/null 2>&1; then fail 'Force-stop did not terminate the seed target process.'; fi
+# ActivityManager may return before the process disappears. A zombie has terminated,
+# but remains visible to kill -0 until reaped; inspect its actual kernel state.
+stopped=0
+for attempt in $(seq 1 20); do
+  state=$(adb shell cat "/proc/$seed_pid/status" 2>/dev/null | tr -d '\r' | grep '^State:' || true)
+  printf 'post-force-stop process state: %s\n' "${state:-absent}" >> "$out/sequence.log"
+  if [[ -z "$state" || "$state" == *'Z (zombie)'* ]]; then stopped=1; break; fi
+  sleep 1
+done
+if [[ "$stopped" != 1 ]]; then
+  cat "$out/sequence.log" "$out/seed.log"
+  fail 'Force-stop did not terminate the seed target process within 20 seconds.'
+fi
 # Seed termination is expected and is not a passing instrumentation test.
 timeout 30 tail --pid="$seed_host_pid" -f /dev/null || fail 'Seed instrumentation did not terminate after force-stop.'
 wait "$seed_host_pid" || true

@@ -688,6 +688,22 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Offline MOBI reader journey
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            adb root
+            adb wait-for-device
+            adb shell settings put global airplane_mode_on 1
+            adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true
+            adb shell svc wifi disable
+            adb shell svc data disable
+            adb install -r crimson/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r crimson/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell "run-as com.crimsonlibrary.app sh -c 'cat > cache/real-sample.mobi'" < /tmp/libmobi-fixture/tests/samples/sample-cp1252.mobi || { echo '::error::Could not seed upstream MOBI fixture'; exit 1; }
             adb shell am instrument -w -r -e class com.crimsonlibrary.app.MobiJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/mobi.log 2>&1 || true
             grep -q 'OK (2 tests)' /tmp/mobi.log || { tail -100 /tmp/mobi.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::MOBI journey: /'; exit 1; }

@@ -33,7 +33,12 @@ echo '::notice::Restore quality regression passed'
 # Keep the Room transaction locked while a newer position write is pending, then
 # force-stop the app and verify the last committed position in a new process.
 adb shell am force-stop com.crimsonlibrary.app
-adb shell run-as com.crimsonlibrary.app rm -f files/pending-write-blocked.marker files/pending-write-completed.marker
+if ! adb shell run-as com.crimsonlibrary.app rm -f files/pending-write-blocked.marker files/pending-write-completed.marker; then
+  echo '::error::Pending-write setup failed before instrumentation; check adb connection and run-as.'
+  adb devices -l || true
+  exit 1
+fi
+echo '::notice::Pending-write seed starting'
 adb shell am instrument -w -r -e pendingWritePhase seed -e class 'com.crimsonlibrary.app.EpubPendingWriteDeathTest#seedBlockedWrite' com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/epub-pending-seed.log 2>&1 &
 seed_pid=$!
 ready=0
@@ -42,9 +47,26 @@ for attempt in $(seq 1 60); do
   if ! kill -0 "$seed_pid" 2>/dev/null; then break; fi
   sleep 1
 done
-if [ "$ready" -ne 1 ]; then cat /tmp/epub-pending-seed.log; kill "$seed_pid" 2>/dev/null || true; exit 1; fi
-adb shell am force-stop com.crimsonlibrary.app
+if [ "$ready" -ne 1 ]; then
+  echo '::error::Pending-write seed did not signal readiness; diagnostic output follows.'
+  tail -100 /tmp/epub-pending-seed.log | tail -c 10000 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Pending-write seed: /'
+  adb devices -l || true
+  kill "$seed_pid" 2>/dev/null || true
+  exit 1
+fi
+echo '::notice::Pending-write seed signalled readiness'
+if ! adb shell am force-stop com.crimsonlibrary.app; then
+  echo '::error::ADB force-stop failed after pending-write readiness.'
+  adb devices -l || true
+  exit 1
+fi
 wait "$seed_pid" || true
+if ! timeout 30 adb wait-for-device; then
+  echo '::error::Emulator did not reconnect after pending-write force-stop.'
+  adb devices -l || true
+  exit 1
+fi
+echo '::notice::Pending-write verification starting after force-stop'
 adb shell am instrument -w -r -e pendingWritePhase verify -e class 'com.crimsonlibrary.app.EpubPendingWriteDeathTest#verifyAcknowledgedPositionAfterDeath' com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/epub-pending-verify.log 2>&1 || true
 grep -q 'OK (1 test)' /tmp/epub-pending-verify.log || { tail -100 /tmp/epub-pending-verify.log | tail -c 10000 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Pending position death: /'; exit 1; }
 echo '::notice::Blocked pending position was unacknowledged after force-stop; committed position retained'

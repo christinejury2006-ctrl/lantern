@@ -39,6 +39,25 @@ class ReaderCaptureGuardTest {
         catch (_: kotlinx.coroutines.CancellationException) { }
     }
 
+    @Test fun staleRestoreConfirmationCannotUnlockCheckpoint() = runTest {
+        val initial = Location("session-a", "book-a", "chapter-a", 1)
+        var current = initial
+        var restoreLocked = true
+        var writes = 0
+        val gate = CompletableDeferred<Unit>()
+        val oldConfirmation = async {
+            val confirmed = captureIfCurrent(initial, { current }) { gate.await(); true } == true
+            if (confirmed) restoreLocked = false
+            if (!restoreLocked) writes++
+        }
+        testScheduler.runCurrent()
+        current = initial.copy(chapter = "chapter-b")
+        gate.complete(Unit)
+        oldConfirmation.await()
+        assertTrue("An old confirmation must not unlock restore", restoreLocked)
+        assertEquals("No checkpoint may be written", 0, writes)
+    }
+
     @Test fun currentCallbackIsReturned() = runTest {
         assertEquals("quote", captureIfCurrent("one", { "one" }) { "quote" })
     }

@@ -9,6 +9,7 @@ Evidence labels: **runtime** = actually exercised; **static** = artifact content
 - [Audiobook engine decision](audiobook-engine-decision.md) and [earlier audiobook research](audiobook-research.md).
 - [Heavy-book comparative evidence and adaptation](heavy-book-evidence-and-adaptation.md) — seven apps, current Crimson constraints, added tests and benchmark gaps.
 - [Heavy-book rendering and comic-reader investigation](heavy-book-rendering-and-comics.md) — LightReader/BookFusion evidence, performance benchmark protocol, CBZ/CBR design.
+- Public-source deep dives: [KOReader](koreader-unverified/heavy-books-public-source.md), [Librera](librera-unverified/heavy-books-public-source.md), [Voice](voice-unverified/heavy-audiobooks-public-source.md). These revisions are not established matches for the supplied APKs.
 - [Architecture comparison](application-comparison.md), [storage research](cloud-storage-research.md), [licensing](dependency-and-licensing-audit.md).
 - [Current acceptance matrix](../acceptance/core-library-storage-matrix.md); [CI failure investigation](../investigation/failure-root-cause-report.md); [consolidation audit](../consolidation-audit.md).
 

@@ -88,6 +88,22 @@ class CloudLibraryManifestTest {
         assertThrows(IllegalArgumentException::class.java) { sample().validateFor(matchingRemote(checksum = "c".repeat(64))) }
     }
 
+    @Test fun acceptsComicFormatsAndRejectsRetiredFormats() {
+        listOf(
+            Triple("COMIC_CBZ", "Example.cbz", "application/vnd.comicbook+zip"),
+            Triple("COMIC_CBR", "Example.cbr", "application/x-cbr")
+        ).forEach { (format, name, mime) ->
+            val comic = sample().copy(format = format, displayName = name, mimeType = mime)
+            val remote = matchingRemote().copy(displayName = name, mimeType = mime, bookFormat = format)
+            assertEquals(comic, comic.validateFor(remote))
+        }
+        listOf("DOCX", "TXT", "HTML", "HTML_BUNDLE", "AZW3", "KF8").forEach { retired ->
+            assertThrows(IllegalArgumentException::class.java) {
+                sample().copy(format = retired).validateFor(matchingRemote())
+            }
+        }
+    }
+
     @Test fun rejectsUnsupportedFormatInOtherwiseMatchingManifest() {
         assertThrows(IllegalArgumentException::class.java) {
             sample().copy(format = "UNKNOWN").validateFor(matchingRemote())

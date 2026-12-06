@@ -1,6 +1,8 @@
 package com.crimsonlibrary.app
 
 import androidx.room.Room
+import com.crimsonlibrary.app.storage.CloudLibraryManifest
+import com.crimsonlibrary.app.storage.ManifestAnnotation
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
@@ -32,6 +34,50 @@ class LibraryDatabaseTest {
         dao.saveCloudCopy(copy)
         assertEquals(copy, dao.cloudCopy("cloud-book"))
         assertEquals(1, dao.cloudCopies().first().size)
+    }
+
+    @Test fun restoredEpubAnnotationsAttachToNewLocalFileIdentity() = runBlocking {
+        val dao = db.library()
+        val hash = "a".repeat(64)
+        val annotation = ManifestAnnotation(
+            id = "highlight-1",
+            locatorJson = "{\"href\":\"chapter.xhtml\"}",
+            quote = "A selected passage",
+            tintArgb = 0x66F2C94C,
+            anchorVersion = 1,
+            createdAtEpochMillis = 100L,
+            updatedAtEpochMillis = 120L
+        )
+        val manifest = CloudLibraryManifest(
+            bookId = "restored-epub",
+            originalObjectKey = "restored-epub",
+            originalSha256 = hash,
+            originalSizeBytes = 128L,
+            displayName = "restored.epub",
+            mimeType = "application/epub+zip",
+            format = "EPUB",
+            title = "Restored",
+            author = "Author",
+            annotations = listOf(annotation),
+            updatedAtEpochMillis = 150L
+        )
+        dao.addRestoredBook(
+            Book("restored-epub", "Restored", "Author"),
+            BookFile("new-local-file-id", "restored-epub", "EPUB", "restored.epub", 128L, hash),
+            CloudCopy("restored-epub", "google_drive", "remote-id", "restored-epub",
+                "restored.epub", "application/epub+zip", 128L, hash, true),
+            manifest
+        )
+
+        val restored = dao.epubAnnotations("new-local-file-id").single()
+        assertEquals("new-local-file-id", restored.fileAssetId)
+        assertEquals(annotation.locatorJson, restored.locatorJson)
+        assertEquals(annotation.quote, restored.quote)
+        assertEquals(annotation.tintArgb, restored.tintArgb)
+        assertEquals(annotation.anchorVersion, restored.anchorVersion)
+        assertEquals(annotation.createdAtEpochMillis, restored.createdAt)
+        assertEquals(annotation.updatedAtEpochMillis, restored.updatedAt)
+        assertTrue(dao.epubAnnotations("old-file-id").isEmpty())
     }
 
     @Test fun stalePositionCannotOverwriteNewerRevision() = runBlocking {

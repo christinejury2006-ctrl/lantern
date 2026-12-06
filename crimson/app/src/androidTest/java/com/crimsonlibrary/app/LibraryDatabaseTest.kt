@@ -277,7 +277,10 @@ class LibraryDatabaseTest {
             dao.saveRecommendationDecision(RecommendationDecision("volume-1", "title:the book|author:writer", "The Book", "Writer", "SAVED", 10, metadata))
             dao.saveRecommendationDecision(RecommendationDecision("volume-2", "title:another|author:writer", "Another", "Writer", "OWNED", 20, null))
             dao.saveRecommendationDecision(RecommendationDecision("volume-3", "title:third|author:writer", "Third", "Writer", "DISMISSED", 30, null))
+            dao.saveRecommendationDecision(RecommendationDecision("volume-1", "isbn:9780000000001", "The Book", "Writer", "OWNED", 40, """{"id":"volume-1","title":"The Book","authors":["Writer"],"categories":["Fantasy","Adventure"]}"""))
             assertEquals(3, dao.allRecommendationDecisions().size)
+            assertEquals(0, dao.recommendationDecisions("SAVED").size)
+            assertEquals("isbn:9780000000001", dao.recommendationDecisions("OWNED").first { it.volumeId == "volume-1" }.workKey)
         } finally { first.close() }
 
         val reopened = Room.databaseBuilder(app, LibraryDatabase::class.java, name).build()

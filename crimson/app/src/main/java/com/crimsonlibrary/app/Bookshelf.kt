@@ -3,7 +3,8 @@ package com.crimsonlibrary.app
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -64,13 +65,13 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
     val catalogued = LibraryCatalogue.filterAndSort(books, query, filter, readingState, collectionId, memberships, sorting, collections)
     val visible = if (duplicatesOnly) catalogued.filter { it.id in duplicateIds } else catalogued
 
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Choice("Sort", sorting, listOf("Recent", "Last opened", "Title", "Author", "Publisher", "Language", "Series", "Progress")) { sorting = it }
         Choice("Format", filter, listOf("All", "EPUB", "PDF", "DOCX", "MOBI", "AZW3", "AUDIO", "AUDIO_BUNDLE", "TXT", "HTML", "HTML_BUNDLE")) { filter = it }
         TextButton(onClick = { listMode = !listMode }) { Text(if (listMode) "Grid" else "List") }
         TextButton(onClick = { selectionMode = !selectionMode; selectedIds = emptySet() }, modifier = Modifier.testTag("shelf-select-mode")) { Text(if (selectionMode) "Done" else "Select") }
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Choice("Status", readingState, listOf("All", "Unread", "Reading", "Finished")) { readingState = it }
         TextButton(onClick = { duplicatesOnly = !duplicatesOnly }, modifier = Modifier.testTag("possible-duplicates")) {
             Text((if (duplicatesOnly) "All books" else "Possible duplicates") + " (" + duplicateIds.size + ")")

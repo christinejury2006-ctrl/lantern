@@ -48,7 +48,8 @@ class HeavyPdfJourneyTest {
         val app = InstrumentationRegistry.getInstrumentation().targetContext
         val dao = LibraryDatabase.get(app).library()
         val source = File(app.cacheDir, "long.pdf")
-        PdfDocument().use { pdf ->
+        val pdf = PdfDocument()
+        try {
             for (i in 1..1000) {
                 val page = pdf.startPage(PdfDocument.PageInfo.Builder(300, 400, i).create())
                 page.canvas.drawColor(Color.WHITE)
@@ -57,7 +58,7 @@ class HeavyPdfJourneyTest {
                 pdf.finishPage(page)
             }
             source.outputStream().use(pdf::writeTo)
-        }
+        } finally { pdf.close() }
         val result = runBlocking { LocalImporter(app, dao).importFile(Uri.parse("content://com.crimsonlibrary.app.test.fixtures/long.pdf")) }
         assertTrue(result, result.startsWith("Imported:"))
         val book = runBlocking { dao.shelf().first().first { it.title == "long" } }

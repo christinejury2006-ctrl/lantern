@@ -12,6 +12,13 @@ Date: 2026-12-06
 
 This report is an integration inventory, not a release acceptance statement.
 
+## Latest verification update
+
+- Shared branch head after the annotation journey test: `236e744f367d2d3cd383e689999e04011353a1f0`.
+- GitHub has recognized the consolidated workflow `.github/workflows/crimson-ci.yml` and queued run [47678951342](https://github.com/christinejury2006-ctrl/lantern/actions/runs/47678951342), containing all ten integrated jobs.
+- At the time of this update, all ten jobs were still queued. No current-head build or instrumentation result is claimed.
+- The new `EpubAnnotationJourneyTest` exercises long-press selection, save and reopen/list retrieval. It remains unverified until the unified instrumentation job runs.
+
 ## Feature inventory
 
 | Area | Current shared-branch state | Acceptance state |

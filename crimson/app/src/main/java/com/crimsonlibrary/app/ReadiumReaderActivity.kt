@@ -76,7 +76,7 @@ class ReadiumReaderActivity : FragmentActivity() {
         action("Contents") { showContents() }
         action("Marks") { showBookmarks() }
         action("Highlight") { saveHighlight() }
-        action("Notes") { showHighlights() }
+        action("Highlights") { showHighlights() }
         action("Aa") { showSettings() }
         root.addView(toolbar)
         status = TextView(this).apply { text = "Opening EPUB…"; setTextColor(0xff392d2b.toInt()); setPadding(16, 4, 16, 4) }

@@ -17,6 +17,7 @@ import com.crimsonlibrary.app.storage.ManifestCollection
 import com.crimsonlibrary.app.storage.ManifestBookmark
 import com.crimsonlibrary.app.storage.ManifestReadingProgress
 import com.crimsonlibrary.app.storage.ManifestListeningProgress
+import com.crimsonlibrary.app.storage.ManifestAnnotation
 import com.crimsonlibrary.app.storage.RemoteObject
 import com.crimsonlibrary.app.storage.StorageBudgetPolicy
 import com.crimsonlibrary.app.discovery.GoogleBooksDiscoveryDialog
@@ -433,6 +434,12 @@ class MainActivity : ComponentActivity() {
                             val collections = dao.manifestCollections(book.id).map {
                                 ManifestCollection(it.id, it.name)
                             }
+                            val annotations = if (book.format.equals("EPUB", ignoreCase = true)) {
+                                dao.manifestEpubAnnotations(book.id).map { item ->
+                                    ManifestAnnotation(item.id, item.locatorJson, item.quote, item.tintArgb,
+                                        item.anchorVersion, item.createdAt, item.updatedAt)
+                                }
+                            } else emptyList()
                             val audioState = dao.manifestListeningPositions(book.id).map { state ->
                                 ManifestListeningProgress(state.fileId, state.positionMs, state.durationMs,
                                     state.speed, state.lastPlayed, state.completed, state.revision)
@@ -457,6 +464,7 @@ class MainActivity : ComponentActivity() {
                                 seriesNumber = book.seriesNumber,
                                 collections = collections,
                                 bookmarks = bookmarks,
+                                annotations = annotations,
                                 readingProgress = ManifestReadingProgress(
                                     book.position, book.progressPercent, book.epubScrollOffset, book.epubLocator,
                                     book.status, book.lastOpened, book.positionRevision
@@ -538,6 +546,12 @@ class MainActivity : ComponentActivity() {
                                 val collections = dao.manifestCollections(book.id).map {
                                     ManifestCollection(it.id, it.name)
                                 }
+                                val annotations = if (book.format.equals("EPUB", ignoreCase = true)) {
+                                    dao.manifestEpubAnnotations(book.id).map { item ->
+                                        ManifestAnnotation(item.id, item.locatorJson, item.quote, item.tintArgb,
+                                            item.anchorVersion, item.createdAt, item.updatedAt)
+                                    }
+                                } else emptyList()
                                 val audioState = dao.manifestListeningPositions(book.id).map { state ->
                                     ManifestListeningProgress(
                                         fileKey = state.fileId,
@@ -568,6 +582,7 @@ class MainActivity : ComponentActivity() {
                                     seriesNumber = book.seriesNumber,
                                     collections = collections,
                                     bookmarks = bookmarks,
+                                    annotations = annotations,
                                     readingProgress = ManifestReadingProgress(
                                         position = book.position,
                                         progressPercent = book.progressPercent,

@@ -5,13 +5,18 @@ package com.crimsonlibrary.app
  * Locator JSON parsing remains the bridge's responsibility.
  */
 internal object EpubAnnotationRecordPolicy {
+    /**
+     * Claims an ID before parsing or validating the rest of a record. This prevents a malformed
+     * first occurrence from allowing a later record with the same ID to win by ordering.
+     */
+    fun claimId(record: EpubHighlightRecord, seenIds: MutableSet<String>): Boolean =
+        record.id.isNotBlank() && seenIds.add(record.id)
+
     fun isEligible(
         record: EpubHighlightRecord,
         expectedFileAssetId: String,
-        seenIds: MutableSet<String>,
         locatorHighlight: String?
     ): Boolean {
-        if (record.id.isBlank() || !seenIds.add(record.id)) return false
         if (record.fileAssetId != expectedFileAssetId) return false
         if (record.anchorVersion != ReadiumEpubAnnotationBridge.CURRENT_ANCHOR_VERSION) return false
         if (record.quote.isBlank() || locatorHighlight != record.quote) return false

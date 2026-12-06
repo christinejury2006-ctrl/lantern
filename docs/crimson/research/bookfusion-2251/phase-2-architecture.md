@@ -1,6 +1,6 @@
 # Phase 2: architecture recovery and remaining gaps
 
-**Status: in progress; completion criteria not yet met.** Static examination only: the APK was neither installed nor executed, and no protected service was contacted. Decompiled code, logs and DEX extraction remain under excluded `.cache/` and are not part of this dossier. Evidence identifiers below refer to paths in the APK or JADX output. `o` names are obfuscated and should not be read as meaningful class names. **High** means a directly visible declaration or instruction; **medium** means a limited local control-flow interpretation; **unknown** means the requested end-to-end behavior was not established.
+**Status: in progress; completion criteria not yet met.** [Newer path recovery](path-recovery-and-adaptation.md) narrows several unknowns below, including a position comparator, highlight pagination and an external-download path; it does not establish complete end-to-end behavior. Static examination only: the APK was neither installed nor executed, and no protected service was contacted. Decompiled code, logs and DEX extraction remain under excluded `.cache/` and are not part of this dossier. Evidence identifiers below refer to paths in the APK or JADX output. `o` names are obfuscated and should not be read as meaningful class names. **High** means a directly visible declaration or instruction; **medium** means a limited local control-flow interpretation; **unknown** means the requested end-to-end behavior was not established.
 
 ## Decompiler recovery
 

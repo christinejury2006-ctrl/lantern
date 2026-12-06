@@ -83,7 +83,7 @@ private fun MobiParagraph(paragraph: MobiBookDocument.Paragraph, images: Map<Str
                 annotated.getStringAnnotations("link", offset, offset).firstOrNull()?.let { onLink(it.item) }
             }
         }
-        paragraph.images.forEach { id -> images[id]?.let { DocxImage(it) } ?: Text("[Image unavailable]", color = Color(0xFF753E48)) }
+        paragraph.images.forEach { id -> images[id]?.let { MobiImage(it) } ?: Text("[Image unavailable]", color = Color(0xFF753E48)) }
     }
 }
 
@@ -138,11 +138,11 @@ fun MobiReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?
                 LazyColumn(state = list, modifier = Modifier.weight(1f).fillMaxWidth().testTag("mobi-content"), contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp)) {
                     items(content.blocks) { block ->
                         when (block) {
-                            is MobiBookDocument.Block.Text -> DocxParagraph(content.paragraphs[block.start], content.images, ::followLink)
+                            is MobiBookDocument.Block.Text -> MobiParagraph(content.paragraphs[block.start], content.images, ::followLink)
                             is MobiBookDocument.Block.TableRow -> Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("mobi-table-row")) {
                                 block.cells.forEach { cell ->
                                     Column(Modifier.width(180.dp).border(1.dp, Color(0xFFBDA9A0)).padding(8.dp)) {
-                                        cell.forEach { index -> DocxParagraph(content.paragraphs[index], content.images, ::followLink) }
+                                        cell.forEach { index -> MobiParagraph(content.paragraphs[index], content.images, ::followLink) }
                                     }
                                 }
                             }

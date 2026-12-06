@@ -73,3 +73,8 @@ PR #9 currently reports a dirty/non-mergeable relationship against PR #7 in GitH
 ## CI correction record
 
 The first PR #10 build exposed two unresolved references to the companion anchor-version constant in the DTO default arguments. They now use the fully qualified `ReadiumEpubAnnotationBridge.CURRENT_ANCHOR_VERSION`. The adapter also checks `supportsDecorationStyle(Decoration.Style.Highlight::class)` before applying highlights, returning all requested IDs as unsupported when the navigator cannot render that style. It rejects blank or duplicate decoration IDs before submission because Readium requires IDs to be unique within a decoration group. The follow-up workflows must validate these changes; no passing result is claimed here.
+
+
+## Record-policy tests
+
+The adapter now delegates file-asset, anchor-version, quote-consistency, blank-ID and duplicate-ID checks to the pure `EpubAnnotationRecordPolicy`. JUnit coverage exercises the accepted record path and each rejection class. The bridge still owns Readium locator JSON parsing and decoration submission; this test seam does not pretend to test WebView rendering or device lifecycle behavior.

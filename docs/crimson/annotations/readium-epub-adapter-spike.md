@@ -53,3 +53,23 @@ The existing PR #7 `Bookmark` table remains untouched. PR #9 owns the newer Work
 7. Verify no decoration is rendered for an unsupported record and the original EPUB SHA-256 is unchanged.
 
 This spike is an adapter/API proof, not a completed annotation feature. Room persistence and end-user controls remain the next integration slice after PR #9's identity contract is reconciled.
+
+
+## Cross-PR reconciliation checkpoint (2026-12-06)
+
+The current PR #9 branch `crimson/library-lifecycle-design` has advanced independently from PR #7 and changes `LocalLibrary.kt` substantially. Its database is Room version 13, while PR #7's current base remains version 8. PR #9 adds `BookFile` rows with stable file IDs and SHA-256 identity, plus cloud-copy and recommendation-decision tables and migrations through 8→13. Do not add an annotation migration against the older v8 schema or copy migration definitions into this branch.
+
+The identity boundary currently present in PR #9 is:
+
+- `Book.id`: library/catalogue book record.
+- `BookFile.id`: exact imported file asset; `BookFile.sha256` is unique in the current schema.
+- `Bookmark.bookId`: existing bookmark compatibility remains book-scoped and should not be repurposed for highlights.
+- `ListeningPosition.fileId`: existing precedent for file-scoped playback state.
+
+When the PRs are reconciled, the annotation record should reference `BookFile.id` (not title, filename, or `Book.id`) so highlights belong to the exact EPUB asset. Keep annotation position independent from `Book.epubLocator` / reading progress and from the legacy `Bookmark` table. A future annotation table should retain a stable annotation ID, file ID, locator JSON, quote/context, style/tint, optional note, anchor format version, created/updated timestamps and an explicit recovery/unsupported state. Deleting a file should follow the agreed file lifecycle policy; it must not silently transfer annotations to a different file merely because the title matches.
+
+PR #9 currently reports a dirty/non-mergeable relationship against PR #7 in GitHub's pull-request metadata. That integration conflict must be resolved by its owner before a schema migration is added. This note is an architecture recommendation based on the current PR #9 branch contents, not a claim that Work/Edition entities or annotation persistence have already shipped.
+
+## CI correction record
+
+The first PR #10 build exposed two unresolved references to the companion anchor-version constant in the DTO default arguments. They now use the fully qualified `ReadiumEpubAnnotationBridge.CURRENT_ANCHOR_VERSION`. The adapter also checks `supportsDecorationStyle(Decoration.Style.Highlight::class)` before applying highlights, returning all requested IDs as unsupported when the navigator cannot render that style. The follow-up workflows must validate these changes; no passing result is claimed here.

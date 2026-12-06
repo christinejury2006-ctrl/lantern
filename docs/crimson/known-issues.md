@@ -1,6 +1,6 @@
 # Crimson — concise unresolved issues
 
-Last updated: Assignment 08H. This is a working register, not an acceptance declaration.
+Last updated: 2026-12-06. This is a working register, not an acceptance declaration. The current user-approved product scope is PDF, EPUB, legacy MOBI, audiobooks and comics only. DOCX, TXT, HTML/HTM and AZW3/KF8 are retired or unsupported.
 
 ## Defects
 
@@ -42,10 +42,17 @@ Last updated: Assignment 08H. This is a working register, not an acceptance decl
 - Missing current track/book, actual emulator reboot with explicit app relaunch, and repeated transient/permanent focus requests from a separate test APK were exercised on API 29. The fallback is paused and warns; its position is not transferred to another book. Missing-file behavior after reboot is tested separately rather than in one combined scenario.
 - Physical headphones, Bluetooth and telephony remain unverified; one-service/two-controller testing does not prove every possible session race. See `assignment-11.md` for actual results.
 
-### Retired format: HTML
+### Retired and unsupported formats
 
-- HTML/HTM and HTML ZIP bundles are not part of Crimson's supported format set. Their reader, import paths, tests and CI job have been removed. Do not restore them unless the user explicitly changes this decision.
+- HTML/HTM and HTML ZIP bundles are retired. Their reader, import paths, tests and CI job have been removed.
+- DOCX and TXT are not part of Crimson's supported format set. Their reader/import paths, metadata extraction and acceptance tests must not be restored.
+- AZW3/KF8 is not supported. The supported Kindle subset is legacy unencrypted MOBI/KF7 only.
+- Do not reintroduce any of these formats unless the user explicitly changes the product scope.
 
 
-### Comic reader not yet implemented
-- CBZ/CBR are the intended comic archive formats. The dedicated image-page reader, archive validation, natural page ordering, bounded image decoding, reading direction, progress/bookmarks and large-page tests remain outstanding. Do not claim comic support until the end-to-end reader journey passes.
+### Comic reader: implementation added, acceptance still incomplete
+- A dedicated CBZ/CBR image-page reader now exists. CBZ imports use bounded ZIP indexing and on-demand page extraction; CBR imports use Junrar read-only extraction. Pages are naturally sorted, decoded one at a time to a bounded raster, and reading position/bookmarks use the shared catalogue.
+- A CBZ offline import, cover, page navigation, bookmark and resume journey is included in the integrated CI workflow. Do not call it accepted until that CI run passes.
+- CBR needs an independently authored RAR4/RAR5 fixture and an end-to-end emulator journey. Current tests validate RAR signatures and the CBZ path, not full CBR extraction.
+- Large comic performance remains unbenchmarked. In particular, solid RAR archives may require replaying earlier entries to reach later pages. Password-protected and multi-volume CBR archives are rejected. Two-page spread, RTL mode, continuous/webtoon mode and page-rotation controls are not implemented.
+- Per-page decoding is bounded: image entries are capped at 96 MiB, total uncompressed page data at 2 GiB, page count at 20,000 and decoded dimensions at 120 million pixels. These are safety limits, not a promise that every unusually large scanned page will render.

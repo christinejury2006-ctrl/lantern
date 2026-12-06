@@ -1,0 +1,43 @@
+package com.crimsonlibrary.app
+
+import org.junit.Assert.*
+import org.junit.Test
+import java.nio.file.Files
+
+class StorageInventoryTest {
+    @Test fun countsOriginalsStagesCoversOtherAndCachesWithoutChangingThem() {
+        val root = Files.createTempDirectory("inventory").toFile()
+        try {
+            val files = root.resolve("files").apply { mkdirs() }
+            val cache = root.resolve("cache").apply { mkdirs() }
+            files.resolve("originals").mkdirs(); files.resolve("covers").mkdirs()
+            files.resolve("originals/book").writeBytes(ByteArray(12))
+            files.resolve("originals/.partial").writeBytes(ByteArray(3))
+            files.resolve("covers/cover").writeBytes(ByteArray(4))
+            files.resolve("journal").writeBytes(ByteArray(5))
+            cache.resolve("audio").mkdirs(); cache.resolve("audio/track").writeBytes(ByteArray(6))
+            val result = StorageInventory.scan(files, cache)
+            assertEquals(15, result.originals); assertEquals(4, result.covers)
+            assertEquals(5, result.otherFiles); assertEquals(6, result.cache); assertFalse(result.incomplete)
+            assertTrue(files.resolve("originals/.partial").isFile)
+        } finally { root.deleteRecursively() }
+    }
+    @Test fun reportsTruncatedScanRatherThanPresentingCompleteTotals() {
+        val root = Files.createTempDirectory("inventory-limit").toFile()
+        try {
+            val files = root.resolve("files").apply { mkdirs() }; val cache = root.resolve("cache").apply { mkdirs() }
+            files.resolve("originals").mkdirs(); files.resolve("originals/book").writeText("book")
+            assertTrue(StorageInventory.scan(files, cache, maxEntries = 1).incomplete)
+        } finally { root.deleteRecursively() }
+    }
+    @Test fun neverFollowsSymbolicLinks() {
+        val root = Files.createTempDirectory("inventory-link").toFile()
+        try {
+            val files = root.resolve("files").apply { mkdirs() }; val cache = root.resolve("cache").apply { mkdirs() }
+            val outside = root.resolve("outside").apply { writeBytes(ByteArray(128)) }
+            Files.createSymbolicLink(files.resolve("escape").toPath(), outside.toPath())
+            val result = StorageInventory.scan(files, cache)
+            assertEquals(0, result.otherFiles); assertTrue(result.incomplete); assertEquals(128, outside.length())
+        } finally { root.deleteRecursively() }
+    }
+}

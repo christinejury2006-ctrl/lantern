@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <application>
+        <provider android:name=".HtmlTreeFixtureProvider" android:authorities="${applicationId}.test.htmltree" android:exported="true" android:grantUriPermissions="true" android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter><action android:name="android.content.action.DOCUMENTS_PROVIDER" /></intent-filter>
+        </provider>
+        <provider android:name="com.crimsonlibrary.app.FixtureProvider" android:authorities="com.crimsonlibrary.app.test.fixtures" android:exported="false" />
+    </application>
+</manifest>

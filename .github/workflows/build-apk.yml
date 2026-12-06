@@ -12,7 +12,19 @@ on:
       - main
       - "arena/**"
       - "L'Oréal"
+    paths:
+      - 'app/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradlew'
+      - 'gradle/**'
   pull_request:
+    paths:
+      - 'app/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradlew'
+      - 'gradle/**'
 
 # Only the newest commit on a branch needs a build/startup run. This keeps pushes made
 # during active implementation from stacking stale APKs ahead of the current revision.

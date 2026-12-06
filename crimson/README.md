@@ -18,4 +18,9 @@ From the repository root, run the Crimson module checks with:
 crimson/ci/gradle-retry.sh :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
 ```
 
-The single Crimson GitHub Actions workflow is `.github/workflows/crimson-ci.yml`. It retains foundation, storage inventory, EPUB position/recovery, PDF, DOCX/MOBI, and audiobook API 29/API 33 checks as jobs against the same integrated application branch.
+The single Crimson GitHub Actions workflow is `.github/workflows/crimson-ci.yml`. It retains foundation, storage inventory, EPUB position/recovery, PDF, MOBI, and audiobook API 29/API 33 checks as jobs against the same integrated application branch.
+
+
+## Supported reader scope
+
+Crimson's product formats are PDF, EPUB, legacy MOBI (KF7 subset), audiobooks, and comics. DOCX, TXT, HTML/HTM and AZW3/KF8 are not supported. Comics are planned as a dedicated CBZ/CBR image-page reader; they must not be routed through EPUB or PDF readers. See `docs/crimson/format-capabilities.md` and `docs/crimson/research/heavy-book-rendering-and-comics.md`.

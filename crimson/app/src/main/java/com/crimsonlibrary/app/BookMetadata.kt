@@ -85,7 +85,7 @@ object BookMetadata {
         "MOBI" -> MobiDocument.read(file).let { ExtractedMetadata(title = it.title, author = it.author) }
         ComicArchive.CBZ, ComicArchive.CBR -> {
             val first = ComicArchive.pages(file, format).first()
-            val bitmap = ComicArchive.decodePage(file, format, first.name, root)
+            val bitmap = ComicArchive.decodePage(file, format, first, root)
             ExtractedMetadata(coverPath = runCatching { saveCover(root, id, bitmap) }.getOrElse {
                 bitmap.takeUnless { it.isRecycled }?.recycle()
                 null

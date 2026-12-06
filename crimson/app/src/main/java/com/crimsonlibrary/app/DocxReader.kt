@@ -89,7 +89,7 @@ private fun DocxParagraph(paragraph: DocxDocument.Paragraph, images: Map<String,
 
 /** Paragraph-index bookmarks remain compatible with previously stored DOCX positions. */
 @Composable
-fun DocxReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?, onPosition: (Int, Int) -> Unit, onBack: () -> Unit) {
+fun MobiReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?, onPosition: (Int, Int) -> Unit, onBack: () -> Unit) {
     var document by remember(book.id) { mutableStateOf<DocxDocument.Document?>(null) }
     var error by remember(book.id) { mutableStateOf<String?>(null) }
     var link by remember { mutableStateOf<String?>(null) }
@@ -100,7 +100,7 @@ fun DocxReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?
     val scope = rememberCoroutineScope()
     val bookmarks by dao.bookmarks(book.id).collectAsState(initial = emptyList())
     LaunchedEffect(book.id) {
-        try { document = withContext(Dispatchers.IO) { if (book.format == "MOBI") MobiDocument.read(file) else DocxDocument.read(file) } }
+        try { document = withContext(Dispatchers.IO) { require(book.format == "MOBI") { "Unsupported reader format" }; MobiDocument.read(file) } }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { error = "Unable to open ${book.format}: ${e.message ?: "invalid document"}" }
     }
@@ -131,16 +131,15 @@ fun DocxReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?
             TextButton(onClick = { marksOpen = true }, enabled = content != null) { Text("Marks", color = Color(0xFFE1A0AA)) }
         }
         saveStatus?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = Color(0xFF753E48), style = MaterialTheme.typography.bodySmall) }
-        if (book.format == "DOCX" && content != null) Text("Complex formatting and some document objects may not be shown.", Modifier.padding(horizontal = 16.dp), color = Color(0xFF753E48), style = MaterialTheme.typography.labelSmall)
         if (info.isNotEmpty()) Text(info, Modifier.padding(horizontal = 16.dp), color = Color(0xFF753E48), style = MaterialTheme.typography.bodySmall)
         when {
             error != null -> Text(error.orEmpty(), Modifier.padding(20.dp), color = Color(0xFF6A2334))
             content != null -> {
-                LazyColumn(state = list, modifier = Modifier.weight(1f).fillMaxWidth().testTag("docx-content"), contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp)) {
+                LazyColumn(state = list, modifier = Modifier.weight(1f).fillMaxWidth().testTag("mobi-content"), contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp)) {
                     items(content.blocks) { block ->
                         when (block) {
                             is DocxDocument.Block.Text -> DocxParagraph(content.paragraphs[block.start], content.images, ::followLink)
-                            is DocxDocument.Block.TableRow -> Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("docx-table-row")) {
+                            is DocxDocument.Block.TableRow -> Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("mobi-table-row")) {
                                 block.cells.forEach { cell ->
                                     Column(Modifier.width(180.dp).border(1.dp, Color(0xFFBDA9A0)).padding(8.dp)) {
                                         cell.forEach { index -> DocxParagraph(content.paragraphs[index], content.images, ::followLink) }

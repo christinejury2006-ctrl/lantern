@@ -7,6 +7,8 @@ import android.os.ParcelFileDescriptor
 import java.io.File
 import java.net.URI
 import java.util.zip.ZipFile
+import org.jsoup.Jsoup
+import org.jsoup.parser.Parser
 
 /** Bounded, best-effort metadata; validation is deliberately not a guarantee of a complete book. */
 data class ExtractedMetadata(val title: String? = null, val author: String? = null, val description: String? = null, val coverPath: String? = null, val isbn: String? = null, val asin: String? = null, val publisher: String? = null, val publicationDate: String? = null, val language: String? = null)

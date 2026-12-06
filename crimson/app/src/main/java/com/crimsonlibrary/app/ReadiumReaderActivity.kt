@@ -126,16 +126,20 @@ class ReadiumReaderActivity : FragmentActivity() {
                 val sessionId = UUID.randomUUID().toString()
                 activeReaderSessionId = sessionId
                 annotationBridge = ReadiumEpubAnnotationBridge(nav, record.id, sessionId)
-                val restoredHighlights = withContext(Dispatchers.IO) { annotationStore.read(record.id) }
-                val restoredResult = annotationBridge?.render(restoredHighlights)
-                if (restoredResult?.unsupportedIds?.isNotEmpty() == true) {
-                    status.text = "Reading · ${restoredResult.unsupportedIds.size} highlight(s) need recovery"
+                val restoredRead = withContext(Dispatchers.IO) {
+                    runCatching { annotationStore.read(record.id) }
                 }
+                val restoredResult = restoredRead.getOrNull()?.let { annotationBridge?.render(it) }
                 if (saved == null && row.position > 0) {
                     legacyWarning.text = "Earlier position mapped approximately to its chapter; the exact section was not available."
                     legacyWarning.visibility = View.VISIBLE
                 }
-                status.text = "Reading"
+                status.text = when {
+                    restoredRead.isFailure -> "Reading · saved highlights need recovery"
+                    restoredResult?.unsupportedIds?.isNotEmpty() == true ->
+                        "Reading · ${restoredResult.unsupportedIds.size} highlight(s) need recovery"
+                    else -> "Reading"
+                }
                 nav.currentLocator.collectLatest { location ->
                     // WebView layout and Readium's visible-element query can briefly disagree.
                     // Retry while the same locator is current; collectLatest cancels on navigation.
@@ -254,7 +258,7 @@ class ReadiumReaderActivity : FragmentActivity() {
 
     private fun showHighlights() {
         val fileId = activeFileAssetId ?: return
-        val bridge = annotationBridge ?: return
+        if (annotationBridge == null) return
         lifecycleScope.launch {
             try {
                 val records = withContext(Dispatchers.IO) { annotationStore.read(fileId) }

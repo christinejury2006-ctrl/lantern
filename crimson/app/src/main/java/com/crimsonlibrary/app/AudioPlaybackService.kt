@@ -116,7 +116,7 @@ class AudioPlaybackService : MediaSessionService() {
         }
         val state = JSONObject().put("version", 1).put("items", entries)
             .put("current", player.currentMediaItem?.mediaId ?: "").put("index", player.currentMediaItemIndex)
-            .put("position", player.currentPosition.coerceAtLeast(0)).put("speed", player.playbackParameters.speed.toDouble())
+            .put("position", player.currentPosition.coerceAtLeast(0)).put("updatedAt", System.currentTimeMillis()).put("speed", player.playbackParameters.speed.toDouble())
             .put("repeat", player.repeatMode).put("shuffle", player.shuffleModeEnabled)
         preferences.edit().putString("queue", state.toString()).remove("activeFile").apply()
     }
@@ -150,8 +150,18 @@ class AudioPlaybackService : MediaSessionService() {
             if (saved != null) PositionClock.next(saved.revision)
             val index = if (state == null) (saved?.trackIndex ?: 0).coerceIn(0, (rebuilt.size - 1).coerceAtLeast(0)) else rebuilt.indexOfFirst { it.mediaId == current }
             val matched = index >= 0
-            RestoredQueue(rebuilt, index.coerceAtLeast(0), if (matched) (state?.optLong("position") ?: saved?.positionMs ?: 0).coerceAtLeast(0) else 0,
-                (state?.optDouble("speed", 1.0)?.toFloat() ?: saved?.speed ?: 1f).takeIf { it.isFinite() }?.coerceIn(.5f,3f) ?: 1f,
+            // Queue snapshots and Room checkpoints are written independently. If the final
+            // checkpoint landed after the queue snapshot (for example during force-stop),
+            // prefer Room's newer position for the same current track instead of rewinding.
+            val currentCheckpoint = if (state != null && matched) dao.listeningPosition(AudioItems.sourceId(current)) else saved
+            val queueSavedAt = state?.optLong("updatedAt", 0L) ?: 0L
+            val currentTrack = rebuilt.getOrNull(index)?.mediaMetadata?.extras?.getInt("crimsonTrackIndex") ?: 0
+            val checkpointIsNewer = currentCheckpoint != null && currentCheckpoint.trackIndex == currentTrack &&
+                (state == null || currentCheckpoint.lastPlayed > queueSavedAt)
+            val restoredPosition = if (checkpointIsNewer) currentCheckpoint!!.positionMs else state?.optLong("position") ?: currentCheckpoint?.positionMs ?: 0L
+            val restoredSpeed = if (checkpointIsNewer) currentCheckpoint!!.speed else state?.optDouble("speed", 1.0)?.toFloat() ?: currentCheckpoint?.speed ?: 1f
+            RestoredQueue(rebuilt, index.coerceAtLeast(0), if (matched) restoredPosition.coerceAtLeast(0) else 0,
+                restoredSpeed.takeIf { it.isFinite() }?.coerceIn(.5f,3f) ?: 1f,
                 state?.optInt("repeat")?.takeIf { it in Player.REPEAT_MODE_OFF..Player.REPEAT_MODE_ALL } ?: Player.REPEAT_MODE_OFF,
                 state?.optBoolean("shuffle") ?: false, missing || !matched, !matched)
         } catch (_: Exception) { RestoredQueue(emptyList(), missing = true) }

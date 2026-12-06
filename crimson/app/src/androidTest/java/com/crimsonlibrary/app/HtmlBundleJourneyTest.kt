@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.SystemClock
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
@@ -22,6 +23,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class HtmlBundleJourneyTest {
@@ -124,6 +127,26 @@ class HtmlBundleJourneyTest {
             source.delete()
         }
     }
+
+    @Test fun webViewFactoryMarshalsConstructionToMainLooper() {
+        val inst = InstrumentationRegistry.getInstrumentation()
+        val app = inst.targetContext
+        val executor = Executors.newSingleThreadExecutor()
+        var view: WebView? = null
+        try {
+            view = executor.submit<WebView> {
+                createOnMainLooper {
+                    assertSame(Looper.getMainLooper(), Looper.myLooper())
+                    WebView(app)
+                }
+            }.get(10, TimeUnit.SECONDS)
+            assertSame(Looper.getMainLooper(), view.handler?.looper)
+        } finally {
+            view?.let { created -> inst.runOnMainSync { created.stopLoading(); created.destroy() } }
+            executor.shutdownNow()
+        }
+    }
+
     @Test fun recoveryReconstructsFromJournaledVerifiedZip() {
         val app = InstrumentationRegistry.getInstrumentation().targetContext
         val dao = LibraryDatabase.get(app).library(); val id = java.util.UUID.randomUUID().toString()

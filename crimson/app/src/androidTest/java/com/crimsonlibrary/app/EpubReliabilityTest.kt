@@ -22,6 +22,9 @@ import java.util.UUID
 /** Tests use independently generated EPUB content and do not mutate an existing original. */
 @RunWith(AndroidJUnit4::class)
 class EpubReliabilityTest {
+    private fun hash(file: File): String = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(file.readBytes()).joinToString("") { "%02x".format(it.toInt() and 255) }
+
     @Test fun delayedOlderDatabaseWriteCannotOverwriteAcknowledgedNewerLocator() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<android.content.Context>()
         val db = Room.inMemoryDatabaseBuilder(app, LibraryDatabase::class.java).build()
@@ -52,7 +55,7 @@ class EpubReliabilityTest {
         val dao = db.library()
         val malformed = "{not-a-locator"
         dao.add(Book(id, "Malformed location fixture", "Reader Author", epubLocator = malformed),
-            BookFile(UUID.randomUUID().toString(), id, "EPUB", relative, file.length(), id))
+BookFile(UUID.randomUUID().toString(), id, "EPUB", relative, file.length(), hash(file)))
         try {
             val intent = Intent(app, ReadiumReaderActivity::class.java).putExtra("bookId", id)
             ActivityScenario.launch<ReadiumReaderActivity>(intent).use {
@@ -96,7 +99,7 @@ class EpubReliabilityTest {
         EpubReaderJourneyTest().fixture(file, "Navigation race fixture", true, false)
         val db = LibraryDatabase.get(app)
         val dao = db.library()
-        dao.add(Book(id, "Navigation race fixture", "Reader Author"), BookFile(UUID.randomUUID().toString(), id, "EPUB", relative, file.length(), id))
+        dao.add(Book(id, "Navigation race fixture", "Reader Author"), BookFile(UUID.randomUUID().toString(), id, "EPUB", relative, file.length(), hash(file)))
         try {
             val device = UiDevice.getInstance(inst)
             fun click(label: String) {

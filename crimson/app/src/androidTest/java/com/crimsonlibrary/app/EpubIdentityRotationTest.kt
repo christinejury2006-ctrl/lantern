@@ -27,6 +27,7 @@ class EpubIdentityRotationTest {
         val id = UUID.randomUUID().toString()
         val file = File(app.filesDir, "originals/$id.epub").apply { parentFile!!.mkdirs() }
         EpubReaderJourneyTest().fixture(file, "Changed original", true, false)
+        file.appendBytes(byteArrayOf(0x41)) // Trailing bytes leave the ZIP readable.
         val db = LibraryDatabase.get(app); val dao = db.library()
         dao.add(Book(id, "Changed original", "Author"), BookFile(UUID.randomUUID().toString(), id, "EPUB", "$id.epub", file.length(), hash(file)))
         val device = UiDevice.getInstance(inst)
@@ -38,7 +39,7 @@ class EpubIdentityRotationTest {
             }
             val saved = dao.getBook(id)!!.epubLocator
             assertNotNull("No saved locator", saved)
-            file.appendBytes(byteArrayOf(0x42)) // Still a ZIP, but not the imported asset's bytes.
+            java.io.RandomAccessFile(file, "rw").use { it.seek(it.length() - 1); it.write(0x42) } // Same size, different SHA-256.
             ActivityScenario.launch<ReadiumReaderActivity>(intent).use {
                 assertTrue("Changed original was not reported", device.wait(Until.hasObject(By.textContains("EPUB file changed")), 12000))
                 assertEquals("Changed original must not replace the old locator", saved, dao.getBook(id)!!.epubLocator)

@@ -93,6 +93,12 @@ class ReadiumReaderActivity : FragmentActivity() {
                 val record = withContext(Dispatchers.IO) { dao.allFiles().firstOrNull { it.bookId == id && it.format == "EPUB" } } ?: error("EPUB file not found")
                 val file = File(filesDir, "originals/${record.relativePath}")
                 require(file.isFile) { "EPUB file is unavailable" }
+                // Do not apply or overwrite a saved locator against different bytes at the
+                // same path. Verify off the main thread before opening the publication.
+                val matches = withContext(Dispatchers.IO) {
+                    ImportJournal.matches(file, PendingImport(record.id, "", record.format, record.bytes, record.sha256))
+                }
+                require(matches) { "EPUB file changed or is corrupt; saved position was retained" }
                 val http = DefaultHttpClient()
                 val retriever = AssetRetriever(contentResolver, http)
                 val opened = withContext(Dispatchers.IO) {

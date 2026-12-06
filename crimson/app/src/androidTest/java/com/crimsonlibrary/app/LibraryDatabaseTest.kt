@@ -275,6 +275,7 @@ class LibraryDatabaseTest {
         try {
             val dao = first.library()
             dao.saveRecommendationDecision(RecommendationDecision("volume-1", "title:the book|author:writer", "The Book", "Writer", "SAVED", 10, metadata))
+            assertEquals(metadata, dao.recommendationDecisions("SAVED").single().metadataJson)
             dao.saveRecommendationDecision(RecommendationDecision("volume-2", "title:another|author:writer", "Another", "Writer", "OWNED", 20, null))
             dao.saveRecommendationDecision(RecommendationDecision("volume-3", "title:third|author:writer", "Third", "Writer", "DISMISSED", 30, null))
             dao.saveRecommendationDecision(RecommendationDecision("volume-1", "isbn:9780000000001", "The Book", "Writer", "OWNED", 40, """{"id":"volume-1","title":"The Book","authors":["Writer"],"categories":["Fantasy","Adventure"]}"""))
@@ -286,8 +287,9 @@ class LibraryDatabaseTest {
         val reopened = Room.databaseBuilder(app, LibraryDatabase::class.java, name).build()
         try {
             val dao = reopened.library()
-            assertEquals(listOf("DISMISSED", "OWNED", "SAVED"), dao.allRecommendationDecisions().map { it.decision })
-            assertEquals(metadata, dao.recommendationDecisions("SAVED").single().metadataJson)
+            assertEquals(listOf("OWNED", "DISMISSED", "OWNED"), dao.allRecommendationDecisions().map { it.decision })
+            assertEquals(0, dao.recommendationDecisions("SAVED").size)
+            assertEquals("""{"id":"volume-1","title":"The Book","authors":["Writer"],"categories":["Fantasy","Adventure"]}""", dao.recommendationDecisions("OWNED").first { it.volumeId == "volume-1" }.metadataJson)
             assertEquals(1, dao.removeRecommendationDecision("volume-1"))
             assertEquals(2, dao.allRecommendationDecisions().size)
         } finally { reopened.close(); app.deleteDatabase(name) }

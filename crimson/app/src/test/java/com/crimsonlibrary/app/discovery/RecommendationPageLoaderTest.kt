@@ -70,6 +70,6 @@ class RecommendationPageLoaderTest {
         )
         assertTrue(result.exhausted)
         assertEquals(1, result.pagesLoaded)
-        assertEquals(-1, result.lastSuccessfulGeneration)
+        assertEquals(0, result.lastSuccessfulGeneration)
     }
 }

@@ -37,6 +37,42 @@ data class GoogleBook(
 
 class GoogleBooksException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
+/**
+ * Empty responses alone mean exhaustion. If a query failed and all successful queries were
+ * empty, the missing response could have contained results: preserve the offline fallback.
+ */
+internal suspend fun searchQueryWaves(
+    queries: List<String>,
+    waveDelayMillis: Long = 280,
+    fetch: suspend (String) -> List<GoogleBook>
+): List<GoogleBook> {
+    val results = mutableListOf<List<GoogleBook>>()
+    val failures = mutableListOf<Throwable>()
+    queries.chunked(3).forEachIndexed { wave, group ->
+        if (wave > 0 && waveDelayMillis > 0) delay(waveDelayMillis)
+        val batch = coroutineScope {
+            group.map { query ->
+                async {
+                    try {
+                        Result.success(fetch(query))
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        Result.failure(failure)
+                    }
+                }
+            }.awaitAll()
+        }
+        batch.forEach { result ->
+            result.onSuccess { results.add(it) }.onFailure { failures.add(it) }
+        }
+    }
+    if (failures.isNotEmpty() && results.all { it.isEmpty() }) {
+        throw GoogleBooksException("Could not load Google Books results. Check your connection and try again.", failures.first())
+    }
+    return DiscoveryEligibility.interleave(results)
+}
+
 internal fun googleBooksPersonalizedRecommendationsUrl(locale: String): String =
     "https://www.googleapis.com/books/v1/volumes/recommended?locale=" +
         URLEncoder.encode(locale, Charsets.UTF_8.name())
@@ -79,33 +115,9 @@ class GoogleBooksClient(
         require(maxResultsPerQuery in 1..40) { "maxResultsPerQuery must be between 1 and 40" }
         require(orderBy == "relevance" || orderBy == "newest") { "orderBy must be relevance or newest" }
 
-        val groups = cleanQueries.chunked(3)
-        val resultsByQuery = mutableListOf<List<GoogleBook>>()
-        val failures = mutableListOf<Throwable>()
-        groups.forEachIndexed { wave, group ->
-            if (wave > 0) delay(280)
-            val batch = coroutineScope {
-                group.map { query ->
-                    async {
-                        try {
-                            Result.success(fetchQuery(query, maxResultsPerQuery, language, startIndex, orderBy))
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (failure: Exception) {
-                            Result.failure(failure)
-                        }
-                    }
-                }.awaitAll()
-            }
-            batch.forEach { result ->
-                result.onSuccess { resultsByQuery.add(it) }
-                    .onFailure { failures += it }
-            }
+        searchQueryWaves(cleanQueries) { query ->
+            fetchQuery(query, maxResultsPerQuery, language, startIndex, orderBy)
         }
-        if (resultsByQuery.isEmpty() && failures.isNotEmpty()) {
-            throw GoogleBooksException("Could not load Google Books results. Check your connection and try again.", failures.first())
-        }
-        DiscoveryEligibility.interleave(resultsByQuery)
     }
 
     suspend fun search(query: String, maxResults: Int = 20, language: String = "en"): List<GoogleBook> =

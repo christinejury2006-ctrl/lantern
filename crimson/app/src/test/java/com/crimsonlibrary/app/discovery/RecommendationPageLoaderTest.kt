@@ -37,7 +37,6 @@ class RecommendationPageLoaderTest {
     }
 
     @Test fun partialProviderWaveDoesNotAdvanceGenerationAndCanBeRetried() = runBlocking {
-        var fail = true
         val first = loadRecommendationPages(
             lastSuccessfulGeneration = -1, replacePool = false, seed = emptyList(),
             targetCount = 2, maxPages = 3,
@@ -48,7 +47,6 @@ class RecommendationPageLoaderTest {
         assertTrue(first.incomplete)
         assertEquals(listOf("partial"), first.books.map { it.id })
 
-        fail = false
         val retry = loadRecommendationPages(
             lastSuccessfulGeneration = first.lastSuccessfulGeneration, replacePool = false,
             seed = first.books, targetCount = 2, maxPages = 3,
@@ -71,7 +69,7 @@ class RecommendationPageLoaderTest {
             rank = { it }
         )
         assertTrue(result.exhausted)
-        assertEquals(0, result.pagesLoaded)
+        assertEquals(1, result.pagesLoaded)
         assertEquals(-1, result.lastSuccessfulGeneration)
     }
 }

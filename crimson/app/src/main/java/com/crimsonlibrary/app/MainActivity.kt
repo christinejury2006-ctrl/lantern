@@ -776,6 +776,9 @@ class MainActivity : ComponentActivity() {
                                             driveStatus = "Restoring " + remote.displayName + ": " +
                                                 if (total != null && total > 0L) ((received * 100L) / total).toString() + "%" else received.toString() + " bytes"
                                         }
+                                        // The Drive object may have changed since discovery. Do not silently
+                                        // restore a different payload under the previously displayed shelf item.
+                                        com.crimsonlibrary.app.storage.validateDownloadedOriginal(remote, downloaded)
                                         var restoredManifest: CloudLibraryManifest? = null
                                         val manifestObject = provider.listManifests().firstOrNull {
                                             it.objectKey == "manifest:" + remote.objectKey

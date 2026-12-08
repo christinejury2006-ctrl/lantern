@@ -12,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -84,6 +85,8 @@ class CloudCatalogueMaterializerTest {
 
             val storedFile = dao.filesForBook(bookId).single()
             assertEquals(sha, storedFile.sha256)
+            assertTrue("Metadata-only records use the LocalImporter cloud-only sentinel", storedFile.relativePath.startsWith(".cloud-only-"))
+            assertEquals("Cloud-only placeholders must not be reported as damaged local originals", emptySet<String>(), LocalImporter(app, dao).auditFiles())
             assertFalse("Discovery must not download the original payload", file.exists())
             assertEquals("drive-object-$bookId", dao.cloudCopy(bookId)!!.objectId)
             assertEquals(1, dao.epubAnnotations(storedFile.id).size)

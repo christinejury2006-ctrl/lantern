@@ -635,7 +635,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: crimson/ci/audio-api33.sh
+          script: bash crimson/ci/audio-api33.sh
 
   mobi:
     runs-on: ubuntu-latest

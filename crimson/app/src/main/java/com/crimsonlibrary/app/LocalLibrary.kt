@@ -214,13 +214,16 @@ abstract class LibraryDao {
                 addToCollection(CollectionBook(collection.id, book.id))
             }
             manifest.bookmarks.forEach { item ->
-                insertManifestBookmark(Bookmark(item.id, book.id, item.position, item.label, item.createdAtEpochMillis, item.locator))
+                // IDs are globally unique in Room, but a different device may already have
+                // an unrelated bookmark with the same ID. Preserve both, never overwrite.
+                val id = if (bookmarkById(item.id) == null) item.id else UUID.randomUUID().toString()
+                insertManifestBookmark(Bookmark(id, book.id, item.position, item.label, item.createdAtEpochMillis, item.locator))
             }
             if (file.format.equals("EPUB", ignoreCase = true)) {
                 manifest.annotations.forEach { item ->
                     insertManifestEpubAnnotation(
                         EpubAnnotation(
-                            id = item.id,
+                            id = if (epubAnnotationById(item.id) == null) item.id else UUID.randomUUID().toString(),
                             fileAssetId = file.id,
                             locatorJson = item.locatorJson,
                             quote = item.quote,
@@ -291,10 +294,12 @@ abstract class LibraryDao {
     }
     @Query("DELETE FROM collections WHERE id = :id") abstract suspend fun deleteCollection(id: String): Int
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun addBookmark(bookmark: Bookmark)
+    @Query("SELECT * FROM bookmarks WHERE id = :id LIMIT 1") abstract suspend fun bookmarkById(id: String): Bookmark?
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertManifestBookmark(bookmark: Bookmark)
     @Query("SELECT * FROM bookmarks WHERE bookId = :bookId ORDER BY createdAt DESC") abstract fun bookmarks(bookId: String): Flow<List<Bookmark>>
     @Query("SELECT * FROM bookmarks WHERE bookId = :bookId ORDER BY createdAt DESC") abstract suspend fun manifestBookmarks(bookId: String): List<Bookmark>
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun upsertEpubAnnotation(annotation: EpubAnnotation)
+    @Query("SELECT * FROM epub_annotations WHERE id = :id LIMIT 1") abstract suspend fun epubAnnotationById(id: String): EpubAnnotation?
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertManifestEpubAnnotation(annotation: EpubAnnotation)
     @Query("SELECT * FROM epub_annotations WHERE fileAssetId = :fileAssetId ORDER BY createdAt ASC") abstract suspend fun epubAnnotations(fileAssetId: String): List<EpubAnnotation>
     @Query("SELECT epub_annotations.* FROM epub_annotations INNER JOIN book_files ON book_files.id = epub_annotations.fileAssetId WHERE book_files.bookId = :bookId ORDER BY epub_annotations.createdAt ASC")

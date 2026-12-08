@@ -700,6 +700,9 @@ class MainActivity : ComponentActivity() {
                                         if (target.isFile && existing.id !in damaged) {
                                             driveStatus = "This book's verified local original is already present."
                                         } else {
+                                            // Never replace even a damaged original automatically. It may be
+                                            // the user's only recoverable copy and requires manual review.
+                                            require(!target.exists()) { "A local file already occupies this library path; it was retained for review." }
                                             val snapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
                                             val decision = StorageBudgetPolicy.evaluate(
                                                 snapshot.originalsBytes + snapshot.coversBytes + snapshot.cacheBytes,
@@ -724,9 +727,9 @@ class MainActivity : ComponentActivity() {
                                                     downloaded.sizeBytes == existingFile.bytes) {
                                                     "The restored original does not match this cloud catalogue entry."
                                                 }
-                                                if (target.exists()) require(target.delete()) { "The damaged local original could not be replaced safely." }
-                                                check(staging.renameTo(target)) { "The verified original could not be moved into the library." }
+                                                com.crimsonlibrary.app.storage.publishRestoredFile(staging, target)
                                                 destination = target
+                                                staging.delete()
                                                 check(dao.updateFileRelativePath(existingFile.id, localRelativePath) == 1) {
                                                     "The restored original could not be linked to its catalogue record."
                                                 }
@@ -754,8 +757,9 @@ class MainActivity : ComponentActivity() {
                                         val originalsRoot = File(filesDir, "originals").canonicalFile
                                         originalsRoot.mkdirs()
                                         val target = File(originalsRoot, remote.objectKey).canonicalFile
+                                        require(target.parentFile == originalsRoot) { "Invalid cloud catalogue path." }
+                                        com.crimsonlibrary.app.storage.claimRestoreDestination(target)
                                         destination = target
-                                        require(target.parentFile == originalsRoot && !target.exists()) { "A local file already occupies this library path." }
                                         val provider = GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { authorizedToken })
                                         driveStatus = "Restoring " + remote.displayName + "…"
                                         val downloaded = provider.download(remote.objectId, target) { received, total ->

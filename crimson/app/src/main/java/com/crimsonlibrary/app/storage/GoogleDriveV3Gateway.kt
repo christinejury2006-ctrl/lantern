@@ -99,8 +99,9 @@ class GoogleDriveV3Gateway(
         onProgress: (bytesReceived: Long, totalBytes: Long?) -> Unit
     ): RemoteObject = withContext(Dispatchers.IO) {
         val remote = fetchMetadata(objectId) ?: error("This Google Drive book no longer exists.")
+        val expectedSize = BoundedCloudDownload.validatedSize(remote.objectType, remote.sizeBytes)
         destination.parentFile?.mkdirs()
-        downloadBytes(objectId, destination, onProgress)
+        downloadBytes(objectId, destination, expectedSize, onProgress)
         remote
     }
 
@@ -438,21 +439,16 @@ class GoogleDriveV3Gateway(
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun downloadBytes(id: String, destination: File, progress: ((Long, Long?) -> Unit)?) {
+    private fun downloadBytes(id: String, destination: File, expectedSize: Long, progress: ((Long, Long?) -> Unit)?) {
         val connection = open("GET", API + "/files/" + encode(id) + "?alt=media")
         try {
             requireSuccess(connection)
             val total = connection.getHeaderField("Content-Length")?.toLongOrNull()
-            var received = 0L
+            if (total != null) check(total == expectedSize) { "Cloud response size does not match the object metadata." }
             connection.inputStream.use { input ->
                 FileOutputStream(destination).use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                        received += count
-                        progress?.invoke(received, total)
+                    BoundedCloudDownload.copy(input, output, expectedSize) { received ->
+                        progress?.invoke(received, total ?: expectedSize)
                     }
                     output.fd.sync()
                 }

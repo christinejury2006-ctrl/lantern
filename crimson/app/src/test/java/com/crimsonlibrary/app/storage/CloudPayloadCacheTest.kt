@@ -165,6 +165,17 @@ class CloudPayloadCacheTest {
         }
     }
 
+    @Test fun startupCleanupRemovesInterruptedNewAndExistingRestoreStages() {
+        val directory = File(temp.root, "cloud-payloads").apply { mkdirs() }
+        val newRestore = File(directory, ".restore-123.partial").apply { writeText("partial new restore") }
+        val existingRestore = File(directory, ".restore-existing-456.partial").apply { writeText("partial existing restore") }
+        val verified = File(directory, "book.payload").apply { writeText("verified payload") }
+        assertEquals(2, cleanupInterruptedCloudPayloads(temp.root))
+        assertFalse(newRestore.exists())
+        assertFalse(existingRestore.exists())
+        assertEquals("verified payload", verified.readText())
+    }
+
     private class FakeProvider(private val bytes: ByteArray) : CloudStorageProvider {
         var downloadCount = 0
         override val providerId = "fake"

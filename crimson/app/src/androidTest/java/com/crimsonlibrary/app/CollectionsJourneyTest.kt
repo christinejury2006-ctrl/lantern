@@ -42,8 +42,8 @@ class CollectionsJourneyTest {
                 compose.onNodeWithText("Done").performClick()
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Collection Book 1"))
                 compose.onNodeWithTag("book-card-${ids[0]}").performClick()
-                compose.waitForBookAction("Collections")
-                compose.onNodeWithText("Collections", useUnmergedTree = true).performClick()
+                compose.waitForBookAction("Edit details")
+                compose.onNodeWithTag("book-detail-collections").performClick()
                 val collection = runBlocking { dao.collections().first().first { it.name == "Blossom shelf" } }
                 compose.onNodeWithTag("collection-member-${collection.id}").performClick()
                 compose.waitUntil(10000) { runBlocking { dao.collectionMemberships().first().any { it.bookId == ids[0] && it.collectionId == collection.id } } }

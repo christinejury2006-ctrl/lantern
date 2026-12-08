@@ -1159,7 +1159,7 @@ class MainActivity : ComponentActivity() {
                                     audioClient.enqueue(book); message = "Adding audiobook to queue from the beginning…"
                                 }) { Text("Queue") }
                                 TextButton(onClick = { coverTarget = book; coverPicker.launch("image/*") }) { Text("Change cover") }
-                                TextButton(onClick = { selected = null; collectionBook = book; showCollections = true }) { Text("Collections") }
+                                TextButton(onClick = { selected = null; collectionBook = book; showCollections = true }, modifier = Modifier.testTag("book-detail-collections")) { Text("Collections") }
                                 TextButton(onClick = { selected = null; editing = book }) { Text("Edit details") }
                                 TextButton(onClick = { selected = null }) { Text("Close") }
                             }

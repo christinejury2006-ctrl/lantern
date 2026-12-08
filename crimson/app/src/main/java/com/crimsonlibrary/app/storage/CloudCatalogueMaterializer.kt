@@ -82,7 +82,7 @@ internal class CloudCatalogueMaterializer(private val dao: LibraryDao) {
                 id = UUID.nameUUIDFromBytes("crimson-cloud-file:${manifest.bookId}".toByteArray()).toString(),
                 bookId = manifest.bookId,
                 format = format,
-                relativePath = "cloud-${manifest.bookId}.$extension",
+                relativePath = ".cloud-only-${manifest.bookId}.$extension",
                 bytes = manifest.originalSizeBytes,
                 sha256 = manifest.originalSha256.lowercase()
             )

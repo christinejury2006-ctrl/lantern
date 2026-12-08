@@ -55,7 +55,7 @@ The catalogue has book/file records and advisory duplicate candidates, but no pe
 
 ## Recommendation acceptance
 
-The 17-genre onboarding and genre-driven Google Books query/ranking paths are consolidated. Wishlist saves remain separate from recommendations and must never send Google's ownership feedback. Live personalized-feed authorization, exhausted-page replenishment, partial network errors, retry behavior and offline-cache UI still need controlled-network and live-account evidence.
+The 17-genre onboarding and genre-driven Google Books query/ranking paths are consolidated. Wishlist saves remain separate from recommendations and must never send Google's ownership feedback. Live personalized-feed authorization and offline-cache UI still need controlled-network and live-account evidence. The canonical branch now has bounded eligible-page replenishment (up to six relevance/newest pages), retries incomplete or failed generations without advancing their cursor, preserves earlier successful pages when a later request fails, and reports true empty-page exhaustion. Focused unit tests were added; latest-head CI is pending, so this is implemented but not yet accepted.
 
 ## Acceptance rule
 

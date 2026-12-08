@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p crimson/epub-evidence
-adb root
 adb wait-for-device
-adb shell settings put global airplane_mode_on 1
-adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true
 adb shell svc wifi disable
 adb shell svc data disable
 adb install -r crimson/app/build/outputs/apk/debug/app-debug.apk

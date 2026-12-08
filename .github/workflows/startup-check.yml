@@ -33,9 +33,10 @@ on:
         type: boolean
         default: false
   push:
+    # This workflow builds and launches the repository-root Lore app. Crimson has its
+    # independent application and CI under crimson/ and must not run Lore's APK checks.
     branches:
       - main
-      - "arena/**"
 
 permissions:
   contents: read

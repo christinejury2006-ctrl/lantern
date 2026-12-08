@@ -658,8 +658,9 @@ class MainActivity : ComponentActivity() {
                                 val enriched = driveRemoteObjects.count { item ->
                                     discovered.firstOrNull { source -> source.objectKey == item.objectKey }?.displayName != item.displayName
                                 }
+                                val entryWord = if (materialized.added == 1) "entry" else "entries"
                                 driveStatus = if (discovered.isEmpty()) "No Crimson book backups were found in this Drive folder."
-                                    else "Found ${discovered.size} cloud book(s). Read ${enriched} verified catalogue manifest(s). Added ${materialized.added} metadata-only shelf entr(y/ies); book payloads were not downloaded."
+                                    else "Found ${discovered.size} cloud book(s). Read ${enriched} verified catalogue manifest(s). Added ${materialized.added} metadata-only shelf ${entryWord}; book payloads were not downloaded."
                             } catch (failure: Exception) {
                                 driveStatus = failure.message ?: "Could not discover the Google Drive library."
                             } finally { driveDiscoveryBusy = false }

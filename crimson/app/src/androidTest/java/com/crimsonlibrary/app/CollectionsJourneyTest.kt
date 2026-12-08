@@ -24,14 +24,16 @@ class CollectionsJourneyTest {
         val ids = (1..2).map { UUID.randomUUID().toString() }
         runBlocking {
             ids.forEachIndexed { i, id ->
-                val bytes = "collection fixture $i".toByteArray()
-                val path = File(app.filesDir, "originals/$id"); path.parentFile!!.mkdirs(); path.writeBytes(bytes)
+                val path = File(app.filesDir, "originals/$id"); path.parentFile!!.mkdirs()
+                EpubReaderJourneyTest().fixture(path, "Collection Book ${i + 1}", true, false)
+                val bytes = path.readBytes()
                 val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
-                dao.add(Book(id, "Collection Book ${i + 1}", "Test Author"), BookFile(UUID.randomUUID().toString(), id, "TXT", id, bytes.size.toLong(), hash))
+                dao.add(Book(id, "Collection Book ${i + 1}", "Test Author"), BookFile(UUID.randomUUID().toString(), id, "EPUB", id, bytes.size.toLong(), hash))
             }
         }
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
+                compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("manage-collections").performClick()
                 compose.onNodeWithTag("collection-name").performTextInput("Blossom shelf")
@@ -40,6 +42,7 @@ class CollectionsJourneyTest {
                 compose.onNodeWithText("Done").performClick()
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Collection Book 1"))
                 compose.onNodeWithTag("book-card-${ids[0]}").performClick()
+                compose.waitForBookAction("Collections")
                 compose.onNodeWithText("Collections", useUnmergedTree = true).performClick()
                 val collection = runBlocking { dao.collections().first().first { it.name == "Blossom shelf" } }
                 compose.onNodeWithTag("collection-member-${collection.id}").performClick()

@@ -19,3 +19,9 @@ internal fun ComposeTestRule.awaitShelfAfterOnboarding() {
         waitUntil(10000) { onAllNodesWithText("What do you love to read?").fetchSemanticsNodes().isEmpty() }
     }
 }
+
+
+/** Wait for the selected book detail dialog to finish entering the semantics tree. */
+internal fun ComposeTestRule.waitForBookAction(action: String = "Read") {
+    waitUntil(10000) { onAllNodesWithText(action).fetchSemanticsNodes().isNotEmpty() }
+}

@@ -25,8 +25,9 @@ class LibraryBulkActionsJourneyTest {
         val dao = db.library()
         val ids = (1..2).map { UUID.randomUUID().toString() }
         val files = ids.mapIndexed { index, id ->
-            val bytes = "bulk action fixture $index".toByteArray()
-            val original = File(app.filesDir, "originals/$id.epub").apply { parentFile!!.mkdirs(); writeBytes(bytes) }
+            val original = File(app.filesDir, "originals/$id.epub").apply { parentFile!!.mkdirs() }
+            EpubReaderJourneyTest().fixture(original, "Bulk Shelf Book ${index + 1}", true, false)
+            val bytes = original.readBytes()
             val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
             runBlocking {
                 dao.add(
@@ -43,10 +44,13 @@ class LibraryBulkActionsJourneyTest {
                     compose.onAllNodesWithText("Bulk Shelf Book 1").fetchSemanticsNodes().isNotEmpty()
                 }
                 compose.onNodeWithTag("shelf-select-mode").performScrollTo().performClick()
+                compose.waitUntil(5000) { compose.onAllNodesWithText("Done").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag("book-card-${ids[0]}"))
                 compose.onNodeWithTag("book-card-${ids[0]}").performClick()
+                compose.waitUntil(5000) { compose.onAllNodesWithText("1 selected").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag("book-card-${ids[1]}"))
                 compose.onNodeWithTag("book-card-${ids[1]}").performClick()
+                compose.waitUntil(5000) { compose.onAllNodesWithText("2 selected").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("bulk-selected-count").assertTextEquals("2 selected")
                 compose.onNodeWithTag("bulk-archive").performClick()
                 compose.waitUntil(10000) {

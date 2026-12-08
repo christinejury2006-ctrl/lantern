@@ -53,7 +53,14 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
     var duplicatesOnly by rememberSaveable { mutableStateOf(false) }
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var selectedIds by rememberSaveable { mutableStateOf(emptySet<String>()) }
-    LaunchedEffect(shelfView) { selectedIds = emptySet(); selectionMode = false }
+    var previousShelfView by remember { mutableStateOf(shelfView) }
+    LaunchedEffect(shelfView) {
+        if (previousShelfView != shelfView) {
+            selectedIds = emptySet()
+            selectionMode = false
+            previousShelfView = shelfView
+        }
+    }
     val selectedCollection = collections.firstOrNull { it.id == collectionId }
     val duplicateEvidence = remember(books) {
         LibraryCatalogue.possibleDuplicateGroups(books).flatMap { group ->

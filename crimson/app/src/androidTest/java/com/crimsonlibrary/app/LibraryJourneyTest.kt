@@ -156,8 +156,10 @@ class LibraryJourneyTest {
                         e
                     )
                 }
+                UiDevice.getInstance(instrumentation).pressBack()
+                compose.waitForIdle()
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Petal Library"))
-                compose.onNodeWithText("Petal Library").assertIsDisplayed()
+                compose.onNodeWithText("Petal Library").performScrollTo().assertIsDisplayed()
                 compose.onAllNodesWithText("sample").assertCountEquals(0)
                 compose.onNodeWithTag("shelf-search").performTextClearance()
                 scenario.recreate()

@@ -683,7 +683,56 @@ class MainActivity : ComponentActivity() {
                                 }
                                 val existing = dao.getBook(remote.objectKey)
                                 if (existing != null) {
-                                    driveStatus = "This book is already present in your local catalogue."
+                                    val expectedSha = remote.sha256
+                                    val existingFile = expectedSha?.let { hash ->
+                                        dao.filesForBook(existing.id).firstOrNull { it.sha256.equals(hash, ignoreCase = true) }
+                                    }
+                                    if (existingFile == null) {
+                                        driveStatus = "A local catalogue record already uses this ID but its file identity differs. Existing data was preserved."
+                                    } else {
+                                        val originalsRoot = File(filesDir, "originals").canonicalFile
+                                        originalsRoot.mkdirs()
+                                        val target = File(originalsRoot, existingFile.relativePath).canonicalFile
+                                        require(target.parentFile == originalsRoot) { "Invalid existing cloud catalogue path." }
+                                        if (target.isFile && existing.id !in damaged) {
+                                            driveStatus = "This book's verified local original is already present."
+                                        } else {
+                                            val snapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
+                                            val decision = StorageBudgetPolicy.evaluate(
+                                                snapshot.originalsBytes + snapshot.coversBytes + snapshot.cacheBytes,
+                                                remote.sizeBytes
+                                            )
+                                            if (decision == StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD) {
+                                                driveStatus = "Restore blocked: this book would take local originals to 1 GiB or more."
+                                            } else if (decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION && !confirmedOverBudget) {
+                                                pendingRemoteRestore = remote
+                                            } else {
+                                                val provider = GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { authorizedToken })
+                                                val staging = File(cacheDir, "restore-existing-" + UUID.randomUUID() + ".partial").canonicalFile
+                                                destination = staging
+                                                driveStatus = "Restoring local original for " + existing.title + "…"
+                                                val downloaded = provider.download(remote.objectId, staging) { received, total ->
+                                                    driveStatus = "Restoring " + existing.title + ": " +
+                                                        if (total != null && total > 0L) ((received * 100L) / total).toString() + "%" else received.toString() + " bytes"
+                                                }
+                                                require(downloaded.sha256.equals(existingFile.sha256, ignoreCase = true) &&
+                                                    downloaded.sizeBytes == existingFile.bytes) {
+                                                    "The restored original does not match this cloud catalogue entry."
+                                                }
+                                                if (target.exists()) require(target.delete()) { "The damaged local original could not be replaced safely." }
+                                                check(staging.renameTo(target)) { "The verified original could not be moved into the library." }
+                                                destination = null
+                                                dao.saveCloudCopy(CloudCopy(
+                                                    bookId = existing.id, providerId = downloaded.providerId,
+                                                    objectId = downloaded.objectId, objectKey = downloaded.objectKey,
+                                                    displayName = downloaded.displayName, mimeType = downloaded.mimeType,
+                                                    sizeBytes = downloaded.sizeBytes, sha256 = downloaded.sha256,
+                                                    verified = true, updatedAt = downloaded.createdAtEpochMillis ?: System.currentTimeMillis()
+                                                ))
+                                                driveStatus = "Restored the verified local original for existing cloud catalogue entry: " + existing.title
+                                            }
+                                        }
+                                    }
                                 } else {
                                     val snapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
                                     val decision = StorageBudgetPolicy.evaluate(snapshot.originalsBytes + snapshot.coversBytes + snapshot.cacheBytes, remote.sizeBytes)

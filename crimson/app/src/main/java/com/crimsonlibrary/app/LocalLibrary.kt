@@ -505,14 +505,19 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             }
             StorageBudgetPolicy.Decision.ALLOW_WITHIN_BUDGET -> Unit
         }
-        // Leave one byte below the hard threshold while staging. If provider metadata
-        // understates the source, the stream is stopped before the phone crosses 1 GiB.
-        val hardRemaining = (StorageBudgetPolicy.PROTECTION_THRESHOLD_BYTES - residentPayloadBytes - 1L)
-            .coerceAtLeast(0L)
-        val maxCopyBytes = minOf(512L * 1024L * 1024L, hardRemaining)
-        if (maxCopyBytes <= 0L) {
-            return@withLock "Import blocked: the device is already at Crimson's 1 GiB protection threshold."
+        if (budgetEstimate <= 0L) return@withLock "Import blocked: the selected file is empty."
+        val admission = com.crimsonlibrary.app.storage.StorageMutationGate.coordinator(context.filesDir, context.cacheDir)
+            .reserve(budgetEstimate, allowOverBudget)
+        val reservation = when (admission) {
+            is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Granted -> admission.reservation
+            is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Rejected ->
+                return@withLock if (admission.decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION)
+                    "Storage confirmation required: this import exceeds the 200 MiB default local budget."
+                else "Import blocked: the device storage protection limit would be reached."
         }
+        // Never let provider bytes exceed the amount actually admitted by the coordinator.
+        val hardRemaining = (StorageBudgetPolicy.PROTECTION_THRESHOLD_BYTES - residentPayloadBytes - 1L).coerceAtLeast(0L)
+        val maxCopyBytes = minOf(512L * 1024L * 1024L, hardRemaining, budgetEstimate)
         val id = UUID.randomUUID().toString()
         val stage = File(root, ".$id.partial")
         var publishedId: String? = null
@@ -577,7 +582,9 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
         } catch (e: ImportLimitExceededException) {
             stage.delete()
             runCatching { ImportStateLog.write(root, id, ImportState.FAILED) }
-            val reason = if (maxCopyBytes < 512L * 1024L * 1024L) {
+            val reason = if (maxCopyBytes == budgetEstimate && expectedSize != null) {
+                "the source exceeded its declared size"
+            } else if (maxCopyBytes < 512L * 1024L * 1024L) {
                 "the actual file would reach the 1 GiB device protection limit"
             } else {
                 "the file exceeds the current 512 MiB per-import staging limit"
@@ -590,6 +597,8 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             if (e is CancellationException) throw e
             val retained = publishedId?.let { " A private copy was retained (ID: $it); recovery will retry on next launch." }.orEmpty()
             "Could not import $name: ${e.message ?: "unknown error"}.$retained"
+        } finally {
+            reservation.close()
         } // Incomplete stages are retained for review, never silently discarded.
     } }
 
@@ -628,17 +637,27 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             }
             StorageBudgetPolicy.Decision.ALLOW_WITHIN_BUDGET -> Unit
         }
+        if (estimate <= 0L) return@withLock "Import blocked: the selected file is empty."
+        val admission = com.crimsonlibrary.app.storage.StorageMutationGate.coordinator(context.filesDir, context.cacheDir)
+            .reserve(estimate, allowOverBudget)
+        val reservation = when (admission) {
+            is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Granted -> admission.reservation
+            is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Rejected ->
+                return@withLock if (admission.decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION)
+                    "Storage confirmation required: this cloud-first import exceeds the 200 MiB default staging budget."
+                else "Import blocked: the device storage protection limit would be reached."
+        }
         val hardRemaining = (StorageBudgetPolicy.PROTECTION_THRESHOLD_BYTES - baselineBytes - 1L).coerceAtLeast(0L)
-        val maxCopyBytes = hardRemaining
-        if (maxCopyBytes <= 0L) return@withLock "Import blocked: the device is already at Crimson's 1 GiB protection threshold."
+        val maxCopyBytes = minOf(hardRemaining, estimate)
         val id = UUID.randomUUID().toString()
-        val stagingRoot = File(context.cacheDir, "cloud-payloads").apply { mkdirs() }
+        val stagingRoot = File(context.cacheDir, "cloud-payloads")
         val stage = File(stagingRoot, ".$id.partial")
         var uploadedOriginalId: String? = null
         var uploadedManifestId: String? = null
         var uploadedCoverId: String? = null
         var createdCoverPath: String? = null
         try {
+            check(stagingRoot.isDirectory || stagingRoot.mkdirs()) { "Could not create the cloud staging directory." }
             onProgress("Staging selected source")
             val input = context.contentResolver.openInputStream(uri) ?: error("Cannot open selected file")
             val copied = input.use { source -> stage.outputStream().use { output ->
@@ -748,6 +767,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             "Cloud-first import failed for $name: ${failure.message ?: "unknown error"}. No cloud-only catalogue entry was created."
         } finally {
             stage.delete()
+            reservation.close()
         }
     } }
 

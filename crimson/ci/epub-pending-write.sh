@@ -28,7 +28,7 @@ if [[ "$ready" != 1 ]]; then
 fi
 seed_pid=$(adb shell run-as com.crimsonlibrary.app cat files/pending-write-seed-pid.txt | tr -d '\r\n')
 [[ "$seed_pid" =~ ^[0-9]+$ ]] || fail 'Invalid seed process ID.'
-adb shell run-as com.crimsonlibrary.app kill -0 "$seed_pid" || fail 'Seed target process is not alive at readiness.'
+adb shell run-as com.crimsonlibrary.app sh -c "kill -0 $seed_pid" || fail 'Seed target process is not alive at readiness.'
 # Use ls instead of run-as test; absent and inaccessible must not be confused.
 listing=$(adb shell run-as com.crimsonlibrary.app ls files | tr -d '\r') || fail 'Cannot inspect app files.'
 if grep -Fxq 'pending-write-completed.marker' <<< "$listing"; then fail 'Blocked write completed before force-stop.'; fi

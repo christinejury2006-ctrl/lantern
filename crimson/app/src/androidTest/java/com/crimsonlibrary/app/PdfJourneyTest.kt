@@ -80,9 +80,11 @@ class PdfJourneyTest {
             assertTrue(source.delete()) // Simulate loss of the selected provider's original after import.
             assertTrue(File(app.filesDir, "originals/${book.relativePath}").isFile)
             ActivityScenario.launch(MainActivity::class.java).use {
+                compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("multipage"))
                 compose.onNodeWithText("multipage").performClick()
+                compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("1 / 4").fetchSemanticsNodes().isNotEmpty() }
                 visiblePage(1, "assignment08g-pdf-first.png")
@@ -122,9 +124,11 @@ class PdfJourneyTest {
                 assertEquals(2, runBlocking { dao.bookmarks(book.id).first().single().position })
             }
             ActivityScenario.launch(MainActivity::class.java).use {
+                compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("multipage"))
                 compose.onNodeWithText("multipage").performClick()
+                compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("3 / 4").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithContentDescription("PDF page 3").assertIsDisplayed()
@@ -158,9 +162,11 @@ class PdfJourneyTest {
         try {
             assertTrue(source.delete())
             ActivityScenario.launch(MainActivity::class.java).use {
+                compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("long"))
                 compose.onNodeWithText("long").performClick()
+                compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("1 / 40").fetchSemanticsNodes().isNotEmpty() }
                 visiblePage(1)
@@ -197,9 +203,11 @@ class PdfJourneyTest {
         try {
             assertTrue(source.delete())
             ActivityScenario.launch(MainActivity::class.java).use {
+                compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("android-sample"))
                 compose.onNodeWithText("android-sample").performClick()
+                compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("1 / 10").fetchSemanticsNodes().isNotEmpty() }
                 // Assert pixels from the displayed Image, not merely its semantics or toolbar.

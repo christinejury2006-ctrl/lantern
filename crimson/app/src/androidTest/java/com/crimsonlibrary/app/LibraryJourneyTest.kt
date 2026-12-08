@@ -156,7 +156,7 @@ class LibraryJourneyTest {
                         e
                     )
                 }
-                UiDevice.getInstance(instrumentation).pressBack()
+                androidx.test.uiautomator.UiDevice.getInstance(instrumentation).pressBack()
                 compose.waitForIdle()
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Petal Library"))
                 compose.onNodeWithText("Petal Library").performScrollTo().assertIsDisplayed()

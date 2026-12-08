@@ -53,3 +53,23 @@ object ReadiumTestProbe {
         return false
     }
 }
+
+
+    /** Wait for the same Readium selection API used by the production highlight action. */
+    fun waitForSelection(instrumentation: Instrumentation, quote: String, timeoutMs: Long = 10000): Boolean {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        do {
+            var fragment: EpubNavigatorFragment? = null
+            instrumentation.runOnMainSync {
+                fragment = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED)
+                    .filterIsInstance<ReadiumReaderActivity>().firstOrNull()
+                    ?.supportFragmentManager?.findFragmentByTag("epub") as? EpubNavigatorFragment
+            }
+            val selectedQuote = fragment?.let { current ->
+                runBlocking { withContext(Dispatchers.Main) { current.currentSelection()?.locator?.text?.highlight } }
+            }
+            if (selectedQuote?.contains(quote, ignoreCase = true) == true) return true
+            SystemClock.sleep(250)
+        } while (SystemClock.uptimeMillis() < deadline)
+        return false
+    }

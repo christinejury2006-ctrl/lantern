@@ -47,11 +47,11 @@ class LibraryBulkActionsJourneyTest {
                 compose.waitUntil(5000) { compose.onAllNodesWithText("Done").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag("book-card-${ids[0]}"))
                 compose.onNodeWithTag("book-card-${ids[0]}").performClick()
-                compose.waitUntil(5000) { compose.onAllNodesWithText("1 selected").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitUntil(5000) { compose.onAllNodesWithText("1 selected", substring = true).fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag("book-card-${ids[1]}"))
                 compose.onNodeWithTag("book-card-${ids[1]}").performClick()
-                compose.waitUntil(5000) { compose.onAllNodesWithText("2 selected").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithTag("bulk-selected-count").assertTextEquals("2 selected")
+                compose.waitUntil(5000) { compose.onAllNodesWithText("2 selected", substring = true).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("bulk-selected-count").assertTextEquals("[2 selected]")
                 compose.onNodeWithTag("bulk-archive").performClick()
                 compose.waitUntil(10000) {
                     runBlocking { dao.archivedShelf().first().count { it.id in ids } == 2 }

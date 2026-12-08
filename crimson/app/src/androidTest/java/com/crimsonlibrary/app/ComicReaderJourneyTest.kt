@@ -48,9 +48,11 @@ class ComicReaderJourneyTest {
             assertEquals(ComicArchive.CBZ, book.format)
             assertTrue(book.coverPath?.let { File(app.filesDir, it).isFile } == true)
             ActivityScenario.launch(MainActivity::class.java).use {
+                compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText(book.title))
                 compose.onNodeWithText(book.title).performClick()
+                compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(20000) { compose.onAllNodesWithText("1 / 3").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithContentDescription("Comic page 1").assertExists()
@@ -65,6 +67,7 @@ class ComicReaderJourneyTest {
                 assertEquals(1, runBlocking { dao.bookmarks(book.id).first().single().position })
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText(book.title))
                 compose.onNodeWithText(book.title).performClick()
+                compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(20000) { compose.onAllNodesWithText("2 / 3").fetchSemanticsNodes().isNotEmpty() }
                 compose.waitUntil(20000) { compose.onAllNodesWithContentDescription("Comic page 2").fetchSemanticsNodes().isNotEmpty() }

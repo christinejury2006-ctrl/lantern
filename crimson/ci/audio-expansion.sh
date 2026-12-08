@@ -30,8 +30,8 @@ queue_test verify
 echo '::notice::Multi-book multi-track queue force-stop recovery passed'
 # Kill the app process without force-stop; instrumentation is not running at this point.
 adb shell am start -W -n com.crimsonlibrary.app/.MainActivity >/dev/null
-pid=$(adb shell pidof com.crimsonlibrary.app | tr -d '\r')
-test -n "$pid" || { echo '::error::No app process available for kill test'; exit 1; }
+pid=$(adb shell pidof com.crimsonlibrary.app | tr -d '\r' | awk '{print $1}')
+[[ "$pid" =~ ^[0-9]+$ ]] || { echo '::error::No single app process ID available for kill test'; exit 1; }
 adb shell run-as com.crimsonlibrary.app sh -c "kill -9 $pid"
 queue_test verify
 echo '::notice::Multi-book queue process-kill recovery passed'

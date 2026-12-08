@@ -42,19 +42,24 @@ class AudioJourneyTest {
         val result = runBlocking { importer.importFile(uri) }; assertTrue(result, result.startsWith("Imported:"))
         val duplicate = runBlocking { importer.importFile(uri) }; assertTrue(duplicate, duplicate.startsWith("Already in your library:"))
         val book = runBlocking { dao.shelf().first().first { it.title == "audiobook" } }
+        assertEquals("Imported WAV must be classified as an audiobook", "AUDIO", book.format)
         val file = runBlocking { dao.audioForBook(book.id)!! }
         var completed = false
         try {
             assertTrue(source.delete()); assertTrue(File(app.filesDir, "originals/${file.relativePath}").isFile)
+            app.stopService(android.content.Intent(app, AudioPlaybackService::class.java))
+            app.getSharedPreferences("audio-session", 0).edit().clear().commit()
+            app.getSharedPreferences("audio-sleep", 0).edit().clear().commit()
             ActivityScenario.launch(MainActivity::class.java).use {
                 compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("shelf-select-mode").assertTextEquals("Select")
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("audiobook")); compose.onNodeWithTag("book-card-${book.id}").performClick()
                 try {
                     compose.waitUntil(10000) { compose.onAllNodesWithText("Listen").fetchSemanticsNodes().isNotEmpty() }
                 } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
                     val texts = compose.onAllNodes(hasText("", substring = true), useUnmergedTree = true)
-                        .fetchSemanticsNodes().joinToString(" | ") { it.config.toString() }.take(2000)
+                        .fetchSemanticsNodes().joinToString(" | ") { it.config.toString() }.take(10000)
                     throw AssertionError("Audio detail did not open (API ${android.os.Build.VERSION.SDK_INT}; " +
                         "notification permission=${androidx.core.content.ContextCompat.checkSelfPermission(app, "android.permission.POST_NOTIFICATIONS")}; " +
                         "visible semantics=$texts)", e)

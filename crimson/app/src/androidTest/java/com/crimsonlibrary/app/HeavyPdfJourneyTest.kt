@@ -71,6 +71,7 @@ class HeavyPdfJourneyTest {
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("long"))
                 compose.onNodeWithText("long").performClick()
+                compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
             }
             ActivityScenario.launch(MainActivity::class.java).use {
@@ -138,6 +139,7 @@ class HeavyPdfJourneyTest {
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("image-heavy"))
                 compose.onNodeWithText("image-heavy").performClick()
+                compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(30000) {
                     compose.onAllNodesWithContentDescription("PDF page 1").fetchSemanticsNodes().isNotEmpty()

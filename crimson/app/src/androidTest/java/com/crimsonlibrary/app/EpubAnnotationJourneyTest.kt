@@ -42,6 +42,7 @@ class EpubAnnotationJourneyTest {
                 val passage = device.findObject(By.textContains("first story opens"))
                     ?: error("Fixture passage was not found for selection")
                 passage.longClick()
+                assertTrue("Long press did not create a Readium selection", ReadiumTestProbe.waitForSelection(inst, "first story opens"))
                 val highlightButton = device.findObject(By.text("Highlight"))
                     ?: error("Highlight action is missing from the reader")
                 highlightButton.click()

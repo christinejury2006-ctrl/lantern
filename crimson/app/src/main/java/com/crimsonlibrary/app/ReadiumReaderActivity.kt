@@ -293,7 +293,14 @@ class ReadiumReaderActivity : FragmentActivity() {
         val expectedSessionId = activeReaderSessionId ?: return
         lifecycleScope.launch {
             try {
-                val draft = bridge.captureSelection()
+                var captured: EpubHighlightDraft? = null
+                repeat(15) {
+                    if (captured == null) {
+                        captured = bridge.captureSelection()
+                        if (captured == null) delay(100)
+                    }
+                }
+                val draft = captured
                 if (draft == null) {
                     status.text = "Select a passage first, then choose Highlight"
                     return@launch

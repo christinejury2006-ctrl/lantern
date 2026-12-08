@@ -67,7 +67,7 @@ class CloudCatalogueMaterializerTest {
         val dao = LibraryDatabase.get(app).library()
         val bookId = UUID.randomUUID().toString()
         val sha = "a".repeat(64)
-        val file = File(app.filesDir, "originals/cloud-$bookId.epub")
+        val file = File(app.filesDir, "originals/.cloud-only-$bookId.epub")
         try {
             val result = CloudCatalogueMaterializer(dao).materialize(listOf(remote(bookId, sha) to fixture(bookId, sha)))
             assertEquals(1, result.added)

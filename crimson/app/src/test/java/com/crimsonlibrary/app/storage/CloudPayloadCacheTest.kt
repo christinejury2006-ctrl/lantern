@@ -104,6 +104,31 @@ class CloudPayloadCacheTest {
         assertTrue(File(temp.root, "cloud-payloads").listFiles().orEmpty().none { it.name.endsWith(".partial") })
     }
 
+    @Test fun discardWaitsForAnInFlightPublication() = runBlocking {
+        val payload = "publish then discard".toByteArray()
+        val expected = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
+        val delegate = FakeProvider(payload)
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val provider = object : CloudStorageProvider by delegate {
+            override suspend fun download(objectId: String, destination: File, onProgress: (Long, Long?) -> Unit): RemoteObject {
+                started.complete(Unit)
+                release.await()
+                return delegate.download(objectId, destination, onProgress)
+            }
+        }
+        val cache = CloudPayloadCache(temp.root, provider) { file -> hash(file) }
+        val resolving = async { cache.resolve("book-discard", "remote", expected) }
+        started.await()
+        val discarding = async { cache.discard("book-discard") }
+        kotlinx.coroutines.yield()
+        release.complete(Unit)
+        val published = resolving.await()
+        discarding.await()
+        assertFalse("A queued discard must run after publication, not race its rename", published.exists())
+        assertEquals(1, delegate.downloadCount)
+    }
+
     @Test fun distinctBookIdsDoNotShareCacheFiles() = runBlocking {
         val firstPayload = "first".toByteArray()
         val secondPayload = "second".toByteArray()

@@ -54,9 +54,10 @@ class AudioJourneyTest {
                 compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-select-mode").assertTextEquals("Select")
-                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("audiobook")); compose.onNodeWithTag("book-card-${book.id}").performClick()
+                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag("book-card-${book.id}"))
+                compose.onNodeWithTag("book-card-${book.id}").performScrollTo().performClick()
                 try {
-                    compose.waitUntil(10000) { compose.onAllNodesWithText("Listen").fetchSemanticsNodes().isNotEmpty() }
+                    compose.waitForBookAction("Listen")
                 } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
                     val texts = compose.onAllNodes(hasText("", substring = true), useUnmergedTree = true)
                         .fetchSemanticsNodes().joinToString(" | ") { it.config.toString() }.take(10000)

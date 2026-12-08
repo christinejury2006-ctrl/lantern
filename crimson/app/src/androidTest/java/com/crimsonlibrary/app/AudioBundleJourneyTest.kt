@@ -42,8 +42,11 @@ class AudioBundleJourneyTest {
             assertEquals("AUDIO_BUNDLE",file.format); assertTrue(source.delete()); assertEquals(1,runBlocking { dao.shelf().first().count { it.id == book.id } })
             assertEquals(listOf("1 Opening","2 Second","10 Finale"),AudioBundle.listNames(File(app.filesDir,"originals/${file.relativePath}")))
             ActivityScenario.launch(MainActivity::class.java).use {
+                compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("chapters")); compose.onNodeWithText("chapters").performClick()
+                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag("book-card-${book.id}"))
+                compose.onNodeWithTag("book-card-${book.id}").performScrollTo().performClick()
+                compose.waitForBookAction("Listen")
                 compose.waitUntil(20000) { compose.onAllNodesWithText("Tracks (3)").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("Listen").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("Pause").fetchSemanticsNodes().isNotEmpty() }

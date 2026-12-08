@@ -237,7 +237,7 @@ abstract class LibraryDao {
                     insertListeningPosition(ListeningPosition(
                         fileId = file.id, positionMs = state.positionMs, durationMs = state.durationMs,
                         speed = state.speed, lastPlayed = state.lastPlayedEpochMillis,
-                        completed = state.completed, revision = state.revision
+                        completed = state.completed, revision = state.revision, trackIndex = state.trackIndex
                     ))
                 }
             }

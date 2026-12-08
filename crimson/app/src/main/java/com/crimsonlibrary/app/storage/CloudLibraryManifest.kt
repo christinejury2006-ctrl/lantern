@@ -48,6 +48,7 @@ data class CloudLibraryManifest(
         require(coverObjectKey == null || coverObjectKey.startsWith("cover:"))
         require(coverSha256 == null || coverSha256.matches(Regex("(?i)^[a-f0-9]{64}$")))
         require(seriesNumber == null || seriesNumber > 0)
+        require(listeningProgress.all { it.trackIndex >= 0 }) { "Listening track indices cannot be negative." }
         require(annotations.size <= MAX_ANNOTATIONS) { "The manifest contains too many EPUB annotations." }
         require(annotations.map { it.id }.distinct().size == annotations.size) { "Annotation IDs must be unique within a manifest." }
         annotations.forEach { annotation ->
@@ -130,6 +131,7 @@ data class CloudLibraryManifest(
                 put("fileKey", p.fileKey); put("positionMs", p.positionMs); put("durationMs", p.durationMs)
                 put("speed", p.speed.toDouble()); put("lastPlayed", p.lastPlayedEpochMillis)
                 put("completed", p.completed); put("revision", p.revision)
+                put("trackIndex", p.trackIndex)
             })
         } })
         put("updatedAt", updatedAtEpochMillis)
@@ -181,7 +183,8 @@ data class CloudLibraryManifest(
             val listening = root.optJSONArray("listeningProgress").toManifestList { item ->
                 ManifestListeningProgress(item.getString("fileKey"), item.optLong("positionMs"),
                     item.optLong("durationMs"), item.optDouble("speed", 1.0).toFloat(),
-                    item.optLong("lastPlayed"), item.optBoolean("completed"), item.optLong("revision"))
+                    item.optLong("lastPlayed"), item.optBoolean("completed"), item.optLong("revision"),
+                    item.optInt("trackIndex", 0))
             }
             return CloudLibraryManifest(
                 schemaVersion = version, bookId = root.getString("bookId"),
@@ -228,5 +231,6 @@ data class ManifestReadingProgress(
 )
 data class ManifestListeningProgress(
     val fileKey: String, val positionMs: Long, val durationMs: Long, val speed: Float,
-    val lastPlayedEpochMillis: Long, val completed: Boolean, val revision: Long
+    val lastPlayedEpochMillis: Long, val completed: Boolean, val revision: Long,
+    val trackIndex: Int = 0
 )

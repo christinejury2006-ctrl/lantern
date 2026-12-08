@@ -452,7 +452,7 @@ class MainActivity : ComponentActivity() {
                             } else emptyList()
                             val audioState = dao.manifestListeningPositions(book.id).map { state ->
                                 ManifestListeningProgress(state.fileId, state.positionMs, state.durationMs,
-                                    state.speed, state.lastPlayed, state.completed, state.revision)
+                                    state.speed, state.lastPlayed, state.completed, state.revision, state.trackIndex)
                             }
                             val (coverObjectKey, coverSha256) = ensureCloudCover(book, provider, gateway)
                             val manifest = CloudLibraryManifest(
@@ -570,7 +570,8 @@ class MainActivity : ComponentActivity() {
                                         speed = state.speed,
                                         lastPlayedEpochMillis = state.lastPlayed,
                                         completed = state.completed,
-                                        revision = state.revision
+                                        revision = state.revision,
+                                        trackIndex = state.trackIndex
                                     )
                                 }
                                 val manifest = CloudLibraryManifest(

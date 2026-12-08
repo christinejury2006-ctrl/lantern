@@ -42,6 +42,18 @@ class CloudLibraryManifestTest {
         assertNull(restored.publisher)
         assertNull(restored.publicationDate)
     }
+    @Test fun listeningTrackIndexRoundTripsAndLegacyRecordsDefaultToZero() {
+        val audio = sample().copy(listeningProgress = listOf(
+            ManifestListeningProgress("file", 3000, 9000, 1.5f, 250, false, 4, trackIndex = 7)
+        ))
+        assertEquals(7, CloudLibraryManifest.fromJson(audio.toJson()).listeningProgress.single().trackIndex)
+        val legacy = audio.toJson().replace(",\"trackIndex\":7", "")
+        assertEquals(0, CloudLibraryManifest.fromJson(legacy).listeningProgress.single().trackIndex)
+        assertThrows(IllegalArgumentException::class.java) {
+            audio.copy(listeningProgress = listOf(audio.listeningProgress.single().copy(trackIndex = -1)))
+        }
+    }
+
     @Test fun nullableFieldsRemainNull() {
         val original = sample().copy(language = null, isbn = null, asin = null, publisher = null,
             publicationDate = null, coverObjectKey = null, coverSha256 = null,

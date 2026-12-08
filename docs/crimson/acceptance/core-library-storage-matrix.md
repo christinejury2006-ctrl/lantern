@@ -1,35 +1,62 @@
-# Core library and storage acceptance matrix
+# Crimson consolidation and acceptance matrix
 
-Status is measured against actual latest PR #7 head, not historical functionality. As of inspection, `fffb0c9` integrated CI [47682590913](https://github.com/christinejury2006-ctrl/lantern/actions/runs/47682590913) was running. Neither gate is accepted. Existing source/tests or a historical pass do not imply current-head or physical-device acceptance.
+Canonical implementation branch: `arena/a383a1e2-lantern` (PR #7). This document distinguishes code consolidation from acceptance. A feature being present in source, or passing a focused historical test, does not make its full user journey accepted.
 
-## Gate A — core library
+## Consolidation accounting
 
-| Requirement | Tests / evidence | Status |
+| Source | What is on the canonical branch | Disposition |
 | --- | --- | --- |
-| Import supported book | `LibraryJourneyTest`, format-specific journey tests; prior document job passed on `7ffe900` | Partial; integrated suite incomplete |
-| Identify format and metadata correctly | `FileInspectorTest`, `LocalImporter` and format fixtures | Partial; mixed, corrupt, unsupported/DRM corpus needed |
-| Preserve identity and cover | `LibraryJourneyTest`, file SHA and database records | Partial; local inventory test failed at `7ffe900`, concurrent scroll correction unverified |
-| Catalogue once, no duplicates | unique SHA index / importer and tests | Implemented; complete cross-import and cloud/restore duplicate behavior unverified |
-| Display on shelf | `LibraryJourneyTest`, `Bookshelf.kt` | Failing visibility assertion on `7ffe900`; latest fix unverified |
-| Open details | Audio journey | Failing at missing Listen after shelf-card tap on API 29/33; cause unknown |
-| Open appropriate separate reader | PDF/HTML/document/EPUB/audio journeys | Documents passed `7ffe900`; HTML/PDF visual and audio failed; EPUB cancelled |
-| Save basic reading/listening progress | `PdfJourneyTest`, EPUB position tests, `AudioJourneyTest` | Partial; current-head completion not shown |
-| Close/reopen retains book and progress | force-stop/position tests | Historical focused evidence; current full suite cancelled or failing |
-| Search imported books | `LibraryJourneyTest` | Search returned matching node but display failed; scroll fix pending verification |
+| PR #9, library lifecycle/cloud foundation | Merged into the canonical branch. Lifecycle, catalogue/search, collections, Google Drive provider, manifests, import/restore/offload foundations and recommendation foundation are represented. | Consolidated. Cloud/storage acceptance remains open. |
+| PR #10, EPUB annotation adapter | The bridge, record policy, policy tests and adapter design note match the PR #10 feature-branch blobs exactly. | Consolidated. Do not cherry-pick again. |
+| PR #11, EPUB annotation host | The reader integration has been adapted to the canonical reader. `EpubAnnotationRepository` persists exact-file annotations through Room; persistence and reader-journey tests are present. The PR's `EpubAnnotationFileStore` sidecar is intentionally absent and must not be restored. | Consolidated through the Room implementation, not by copying the transitional sidecar. |
+| PR #12, genre onboarding | The 17-genre catalogue, onboarding UI, Google Books discovery dialog and genre tests match the PR #12 feature-branch blobs exactly. The wishlist remains a separate destination and is excluded from recommendation results. | Consolidated. Live Google-account feed acceptance remains open. |
 
-## Gate B — core storage
+No parallel application, database lineage, branch or PR is needed for these features. Do not merge PRs #10, #11 or #12 into #7 again.
 
-| Requirement | Tests / evidence | Status |
+## Product boundary
+
+Active formats: **PDF, EPUB, MOBI, audiobooks and comics (CBZ/CBR)**. Each has its own reader/playback path. DOCX, TXT, HTML/HTM, HTML bundles and AZW3/KF8 are retired from active support and must not be restored as acceptance targets.
+
+Lore remains under the repository root `app/` and `main`. Crimson remains under `crimson/app/`, application ID `com.crimsonlibrary.app`. Never modify Lore to make Crimson checks pass.
+
+## Core reader acceptance
+
+| Area | Evidence present | Remaining status |
 | --- | --- | --- |
-| Upload to Drive | cloud provider/transfer code and tests | Implemented in part; live-account end-to-end not demonstrated |
-| Verify remote size and SHA-256 | provider/integrity logic | Intended contract; real remote verification not accepted |
-| Offload only after verification | storage lifecycle logic | Safety under interruption and races unverified |
-| Open cloud-only book after retrieval | cloud/open paths | End-to-end unavailable, authentication and cache lifetime unverified |
-| Open cached book offline | local reader fixtures | Focused local offline tests are not a cloud-cache lifecycle test |
-| Unavailable cloud-only book without crash | UI/availability paths | Device/account acceptance unverified |
-| Recover interrupted uploads/downloads | transfer records and recovery logic | Complete worker/retry/re-auth/process-death guarantees unproven |
-| Fresh install/new phone restores catalogue/files | manifest/restore implementation | Complete live fresh-device round trip unproven |
-| Metadata, covers, progress and file identity retained | DAO, manifests and format locators | Full multi-format backup/restore round trip unproven |
-| Account isolation and no duplicate entries | cloud account and digest handling | Switch-account, multi-device and duplicate cases unproven |
+| PDF | On the 4 Dec 8 integrated run, PDF navigation, offline force-stop recovery and zoom screenshot passed. The latest integrated run is being rerun on the newer canonical head. | Focused pass exists; latest-head integrated run must complete. |
+| EPUB | Large chapter/illustration/120-item spine, repeated visible-passage restart, reliability, identity/orientation and restore-quality checks passed on the 4 Dec 8 integrated run. | The pending-write process-death harness failed because shell UID could not signal the app UID while checking liveness. The check now uses `run-as com.crimsonlibrary.app`; latest-head verification is pending. |
+| MOBI | Offline MOBI journey passed on the 4 Dec 8 integrated run. | Latest-head rerun pending. |
+| Comics | Offline comic import, page navigation, bookmarks and restore passed on the 4 Dec 8 integrated run. | Latest-head rerun pending. |
+| Audiobooks | Grouped WAV, track sleep, migration and force-stop restoration passed. The queue test failed at an assertion after attempting to spoof the protected `AUDIO_BECOMING_NOISY` system broadcast from shell. | The test now exercises deterministic pause/resume and independent queue progress instead of claiming a shell-spoofed system event. Actual physical route-disconnect acceptance remains separate. Latest-head API 29/API 33 reruns pending. |
 
-A passing acceptance requires specific automated or safely executed account/device evidence on the **actual latest head** for every row, including fault injection and retention of original files on failure. See [investigation](../investigation/failure-root-cause-report.md) and existing storage design docs for prerequisites. No cloud tests or production account modifications were performed in this pass.
+The latest canonical commits corrected two test-harness issues: app-UID liveness verification in the EPUB pending-write experiment, and a non-reliable spoof of Android's protected noisy-route broadcast in the audiobook queue test. These changes do not waive reader assertions. The integrated CI runs triggered by commit `4e585f9c045be22d9370913ffc672f8c782d83aa` were still running when this matrix was refreshed: push run **47984995521** and pull-request run **47985002738**. Do not report them as passed until all jobs complete.
+
+## Cloud catalogue and recovery
+
+| Requirement | Current implementation | Remaining work |
+| --- | --- | --- |
+| Upload original and manifest | Google Drive provider verifies size and SHA-256; versioned manifest records metadata and reader state. | Live account evidence for upload, interruption, re-authentication and remote verification. |
+| Discover on a clean install | Drive discovery lists originals/manifests and validates the relationship. | It does not yet create metadata-only local shelf entries for every valid manifest. Discovery must not download book payloads. |
+| Restore ordinary books | Explicit restore downloads and verifies the original, then restores book/file/copy records and supported metadata, progress, bookmarks, collections and EPUB annotations. | Prove idempotence, conflict handling, missing-object behavior and a full independent-installation round trip. |
+| Audiobook backup/restore | Manifest schema has a listening-progress shape, but supported manifest formats omit `AUDIO_BUNDLE`; cloud-only audiobook opening is not supported. | Implement bundle identity, per-track progress/index and grouped-file mapping before claiming audiobook cloud backup/restore. |
+| Account/device isolation | Provider and authorization foundations exist. | Verify second installation, account switching/isolation, offload/reopen and offline recovery with a real authorized Drive account. |
+
+A manifest discovery pass must be metadata-only. It must not download the original merely to show a shelf entry.
+
+## Storage enforcement
+
+The product thresholds are **200 MiB preferred device-resident payloads** and **1 GiB protection threshold**. Import and some restore/open paths have individual checks. The cloud-payload cache now serializes same-process resolution and rechecks a verified cache before downloading.
+
+This is not yet one shared storage reservation/lease/eviction coordinator. Import staging, cloud transfers, restores, covers, reader caches, comic extraction and audio buffers are not yet governed by a single process-wide accounting mechanism. Cache-resolution locking does not provide storage budgeting, cross-process coordination, active-reader lease protection or bounded provider output. Cloud-first import still stages the selected source temporarily.
+
+## Work / Edition model
+
+The catalogue has book/file records and advisory duplicate candidates, but no persistent Work-to-Edition identity. Architecture notes exist; the model and user-facing grouping are not implemented. Do not add a competing schema casually. Any future migration must preserve existing book IDs, file locations, progress and annotations, keep ambiguous matches separate, and include migration and duplicate/format tests.
+
+## Recommendation acceptance
+
+The 17-genre onboarding and genre-driven Google Books query/ranking paths are consolidated. Wishlist saves remain separate from recommendations and must never send Google's ownership feedback. Live personalized-feed authorization, exhausted-page replenishment, partial network errors, retry behavior and offline-cache UI still need controlled-network and live-account evidence.
+
+## Acceptance rule
+
+Only mark a gate complete after a passing test or safely executed account/device journey on the current canonical head. Compilation, a unit-test task, an older CI run, or code inspection alone is not an end-to-end pass. Preserve original files on every failed upload, restore or offload attempt.

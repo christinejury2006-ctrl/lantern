@@ -766,12 +766,14 @@ class MainActivity : ComponentActivity() {
                                     val manifestObject = provider.listManifests().firstOrNull {
                                         it.objectKey == "manifest:" + remote.objectKey
                                     }
-                                    val manifestBytes = manifestObject?.sizeBytes ?: 0L
-                                    if (manifestObject != null) {
-                                        require(manifestBytes in 1L..(2L * 1024L * 1024L)) {
+                                    val manifestBytes = if (manifestObject != null) {
+                                        require(manifestObject.sizeBytes in 1L..(2L * 1024L * 1024L)) {
                                             "The catalogue manifest exceeds the safe metadata size limit."
                                         }
-                                    }
+                                        // Reserve the full allowed size because Drive metadata can change
+                                        // between listing and the later bounded manifest download.
+                                        2L * 1024L * 1024L
+                                    } else 0L
                                     val restoreBytes = if (Long.MAX_VALUE - remote.sizeBytes < manifestBytes) {
                                         Long.MAX_VALUE
                                     } else remote.sizeBytes + manifestBytes

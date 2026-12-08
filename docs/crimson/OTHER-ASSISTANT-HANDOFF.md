@@ -102,3 +102,36 @@ This file is the obvious handoff for the shared Crimson branch. For each subsequ
   - `pdf`: `PdfJourneyTest.androidSamplePdfRendersActualDocument` renders far enough to close the activity, then the process crashes during Activity destruction with Compose `IllegalStateException: Cannot detach node that is already detached`. The runtime dependency report shows Compose UI and Foundation both resolved to 1.6.1, so the checked dependency pair is aligned. Investigate lifecycle/disposal or the specific test/activity sequence; do not assume PDF rendering itself failed.
   - `audio-expansion`: after the `b29ef23` harness correction, rerun to see whether the process-death recovery journey advances to later format/chapter/bundle checks. The prior run stopped at the denied kill command, so later steps are not verified.
 - **Important status:** these are CI failures, not accepted passes. Do not mark storage, PDF, audio, or process-recovery acceptance complete based on build success or partial job progress. Keep all fixes on this canonical branch and rerun the integrated workflow at its latest head.
+
+
+## Latest integrated CI triage and Arena handoff — 2026-12-08
+
+- **Canonical head under test:** `55ef9c046a120bd6633072d26c5ad6e195e0edb5` on `arena/a383a1e2-lantern`. Both [push run 48041845078](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48041845078) and [PR run 48041852989](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48041852989) test this same commit. They are not divergent branches.
+- **Verified latest results:** foundation build passed in both runs; PDF, MOBI and comics passed in both; EPUB location passed in the push run. The chapter onboarding adjustment in commit `55ef9c0` is not enough to pass the expanded audiobook journey.
+- **Outstanding at time of this report:** push run storage-inventory and foundation-instrumentation remained in progress; PR run foundation-instrumentation, audio-expansion and EPUB-location remained in progress. Do not infer results from these active jobs.
+
+### Confirmed failures and precise evidence
+
+1. **Audio API 29 and API 33 granted-permission journey**
+   - API 29 job: `147392983384`; API 33 job: `147392983619` (push run). PR equivalents: `147393055459` and `147393055128`.
+   - API 33's denied-permission queue playback and pause/resume scenario passed. The granted-permission scenario fails before playback.
+   - Important correction to the earlier triage: the helper `waitForBookAction("Listen")` first waits for `book-detail-dialog`, then waits for visible `Listen`. The stack points to the second wait (`ShelfJourneySetup.kt:42`), so the dialog tag is present; the failure is specifically that the Listen action text is not observed. Do not keep describing this as failure to open the detail dialog.
+   - The current failure diagnostics are insufficient to explain why the confirm action is missing. Instrument the dialog's selected book ID/format, `cloudOpenBusy`, confirm-button enabled state and unmerged semantics in the failure path. Then fix the actual app state or test interaction. Do not remove the Listen assertion or mark playback accepted.
+   - The failed malformed-audio import leaves two incomplete private stages, surfaced as “2 incomplete private copy/copies retained; reselect the original to retry.” Investigate whether this retained-stage state affects the detail action, but do not delete retained stages speculatively. Preserve recovery evidence and verify cleanup only after the journal/recovery contract is understood.
+
+2. **Storage inventory journey**
+   - PR job `147393055515` failed in `LibraryJourneyTest.importsBooksEditsSearchesAndRestoresCovers`, at the wait for “Originals and retained import stages:”.
+   - The diagnostic snapshot is `error=0; loading=1; title=1`: the “Local storage snapshot” dialog is visible, still says “Measuring app files…”, and neither a scan error nor completed result appeared after 45 seconds. This is no longer explained by the earlier ADB-root startup theory. Inspect why `StorageInventoryDialog`'s IO scan does not complete on the API 29 emulator; add bounded progress/diagnostics if necessary. Do not weaken the inventory assertion or change it into an approximate success.
+   - The scanner currently traverses app files/cache with a 100,000-entry and 64-depth bound and avoids following symbolic links. Existing JVM tests cover category accounting, truncation and symlink safety. Confirm the emulator path, not just JVM fixtures.
+
+3. **Expanded audiobook journey**
+   - Push job `147392983621` failed after several meaningful checks passed: grouped WAV playback, track sleep, migration and force-stop restoration; independent progress across two books; transient/permanent audio focus; multi-book queue force-stop recovery; ActivityManager process kill recovery; actual emulator reboot restoration; missing queue/book/track recovery.
+   - It then failed in `AudioChapterJourneyTest.readsId3ChaptersNavigatesAndSleepsAtBoundary` at line 44, waiting up to 20 seconds for both the book detail dialog and “Chapters (2)”. The test now completes onboarding, so inspect whether the imported chaptered fixture's persisted original is being parsed by `AudiobookDetails`, whether `AudioChapters.read` returns chapters from the copied file, and whether the selected Room item is actually AUDIO. Add focused diagnostics before changing chapter parsing or loosening the assertion.
+   - The expanded audiobook journey is therefore partially verified, not accepted. Its successful queue/reboot/recovery checks are valuable and should be preserved.
+
+### Immediate division of work
+
+- **Assistant integration/triage lane:** resolve the three precise issues above (Listen action visibility, inventory scan completion, chapter detail state), update this report with exact commit and current-head CI evidence, and continue preserving Lore and the canonical branch.
+- **Arena feature lane:** may proceed with the remaining *non-conflicting* feature implementation on this same canonical branch only after coordinating file ownership with this report. Do not create another branch or PR, do not redo already consolidated recommendation paging/genre onboarding, and do not edit Lore. Keep any schema changes migration-safe and preserve the existing offline-first and storage-budget constraints.
+- **Do not start broad storage eviction/offload or declare storage acceptance complete** until shared reservations/reader leases are integrated across all writers/readers and crash-safe offload/recovery journeys pass. Do not claim audiobook backup/restore or physical audio-route disconnect acceptance; these remain separate gaps.
+- **Branch/repo boundary:** PR #7 remains the chosen Crimson integration PR. Lore stays at repository root/main. The future standalone Crimson repository is a later copy operation once acceptance is complete; its URL has not yet been supplied. Do not migrate early or change application/Firebase identity.

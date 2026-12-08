@@ -14,6 +14,7 @@ import com.crimsonlibrary.app.storage.CloudLibraryManifest
 import com.crimsonlibrary.app.storage.CloudCatalogueMaterializer
 import com.crimsonlibrary.app.storage.CloudPayloadCache
 import com.crimsonlibrary.app.storage.cleanupInterruptedCloudPayloads
+import com.crimsonlibrary.app.storage.discardCloudPayload
 import com.crimsonlibrary.app.storage.ManifestCollection
 import com.crimsonlibrary.app.storage.ManifestBookmark
 import com.crimsonlibrary.app.storage.ManifestReadingProgress
@@ -164,7 +165,11 @@ class MainActivity : ComponentActivity() {
                 var cloudOpenBusy by remember { mutableStateOf(false) }
                 val closeReader: () -> Unit = {
                     reading?.let { current ->
-                        resolvedCloudFiles[current.id]?.let { File(it).delete() }
+                        if (resolvedCloudFiles.containsKey(current.id)) {
+                            // Cache deletion shares the same lock as verification/publication so
+                            // closing one reader cannot remove another open's newly published file.
+                            checkpointScope.launch { discardCloudPayload(cacheDir, current.id) }
+                        }
                         resolvedCloudFiles = resolvedCloudFiles - current.id
                     }
                     reading = null

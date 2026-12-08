@@ -34,9 +34,17 @@ class AudioChapterJourneyTest {
         try {
             assertTrue(source.delete())
             ActivityScenario.launch(MainActivity::class.java).use {
+                // The shelf is composed behind first-run Google Books onboarding. Complete
+                // that real flow before interacting with the audiobook card.
+                compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("chaptered")); compose.onNodeWithText("chaptered").performClick()
-                compose.waitUntil(20000) { compose.onAllNodesWithText("Chapters (2)").fetchSemanticsNodes().isNotEmpty() }
+                val cardTag = "book-card-${book.id}"
+                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag(cardTag))
+                compose.onNodeWithTag(cardTag).performScrollTo().performClick()
+                compose.waitUntil(20000) {
+                    compose.onAllNodesWithTag("book-detail-dialog").fetchSemanticsNodes().isNotEmpty() &&
+                        compose.onAllNodesWithText("Chapters (2)").fetchSemanticsNodes().isNotEmpty()
+                }
                 compose.onNodeWithText("Listen").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("Pause").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("Pause").performScrollTo().performClick()

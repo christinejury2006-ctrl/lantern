@@ -29,7 +29,7 @@ Lore remains under the repository root `app/` and `main`. Crimson remains under 
 | Comics | Offline comic import, page navigation, bookmarks and restore passed on the 4 Dec 8 integrated run. | Latest-head rerun pending. |
 | Audiobooks | Grouped WAV, track sleep, migration and force-stop restoration passed. The queue test failed at an assertion after attempting to spoof the protected `AUDIO_BECOMING_NOISY` system broadcast from shell. | The test now exercises deterministic pause/resume and independent queue progress instead of claiming a shell-spoofed system event. Actual physical route-disconnect acceptance remains separate. Latest-head API 29/API 33 reruns pending. |
 
-The latest canonical commits corrected two test-harness issues: app-UID liveness verification in the EPUB pending-write experiment, and a non-reliable spoof of Android's protected noisy-route broadcast in the audiobook queue test. These changes do not waive reader assertions. The latest integrated CI for code head `c6d29a0f1de582d1562be9e7e689c4440b2f8b12` is run **47986602741** (push) and PR run **47986608542**. The push run was in progress and the PR run was queued at refresh time. The repository-root Lore APK/startup workflows are scoped away from `arena/**`; this changes CI routing only and does not modify Lore application code. Do not report the integrated run as passed until all jobs complete.
+The latest canonical commits corrected two test-harness issues: app-UID liveness verification in the EPUB pending-write experiment, and a non-reliable spoof of Android's protected noisy-route broadcast in the audiobook queue test. These changes do not waive reader assertions. The prior integrated CI run **47987386490** (push) and PR run **47987394760** tested head `f09cdaf316aaf4ae79c4c1b195fbb59b9a387834`; both were still in progress/queued when last inspected. Four subsequent cache-safety commits (`8c44026`, `01539ba`, `2089613`, `26049d6`) serialize cache verification and deletion with publication and route reader cleanup through that lock. They have not yet produced a CI run for current head `26049d6241e0773c2850a098271ef55b71003d87`. Treat all latest-head tests as pending. The repository-root Lore APK/startup workflows are scoped away from `arena/**`; this changes CI routing only and does not modify Lore application code.
 
 ## Cloud catalogue and recovery
 
@@ -45,9 +45,9 @@ A manifest discovery pass must be metadata-only. It must not download the origin
 
 ## Storage enforcement
 
-The product thresholds are **200 MiB preferred device-resident payloads** and **1 GiB protection threshold**. Import and some restore/open paths have individual checks. The cloud-payload cache now serializes same-process resolution and rechecks a verified cache before downloading.
+The product thresholds are **200 MiB preferred device-resident payloads** and **1 GiB protection threshold**. Import and some restore/open paths have individual checks. The cloud-payload cache now serializes same-process resolution, cache verification, and cache deletion against publication. Reader-close cleanup uses the same lock; active-reader lease protection and cross-process coordination are still not implemented.
 
-This is not yet one shared storage reservation/lease/eviction coordinator. Import staging, cloud transfers, restores, covers, reader caches, comic extraction and audio buffers are not yet governed by a single process-wide accounting mechanism. Cache-resolution locking does not provide storage budgeting, cross-process coordination, active-reader lease protection or bounded provider output. Cloud-first import still stages the selected source temporarily.
+This is not yet one shared storage reservation/lease/eviction coordinator. Import staging, cloud transfers, restores, covers, reader caches, comic extraction and audio buffers are not yet governed by a single process-wide accounting mechanism. Cache-operation locking does not provide storage budgeting, cross-process coordination, active-reader lease protection or bounded provider output. Cloud-first import still stages the selected source temporarily.
 
 ## Work / Edition model
 

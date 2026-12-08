@@ -6,17 +6,33 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.test.platform.app.InstrumentationRegistry
 
 /** Complete the real first-run dialog when present; these journeys exercise the shelf, not discovery. */
 internal fun ComposeTestRule.awaitShelfAfterOnboarding() {
     waitUntil(20000) { onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
-    if (onAllNodesWithText("What do you love to read?").fetchSemanticsNodes().isNotEmpty()) {
+
+    // The shelf is composed behind the full-screen discovery dialog. Do not infer that
+    // discovery is absent from a single early semantics snapshot: the dialog can attach
+    // after the shelf grid, allowing tests to click a card underneath it.
+    val prefs = InstrumentationRegistry.getInstrumentation().targetContext
+        .getSharedPreferences("crimson_google_books_discovery", 0)
+    val needsGenreOnboarding = prefs.getStringSet("genre_ids", emptySet()).isNullOrEmpty()
+    if (needsGenreOnboarding) {
+        waitUntil(15000) {
+            onAllNodesWithText("What do you love to read?").fetchSemanticsNodes().isNotEmpty()
+        }
         onNodeWithText("Fantasy").performClick()
         onNodeWithText("Show me my books").performScrollTo().performClick()
-        waitUntil(10000) { onAllNodesWithText("Reading Nook").fetchSemanticsNodes().isNotEmpty() &&
-            onAllNodesWithText("Close").fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(15000) {
+            onAllNodesWithText("Reading Nook").fetchSemanticsNodes().isNotEmpty() &&
+                onAllNodesWithText("Close").fetchSemanticsNodes().isNotEmpty()
+        }
         onNodeWithText("Close").performClick()
-        waitUntil(10000) { onAllNodesWithText("What do you love to read?").fetchSemanticsNodes().isEmpty() }
+        waitUntil(15000) {
+            onAllNodesWithText("What do you love to read?").fetchSemanticsNodes().isEmpty() &&
+                onAllNodesWithText("Reading Nook").fetchSemanticsNodes().isEmpty()
+        }
     }
 }
 

@@ -36,7 +36,16 @@ internal suspend fun loadRecommendationPages(
     while (pagesLoaded < maxPages && ranked.size < targetCount) {
         val generation = nextRecommendationGeneration(lastSuccessful, replacePool && pagesLoaded == 0)
         val page = recommendationPage(generation)
-        val response = fetchPage(page)
+        val response = try {
+            fetchPage(page)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Preserve pages already completed in this pass, but leave this generation
+            // uncommitted so the next refresh retries the exact failed page.
+            incomplete = true
+            break
+        }
         pagesLoaded++
         accumulated = accumulated + response.books
         ranked = rank(accumulated)

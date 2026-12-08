@@ -1,5 +1,6 @@
 package com.crimsonlibrary.app
 
+import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -19,7 +20,8 @@ class PdfRestartTest {
     @get:Rule val compose = createEmptyComposeRule()
     @Test fun pdfRestoresVisiblePageAfterForceStop() {
         if (InstrumentationRegistry.getArguments().getString("verifyPdfAfterStop") != "true") return
-        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val app = instrumentation.targetContext
         val db = LibraryDatabase.get(app)
         val book = runBlocking { db.library().shelf().first().first { it.title == "multipage" } }
         try {
@@ -38,7 +40,10 @@ class PdfRestartTest {
                 compose.onNodeWithText("multipage").performClick()
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("3 / 4").fetchSemanticsNodes().isNotEmpty() }
-                PdfJourneyTest().visiblePage(3, "assignment08g-pdf-restored.png")
+                compose.onNodeWithContentDescription("PDF page 3").assertIsDisplayed()
+                ParcelFileDescriptor.AutoCloseInputStream(
+                    instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment08g-pdf-restored.png")
+                ).use { it.readBytes() }
                 compose.onNodeWithText("Marks").performClick()
                 compose.onNodeWithText("Page 3").assertIsDisplayed()
             }

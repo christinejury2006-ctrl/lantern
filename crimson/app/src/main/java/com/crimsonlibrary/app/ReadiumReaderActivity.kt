@@ -155,7 +155,7 @@ class ReadiumReaderActivity : FragmentActivity() {
                 }
                 restoreLocked = saved != null
                 lastAnchor = saved
-                val selectionActionModeCallback = object : ActionMode.Callback {
+                val customSelectionActionModeCallback = object : ActionMode.Callback {
                     override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
                         menu.add(Menu.NONE, 1001, 0, "Highlight")
                         return true
@@ -176,7 +176,7 @@ class ReadiumReaderActivity : FragmentActivity() {
                     initialLocator = initial,
                     initialPreferences = readerPreferences(),
                     configuration = EpubNavigatorFragment.Configuration {
-                        selectionActionModeCallback = selectionActionModeCallback
+                        selectionActionModeCallback = customSelectionActionModeCallback
                     }
                 )
                 supportFragmentManager.fragmentFactory = factory

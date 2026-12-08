@@ -692,7 +692,10 @@ class MainActivity : ComponentActivity() {
                                     } else {
                                         val originalsRoot = File(filesDir, "originals").canonicalFile
                                         originalsRoot.mkdirs()
-                                        val target = File(originalsRoot, existingFile.relativePath).canonicalFile
+                                        val localRelativePath = if (existingFile.relativePath.startsWith(".cloud-only-")) {
+                                            remote.objectKey
+                                        } else existingFile.relativePath
+                                        val target = File(originalsRoot, localRelativePath).canonicalFile
                                         require(target.parentFile == originalsRoot) { "Invalid existing cloud catalogue path." }
                                         if (target.isFile && existing.id !in damaged) {
                                             driveStatus = "This book's verified local original is already present."
@@ -723,6 +726,10 @@ class MainActivity : ComponentActivity() {
                                                 }
                                                 if (target.exists()) require(target.delete()) { "The damaged local original could not be replaced safely." }
                                                 check(staging.renameTo(target)) { "The verified original could not be moved into the library." }
+                                                destination = target
+                                                check(dao.updateFileRelativePath(existingFile.id, localRelativePath) == 1) {
+                                                    "The restored original could not be linked to its catalogue record."
+                                                }
                                                 destination = null
                                                 dao.saveCloudCopy(CloudCopy(
                                                     bookId = existing.id, providerId = downloaded.providerId,

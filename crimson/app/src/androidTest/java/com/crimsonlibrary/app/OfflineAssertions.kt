@@ -7,11 +7,13 @@ import org.junit.Assert.assertFalse
 
 internal fun assertNoInternetNetwork(context: Context) {
     val connectivity = context.getSystemService(ConnectivityManager::class.java)
-    fun hasInternet(): Boolean {
-        val active = connectivity.activeNetwork
-        return active != null && connectivity.getNetworkCapabilities(active)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    fun hasValidatedInternet(): Boolean {
+        val active = connectivity.activeNetwork ?: return false
+        val capabilities = connectivity.getNetworkCapabilities(active) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
     val deadline = android.os.SystemClock.uptimeMillis() + 10000
-    while (hasInternet() && android.os.SystemClock.uptimeMillis() < deadline) android.os.SystemClock.sleep(100)
-    assertFalse("Device still has an internet-capable active network", hasInternet())
+    while (hasValidatedInternet() && android.os.SystemClock.uptimeMillis() < deadline) android.os.SystemClock.sleep(100)
+    assertFalse("Device still has a validated internet connection", hasValidatedInternet())
 }

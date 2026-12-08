@@ -10,14 +10,19 @@ import kotlinx.coroutines.sync.withLock
 // competing download cannot delete another resolver's just-published payload.
 private val cloudPayloadResolutionLock = Mutex()
 
-/** Removes abandoned partial payloads left by force-stop or process death. */
-fun cleanupInterruptedCloudPayloads(cacheRoot: File): Int {
-    val directory = File(cacheRoot, "cloud-payloads")
-    if (!directory.isDirectory) return 0
-    return directory.listFiles().orEmpty()
-        .filter { it.isFile && it.name.endsWith(".partial") }
-        .count { it.delete() }
-}
+/**
+ * Remove abandoned partials only after in-process restore and cache publication finish.
+ * Lock ordering must match cloud open: storage gate, then cache-resolution lock.
+ */
+suspend fun cleanupInterruptedCloudPayloads(cacheRoot: File): Int =
+    StorageMutationGate.mutex.withLock {
+        cloudPayloadResolutionLock.withLock {
+            val directory = File(cacheRoot, "cloud-payloads")
+            if (!directory.isDirectory) 0 else directory.listFiles().orEmpty()
+                .filter { it.isFile && it.name.endsWith(".partial") }
+                .count { it.delete() }
+        }
+    }
 
 /** Deletes a cached payload only after any in-flight verification/publication has finished. */
 suspend fun discardCloudPayload(cacheRoot: File, bookId: String) {

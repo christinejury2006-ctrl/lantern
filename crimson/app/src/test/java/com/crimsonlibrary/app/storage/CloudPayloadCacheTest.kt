@@ -17,7 +17,7 @@ class CloudPayloadCacheTest {
     private fun hash(file: File): String = MessageDigest.getInstance("SHA-256")
         .digest(file.readBytes()).joinToString("") { "%02x".format(it) }
 
-    @Test fun startupCleanupRemovesOnlyInterruptedPartialPayloads() {
+    @Test fun startupCleanupRemovesOnlyInterruptedPartialPayloads() = runBlocking {
         val directory = File(temp.root, "cloud-payloads").apply { mkdirs() }
         val partial = File(directory, "book.payload.abcd.partial").apply { writeText("incomplete") }
         val complete = File(directory, "verified.payload").apply { writeText("complete") }
@@ -26,7 +26,7 @@ class CloudPayloadCacheTest {
         assertTrue(complete.exists())
     }
 
-    @Test fun startupCleanupRemovesOnlyInterruptedPartials() {
+    @Test fun startupCleanupRemovesOnlyInterruptedPartials() = runBlocking {
         val directory = File(temp.root, "cloud-payloads").apply { mkdirs() }
         val partial = File(directory, "book.payload.transfer.partial").apply { writeText("incomplete") }
         val complete = File(directory, "book.payload").apply { writeText("verified") }
@@ -165,7 +165,7 @@ class CloudPayloadCacheTest {
         }
     }
 
-    @Test fun startupCleanupRemovesInterruptedNewAndExistingRestoreStages() {
+    @Test fun startupCleanupRemovesInterruptedNewAndExistingRestoreStages() = runBlocking {
         val directory = File(temp.root, "cloud-payloads").apply { mkdirs() }
         val newRestore = File(directory, ".restore-123.partial").apply { writeText("partial new restore") }
         val existingRestore = File(directory, ".restore-existing-456.partial").apply { writeText("partial existing restore") }

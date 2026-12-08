@@ -52,7 +52,6 @@ object ReadiumTestProbe {
         } while (SystemClock.uptimeMillis() < deadline)
         return false
     }
-}
 
 
     /** Wait for the same Readium selection API used by the production highlight action. */

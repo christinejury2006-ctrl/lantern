@@ -3,6 +3,12 @@ package com.crimsonlibrary.app.storage
 import java.io.File
 import java.util.UUID
 import java.security.MessageDigest
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+// All instances share the same on-disk namespace. Serialize resolution so a failed or
+// competing download cannot delete another resolver's just-published payload.
+private val cloudPayloadResolutionLock = Mutex()
 
 /** Removes abandoned partial payloads left by force-stop or process death. */
 fun cleanupInterruptedCloudPayloads(cacheRoot: File): Int {
@@ -26,7 +32,7 @@ class CloudPayloadCache(
         bookId: String,
         objectId: String,
         expectedSha256: String
-    ): File {
+    ): File = cloudPayloadResolutionLock.withLock {
         require(bookId.isNotBlank() && objectId.isNotBlank())
         require(expectedSha256.matches(Regex("(?i)^[a-f0-9]{64}$"))) {
             "A trusted catalogue checksum is required before opening a cloud-only book."
@@ -34,7 +40,7 @@ class CloudPayloadCache(
         // This resolver is specifically for cloud-only recovery. Never return the
         // canonical original path: callers own and may delete the returned cache file.
         val cached = existingVerified(bookId, expectedSha256)
-        if (cached != null) return cached
+        if (cached != null) return@withLock cached
         val root = cacheDirectory()
         root.mkdirs()
         val target = cacheFile(bookId)
@@ -46,7 +52,7 @@ class CloudPayloadCache(
                 "The downloaded book did not match the catalogue checksum."
             }
             check(partial.renameTo(target)) { "Could not commit the verified cloud cache file." }
-            return target
+            target
         } catch (failure: Exception) {
             partial.delete()
             target.delete()

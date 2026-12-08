@@ -3,6 +3,7 @@ package com.crimsonlibrary.app.storage
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -75,6 +76,32 @@ class CloudPayloadCacheTest {
         val second = cache.resolve("book-cache", "remote-cache", expected)
         assertEquals(first.canonicalPath, second.canonicalPath)
         assertEquals(1, provider.downloadCount)
+    }
+
+    @Test fun concurrentResolversShareTheVerifiedDownloadAcrossInstances() = runBlocking {
+        val payload = "one verified shared payload".toByteArray()
+        val expected = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
+        val delegate = FakeProvider(payload)
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val provider = object : CloudStorageProvider by delegate {
+            override suspend fun download(objectId: String, destination: File, onProgress: (Long, Long?) -> Unit): RemoteObject {
+                started.complete(Unit)
+                release.await()
+                return delegate.download(objectId, destination, onProgress)
+            }
+        }
+        val firstCache = CloudPayloadCache(temp.root, provider) { file -> hash(file) }
+        val secondCache = CloudPayloadCache(temp.root, provider) { file -> hash(file) }
+        val first = async { firstCache.resolve("book", "remote", expected) }
+        started.await()
+        val second = async { secondCache.resolve("book", "remote", expected) }
+        kotlinx.coroutines.yield()
+        release.complete(Unit)
+        assertEquals(first.await(), second.await())
+        assertEquals(1, delegate.downloadCount)
+        assertEquals(expected, hash(first.await()))
+        assertTrue(File(temp.root, "cloud-payloads").listFiles().orEmpty().none { it.name.endsWith(".partial") })
     }
 
     @Test fun distinctBookIdsDoNotShareCacheFiles() = runBlocking {

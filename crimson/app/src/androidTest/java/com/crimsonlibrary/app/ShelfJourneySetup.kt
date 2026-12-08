@@ -25,13 +25,13 @@ internal fun ComposeTestRule.awaitShelfAfterOnboarding() {
         onNodeWithText("Fantasy").performClick()
         onNodeWithText("Show me my books").performScrollTo().performClick()
         waitUntil(15000) {
-            onAllNodesWithText("Reading Nook").fetchSemanticsNodes().isNotEmpty() &&
+            onAllNodesWithTag("reading-nook-dialog").fetchSemanticsNodes().isNotEmpty() &&
+                onAllNodesWithText("Reading Nook").fetchSemanticsNodes().isNotEmpty() &&
                 onAllNodesWithText("Close").fetchSemanticsNodes().isNotEmpty()
         }
         onNodeWithText("Close").performClick()
         waitUntil(15000) {
-            onAllNodesWithText("What do you love to read?").fetchSemanticsNodes().isEmpty() &&
-                onAllNodesWithText("Reading Nook").fetchSemanticsNodes().isEmpty()
+            onAllNodesWithTag("reading-nook-dialog").fetchSemanticsNodes().isEmpty()
         }
     }
 }

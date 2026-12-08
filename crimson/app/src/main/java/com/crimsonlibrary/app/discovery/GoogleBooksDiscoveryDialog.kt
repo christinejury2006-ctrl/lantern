@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
@@ -421,7 +422,7 @@ fun GoogleBooksDiscoveryDialog(
 
     Dialog(onDismissRequest = { if (genresChosen) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
-            Modifier.fillMaxWidth(0.97f).fillMaxHeight(0.94f),
+            Modifier.fillMaxWidth(0.97f).fillMaxHeight(0.94f).testTag("reading-nook-dialog"),
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.background
         ) {

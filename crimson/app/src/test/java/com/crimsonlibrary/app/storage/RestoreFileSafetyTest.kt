@@ -37,4 +37,47 @@ class RestoreFileSafetyTest {
         assertTrue(stage.delete())
         assertEquals("verified cloud content", destination.readText())
     }
+
+    private fun remote(
+        objectId: String = "drive-id",
+        objectKey: String = "book-id",
+        size: Long = 128L,
+        sha: String = "a".repeat(64),
+        verified: Boolean = false
+    ) = RemoteObject(
+        providerId = "google_drive", objectId = objectId, objectKey = objectKey,
+        displayName = "Book.epub", mimeType = "application/epub+zip",
+        sizeBytes = size, sha256 = sha, verified = verified, createdAtEpochMillis = null
+    )
+
+    @Test fun restoreAcceptsOnlyTheDiscoveredVerifiedOriginal() {
+        validateDownloadedOriginal(remote(), remote(verified = true))
+    }
+
+    @Test fun restoreRejectsChangedChecksumOrSize() {
+        val discovered = remote()
+        try {
+            validateDownloadedOriginal(discovered, remote(sha = "b".repeat(64), verified = true))
+            fail("Must reject a changed Drive checksum")
+        } catch (_: IllegalArgumentException) { }
+        try {
+            validateDownloadedOriginal(discovered, remote(size = 129L, verified = true))
+            fail("Must reject a changed Drive size")
+        } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun restoreRejectsChangedObjectIdentity() {
+        try {
+            validateDownloadedOriginal(remote(), remote(objectId = "replacement-id", verified = true))
+            fail("Must reject a replacement Drive object")
+        } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun restoreRejectsUnverifiedDownload() {
+        try {
+            validateDownloadedOriginal(remote(), remote())
+            fail("Must reject an unverified download")
+        } catch (_: IllegalArgumentException) { }
+    }
+
 }

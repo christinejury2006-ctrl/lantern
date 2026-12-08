@@ -135,3 +135,7 @@ This file is the obvious handoff for the shared Crimson branch. For each subsequ
 - **Arena feature lane:** may proceed with the remaining *non-conflicting* feature implementation on this same canonical branch only after coordinating file ownership with this report. Do not create another branch or PR, do not redo already consolidated recommendation paging/genre onboarding, and do not edit Lore. Keep any schema changes migration-safe and preserve the existing offline-first and storage-budget constraints.
 - **Do not start broad storage eviction/offload or declare storage acceptance complete** until shared reservations/reader leases are integrated across all writers/readers and crash-safe offload/recovery journeys pass. Do not claim audiobook backup/restore or physical audio-route disconnect acceptance; these remain separate gaps.
 - **Branch/repo boundary:** PR #7 remains the chosen Crimson integration PR. Lore stays at repository root/main. The future standalone Crimson repository is a later copy operation once acceptance is complete; its URL has not yet been supplied. Do not migrate early or change application/Firebase identity.
+
+## Feature lane: audiobook cloud archive index — 2026-12-02
+
+See [audiobook cloud track-index report](investigation/audiobook-cloud-index-handoff.md) for commit `b87c290`, focused tests, actual verification, integration boundaries and remaining gaps. The component is not yet connected to cloud backup or restore.

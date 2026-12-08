@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.waitForIdle
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
 
@@ -34,8 +35,19 @@ internal fun ComposeTestRule.awaitShelfAfterOnboarding() {
             onAllNodesWithTag("reading-nook-dialog").fetchSemanticsNodes().isEmpty()
         }
     }
+    waitForIdle()
+    dismissRetainedImportNoticeIfPresent()
 }
 
+/** Dismiss only the non-blocking recovery notice; retained private stages remain untouched. */
+internal fun ComposeTestRule.dismissRetainedImportNoticeIfPresent() {
+    val warning = "incomplete private copy/copies retained"
+    if (onAllNodesWithText(warning, substring = true).fetchSemanticsNodes().isNotEmpty()) {
+        onNodeWithText("Dismiss").performClick()
+        waitUntil(5000) { onAllNodesWithText(warning, substring = true).fetchSemanticsNodes().isEmpty() }
+    }
+    waitForIdle()
+}
 
 /** Wait for the selected book detail dialog to finish entering the semantics tree. */
 internal fun ComposeTestRule.waitForBookAction(action: String = "Read") {

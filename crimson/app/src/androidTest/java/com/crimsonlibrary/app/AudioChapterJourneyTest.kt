@@ -31,6 +31,10 @@ class AudioChapterJourneyTest {
         assertEquals(listOf(0L, 4000L), chapters.map { it.startMs })
         val dao = LibraryDatabase.get(app).library(); val result = runBlocking { LocalImporter(app,dao).importFile(Uri.parse("content://com.crimsonlibrary.app.test.fixtures/$name")) }
         assertTrue(result,result.startsWith("Imported:")); val book = runBlocking { dao.shelf().first().first { it.title == "chaptered" } }; val file = runBlocking { dao.audioForBook(book.id)!! }
+        assertEquals("Imported chapter fixture must remain a single-file audiobook", "AUDIO", file.format)
+        val storedOriginal = File(app.filesDir, "originals/${file.relativePath}")
+        assertTrue("Imported audiobook original is missing", storedOriginal.isFile)
+        assertEquals("Chapter metadata must survive import byte-for-byte", chapters, AudioChapters.read(storedOriginal))
         try {
             assertTrue(source.delete())
             ActivityScenario.launch(MainActivity::class.java).use {
@@ -40,10 +44,17 @@ class AudioChapterJourneyTest {
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 val cardTag = "book-card-${book.id}"
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag(cardTag))
-                compose.onNodeWithTag(cardTag).performScrollTo().performClick()
+                compose.onNodeWithTag(cardTag).assertIsDisplayed().performClick()
+                compose.waitForIdle()
                 compose.waitUntil(20000) {
-                    compose.onAllNodesWithTag("book-detail-dialog").fetchSemanticsNodes().isNotEmpty() &&
-                        compose.onAllNodesWithText("Chapters (2)").fetchSemanticsNodes().isNotEmpty()
+                    compose.onAllNodesWithTag("book-detail-dialog").fetchSemanticsNodes().isNotEmpty()
+                }
+                try {
+                    compose.waitUntil(20000) { compose.onAllNodesWithText("Chapters (2)").fetchSemanticsNodes().isNotEmpty() }
+                } catch (failure: Throwable) {
+                    val visible = compose.onAllNodes(hasText("", substring = true), useUnmergedTree = true)
+                        .fetchSemanticsNodes().joinToString(" | ") { it.config.toString() }.take(8000)
+                    throw AssertionError("Chapter details were not rendered; format=${file.format}; stored=${storedOriginal.isFile}; parsed=${AudioChapters.read(storedOriginal)}; visible=$visible", failure)
                 }
                 compose.onNodeWithText("Listen").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("Pause").fetchSemanticsNodes().isNotEmpty() }

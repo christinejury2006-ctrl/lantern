@@ -55,7 +55,8 @@ class AudioJourneyTest {
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-select-mode").assertTextEquals("Select")
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag("book-card-${book.id}"))
-                compose.onNodeWithTag("book-card-${book.id}").performScrollTo().performClick()
+                compose.onNodeWithTag("book-card-${book.id}").assertIsDisplayed().performClick()
+                compose.waitForIdle()
                 try {
                     compose.waitForBookAction("Listen")
                 } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {

@@ -40,11 +40,14 @@ class MobiJourneyTest {
                 compose.waitUntil(30000) { compose.onAllNodesWithText("This is a sample for testing libmobi project.").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("mobi-content").performScrollToIndex(imageIndex)
                 compose.waitUntil(20000) { compose.onAllNodesWithContentDescription("Embedded document image").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithTag("mobi-content").performScrollToIndex(5)
+                val readableIndex = document.paragraphs.indices.firstOrNull { it >= 5 && document.paragraphs[it].text.isNotBlank() }
+                    ?: document.paragraphs.indices.firstOrNull { document.paragraphs[it].text.isNotBlank() }
+                    ?: error("Upstream MOBI fixture has no readable text paragraph")
+                compose.onNodeWithTag("mobi-content").performScrollToIndex(readableIndex)
                 compose.onNodeWithText("Bookmark").performClick()
                 compose.waitUntil(20000) { compose.onAllNodesWithText("Bookmark saved").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("← Library").performClick()
-                compose.waitUntil(20000) { runBlocking { val saved = dao.getBook(book.id)!!; saved.position > 0 && saved.progressPercent > 0 } }
+                compose.waitUntil(20000) { runBlocking { val saved = dao.getBook(book.id)!!; saved.position == readableIndex && saved.progressPercent > 0 } }
                 val saved = runBlocking { dao.getBook(book.id)!!.position }
                 val excerpt = document.paragraphs[saved].text.trim().take(25)
                 assertTrue("Saved paragraph must contain readable text", excerpt.isNotBlank())

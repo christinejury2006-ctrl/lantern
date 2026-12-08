@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-adb root
 adb wait-for-device
-adb shell settings put global airplane_mode_on 1
-adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true
 adb shell svc wifi disable
 adb shell svc data disable
 adb install -r crimson/app/build/outputs/apk/debug/app-debug.apk
@@ -45,10 +42,7 @@ adb wait-for-device
 timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'
 new_boot=$(adb shell cat /proc/sys/kernel/random/boot_id | tr -d '\r')
 test -n "$old_boot" && test "$old_boot" != "$new_boot" || { echo '::error::Emulator boot identity did not change'; exit 1; }
-adb root
 adb wait-for-device
-adb shell settings put global airplane_mode_on 1
-adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true
 adb shell svc wifi disable
 adb shell svc data disable
 queue_test verify

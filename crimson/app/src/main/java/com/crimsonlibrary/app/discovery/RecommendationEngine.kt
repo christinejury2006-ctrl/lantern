@@ -171,8 +171,10 @@ object RecommendationEngine {
         phrase.isNotBlank() && " $haystack ".contains(" $phrase ")
 
     private fun authorsCompatible(left: List<String>, right: List<String>): Boolean {
-        val a = left.map(::normalise).filter(String::isNotBlank)
-        val b = right.map(::normalise).filter(String::isNotBlank)
+        // Import fallback values are not an author identity. Treating two unknown
+        // authors as the same person can hide unrelated books from discovery.
+        val a = left.map(::normalise).filter { it.isNotBlank() && it != "unknown author" }
+        val b = right.map(::normalise).filter { it.isNotBlank() && it != "unknown author" }
         return a.any { first -> b.any { second -> authorCompatible(first, second) } }
     }
 

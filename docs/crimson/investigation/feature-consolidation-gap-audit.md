@@ -2,6 +2,8 @@
 
 Baseline inspected: committed branch `f4d32e820a312dc18342791e3af9886813a91756`. Some local working files differ from that commit; the observations below use the committed source unless stated otherwise. This is an implementation audit, not acceptance or proof of an end-to-end round trip.
 
+**Update at `47472a3`:** metadata-only cloud catalogue reconstruction has since been implemented using validated manifests, with a focused instrumentation test for repeated discovery and duplicate payloads. See the [current acceptance matrix](../acceptance/core-library-storage-matrix.md) for remaining restore, live Drive and audiobook limitations. The older cloud observation immediately below is historical, not current behavior. Advisory duplicate matching and recommendation matching now exclude missing-author/title placeholders from heuristic work identity; this is not the persistent Work/Edition model.
+
 ## Cloud library and backup
 
 Drive discovery lists originals and manifests and validates manifests against their originals; explicit restore currently downloads an original before inserting its book/file/copy records. It does not reconstruct all metadata-only shelf records on a clean installation. Cloud-only opening has a verified-checksum cache path for supported reading formats, explicit unavailable/authorization errors, and reuse of an existing verified cache while offline. `MainActivity.openBook` explicitly rejects cloud-only audiobooks. Repeated-manifest idempotence and missing/inaccessible Drive object behavior on a clean installation are not established as accepted.

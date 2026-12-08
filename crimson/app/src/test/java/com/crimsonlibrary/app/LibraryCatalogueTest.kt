@@ -95,6 +95,34 @@ class LibraryCatalogueTest {
         assertEquals("title and author match; verify edition", LibraryCatalogue.duplicateEvidenceLabel(fallbackGroup))
     }
 
+    @Test fun incompleteMetadataDoesNotCreateFalseDuplicateGroups() {
+        val entries = listOf(
+            book("a", "Same Title", "Unknown author"),
+            book("b", "Same Title", "UNKNOWN AUTHOR"),
+            book("c", "Untitled", "Writer"),
+            book("d", "Untitled", "Writer"),
+            book("e", "---", "Writer"),
+            book("f", "---", "Writer"),
+            book("g", "A Known Title", "Writer"),
+            book("h", "A Known Title", "Writer"),
+            book("i", "Missing", ""),
+            book("j", "Missing", "")
+        )
+        val groups = LibraryCatalogue.possibleDuplicateGroups(entries)
+        assertEquals(1, groups.size)
+        assertEquals(setOf("g", "h"), groups.single().map { it.id }.toSet())
+        assertEquals(10, entries.size) // review never removes or merges books
+    }
+
+    @Test fun matchingIdentifierStillGroupsBooksWithMissingMetadata() {
+        val isbn = "9780306406157"
+        val books = listOf(book("a", "Untitled", "Unknown author", isbn = isbn),
+            book("b", "Untitled", "Unknown author", isbn = isbn))
+        val group = LibraryCatalogue.possibleDuplicateGroups(books).single()
+        assertEquals(setOf("a", "b"), group.map { it.id }.toSet())
+        assertEquals("matching ISBN", LibraryCatalogue.duplicateEvidenceLabel(group))
+    }
+
     @Test fun metadataFieldsAreSearchableAndPublisherLanguageSortsAreDeterministic() {
         val alpha = book("a", "Garden", "Writer", publisher = "Zeta Press", language = "en", isbn = "9780306406157")
         val beta = book("b", "Ocean", "Writer", publisher = "Alpha House", language = "fr", asin = "B012345678")

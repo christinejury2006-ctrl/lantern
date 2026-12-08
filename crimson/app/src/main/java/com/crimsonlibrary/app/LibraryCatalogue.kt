@@ -78,9 +78,15 @@ object LibraryCatalogue {
             book.isbn?.let(CatalogueRules::normaliseIsbn) == null &&
                 book.asin?.let(CatalogueRules::normaliseAsin) == null
         }
-        val titleAuthorCandidates = unidentified.groupBy {
-            normaliseIdentity(it.title) to normaliseIdentity(it.author)
-        }.values.filter { it.size > 1 }
+        val titleAuthorCandidates = unidentified.mapNotNull { book ->
+            val title = normaliseIdentity(book.title)
+            val author = normaliseIdentity(book.author)
+            // Missing metadata is not evidence of a shared work: importers use these
+            // placeholders when extraction fails. Never group books just because both
+            // happened to receive the same placeholder.
+            if (title.isBlank() || title == "untitled" || author.isBlank() || author == "unknown author") null
+            else (title to author) to book
+        }.groupBy({ it.first }, { it.second }).values.filter { it.size > 1 }
 
         return (identified + titleAuthorCandidates)
             .map { group -> group.sortedBy { it.importedAt } }

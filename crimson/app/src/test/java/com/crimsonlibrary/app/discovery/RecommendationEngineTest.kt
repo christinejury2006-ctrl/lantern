@@ -118,6 +118,29 @@ class RecommendationEngineTest {
         assertEquals(listOf("fresh"), result.map { it.id })
     }
 
+    @Test fun unknownAuthorIsNotEvidenceOfTheSameWork() {
+        val candidate = book("candidate", title = "Common Title", author = "Unknown author")
+        val result = RecommendationEngine.filterAndRank(
+            candidates = listOf(candidate),
+            subjects = emptyList(),
+            library = listOf(LibraryWorkIdentity("Common Title", "unknown author")),
+            excludedTitles = emptyList(),
+            savedIds = emptySet(),
+            dismissedIds = emptySet(),
+            savedWorks = listOf(book("other", title = "Common Title", author = "Unknown author"))
+        )
+        assertEquals(listOf("candidate"), result.map { it.id })
+        val saved = RecommendationEngine.filterAndRank(
+            candidates = listOf(candidate), subjects = emptyList(), library = emptyList(),
+            excludedTitles = emptyList(), savedIds = setOf("candidate"), dismissedIds = emptySet()
+        )
+        assertTrue("A saved wishlist item must remain excluded from recommendations", saved.isEmpty())
+        assertFalse(RecommendationEngine.sameWork(candidate, book("other", title = "Common Title", author = "Unknown author")))
+        assertTrue(RecommendationEngine.sameWork(candidate, candidate.copy(title = "Different title")))
+        assertTrue(RecommendationEngine.sameWork(candidate.copy(isbn = "9780306406157"),
+            candidate.copy(id = "another", isbn = "9780306406157")))
+    }
+
     @Test fun candidatePoolCanHoldMoreThanTheVisibleTwelve() {
         val candidates = (1..60).map { index ->
             book("volume-$index", title = "Fantasy Book $index", author = "Writer $index Family $index")

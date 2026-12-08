@@ -142,8 +142,20 @@ class LibraryJourneyTest {
                 compose.onNodeWithTag("shelf-search").performTextClearance()
                 compose.onNodeWithTag("shelf-search").performTextInput("Zeta Author")
                 compose.onNodeWithTag("shelf-search").performImeAction()
-                try { compose.waitUntil(10000) { compose.onAllNodesWithText("sample").fetchSemanticsNodes().isEmpty() } }
-                catch (e: Throwable) { throw AssertionError("Search state: count=" + compose.onNodeWithTag("shelf-count").fetchSemanticsNode().config + "; sample=" + compose.onAllNodesWithText("sample").fetchSemanticsNodes().joinToString { "bounds=" + it.boundsInRoot + " " + it.config }, e) }
+                try {
+                    compose.waitUntil(10000) {
+                        compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() &&
+                            compose.onAllNodesWithText("sample").fetchSemanticsNodes().isEmpty()
+                    }
+                } catch (e: Throwable) {
+                    throw AssertionError(
+                        "Author search did not retain the edited book: count=" +
+                            compose.onNodeWithTag("shelf-count").fetchSemanticsNode().config +
+                            "; Petal Library=" + compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().size +
+                            "; sample=" + compose.onAllNodesWithText("sample").fetchSemanticsNodes().size,
+                        e
+                    )
+                }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Petal Library"))
                 compose.onNodeWithText("Petal Library").assertIsDisplayed()
                 compose.onAllNodesWithText("sample").assertCountEquals(0)

@@ -372,7 +372,7 @@ class MainActivity : ComponentActivity() {
                                         pendingCloudOpen = book
                                         return@launch
                                     }
-                                    resolved = cache.resolve(book.id, cloudCopy.objectId, book.sha256)
+                                    resolved = cache.resolve(book.id, cloudCopy.objectId, book.sha256, expectedRemote = remote)
                                     }
                                 }
                                 resolvedCloudFiles = resolvedCloudFiles + (book.id to resolved.absolutePath)
@@ -731,7 +731,7 @@ class MainActivity : ComponentActivity() {
                                                 require(staging.parentFile == stagingRoot && !staging.exists()) { "Invalid restore staging path." }
                                                 destination = staging
                                                 driveStatus = "Restoring local original for " + existing.title + "…"
-                                                val downloaded = provider.download(remote.objectId, staging) { received, total ->
+                                                val downloaded = provider.downloadSnapshot(remote, staging) { received, total ->
                                                     driveStatus = "Restoring " + existing.title + ": " +
                                                         if (total != null && total > 0L) ((received * 100L) / total).toString() + "%" else received.toString() + " bytes"
                                                 }
@@ -783,7 +783,7 @@ class MainActivity : ComponentActivity() {
                                         ownedRestoreStage = staging
                                         val provider = GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { authorizedToken })
                                         driveStatus = "Restoring " + remote.displayName + "…"
-                                        val downloaded = provider.download(remote.objectId, staging) { received, total ->
+                                        val downloaded = provider.downloadSnapshot(remote, staging) { received, total ->
                                             driveStatus = "Restoring " + remote.displayName + ": " +
                                                 if (total != null && total > 0L) ((received * 100L) / total).toString() + "%" else received.toString() + " bytes"
                                         }

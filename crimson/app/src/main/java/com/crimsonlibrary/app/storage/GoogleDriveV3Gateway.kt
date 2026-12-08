@@ -105,6 +105,19 @@ class GoogleDriveV3Gateway(
         remote
     }
 
+    override suspend fun downloadSnapshot(
+        expected: RemoteObject, destination: File, onProgress: (Long, Long?) -> Unit
+    ): RemoteObject = withContext(Dispatchers.IO) {
+        val current = fetchMetadata(expected.objectId) ?: error("This Google Drive book no longer exists.")
+        validateOriginalMetadataSnapshot(expected, current)
+        val expectedSize = BoundedCloudDownload.validatedSize("original", expected.sizeBytes)
+        destination.parentFile?.mkdirs()
+        // Enforce the budgeted length while streaming, even if the object changes
+        // after metadata inspection; the provider also re-hashes the result.
+        downloadBytes(expected.objectId, destination, expectedSize, onProgress)
+        current
+    }
+
     override suspend fun verifyRemote(objectId: String, expectedSha256: String): RemoteObject = withContext(Dispatchers.IO) {
         require(expectedSha256.matches(Regex("(?i)^[a-f0-9]{64}$")))
         val remote = fetchMetadata(objectId) ?: error("The Google Drive object no longer exists.")

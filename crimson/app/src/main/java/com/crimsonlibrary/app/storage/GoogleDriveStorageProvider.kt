@@ -71,6 +71,27 @@ class GoogleDriveStorageProvider(
         }
     }
 
+    override suspend fun downloadSnapshot(
+        expected: RemoteObject, destination: File, onProgress: (Long, Long?) -> Unit
+    ): RemoteObject {
+        require(expected.providerId == PROVIDER_ID && expected.objectType == "original")
+        destination.parentFile?.mkdirs()
+        try {
+            val downloaded = gateway.downloadSnapshot(expected, destination, onProgress)
+            check(destination.isFile && destination.length() == expected.sizeBytes) {
+                "The downloaded file size does not match the budgeted snapshot."
+            }
+            val actual = gateway.sha256(destination)
+            require(actual.equals(expected.sha256, ignoreCase = true)) { "The cloud payload does not match the saved checksum." }
+            val verified = downloaded.copy(providerId = PROVIDER_ID, sha256 = actual, verified = true)
+            validateDownloadedOriginal(expected, verified)
+            return verified
+        } catch (failure: Exception) {
+            destination.delete()
+            throw failure
+        }
+    }
+
     override suspend fun verifyRemote(objectId: String, expectedSha256: String): RemoteObject {
         require(expectedSha256.matches(Regex("(?i)^[a-f0-9]{64}$")))
         val verified = gateway.verifyRemote(objectId, expectedSha256)
@@ -165,6 +186,10 @@ interface GoogleDriveGateway {
         destination: File,
         onProgress: (bytesReceived: Long, totalBytes: Long?) -> Unit
     ): RemoteObject
+
+    suspend fun downloadSnapshot(
+        expected: RemoteObject, destination: File, onProgress: (bytesReceived: Long, totalBytes: Long?) -> Unit
+    ): RemoteObject = throw UnsupportedOperationException("Snapshot-bounded Drive downloads are not implemented by this gateway.")
 
     suspend fun verifyRemote(objectId: String, expectedSha256: String): RemoteObject
 

@@ -29,6 +29,13 @@ interface CloudStorageProvider {
         onProgress: (bytesReceived: Long, totalBytes: Long?) -> Unit = { _, _ -> }
     ): RemoteObject
 
+    /** Download exactly the object snapshot that was budgeted, or fail before writing. */
+    suspend fun downloadSnapshot(
+        expected: RemoteObject,
+        destination: File,
+        onProgress: (bytesReceived: Long, totalBytes: Long?) -> Unit = { _, _ -> }
+    ): RemoteObject = throw UnsupportedOperationException("Snapshot-bounded downloads are not supported by this provider.")
+
     /** Re-hashes a remote payload without writing a second local copy. */
     suspend fun verifyRemote(objectId: String, expectedSha256: String): RemoteObject
 

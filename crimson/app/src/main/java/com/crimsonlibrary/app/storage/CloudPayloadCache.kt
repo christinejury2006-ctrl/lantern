@@ -47,11 +47,18 @@ class CloudPayloadCache(
     suspend fun resolve(
         bookId: String,
         objectId: String,
-        expectedSha256: String
+        expectedSha256: String,
+        expectedRemote: RemoteObject? = null
     ): File = cloudPayloadResolutionLock.withLock {
         require(bookId.isNotBlank() && objectId.isNotBlank())
         require(expectedSha256.matches(Regex("(?i)^[a-f0-9]{64}$"))) {
             "A trusted catalogue checksum is required before opening a cloud-only book."
+        }
+        if (expectedRemote != null) {
+            require(expectedRemote.objectId == objectId && expectedRemote.objectKey == bookId &&
+                expectedRemote.objectType == "original" && expectedRemote.sha256.equals(expectedSha256, ignoreCase = true)) {
+                "The budgeted cloud snapshot does not match this book."
+            }
         }
         // This resolver is specifically for cloud-only recovery. Never return the
         // canonical original path: callers own and may delete the returned cache file.
@@ -63,7 +70,8 @@ class CloudPayloadCache(
         target.delete()
         val partial = File(root, "${target.name}.${UUID.randomUUID()}.partial")
         try {
-            provider.download(objectId, partial)
+            if (expectedRemote != null) provider.downloadSnapshot(expectedRemote, partial)
+            else provider.download(objectId, partial)
             require(partial.isFile && checksum(partial).equals(expectedSha256, ignoreCase = true)) {
                 "The downloaded book did not match the catalogue checksum."
             }

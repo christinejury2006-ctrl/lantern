@@ -51,6 +51,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.util.UUID
 
@@ -352,15 +353,17 @@ class MainActivity : ComponentActivity() {
                                 if (cached != null) {
                                     resolved = cached
                                 } else {
+                                    com.crimsonlibrary.app.storage.StorageMutationGate.mutex.withLock {
                                     if (token == null) error("Authorize Google Drive to download this cloud-only book.")
                                     val remote = provider.inspect(cloudCopy.objectId)
                                         ?: error("The Google Drive copy is no longer available.")
                                     require(remote.objectType == "original" && remote.objectKey == book.id &&
+                                        remote.sizeBytes == book.bytes && cloudCopy.sizeBytes == book.bytes &&
                                         remote.sha256.equals(book.sha256, true)) {
                                         "The cloud copy does not match this book's saved catalogue checksum."
                                     }
                                     val snapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
-                                    val currentPayload = snapshot.originalsBytes + snapshot.coversBytes + snapshot.cacheBytes
+                                    val currentPayload = snapshot.originalsBytes + snapshot.coversBytes + snapshot.recoveryBytes + snapshot.cacheBytes
                                     val decision = StorageBudgetPolicy.evaluate(currentPayload, cloudCopy.sizeBytes)
                                     if (decision == StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD) {
                                         error("Opening this book would reach the 1 GiB device protection limit. Clear local cache or offload another verified copy first.")
@@ -370,6 +373,7 @@ class MainActivity : ComponentActivity() {
                                         return@launch
                                     }
                                     resolved = cache.resolve(book.id, cloudCopy.objectId, book.sha256)
+                                    }
                                 }
                                 resolvedCloudFiles = resolvedCloudFiles + (book.id to resolved.absolutePath)
                             }
@@ -682,6 +686,7 @@ class MainActivity : ComponentActivity() {
                             var destination: File? = null
                             var restoredCoverFile: File? = null
                             try {
+                                com.crimsonlibrary.app.storage.StorageMutationGate.mutex.withLock {
                                 require(remote.bookFormat?.equals("AUDIO", ignoreCase = true) != true &&
                                     !remote.mimeType.startsWith("audio/", ignoreCase = true)) {
                                     "Audiobook cloud restore is held until grouped tracks and listening state are supported."
@@ -710,7 +715,7 @@ class MainActivity : ComponentActivity() {
                                             require(!target.exists()) { "A local file already occupies this library path; it was retained for review." }
                                             val snapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
                                             val decision = StorageBudgetPolicy.evaluate(
-                                                snapshot.originalsBytes + snapshot.coversBytes + snapshot.cacheBytes,
+                                                snapshot.originalsBytes + snapshot.coversBytes + snapshot.recoveryBytes + snapshot.cacheBytes,
                                                 remote.sizeBytes
                                             )
                                             if (decision == StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD) {
@@ -752,7 +757,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 } else {
                                     val snapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
-                                    val decision = StorageBudgetPolicy.evaluate(snapshot.originalsBytes + snapshot.coversBytes + snapshot.cacheBytes, remote.sizeBytes)
+                                    val decision = StorageBudgetPolicy.evaluate(snapshot.originalsBytes + snapshot.coversBytes + snapshot.recoveryBytes + snapshot.cacheBytes, remote.sizeBytes)
                                     if (decision == StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD) {
                                         driveStatus = "Restore blocked: this book would take local originals to 1 GiB or more. Remove other local copies first."
                                     } else if (decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION && !confirmedOverBudget) {
@@ -817,7 +822,7 @@ class MainActivity : ComponentActivity() {
                                                 require(coverRemote.sizeBytes in 1L..(8L * 1024L * 1024L)) { "The cloud cover exceeds the 8 MiB cover limit." }
                                                 val coverSnapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
                                                 val coverBudget = StorageBudgetPolicy.evaluate(
-                                                    coverSnapshot.originalsBytes + coverSnapshot.coversBytes + coverSnapshot.cacheBytes,
+                                                    coverSnapshot.originalsBytes + coverSnapshot.coversBytes + coverSnapshot.recoveryBytes + coverSnapshot.cacheBytes,
                                                     coverRemote.sizeBytes
                                                 )
                                                 require(coverBudget == StorageBudgetPolicy.Decision.ALLOW_WITHIN_BUDGET) {
@@ -892,6 +897,7 @@ class MainActivity : ComponentActivity() {
                                             "Restored book, metadata, bookmarks and library state: " + remote.displayName
                                         }
                                     }
+                                }
                                 }
                             } catch (failure: Exception) {
                                 destination?.delete()

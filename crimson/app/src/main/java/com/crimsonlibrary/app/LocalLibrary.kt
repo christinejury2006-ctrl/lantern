@@ -26,7 +26,6 @@ import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.util.UUID
@@ -440,7 +439,7 @@ abstract class LibraryDatabase : RoomDatabase() {
     }
 }
 
-private object ImportLock { val mutex = Mutex() }
+private object ImportLock { val mutex = com.crimsonlibrary.app.storage.StorageMutationGate.mutex }
 
 data class ImportBudgetAssessment(val decision: StorageBudgetPolicy.Decision, val estimatedAdditionalBytes: Long?)
 

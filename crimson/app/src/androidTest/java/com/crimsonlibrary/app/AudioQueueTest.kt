@@ -42,9 +42,10 @@ class AudioQueueTest {
             waitFor(15000) { client!!.controller != null }
             inst.runOnMainSync { client!!.open(one) }
             waitFor(30000) { client!!.playing }
-            // Emulate the platform noisy-route broadcast. This is not a physical unplug test.
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand("am broadcast -a android.media.AUDIO_BECOMING_NOISY")).use { it.readBytes() }
-            waitFor(10000) { !client!!.playing }
+            // Exercise the paused-queue recovery path directly. AUDIO_BECOMING_NOISY is a
+            // protected system broadcast and cannot be faithfully spoofed by the shell UID.
+            inst.runOnMainSync { client!!.controller!!.pause() }
+            waitFor(10000) { !client!!.playing && !client!!.controller!!.playWhenReady }
             SystemClock.sleep(1000)
             inst.runOnMainSync { assertFalse(client!!.controller!!.playWhenReady); client!!.controller!!.play() }
             waitFor(10000) { client!!.playing }

@@ -77,7 +77,7 @@ class RecommendationPageLoaderTest {
 
         val retry = loadRecommendationPages(
             lastSuccessfulGeneration = first.lastSuccessfulGeneration, replacePool = false,
-            seed = first.books, targetCount = 3, maxPages = 2,
+            seed = first.books, targetCount = 3, maxPages = 1,
             fetchPage = { page ->
                 assertEquals(1, page.generation)
                 QueryWaveResult(listOf(book("two")), complete = true)

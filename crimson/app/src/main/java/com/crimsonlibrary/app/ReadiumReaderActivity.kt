@@ -1,6 +1,9 @@
 package com.crimsonlibrary.app
 
 import android.os.Bundle
+import android.view.ActionMode
+import android.view.Menu
+import android.view.MenuItem
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
@@ -152,7 +155,30 @@ class ReadiumReaderActivity : FragmentActivity() {
                 }
                 restoreLocked = saved != null
                 lastAnchor = saved
-                val factory = EpubNavigatorFactory(opened).createFragmentFactory(initialLocator = initial, initialPreferences = readerPreferences())
+                val selectionActionModeCallback = object : ActionMode.Callback {
+                    override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+                        menu.add(Menu.NONE, 1001, 0, "Highlight")
+                        return true
+                    }
+                    override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean = false
+                    override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
+                        if (item.itemId != 1001) return false
+                        lifecycleScope.launch {
+                            val saved = runCatching { annotationBridge?.captureSelection() }.getOrNull()
+                            status.text = if (saved != null) "Highlight saved" else "No text selected"
+                            mode.finish()
+                        }
+                        return true
+                    }
+                    override fun onDestroyActionMode(mode: ActionMode) = Unit
+                }
+                val factory = EpubNavigatorFactory(opened).createFragmentFactory(
+                    initialLocator = initial,
+                    initialPreferences = readerPreferences(),
+                    configuration = EpubNavigatorFragment.Configuration {
+                        selectionActionModeCallback = selectionActionModeCallback
+                    }
+                )
                 supportFragmentManager.fragmentFactory = factory
                 supportFragmentManager.beginTransaction().add(container.id, EpubNavigatorFragment::class.java, null, "epub").commitNow()
                 val nav = supportFragmentManager.findFragmentByTag("epub") as EpubNavigatorFragment

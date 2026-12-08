@@ -43,7 +43,6 @@ class LibraryBulkActionsJourneyTest {
                 compose.waitUntil(20000) {
                     compose.onAllNodesWithText("Bulk Shelf Book 1").fetchSemanticsNodes().isNotEmpty()
                 }
-                compose.onNodeWithTag("shelf-controls").performScrollToNode(hasTestTag("shelf-select-mode"))
                 compose.onNodeWithTag("shelf-select-mode").performClick()
                 compose.waitUntil(5000) { compose.onAllNodesWithText("Done").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag("book-card-${ids[0]}"))

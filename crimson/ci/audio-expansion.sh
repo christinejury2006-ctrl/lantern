@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 adb wait-for-device
-adb shell svc wifi disable
-adb shell svc data disable
+bash crimson/ci/disable-emulator-network.sh
 adb install -r crimson/app/build/outputs/apk/debug/app-debug.apk
 adb install -r crimson/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb install -r crimson/focus-fixture/build/outputs/apk/debug/focus-fixture-debug.apk
@@ -44,8 +43,7 @@ timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null
 new_boot=$(adb shell cat /proc/sys/kernel/random/boot_id | tr -d '\r')
 test -n "$old_boot" && test "$old_boot" != "$new_boot" || { echo '::error::Emulator boot identity did not change'; exit 1; }
 adb wait-for-device
-adb shell svc wifi disable
-adb shell svc data disable
+bash crimson/ci/disable-emulator-network.sh
 queue_test verify
 echo '::notice::Paused multi-book queue restored on app relaunch after actual emulator reboot'
 queue_test removeFirstOriginal

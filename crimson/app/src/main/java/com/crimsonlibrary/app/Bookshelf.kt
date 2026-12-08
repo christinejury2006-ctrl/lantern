@@ -41,7 +41,7 @@ private fun Choice(label: String, selected: String, options: List<String>, onSel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, filesDir: File,
+fun ColumnScope.LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, filesDir: File,
     collections: List<LibraryCollection>, memberships: List<CollectionBook>, onSelect: (ShelfItem) -> Unit,
     shelfView: String = "Library", onBulkAction: (List<ShelfItem>, String) -> Unit = { _, _ -> },
     emptyMessage: String = "Your shelf is empty. Import books from your device to begin.") {
@@ -76,13 +76,15 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
         Choice("Sort", sorting, listOf("Recent", "Last opened", "Title", "Author", "Publisher", "Language", "Series", "Progress")) { sorting = it }
         Choice("Format", filter, listOf("All", "EPUB", "PDF", "MOBI", "Comics", "AUDIO")) { filter = it }
         TextButton(onClick = { listMode = !listMode }) { Text(if (listMode) "Grid" else "List") }
-        TextButton(onClick = { selectionMode = !selectionMode; selectedIds = emptySet() }, modifier = Modifier.testTag("shelf-select-mode")) { Text(if (selectionMode) "Done" else "Select") }
     }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Choice("Status", readingState, listOf("All", "Unread", "Reading", "Finished")) { readingState = it }
         TextButton(onClick = { duplicatesOnly = !duplicatesOnly }, modifier = Modifier.testTag("possible-duplicates")) {
             Text((if (duplicatesOnly) "All books" else "Possible duplicates") + " (" + duplicateIds.size + ")")
         }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        TextButton(onClick = { selectionMode = !selectionMode; selectedIds = emptySet() }, modifier = Modifier.testTag("shelf-select-mode")) { Text(if (selectionMode) "Done" else "Select") }
     }
     if (selectionMode) {
         val selectedBooks = visible.filter { it.id in selectedIds }
@@ -123,7 +125,7 @@ fun LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set<String>, fi
         }, Modifier.padding(top = 20.dp))
     } else {
         key(query, filter, readingState, sorting, listMode, collectionId, duplicatesOnly) {
-            LazyVerticalGrid(columns = GridCells.Fixed(if (listMode) 1 else 2), modifier = Modifier.testTag("shelf-grid"),
+            LazyVerticalGrid(columns = GridCells.Fixed(if (listMode) 1 else 2), modifier = Modifier.weight(1f).testTag("shelf-grid"),
                 contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(visible, key = { it.id }) { book ->

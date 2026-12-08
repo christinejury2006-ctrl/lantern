@@ -42,8 +42,11 @@ class EpubAnnotationJourneyTest {
                 val passage = device.findObject(By.textContains("first story opens"))
                     ?: error("Fixture passage was not found for selection")
                 val bounds = passage.visibleBounds
-                device.executeShellCommand("input touchscreen swipe ${bounds.centerX()} ${bounds.centerY()} ${bounds.centerX()} ${bounds.centerY()} 900")
-                assertTrue("Physical long press did not create a Readium selection", ReadiumTestProbe.waitForSelection(inst, ""))
+                val x = bounds.left + minOf(80, bounds.width() / 2)
+                val y = bounds.centerY()
+                device.executeShellCommand("input touchscreen swipe $x $y $x $y 1200")
+                device.waitForIdle()
+                assertTrue("Physical long press did not create a Readium selection at ($x,$y) within $bounds", ReadiumTestProbe.waitForSelection(inst, ""))
                 val highlightButton = device.findObject(By.text("Highlight"))
                     ?: error("Highlight action is missing from the reader")
                 highlightButton.click()

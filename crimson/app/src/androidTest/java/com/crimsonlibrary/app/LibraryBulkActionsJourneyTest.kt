@@ -26,12 +26,12 @@ class LibraryBulkActionsJourneyTest {
         val ids = (1..2).map { UUID.randomUUID().toString() }
         val files = ids.mapIndexed { index, id ->
             val bytes = "bulk action fixture $index".toByteArray()
-            val original = File(app.filesDir, "originals/$id.txt").apply { parentFile!!.mkdirs(); writeBytes(bytes) }
+            val original = File(app.filesDir, "originals/$id.epub").apply { parentFile!!.mkdirs(); writeBytes(bytes) }
             val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
             runBlocking {
                 dao.add(
                     Book(id, "Bulk Shelf Book ${index + 1}", "Bulk Test Author"),
-                    BookFile(UUID.randomUUID().toString(), id, "TXT", original.name, bytes.size.toLong(), hash)
+                    BookFile(UUID.randomUUID().toString(), id, "EPUB", original.name, bytes.size.toLong(), hash)
                 )
             }
             original

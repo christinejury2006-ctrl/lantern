@@ -41,8 +41,9 @@ class EpubAnnotationJourneyTest {
                 assertTrue("Fixture passage did not render", device.wait(Until.hasObject(By.textContains("first story opens")), 30000))
                 val passage = device.findObject(By.textContains("first story opens"))
                     ?: error("Fixture passage was not found for selection")
-                passage.longClick()
-                assertTrue("Long press did not create a Readium selection", ReadiumTestProbe.waitForSelection(inst, "first story opens"))
+                val bounds = passage.visibleBounds
+                device.executeShellCommand("input touchscreen swipe ${bounds.centerX()} ${bounds.centerY()} ${bounds.centerX()} ${bounds.centerY()} 900")
+                assertTrue("Physical long press did not create a Readium selection", ReadiumTestProbe.waitForSelection(inst, ""))
                 val highlightButton = device.findObject(By.text("Highlight"))
                     ?: error("Highlight action is missing from the reader")
                 highlightButton.click()

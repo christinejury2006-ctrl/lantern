@@ -32,7 +32,8 @@ echo '::notice::Multi-book multi-track queue force-stop recovery passed'
 adb shell am start -W -n com.crimsonlibrary.app/.MainActivity >/dev/null
 pid=$(adb shell pidof com.crimsonlibrary.app | tr -d '\r' | awk '{print $1}')
 [[ "$pid" =~ ^[0-9]+$ ]] || { echo '::error::No single app process ID available for kill test'; exit 1; }
-adb shell run-as com.crimsonlibrary.app sh -c "kill -9 $pid"
+echo "::notice::Terminating app process $pid as the app UID"
+adb shell run-as com.crimsonlibrary.app sh -c 'kill -s KILL "$1"' sh "$pid"
 queue_test verify
 echo '::notice::Multi-book queue process-kill recovery passed'
 # Reboot the emulator itself, then relaunch the app; do not claim automatic startup.

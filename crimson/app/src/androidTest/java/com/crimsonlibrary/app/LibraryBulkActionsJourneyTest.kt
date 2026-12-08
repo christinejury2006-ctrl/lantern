@@ -43,13 +43,14 @@ class LibraryBulkActionsJourneyTest {
                 compose.waitUntil(20000) {
                     compose.onAllNodesWithText("Bulk Shelf Book 1").fetchSemanticsNodes().isNotEmpty()
                 }
-                compose.onNodeWithTag("shelf-select-mode").performScrollTo().performClick()
+                compose.onNodeWithTag("shelf-controls").performScrollToNode(hasTestTag("shelf-select-mode"))
+                compose.onNodeWithTag("shelf-select-mode").performClick()
                 compose.waitUntil(5000) { compose.onAllNodesWithText("Done").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag("book-card-${ids[0]}"))
-                compose.onNodeWithTag("book-card-${ids[0]}").performClick()
+                compose.onNodeWithTag("book-card-${ids[0]}").performScrollTo().performClick()
                 compose.waitUntil(5000) { compose.onAllNodesWithText("1 selected", substring = true).fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag("book-card-${ids[1]}"))
-                compose.onNodeWithTag("book-card-${ids[1]}").performClick()
+                compose.onNodeWithTag("book-card-${ids[1]}").performScrollTo().performClick()
                 compose.waitUntil(5000) { compose.onAllNodesWithText("2 selected", substring = true).fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("bulk-selected-count").assertTextEquals("2 selected")
                 compose.onNodeWithTag("bulk-archive").performClick()

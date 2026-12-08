@@ -36,9 +36,11 @@ class RealEpubJourneyTest {
             assertTrue("Metadata cover missing", book.coverPath?.let { File(app.filesDir, it).isFile } == true)
             assertTrue(book.author.contains("Curry"))
             ActivityScenario.launch(MainActivity::class.java).use {
+                compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Children's Literature"))
-                compose.onNodeWithText("Children's Literature").performClick()
+                compose.onNodeWithText("Children's Literature").performScrollTo().performClick()
+                compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
                 assertTrue("Real EPUB cover did not render", ReadiumTestProbe.waitForScript(instrumentation, "(() => { let i=document.querySelector('img'); return !!i && i.complete && i.naturalWidth > 0; })()"))
                 val contents = device.wait(Until.findObject(By.text("Contents")), 15000)

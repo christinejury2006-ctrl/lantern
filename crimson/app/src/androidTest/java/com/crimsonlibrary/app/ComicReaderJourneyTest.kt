@@ -51,7 +51,7 @@ class ComicReaderJourneyTest {
                 compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText(book.title))
-                compose.onNodeWithText(book.title).performClick()
+                compose.onNodeWithText(book.title).performScrollTo().performClick()
                 compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(20000) { compose.onAllNodesWithText("1 / 3").fetchSemanticsNodes().isNotEmpty() }
@@ -66,7 +66,7 @@ class ComicReaderJourneyTest {
                 compose.waitUntil(20000) { runBlocking { dao.getBook(book.id)?.position == 1 } }
                 assertEquals(1, runBlocking { dao.bookmarks(book.id).first().single().position })
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText(book.title))
-                compose.onNodeWithText(book.title).performClick()
+                compose.onNodeWithText(book.title).performScrollTo().performClick()
                 compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(20000) { compose.onAllNodesWithText("2 / 3").fetchSemanticsNodes().isNotEmpty() }

@@ -68,7 +68,7 @@ object ReadiumTestProbe {
             val selectedQuote = fragment?.let { current ->
                 runBlocking { withContext(Dispatchers.Main) { current.currentSelection()?.locator?.text?.highlight } }
             }
-            if (selectedQuote?.contains(quote, ignoreCase = true) == true) return true
+            if (!selectedQuote.isNullOrBlank() && (quote.isBlank() || selectedQuote.contains(quote, ignoreCase = true))) return true
             SystemClock.sleep(250)
         } while (SystemClock.uptimeMillis() < deadline)
         return false

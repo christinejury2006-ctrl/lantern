@@ -83,7 +83,7 @@ class PdfJourneyTest {
                 compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("multipage"))
-                compose.onNodeWithText("multipage").performClick()
+                compose.onNodeWithText("multipage").performScrollTo().performClick()
                 compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("1 / 4").fetchSemanticsNodes().isNotEmpty() }
@@ -127,7 +127,7 @@ class PdfJourneyTest {
                 compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("multipage"))
-                compose.onNodeWithText("multipage").performClick()
+                compose.onNodeWithText("multipage").performScrollTo().performClick()
                 compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("3 / 4").fetchSemanticsNodes().isNotEmpty() }
@@ -165,7 +165,7 @@ class PdfJourneyTest {
                 compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("long"))
-                compose.onNodeWithText("long").performClick()
+                compose.onNodeWithText("long").performScrollTo().performClick()
                 compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("1 / 40").fetchSemanticsNodes().isNotEmpty() }
@@ -206,7 +206,7 @@ class PdfJourneyTest {
                 compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("android-sample"))
-                compose.onNodeWithText("android-sample").performClick()
+                compose.onNodeWithText("android-sample").performScrollTo().performClick()
                 compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("1 / 10").fetchSemanticsNodes().isNotEmpty() }

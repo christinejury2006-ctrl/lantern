@@ -122,7 +122,7 @@ class HeavyEpubJourneyTest {
                 compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText(book.title))
-                compose.onNodeWithText(book.title).performClick()
+                compose.onNodeWithText(book.title).performScrollTo().performClick()
                 compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
 

@@ -1107,7 +1107,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 selected?.let { book ->
-                    AlertDialog(onDismissRequest = { selected = null }, title = { Text(book.title) },
+                    AlertDialog(onDismissRequest = { selected = null }, modifier = Modifier.testTag("book-detail-dialog"), title = { Text(book.title) },
                         text = { Column {
                             Cover(book, filesDir, Modifier.width(120.dp).height(160.dp))
                             Spacer(Modifier.height(8.dp))

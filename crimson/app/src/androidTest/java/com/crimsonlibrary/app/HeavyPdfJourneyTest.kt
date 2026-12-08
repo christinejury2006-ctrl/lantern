@@ -70,7 +70,7 @@ class HeavyPdfJourneyTest {
             fun open() {
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("long"))
-                compose.onNodeWithText("long").performClick()
+                compose.onNodeWithText("long").performScrollTo().performClick()
                 compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
             }
@@ -138,7 +138,7 @@ class HeavyPdfJourneyTest {
                 compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("image-heavy"))
-                compose.onNodeWithText("image-heavy").performClick()
+                compose.onNodeWithText("image-heavy").performScrollTo().performClick()
                 compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(30000) {

@@ -11,9 +11,9 @@ internal fun recommendationPage(generation: Int): RecommendationPage {
 }
 
 /** Call only after successful publication; a failed request retries the same generation. */
-internal fun nextRecommendationGeneration(lastSuccessful: Int, replacePool: Boolean, hasPool: Boolean): Int {
-    require(lastSuccessful >= 0)
-    if (replacePool || !hasPool) return 0
+internal fun nextRecommendationGeneration(lastSuccessful: Int, replacePool: Boolean): Int {
+    require(lastSuccessful >= -1)
+    if (replacePool) return 0
     check(lastSuccessful < Int.MAX_VALUE) { "No further recommendation pages are available." }
     return lastSuccessful + 1
 }

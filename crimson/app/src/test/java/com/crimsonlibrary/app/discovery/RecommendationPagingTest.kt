@@ -13,16 +13,16 @@ class RecommendationPagingTest {
 
     @Test fun failedRequestsDoNotSkipPagesAndReplacingStartsOver() {
         val lastSuccessful = 3
-        val attempted = nextRecommendationGeneration(lastSuccessful, replacePool = false, hasPool = true)
+        val attempted = nextRecommendationGeneration(lastSuccessful, replacePool = false)
         assertEquals(4, attempted)
-        assertEquals(attempted, nextRecommendationGeneration(lastSuccessful, replacePool = false, hasPool = true))
-        assertEquals(5, nextRecommendationGeneration(attempted, replacePool = false, hasPool = true))
-        assertEquals(0, nextRecommendationGeneration(attempted, replacePool = true, hasPool = true))
-        assertEquals(0, nextRecommendationGeneration(attempted, replacePool = false, hasPool = false))
+        assertEquals(attempted, nextRecommendationGeneration(lastSuccessful, replacePool = false))
+        assertEquals(5, nextRecommendationGeneration(attempted, replacePool = false))
+        assertEquals(0, nextRecommendationGeneration(attempted, replacePool = true))
+        assertEquals(0, nextRecommendationGeneration(-1, replacePool = false))
     }
 
     @Test fun overflowIsRejectedRatherThanWrappingToAnEarlierPage() {
         assertThrows(IllegalArgumentException::class.java) { recommendationPage(Int.MAX_VALUE) }
-        assertThrows(IllegalStateException::class.java) { nextRecommendationGeneration(Int.MAX_VALUE, false, true) }
+        assertThrows(IllegalStateException::class.java) { nextRecommendationGeneration(Int.MAX_VALUE, false) }
     }
 }

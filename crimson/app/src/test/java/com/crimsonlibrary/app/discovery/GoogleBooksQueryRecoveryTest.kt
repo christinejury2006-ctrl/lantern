@@ -47,6 +47,21 @@ class GoogleBooksQueryRecoveryTest {
         assertEquals(listOf("a", "b", "shared"), result.map { it.id })
     }
 
+    @Test fun partialWaveIsFlaggedUntilAllQueriesRecover() = runBlocking {
+        var online = false
+        val fetch: suspend (String) -> List<GoogleBook> = { query ->
+            if (query == "offline" && !online) throw IOException("offline")
+            listOf(book(query))
+        }
+        val partial = searchQueryWavesDetailed(listOf("online", "offline"), 0, fetch)
+        assertEquals(listOf("online"), partial.books.map { it.id })
+        assertFalse(partial.complete)
+        online = true
+        val recovered = searchQueryWavesDetailed(listOf("online", "offline"), 0, fetch)
+        assertEquals(listOf("online", "offline"), recovered.books.map { it.id })
+        assertTrue(recovered.complete)
+    }
+
     @Test fun cancellationPropagatesRatherThanBeingTreatedAsOffline() = runBlocking {
         try {
             searchQueryWaves(listOf("cancelled"), 0) { throw CancellationException("cancelled") }

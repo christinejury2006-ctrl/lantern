@@ -41,11 +41,19 @@ class GoogleBooksException(message: String, cause: Throwable? = null) : IOExcept
  * Empty responses alone mean exhaustion. If a query failed and all successful queries were
  * empty, the missing response could have contained results: preserve the offline fallback.
  */
+internal data class QueryWaveResult(val books: List<GoogleBook>, val complete: Boolean)
+
 internal suspend fun searchQueryWaves(
     queries: List<String>,
     waveDelayMillis: Long = 280,
     fetch: suspend (String) -> List<GoogleBook>
-): List<GoogleBook> {
+): List<GoogleBook> = searchQueryWavesDetailed(queries, waveDelayMillis, fetch).books
+
+internal suspend fun searchQueryWavesDetailed(
+    queries: List<String>,
+    waveDelayMillis: Long = 280,
+    fetch: suspend (String) -> List<GoogleBook>
+): QueryWaveResult {
     val results = mutableListOf<List<GoogleBook>>()
     val failures = mutableListOf<Throwable>()
     queries.chunked(3).forEachIndexed { wave, group ->
@@ -70,7 +78,7 @@ internal suspend fun searchQueryWaves(
     if (failures.isNotEmpty() && results.all { it.isEmpty() }) {
         throw GoogleBooksException("Could not load Google Books results. Check your connection and try again.", failures.first())
     }
-    return DiscoveryEligibility.interleave(results)
+    return QueryWaveResult(DiscoveryEligibility.interleave(results), failures.isEmpty())
 }
 
 internal fun googleBooksPersonalizedRecommendationsUrl(locale: String): String =
@@ -109,13 +117,18 @@ class GoogleBooksClient(
         language: String = "en",
         startIndex: Int = 0,
         orderBy: String = "relevance"
-    ): List<GoogleBook> = withContext(Dispatchers.IO) {
+    ): List<GoogleBook> = searchQueryPage(queries, maxResultsPerQuery, language, startIndex, orderBy).books
+
+    internal suspend fun searchQueryPage(
+        queries: List<String>, maxResultsPerQuery: Int = 20, language: String = "en",
+        startIndex: Int = 0, orderBy: String = "relevance"
+    ): QueryWaveResult = withContext(Dispatchers.IO) {
         val cleanQueries = queries.map(String::trim).filter(String::isNotEmpty).distinct()
-        if (cleanQueries.isEmpty()) return@withContext emptyList()
+        if (cleanQueries.isEmpty()) return@withContext QueryWaveResult(emptyList(), true)
         require(maxResultsPerQuery in 1..40) { "maxResultsPerQuery must be between 1 and 40" }
         require(orderBy == "relevance" || orderBy == "newest") { "orderBy must be relevance or newest" }
 
-        searchQueryWaves(cleanQueries) { query ->
+        searchQueryWavesDetailed(cleanQueries) { query ->
             fetchQuery(query, maxResultsPerQuery, language, startIndex, orderBy)
         }
     }

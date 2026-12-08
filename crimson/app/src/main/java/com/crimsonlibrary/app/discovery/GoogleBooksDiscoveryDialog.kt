@@ -138,7 +138,7 @@ fun GoogleBooksDiscoveryDialog(
     var candidatePool by remember { mutableStateOf(emptyList<GoogleBook>()) }
     var refreshJob by remember { mutableStateOf<Job?>(null) }
     var refreshVersion by remember { mutableIntStateOf(0) }
-    var pageGeneration by remember { mutableIntStateOf(prefs.getInt(KEY_PAGE_GENERATION, 0)) }
+    var pageGeneration by remember { mutableIntStateOf(prefs.getInt(KEY_PAGE_GENERATION, -1).coerceAtLeast(-1)) }
     var savedIds by remember { mutableStateOf(prefs.getStringSet(KEY_SAVED, emptySet()).orEmpty()) }
     var dismissedIds by remember { mutableStateOf(prefs.getStringSet(KEY_DISMISSED, emptySet()).orEmpty()) }
     var ownedIds by remember { mutableStateOf(prefs.getStringSet(KEY_OWNED, emptySet()).orEmpty()) }
@@ -243,15 +243,14 @@ fun GoogleBooksDiscoveryDialog(
         )
 
     fun refresh(replacePool: Boolean = false) {
-        val lastSuccessfulPage = pageGeneration.coerceAtLeast(0)
-        val hasPool = candidatePool.isNotEmpty()
+        val lastSuccessfulPage = pageGeneration.coerceAtLeast(-1)
         val requestVersion = ++refreshVersion
         refreshJob?.cancel()
         refreshJob = scope.launch {
             loading = true
             error = null
             try {
-                val page = recommendationPage(nextRecommendationGeneration(lastSuccessfulPage, replacePool, hasPool))
+                val page = recommendationPage(nextRecommendationGeneration(lastSuccessfulPage, replacePool))
                 val requestedPage = page.generation
                 // Fetch concurrent waves with independent offsets for relevance and newest.
                 val personalized = if (personalizedAccessToken != null && requestedPage == 0) {
@@ -265,12 +264,13 @@ fun GoogleBooksDiscoveryDialog(
                 } else emptyList()
                 // The selected genres always drive the candidate pool. Google's optional
                 // account-personalized feed may enrich it, but cannot replace the user's choices.
-                val genreResults = client.searchQueries(
+                val genrePage = client.searchQueryPage(
                     GenreCatalog.queries(selectedGenreIds),
                     maxResultsPerQuery = 20,
                     startIndex = page.startIndex,
                     orderBy = page.orderBy
                 )
+                val genreResults = genrePage.books
                 val fetched = if (personalized.isNotEmpty()) {
                     recommendationSource = "Your genres + Google Books personalized recommendations"
                     personalized + genreResults
@@ -297,16 +297,18 @@ fun GoogleBooksDiscoveryDialog(
                 )
                 candidatePool = ranked
                 books = ranked.take(VISIBLE_RECOMMENDATIONS)
-                pageGeneration = requestedPage
+                if (genrePage.complete) pageGeneration = requestedPage
                 prefs.edit()
                     .putString(KEY_CACHE, JSONArray(ranked.map { it.toJson() }).toString())
                     .putString(KEY_CACHE_SUBJECTS, subjects.joinToString("|"))
-                    .putLong(KEY_CACHE_UPDATED_AT, System.currentTimeMillis())
-                    .putInt(KEY_PAGE_GENERATION, requestedPage)
+                    .putLong(KEY_CACHE_UPDATED_AT, if (genrePage.complete) System.currentTimeMillis() else 0L)
+                    .putInt(KEY_PAGE_GENERATION, pageGeneration)
                     .apply()
 
-                if (books.size < VISIBLE_RECOMMENDATIONS) {
-                    error = "Only " + books.size + " eligible results are available for these subjects right now."
+                if (!genrePage.complete) {
+                    error = "Some Google Books searches failed. Showing available discoveries; retry to recover the missing results."
+                } else if (books.size < VISIBLE_RECOMMENDATIONS) {
+                    error = "Only " + books.size + " eligible results are available on the pages loaded so far."
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -402,8 +404,8 @@ fun GoogleBooksDiscoveryDialog(
             .orEmpty().split("|").filter(String::isNotBlank)
         val usableCache = if (cachedSubjects == subjects) filterPool(cached) else emptyList()
         if (cachedSubjects.isNotEmpty() && cachedSubjects != subjects) {
-            pageGeneration = 0
-            prefs.edit().putInt(KEY_PAGE_GENERATION, 0).apply()
+            pageGeneration = -1
+            prefs.edit().putInt(KEY_PAGE_GENERATION, -1).apply()
         }
         candidatePool = usableCache
         books = usableCache.take(VISIBLE_RECOMMENDATIONS)
@@ -434,11 +436,11 @@ fun GoogleBooksDiscoveryDialog(
                         prefs.edit()
                             .putStringSet(KEY_GENRE_IDS, chosen)
                             .putString(KEY_SUBJECTS, subjectsText)
-                            .putInt(KEY_PAGE_GENERATION, 0)
+                            .putInt(KEY_PAGE_GENERATION, -1)
                             .apply()
                         candidatePool = emptyList()
                         books = emptyList()
-                        pageGeneration = 0
+                        pageGeneration = -1
                     },
                     onCancel = if (genresChosen) ({ editingGenres = false }) else null
                 )
@@ -475,12 +477,15 @@ fun GoogleBooksDiscoveryDialog(
                         TextButton(onClick = { editingGenres = true }) { Text("Edit genres") }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { refresh() }, enabled = !loading && subjects.isNotEmpty()) {
+                            Text(if (error != null) "Load more / retry" else "Load more")
+                        }
                         TextButton(
                             onClick = {
                                 candidatePool = emptyList()
                                 books = emptyList()
-                                pageGeneration = 0
-                                prefs.edit().putInt(KEY_PAGE_GENERATION, 0).apply()
+                                pageGeneration = -1
+                                prefs.edit().putInt(KEY_PAGE_GENERATION, -1).apply()
                                 refresh(replacePool = true)
                             },
                             enabled = !loading && subjects.isNotEmpty()

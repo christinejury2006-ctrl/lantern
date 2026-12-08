@@ -26,18 +26,30 @@ suspend fun cleanupInterruptedCloudPayloads(cacheRoot: File): Int =
 
 /** Deletes a cached payload only after any in-flight verification/publication has finished. */
 suspend fun discardCloudPayload(cacheRoot: File, bookId: String) {
-    cloudPayloadResolutionLock.withLock { cloudPayloadFile(cacheRoot, bookId).delete() }
+    cloudPayloadResolutionLock.withLock { discardCloudPayloadUnlocked(cacheRoot, bookId) }
 }
 
-private fun cloudPayloadFile(cacheRoot: File, bookId: String): File {
+private fun cloudPayloadFile(cacheRoot: File, bookId: String, sha256: String? = null): File {
     require(bookId.isNotBlank())
     val root = File(cacheRoot, "cloud-payloads").canonicalFile
     val key = MessageDigest.getInstance("SHA-256")
         .digest(bookId.toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it) }
-    val cached = File(root, "$key.payload").canonicalFile
+    val suffix = if (sha256 == null) "" else {
+        require(sha256.matches(Regex("(?i)^[a-f0-9]{64}$")))
+        "." + sha256.lowercase()
+    }
+    val cached = File(root, "$key$suffix.payload").canonicalFile
     require(cached.parentFile == root) { "Invalid cloud cache path." }
     return cached
+}
+
+private fun discardCloudPayloadUnlocked(cacheRoot: File, bookId: String) {
+    val legacy = cloudPayloadFile(cacheRoot, bookId)
+    val prefix = legacy.name.removeSuffix(".payload") + "."
+    legacy.parentFile.listFiles().orEmpty().filter {
+        it.name == legacy.name || (it.name.startsWith(prefix) && it.name.endsWith(".payload"))
+    }.forEach { it.delete() }
 }
 
 /**
@@ -66,13 +78,16 @@ class CloudPayloadCache(
             }
         }
         // This resolver is specifically for cloud-only recovery. Never return the
-        // canonical original path: callers own and may delete the returned cache file.
+        // canonical original path. Different digests get different cache paths, so a new
+        // revision cannot replace bytes that an existing reader still has open.
         val cached = existingVerifiedUnlocked(bookId, expectedSha256)
         if (cached != null) return@withLock cached
         val root = cacheDirectory()
         root.mkdirs()
-        val target = cacheFile(bookId)
-        target.delete()
+        val target = cacheFile(bookId, expectedSha256)
+        check(!target.exists()) {
+            "A cached payload failed verification and was retained to avoid disrupting an open reader."
+        }
         val partial = File(root, "${target.name}.${UUID.randomUUID()}.partial")
         try {
             if (expectedRemote != null) provider.downloadSnapshot(expectedRemote, partial)
@@ -84,7 +99,6 @@ class CloudPayloadCache(
             target
         } catch (failure: Exception) {
             partial.delete()
-            target.delete()
             throw failure
         }
     }
@@ -95,17 +109,17 @@ class CloudPayloadCache(
 
     /** Serialize cache deletion with resolution and verification, not just downloads. */
     suspend fun discard(bookId: String) {
-        cloudPayloadResolutionLock.withLock { cacheFile(bookId).delete() }
+        cloudPayloadResolutionLock.withLock { discardCloudPayloadUnlocked(cacheRoot, bookId) }
     }
 
     private suspend fun existingVerifiedUnlocked(bookId: String, expectedSha256: String): File? {
         require(bookId.isNotBlank())
         require(expectedSha256.matches(Regex("(?i)^[a-f0-9]{64}$")))
-        val cached = cacheFile(bookId)
-        return cached.takeIf { it.isFile && checksum(it).equals(expectedSha256, ignoreCase = true) }
+        val candidates = listOf(cacheFile(bookId, expectedSha256), cacheFile(bookId))
+        return candidates.firstOrNull { it.isFile && checksum(it).equals(expectedSha256, ignoreCase = true) }
     }
 
     private fun cacheDirectory() = File(cacheRoot, "cloud-payloads").canonicalFile
 
-    private fun cacheFile(bookId: String): File = cloudPayloadFile(cacheRoot, bookId)
+    private fun cacheFile(bookId: String, sha256: String? = null): File = cloudPayloadFile(cacheRoot, bookId, sha256)
 }

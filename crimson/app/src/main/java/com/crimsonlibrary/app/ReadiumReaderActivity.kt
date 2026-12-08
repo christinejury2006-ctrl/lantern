@@ -61,7 +61,6 @@ class ReadiumReaderActivity : FragmentActivity() {
     private var reflowInProgress = false
     private var restoreLocked = false
     private var settingsJob: Job? = null
-    private var temporaryPayload: File? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Fragment constructors require a live Publication. Reopen it from the durable book ID
@@ -113,7 +112,6 @@ class ReadiumReaderActivity : FragmentActivity() {
                 val cacheRoot = File(cacheDir, "cloud-payloads").canonicalFile
                 if (requestedPayload.isNotBlank()) {
                     require(file.parentFile == cacheRoot) { "Invalid temporary cloud payload path." }
-                    temporaryPayload = file
                 }
                 if (!file.isFile) {
                     restoreOutcome(RestoreQuality.UNAVAILABLE, "EPUB file is unavailable; saved position was retained.")
@@ -235,11 +233,6 @@ class ReadiumReaderActivity : FragmentActivity() {
         val active = getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null)
         if (active == intent.getStringExtra("bookId")) {
             getSharedPreferences("reader-state", MODE_PRIVATE).edit().remove("activeBookId").apply()
-        }
-        // Keep the verified payload through rotation/recreation; delete it only on final close.
-        if (isFinishing && !isChangingConfigurations) {
-            temporaryPayload?.delete()
-            temporaryPayload = null
         }
         publication?.close()
         publication = null

@@ -14,7 +14,6 @@ import com.crimsonlibrary.app.storage.CloudLibraryManifest
 import com.crimsonlibrary.app.storage.CloudCatalogueMaterializer
 import com.crimsonlibrary.app.storage.CloudPayloadCache
 import com.crimsonlibrary.app.storage.cleanupInterruptedCloudPayloads
-import com.crimsonlibrary.app.storage.discardCloudPayload
 import com.crimsonlibrary.app.storage.ManifestCollection
 import com.crimsonlibrary.app.storage.ManifestBookmark
 import com.crimsonlibrary.app.storage.ManifestReadingProgress
@@ -166,11 +165,6 @@ class MainActivity : ComponentActivity() {
                 var cloudOpenBusy by remember { mutableStateOf(false) }
                 val closeReader: () -> Unit = {
                     reading?.let { current ->
-                        if (resolvedCloudFiles.containsKey(current.id)) {
-                            // Cache deletion shares the same lock as verification/publication so
-                            // closing one reader cannot remove another open's newly published file.
-                            checkpointScope.launch { discardCloudPayload(cacheDir, current.id) }
-                        }
                         resolvedCloudFiles = resolvedCloudFiles - current.id
                     }
                     reading = null
@@ -497,7 +491,6 @@ class MainActivity : ComponentActivity() {
                                 "The local original changed during verification. It was retained."
                             }
                             check(localFile.delete()) { "The cloud backup is verified, but the local original could not be removed." }
-                            CloudPayloadCache(cacheDir, provider, gateway::sha256).discard(book.id)
                             val latest = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
                             storageSnapshot = latest
                             driveStatus = "Local original offloaded. Google Drive original and latest catalogue manifest were independently verified. The book remains in your cloud library."

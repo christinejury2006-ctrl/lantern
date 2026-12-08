@@ -139,3 +139,7 @@ This file is the obvious handoff for the shared Crimson branch. For each subsequ
 ## Feature lane: audiobook cloud archive index — 2026-12-02
 
 See [audiobook cloud track-index report](investigation/audiobook-cloud-index-handoff.md) for commit `b87c290`, focused tests, actual verification, integration boundaries and remaining gaps. The component is not yet connected to cloud backup or restore.
+
+## Feature lane: audiobook cloud snapshot codec — 2026-12-02
+
+See [audiobook cloud snapshot report](investigation/audiobook-cloud-snapshot-handoff.md) for commit `1f16523`, test status, review boundaries and remaining integration gaps. This standalone proposal is not cloud backup/restore.

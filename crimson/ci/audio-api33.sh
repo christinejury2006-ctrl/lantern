@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 adb wait-for-device
-adb shell svc wifi disable
-adb shell svc data disable
+bash crimson/ci/disable-emulator-network.sh
 adb install -r crimson/app/build/outputs/apk/debug/app-debug.apk
 adb install -r crimson/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell pm revoke com.crimsonlibrary.app android.permission.POST_NOTIFICATIONS

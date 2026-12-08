@@ -265,51 +265,65 @@ fun GoogleBooksDiscoveryDialog(
                 } else emptyList()
                 // The selected genres always drive the candidate pool. Google's optional
                 // account-personalized feed may enrich it, but cannot replace the user's choices.
-                val genrePage = client.searchQueryPage(
-                    GenreCatalog.queries(selectedGenreIds),
-                    maxResultsPerQuery = 20,
-                    startIndex = page.startIndex,
-                    orderBy = page.orderBy
-                )
-                val genreResults = genrePage.books
-                val fetched = if (personalized.isNotEmpty()) {
-                    recommendationSource = "Your genres + Google Books personalized recommendations"
-                    personalized + genreResults
-                } else {
-                    recommendationSource = "Your selected genres"
-                    genreResults
-                }
                 if (requestVersion != refreshVersion) return@launch
 
+                if (personalized.isNotEmpty()) {
+                    recommendationSource = "Your genres + Google Books personalized recommendations"
+                } else {
+                    recommendationSource = "Your selected genres"
+                }
                 val avoidVisible = if (requestedPage > 0) books.map { it.id }.toSet() else emptySet()
-                val source = if (replacePool) fetched else candidatePool + fetched
-                val ranked = RecommendationEngine.filterAndRank(
-                    candidates = source,
-                    subjects = rankingSubjects,
-                    library = libraryIdentity,
-                    excludedTitles = excludedTitles,
-                    savedIds = savedIds,
-                    dismissedIds = dismissedIds,
-                    avoidIds = avoidVisible,
-                    limit = CANDIDATE_POOL_LIMIT,
-                    savedWorks = savedBooks,
-                    dismissedWorks = dismissedBooks,
-                    ownedWorks = ownedBooks
+                val initialCandidates = if (replacePool) personalized else candidatePool + personalized
+                val pageLoad = loadRecommendationPages(
+                    lastSuccessfulGeneration = lastSuccessfulPage,
+                    replacePool = replacePool,
+                    seed = initialCandidates,
+                    targetCount = VISIBLE_RECOMMENDATIONS,
+                    maxPages = 6,
+                    fetchPage = { requested ->
+                        client.searchQueryPage(
+                            GenreCatalog.queries(selectedGenreIds),
+                            maxResultsPerQuery = 20,
+                            startIndex = requested.startIndex,
+                            orderBy = requested.orderBy
+                        )
+                    },
+                    rank = { source ->
+                        RecommendationEngine.filterAndRank(
+                            candidates = source,
+                            subjects = rankingSubjects,
+                            library = libraryIdentity,
+                            excludedTitles = excludedTitles,
+                            savedIds = savedIds,
+                            dismissedIds = dismissedIds,
+                            avoidIds = avoidVisible,
+                            limit = CANDIDATE_POOL_LIMIT,
+                            savedWorks = savedBooks,
+                            dismissedWorks = dismissedBooks,
+                            ownedWorks = ownedBooks
+                        )
+                    }
                 )
+                if (requestVersion != refreshVersion) return@launch
+                val ranked = pageLoad.books
                 candidatePool = ranked
                 books = ranked.take(VISIBLE_RECOMMENDATIONS)
-                if (genrePage.complete) pageGeneration = requestedPage
+                pageGeneration = pageLoad.lastSuccessfulGeneration
                 prefs.edit()
                     .putString(KEY_CACHE, JSONArray(ranked.map { it.toJson() }).toString())
                     .putString(KEY_CACHE_SUBJECTS, subjects.joinToString("|"))
-                    .putLong(KEY_CACHE_UPDATED_AT, if (genrePage.complete) System.currentTimeMillis() else 0L)
+                    .putLong(KEY_CACHE_UPDATED_AT, if (pageLoad.incomplete) 0L else System.currentTimeMillis())
                     .putInt(KEY_PAGE_GENERATION, pageGeneration)
                     .apply()
 
-                if (!genrePage.complete) {
-                    error = "Some Google Books searches failed. Showing available discoveries; retry to recover the missing results."
-                } else if (books.size < VISIBLE_RECOMMENDATIONS) {
-                    error = "Only " + books.size + " eligible results are available on the pages loaded so far."
+                error = when {
+                    pageLoad.incomplete ->
+                        "Some Google Books searches failed. Showing available discoveries; retry to recover the missing results."
+                    books.size < VISIBLE_RECOMMENDATIONS && pageLoad.exhausted ->
+                        "Only " + books.size + " eligible results are available. You've reached the end of the available results."
+                    books.size < VISIBLE_RECOMMENDATIONS ->
+                        "Showing " + books.size + " eligible results. More discoveries can be loaded."
+                    else -> null
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled

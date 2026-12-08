@@ -27,14 +27,24 @@ queue_test seed
 adb shell am force-stop com.crimsonlibrary.app
 queue_test verify
 echo '::notice::Multi-book multi-track queue force-stop recovery passed'
-# Kill the app process without force-stop; instrumentation is not running at this point.
+# Kill the background app process through ActivityManager without force-stopping the
+# package. run-as is confined by the app SELinux domain and cannot reliably signal
+# its own process on current emulator images, even when the UID matches.
 adb shell am start -W -n com.crimsonlibrary.app/.MainActivity >/dev/null
+adb shell input keyevent KEYCODE_HOME
+sleep 2
 pid=$(adb shell pidof com.crimsonlibrary.app | tr -d '\r' | awk '{print $1}')
-[[ "$pid" =~ ^[0-9]+$ ]] || { echo '::error::No single app process ID available for kill test'; exit 1; }
-echo "::notice::Terminating app process $pid as the app UID"
-adb shell "run-as com.crimsonlibrary.app sh -c 'kill -KILL $pid'"
+[[ "$pid" =~ ^[0-9]+$ ]] || { echo '::error::No background app process available for kill test'; exit 1; }
+echo "::notice::Requesting ActivityManager to kill background app process $pid without force-stop"
+adb shell am kill com.crimsonlibrary.app
+killed=false
+for attempt in {1..20}; do
+  if [[ -z "$(adb shell pidof com.crimsonlibrary.app | tr -d '\r')" ]]; then killed=true; break; fi
+  sleep 1
+done
+[[ "$killed" == true ]] || { echo '::error::ActivityManager did not terminate the background app process'; exit 1; }
 queue_test verify
-echo '::notice::Multi-book queue process-kill recovery passed'
+echo '::notice::Multi-book queue recovery after ActivityManager process kill passed'
 # Reboot the emulator itself, then relaunch the app; do not claim automatic startup.
 old_boot=$(adb shell cat /proc/sys/kernel/random/boot_id | tr -d '\r')
 adb reboot

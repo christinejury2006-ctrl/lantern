@@ -14,7 +14,6 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.uiautomator.UiDevice
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -157,7 +156,6 @@ class LibraryJourneyTest {
                         e
                     )
                 }
-                UiDevice.getInstance(instrumentation).pressBack()
                 compose.waitForIdle()
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Petal Library"))
                 compose.onNodeWithText("Petal Library").performScrollTo().assertIsDisplayed()

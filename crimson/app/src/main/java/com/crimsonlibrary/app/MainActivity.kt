@@ -772,6 +772,7 @@ class MainActivity : ComponentActivity() {
                                         originalsRoot.mkdirs()
                                         val target = File(originalsRoot, remote.objectKey).canonicalFile
                                         require(target.parentFile == originalsRoot) { "Invalid cloud catalogue path." }
+                                        require(!target.exists()) { "A local file already occupies this library path; it was retained." }
                                         // Download into a recoverable private staging file. Never stream
                                         // directly into the canonical originals path: a process death would
                                         // otherwise leave a partial file that blocks every later restore.

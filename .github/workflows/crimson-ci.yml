@@ -195,8 +195,6 @@ jobs:
             echo '::notice::Reboot diagnostic: package state BEFORE reboot'
             adb shell pm path com.crimsonlibrary.app | tee /tmp/crimson-package-before.log
             adb shell dumpsys package com.crimsonlibrary.app | grep -E 'versionCode=|userId=|installed=|enabled=' | head -12 || true
-            adb shell settings put global airplane_mode_on 0
-            adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state false
             adb shell svc wifi enable
             adb reboot
             adb wait-for-disconnect

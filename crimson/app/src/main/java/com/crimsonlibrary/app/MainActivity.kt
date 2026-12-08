@@ -684,6 +684,7 @@ class MainActivity : ComponentActivity() {
                         scope.launch {
                             driveRestoreBusy = true
                             var destination: File? = null
+                            var ownedRestoreStage: File? = null
                             var restoredCoverFile: File? = null
                             try {
                                 com.crimsonlibrary.app.storage.StorageMutationGate.mutex.withLock {
@@ -768,11 +769,17 @@ class MainActivity : ComponentActivity() {
                                         originalsRoot.mkdirs()
                                         val target = File(originalsRoot, remote.objectKey).canonicalFile
                                         require(target.parentFile == originalsRoot) { "Invalid cloud catalogue path." }
-                                        com.crimsonlibrary.app.storage.claimRestoreDestination(target)
-                                        destination = target
+                                        // Download into a recoverable private staging file. Never stream
+                                        // directly into the canonical originals path: a process death would
+                                        // otherwise leave a partial file that blocks every later restore.
+                                        val stagingRoot = File(cacheDir, "cloud-payloads").canonicalFile
+                                        stagingRoot.mkdirs()
+                                        val staging = File(stagingRoot, ".restore-" + UUID.randomUUID() + ".partial").canonicalFile
+                                        require(staging.parentFile == stagingRoot && !staging.exists()) { "Invalid restore staging path." }
+                                        ownedRestoreStage = staging
                                         val provider = GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { authorizedToken })
                                         driveStatus = "Restoring " + remote.displayName + "…"
-                                        val downloaded = provider.download(remote.objectId, target) { received, total ->
+                                        val downloaded = provider.download(remote.objectId, staging) { received, total ->
                                             driveStatus = "Restoring " + remote.displayName + ": " +
                                                 if (total != null && total > 0L) ((received * 100L) / total).toString() + "%" else received.toString() + " bytes"
                                         }
@@ -882,6 +889,10 @@ class MainActivity : ComponentActivity() {
                                             publicationDate = restoredManifest?.publicationDate,
                                             language = restoredManifest?.language
                                         )
+                                        // Publish only after the original and its metadata have been
+                                        // validated. createLink fails atomically if the target appeared.
+                                        com.crimsonlibrary.app.storage.publishRestoredFile(staging, target)
+                                        destination = target
                                         dao.addRestoredBook(
                                             restoredBook,
                                             restoredFile,
@@ -894,6 +905,9 @@ class MainActivity : ComponentActivity() {
                                             ),
                                             restoredManifest
                                         )
+                                        destination = null
+                                        staging.delete()
+                                        ownedRestoreStage = null
                                         driveStatus = if (restoredManifest == null) {
                                             "Restored and verified: " + remote.displayName + ". No catalogue manifest was found, so only basic file metadata was restored."
                                         } else {
@@ -904,6 +918,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             } catch (failure: Exception) {
                                 destination?.delete()
+                                ownedRestoreStage?.delete()
                                 restoredCoverFile?.delete()
                                 driveStatus = failure.message ?: "The cloud book could not be restored."
                             } finally { driveRestoreBusy = false }

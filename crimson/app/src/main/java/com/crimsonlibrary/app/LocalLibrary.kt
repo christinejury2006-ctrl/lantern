@@ -699,7 +699,9 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
                 }
             }
             onProgress("Uploading catalogue manifest")
+            val importedAt = System.currentTimeMillis()
             val manifest = CloudLibraryManifest(
+                libraryState = com.crimsonlibrary.app.storage.ManifestLibraryState("ACTIVE", importedAt, null, null),
                 bookId = id, originalObjectKey = id, originalSha256 = hash,
                 originalSizeBytes = size, displayName = name, mimeType = mime, format = format,
                 title = title, author = extracted.author ?: "Unknown author",
@@ -730,6 +732,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             )
             dao.addCloudImportedBook(
                 Book(id = id, title = title, author = extracted.author ?: "Unknown author",
+                    importedAt = importedAt,
                     description = extracted.description.orEmpty(), coverPath = extracted.coverPath,
                     isbn = extracted.isbn, asin = extracted.asin, publisher = extracted.publisher,
                     publicationDate = extracted.publicationDate, language = extracted.language),

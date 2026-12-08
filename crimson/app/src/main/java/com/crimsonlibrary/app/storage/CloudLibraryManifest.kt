@@ -34,6 +34,7 @@ data class CloudLibraryManifest(
     val annotations: List<ManifestAnnotation> = emptyList(),
     val readingProgress: ManifestReadingProgress? = null,
     val listeningProgress: List<ManifestListeningProgress> = emptyList(),
+    val libraryState: ManifestLibraryState? = null,
     val updatedAtEpochMillis: Long
 ) {
     init {
@@ -48,6 +49,11 @@ data class CloudLibraryManifest(
         require(coverObjectKey == null || coverObjectKey.startsWith("cover:"))
         require(coverSha256 == null || coverSha256.matches(Regex("(?i)^[a-f0-9]{64}$")))
         require(seriesNumber == null || seriesNumber > 0)
+        libraryState?.let {
+            require(it.state in setOf("ACTIVE", "ARCHIVED", "TRASHED")) { "Invalid library state." }
+            require(it.importedAtEpochMillis >= 0 && (it.archivedAtEpochMillis == null || it.archivedAtEpochMillis >= 0) &&
+                (it.trashedAtEpochMillis == null || it.trashedAtEpochMillis >= 0)) { "Invalid library state timestamp." }
+        }
         require(listeningProgress.all { it.trackIndex >= 0 }) { "Listening track indices cannot be negative." }
         require(annotations.size <= MAX_ANNOTATIONS) { "The manifest contains too many EPUB annotations." }
         require(annotations.map { it.id }.distinct().size == annotations.size) { "Annotation IDs must be unique within a manifest." }
@@ -104,6 +110,12 @@ data class CloudLibraryManifest(
             put("series", series)
             putNullable("seriesNumber", seriesNumber)
         })
+        putNullable("libraryState", libraryState?.let { state ->
+            JSONObject().apply {
+                put("state", state.state); put("importedAt", state.importedAtEpochMillis)
+                putNullable("archivedAt", state.archivedAtEpochMillis); putNullable("trashedAt", state.trashedAtEpochMillis)
+            }
+        })
         put("collections", JSONArray().apply { collections.forEach { put(JSONObject().put("id", it.id).put("name", it.name)) } })
         put("bookmarks", JSONArray().apply { bookmarks.forEach { item ->
             put(JSONObject().apply {
@@ -155,6 +167,12 @@ data class CloudLibraryManifest(
                 val keys = identifiersJson.keys()
                 while (keys.hasNext()) { val key = keys.next(); put(key, identifiersJson.getString(key)) }
             }
+            val stateJson = root.optJSONObject("libraryState")
+            val libraryState = stateJson?.let {
+                ManifestLibraryState(it.getString("state"), it.getLong("importedAt"),
+                    if (it.isNull("archivedAt")) null else it.getLong("archivedAt"),
+                    if (it.isNull("trashedAt")) null else it.getLong("trashedAt"))
+            }
             val progressJson = root.optJSONObject("readingProgress")
             val progress = progressJson?.let { ManifestReadingProgress(
                 position = it.optInt("position"), progressPercent = it.optInt("progressPercent"),
@@ -200,7 +218,7 @@ data class CloudLibraryManifest(
                 coverSha256 = metadata.optNullableString("coverSha256"), series = metadata.optString("series"),
                 seriesNumber = if (metadata.isNull("seriesNumber")) null else metadata.optInt("seriesNumber"),
                 collections = collections, bookmarks = bookmarks, annotations = annotations, readingProgress = progress,
-                listeningProgress = listening, updatedAtEpochMillis = root.getLong("updatedAt")
+                listeningProgress = listening, libraryState = libraryState, updatedAtEpochMillis = root.getLong("updatedAt")
             )
         }
 
@@ -213,6 +231,11 @@ data class CloudLibraryManifest(
         }
     }
 }
+
+data class ManifestLibraryState(
+    val state: String, val importedAtEpochMillis: Long,
+    val archivedAtEpochMillis: Long?, val trashedAtEpochMillis: Long?
+)
 
 data class ManifestCollection(val id: String, val name: String)
 data class ManifestBookmark(val id: String, val position: Int, val label: String, val createdAtEpochMillis: Long, val locator: String? = null)

@@ -18,6 +18,7 @@ import com.crimsonlibrary.app.storage.ManifestCollection
 import com.crimsonlibrary.app.storage.ManifestBookmark
 import com.crimsonlibrary.app.storage.ManifestReadingProgress
 import com.crimsonlibrary.app.storage.ManifestListeningProgress
+import com.crimsonlibrary.app.storage.ManifestLibraryState
 import com.crimsonlibrary.app.storage.ManifestAnnotation
 import com.crimsonlibrary.app.storage.RemoteObject
 import com.crimsonlibrary.app.storage.StorageBudgetPolicy
@@ -449,7 +450,10 @@ class MainActivity : ComponentActivity() {
                                     state.speed, state.lastPlayed, state.completed, state.revision, state.trackIndex)
                             }
                             val (coverObjectKey, coverSha256) = ensureCloudCover(book, provider, gateway)
+                            val currentLibraryBook = dao.getBook(book.id) ?: error("The book was removed while preparing its backup.")
                             val manifest = CloudLibraryManifest(
+                                libraryState = ManifestLibraryState(currentLibraryBook.libraryState, currentLibraryBook.importedAt,
+                                    currentLibraryBook.archivedAt, currentLibraryBook.trashedAt),
                                 bookId = book.id,
                                 originalObjectKey = remote.objectKey,
                                 coverObjectKey = coverObjectKey,
@@ -567,7 +571,10 @@ class MainActivity : ComponentActivity() {
                                         trackIndex = state.trackIndex
                                     )
                                 }
+                                val currentLibraryBook = dao.getBook(book.id) ?: error("The book was removed while preparing its backup.")
                                 val manifest = CloudLibraryManifest(
+                                    libraryState = ManifestLibraryState(currentLibraryBook.libraryState, currentLibraryBook.importedAt,
+                                        currentLibraryBook.archivedAt, currentLibraryBook.trashedAt),
                                     bookId = book.id,
                                     originalObjectKey = remote.objectKey,
                                     coverObjectKey = coverObjectKey,
@@ -885,6 +892,10 @@ class MainActivity : ComponentActivity() {
                                             title = title,
                                             author = restoredManifest?.author ?: "Unknown author",
                                             description = restoredManifest?.description.orEmpty(),
+                                            importedAt = restoredManifest?.libraryState?.importedAtEpochMillis ?: System.currentTimeMillis(),
+                                            libraryState = restoredManifest?.libraryState?.state ?: "ACTIVE",
+                                            archivedAt = restoredManifest?.libraryState?.archivedAtEpochMillis,
+                                            trashedAt = restoredManifest?.libraryState?.trashedAtEpochMillis,
                                             coverPath = restoredCoverPath,
                                             status = restoredManifest?.readingProgress?.status ?: "UNREAD",
                                             position = restoredManifest?.readingProgress?.position ?: 0,

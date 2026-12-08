@@ -725,7 +725,10 @@ class MainActivity : ComponentActivity() {
                                                 pendingRemoteRestore = remote
                                             } else {
                                                 val provider = GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { authorizedToken })
-                                                val staging = File(cacheDir, "restore-existing-" + UUID.randomUUID() + ".partial").canonicalFile
+                                                val stagingRoot = File(cacheDir, "cloud-payloads").canonicalFile
+                                                stagingRoot.mkdirs()
+                                                val staging = File(stagingRoot, ".restore-existing-" + UUID.randomUUID() + ".partial").canonicalFile
+                                                require(staging.parentFile == stagingRoot && !staging.exists()) { "Invalid restore staging path." }
                                                 destination = staging
                                                 driveStatus = "Restoring local original for " + existing.title + "…"
                                                 val downloaded = provider.download(remote.objectId, staging) { received, total ->

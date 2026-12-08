@@ -715,7 +715,9 @@ class MainActivity : ComponentActivity() {
                                                     driveStatus = "Restoring " + existing.title + ": " +
                                                         if (total != null && total > 0L) ((received * 100L) / total).toString() + "%" else received.toString() + " bytes"
                                                 }
-                                                require(downloaded.sha256.equals(existingFile.sha256, ignoreCase = true) &&
+                                                val downloadedSha = downloaded.sha256
+                                                    ?: error("The restored original has no verified SHA-256 checksum.")
+                                                require(downloadedSha.equals(existingFile.sha256, ignoreCase = true) &&
                                                     downloaded.sizeBytes == existingFile.bytes) {
                                                     "The restored original does not match this cloud catalogue entry."
                                                 }
@@ -726,7 +728,7 @@ class MainActivity : ComponentActivity() {
                                                     bookId = existing.id, providerId = downloaded.providerId,
                                                     objectId = downloaded.objectId, objectKey = downloaded.objectKey,
                                                     displayName = downloaded.displayName, mimeType = downloaded.mimeType,
-                                                    sizeBytes = downloaded.sizeBytes, sha256 = downloaded.sha256,
+                                                    sizeBytes = downloaded.sizeBytes, sha256 = downloadedSha,
                                                     verified = true, updatedAt = downloaded.createdAtEpochMillis ?: System.currentTimeMillis()
                                                 ))
                                                 driveStatus = "Restored the verified local original for existing cloud catalogue entry: " + existing.title

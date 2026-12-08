@@ -11,6 +11,7 @@ import com.crimsonlibrary.app.storage.GoogleDriveAuthorization
 import com.crimsonlibrary.app.storage.GoogleDriveStorageProvider
 import com.crimsonlibrary.app.storage.GoogleDriveV3Gateway
 import com.crimsonlibrary.app.storage.CloudLibraryManifest
+import com.crimsonlibrary.app.storage.CloudCatalogueMaterializer
 import com.crimsonlibrary.app.storage.CloudPayloadCache
 import com.crimsonlibrary.app.storage.cleanupInterruptedCloudPayloads
 import com.crimsonlibrary.app.storage.ManifestCollection
@@ -642,6 +643,12 @@ class MainActivity : ComponentActivity() {
                                         } finally { temp.delete() }
                                     }.getOrNull()
                                 }.toMap()
+                                val catalogueEntries = manifestByBook.values.mapNotNull { manifest ->
+                                    discovered.firstOrNull { it.objectKey == manifest.originalObjectKey }?.let { it to manifest }
+                                }
+                                val materialized = withContext(Dispatchers.IO) {
+                                    CloudCatalogueMaterializer(dao).materialize(catalogueEntries)
+                                }
                                 driveRemoteObjects = discovered.map { original ->
                                     val manifest = manifestByBook[original.objectKey]
                                     if (manifest != null && manifest.originalSha256.equals(original.sha256, ignoreCase = true)) {
@@ -652,7 +659,7 @@ class MainActivity : ComponentActivity() {
                                     discovered.firstOrNull { source -> source.objectKey == item.objectKey }?.displayName != item.displayName
                                 }
                                 driveStatus = if (discovered.isEmpty()) "No Crimson book backups were found in this Drive folder."
-                                    else "Found ${discovered.size} cloud book(s). Read ${enriched} verified catalogue manifest(s). Book files remain in Google Drive and were not downloaded."
+                                    else "Found ${discovered.size} cloud book(s). Read ${enriched} verified catalogue manifest(s). Added ${materialized.added} metadata-only shelf entr(y/ies); book payloads were not downloaded."
                             } catch (failure: Exception) {
                                 driveStatus = failure.message ?: "Could not discover the Google Drive library."
                             } finally { driveDiscoveryBusy = false }

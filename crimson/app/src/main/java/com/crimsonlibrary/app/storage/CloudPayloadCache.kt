@@ -19,6 +19,22 @@ fun cleanupInterruptedCloudPayloads(cacheRoot: File): Int {
         .count { it.delete() }
 }
 
+/** Deletes a cached payload only after any in-flight verification/publication has finished. */
+suspend fun discardCloudPayload(cacheRoot: File, bookId: String) {
+    cloudPayloadResolutionLock.withLock { cloudPayloadFile(cacheRoot, bookId).delete() }
+}
+
+private fun cloudPayloadFile(cacheRoot: File, bookId: String): File {
+    require(bookId.isNotBlank())
+    val root = File(cacheRoot, "cloud-payloads").canonicalFile
+    val key = MessageDigest.getInstance("SHA-256")
+        .digest(bookId.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+    val cached = File(root, "$key.payload").canonicalFile
+    require(cached.parentFile == root) { "Invalid cloud cache path." }
+    return cached
+}
+
 /**
  * Resolves a cloud-only original into an integrity-checked, disposable local cache file.
  * The catalogue's canonical original path is never rewritten and is never deleted here.
@@ -78,15 +94,5 @@ class CloudPayloadCache(
 
     private fun cacheDirectory() = File(cacheRoot, "cloud-payloads").canonicalFile
 
-    private fun cacheFile(bookId: String): File {
-        val root = cacheDirectory()
-        // Hash the full stable ID instead of sanitising it: sanitisation can make
-        // distinct IDs collide (for example, "a/b" and "a_b").
-        val key = MessageDigest.getInstance("SHA-256")
-            .digest(bookId.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
-        val cached = File(root, "$key.payload").canonicalFile
-        require(cached.parentFile == root) { "Invalid cloud cache path." }
-        return cached
-    }
+    private fun cacheFile(bookId: String): File = cloudPayloadFile(cacheRoot, bookId)
 }

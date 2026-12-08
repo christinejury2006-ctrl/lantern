@@ -39,7 +39,7 @@ class CloudPayloadCache(
         }
         // This resolver is specifically for cloud-only recovery. Never return the
         // canonical original path: callers own and may delete the returned cache file.
-        val cached = existingVerified(bookId, expectedSha256)
+        val cached = existingVerifiedUnlocked(bookId, expectedSha256)
         if (cached != null) return@withLock cached
         val root = cacheDirectory()
         root.mkdirs()
@@ -61,15 +61,19 @@ class CloudPayloadCache(
     }
 
     /** Returns a reusable cached payload only when it still matches the catalogue checksum. */
-    suspend fun existingVerified(bookId: String, expectedSha256: String): File? {
+    suspend fun existingVerified(bookId: String, expectedSha256: String): File? =
+        cloudPayloadResolutionLock.withLock { existingVerifiedUnlocked(bookId, expectedSha256) }
+
+    /** Serialize cache deletion with resolution and verification, not just downloads. */
+    suspend fun discard(bookId: String) {
+        cloudPayloadResolutionLock.withLock { cacheFile(bookId).delete() }
+    }
+
+    private suspend fun existingVerifiedUnlocked(bookId: String, expectedSha256: String): File? {
         require(bookId.isNotBlank())
         require(expectedSha256.matches(Regex("(?i)^[a-f0-9]{64}$")))
         val cached = cacheFile(bookId)
         return cached.takeIf { it.isFile && checksum(it).equals(expectedSha256, ignoreCase = true) }
-    }
-
-    fun discard(bookId: String) {
-        cacheFile(bookId).delete()
     }
 
     private fun cacheDirectory() = File(cacheRoot, "cloud-payloads").canonicalFile

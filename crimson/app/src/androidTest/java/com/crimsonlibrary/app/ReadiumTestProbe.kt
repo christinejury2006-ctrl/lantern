@@ -56,6 +56,7 @@ object ReadiumTestProbe {
 
 
     /** Wait for the same Readium selection API used by the production highlight action. */
+    @OptIn(org.readium.r2.shared.ExperimentalReadiumApi::class)
     fun waitForSelection(instrumentation: Instrumentation, quote: String, timeoutMs: Long = 10000): Boolean {
         val deadline = SystemClock.uptimeMillis() + timeoutMs
         do {

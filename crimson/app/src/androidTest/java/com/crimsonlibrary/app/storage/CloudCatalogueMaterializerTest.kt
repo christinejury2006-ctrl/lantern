@@ -5,6 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.crimsonlibrary.app.Book
 import com.crimsonlibrary.app.BookFile
 import com.crimsonlibrary.app.LibraryDatabase
+import com.crimsonlibrary.app.LocalImporter
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.runBlocking

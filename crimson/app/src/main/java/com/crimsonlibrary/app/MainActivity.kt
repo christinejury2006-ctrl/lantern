@@ -760,8 +760,26 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 } else {
+                                    val provider = GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { authorizedToken })
+                                    // The manifest is downloaded while the original is still staged, so reserve
+                                    // both payloads together before either transfer begins.
+                                    val manifestObject = provider.listManifests().firstOrNull {
+                                        it.objectKey == "manifest:" + remote.objectKey
+                                    }
+                                    val manifestBytes = manifestObject?.sizeBytes ?: 0L
+                                    if (manifestObject != null) {
+                                        require(manifestBytes in 1L..(2L * 1024L * 1024L)) {
+                                            "The catalogue manifest exceeds the safe metadata size limit."
+                                        }
+                                    }
+                                    val restoreBytes = if (Long.MAX_VALUE - remote.sizeBytes < manifestBytes) {
+                                        Long.MAX_VALUE
+                                    } else remote.sizeBytes + manifestBytes
                                     val snapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
-                                    val decision = StorageBudgetPolicy.evaluate(snapshot.originalsBytes + snapshot.coversBytes + snapshot.recoveryBytes + snapshot.cacheBytes, remote.sizeBytes)
+                                    val decision = StorageBudgetPolicy.evaluate(
+                                        snapshot.originalsBytes + snapshot.coversBytes + snapshot.recoveryBytes + snapshot.cacheBytes,
+                                        restoreBytes
+                                    )
                                     if (decision == StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD) {
                                         driveStatus = "Restore blocked: this book would take local originals to 1 GiB or more. Remove other local copies first."
                                     } else if (decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION && !confirmedOverBudget) {
@@ -781,7 +799,6 @@ class MainActivity : ComponentActivity() {
                                         val staging = File(stagingRoot, ".restore-" + UUID.randomUUID() + ".partial").canonicalFile
                                         require(staging.parentFile == stagingRoot && !staging.exists()) { "Invalid restore staging path." }
                                         ownedRestoreStage = staging
-                                        val provider = GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { authorizedToken })
                                         driveStatus = "Restoring " + remote.displayName + "…"
                                         val downloaded = provider.downloadSnapshot(remote, staging) { received, total ->
                                             driveStatus = "Restoring " + remote.displayName + ": " +
@@ -791,13 +808,7 @@ class MainActivity : ComponentActivity() {
                                         // restore a different payload under the previously displayed shelf item.
                                         com.crimsonlibrary.app.storage.validateDownloadedOriginal(remote, downloaded)
                                         var restoredManifest: CloudLibraryManifest? = null
-                                        val manifestObject = provider.listManifests().firstOrNull {
-                                            it.objectKey == "manifest:" + remote.objectKey
-                                        }
                                         if (manifestObject != null) {
-                                            require(manifestObject.sizeBytes in 1L..(2L * 1024L * 1024L)) {
-                                                "The catalogue manifest exceeds the safe metadata size limit."
-                                            }
                                             val manifestFile = File(cacheDir, "restore-manifest-" + java.util.UUID.randomUUID() + ".json")
                                             try {
                                                 val manifestDownload = provider.download(manifestObject.objectId, manifestFile)

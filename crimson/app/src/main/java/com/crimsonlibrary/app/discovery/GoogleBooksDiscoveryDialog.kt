@@ -243,15 +243,17 @@ fun GoogleBooksDiscoveryDialog(
         )
 
     fun refresh(replacePool: Boolean = false) {
-        if (replacePool) pageGeneration = 0 else if (candidatePool.isNotEmpty()) pageGeneration++
-        val requestedPage = pageGeneration
+        val lastSuccessfulPage = pageGeneration.coerceAtLeast(0)
+        val hasPool = candidatePool.isNotEmpty()
         val requestVersion = ++refreshVersion
         refreshJob?.cancel()
         refreshJob = scope.launch {
             loading = true
             error = null
             try {
-                // Lore's fetch strategy: small concurrent waves, paged results, alternating relevance/newest.
+                val page = recommendationPage(nextRecommendationGeneration(lastSuccessfulPage, replacePool, hasPool))
+                val requestedPage = page.generation
+                // Fetch concurrent waves with independent offsets for relevance and newest.
                 val personalized = if (personalizedAccessToken != null && requestedPage == 0) {
                     try {
                         client.personalizedRecommendations(personalizedAccessToken, locale = "en_NG")
@@ -266,8 +268,8 @@ fun GoogleBooksDiscoveryDialog(
                 val genreResults = client.searchQueries(
                     GenreCatalog.queries(selectedGenreIds),
                     maxResultsPerQuery = 20,
-                    startIndex = (requestedPage % 3) * 20,
-                    orderBy = if (requestedPage % 2 == 1) "newest" else "relevance"
+                    startIndex = page.startIndex,
+                    orderBy = page.orderBy
                 )
                 val fetched = if (personalized.isNotEmpty()) {
                     recommendationSource = "Your genres + Google Books personalized recommendations"
@@ -295,6 +297,7 @@ fun GoogleBooksDiscoveryDialog(
                 )
                 candidatePool = ranked
                 books = ranked.take(VISIBLE_RECOMMENDATIONS)
+                pageGeneration = requestedPage
                 prefs.edit()
                     .putString(KEY_CACHE, JSONArray(ranked.map { it.toJson() }).toString())
                     .putString(KEY_CACHE_SUBJECTS, subjects.joinToString("|"))

@@ -87,7 +87,18 @@ class AudioClient(private val context: Context) {
     fun open(book: ShelfItem) {
         val request = ++openGeneration
         scope.launch {
-            val p = controller ?: run { error = "Player is still connecting. Please try again."; return@launch }
+            // The controller is connected asynchronously when MainActivity creates this client.
+            // A user can reach the audiobook detail action before MediaSessionService finishes
+            // binding (more often on slower API 33 emulator boots). Wait for that connection
+            // rather than turning a normal startup race into a permanent "Player error" state.
+            val p = controller ?: withTimeoutOrNull(10_000) {
+                while (controller == null && error == null) delay(25)
+                controller
+            }
+            if (p == null) {
+                error = error ?: "Could not connect to the audiobook player. Please try again."
+                return@launch
+            }
             val dao = LibraryDatabase.get(context).library()
             val file = withContext(Dispatchers.IO) { dao.audioForBook(book.id) }
             val local = file?.let { File(context.filesDir, "originals/${it.relativePath}") }

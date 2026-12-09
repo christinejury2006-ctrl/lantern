@@ -31,6 +31,25 @@ class AudioBundleJourneyTest {
         }
         return bytes.toByteArray()
     }
+    @Test fun cacheCleanupRemovesOnlyTheSelectedBooksExtractedTracks() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val id = java.util.UUID.randomUUID().toString()
+        val otherId = java.util.UUID.randomUUID().toString()
+        val root = File(app.cacheDir, "audiobooks").apply { mkdirs() }
+        val own = File(root, "$id-session").apply { mkdirs() }
+        val other = File(root, "$otherId-session").apply { mkdirs() }
+        File(own, "track.mp3").writeText("own")
+        File(other, "track.mp3").writeText("other")
+        try {
+            assertTrue(AudioBundle.clearCachedTracks(app, id))
+            assertFalse(own.exists())
+            assertTrue("Another audiobook's cached tracks must remain untouched", other.isDirectory)
+        } finally {
+            own.deleteRecursively()
+            other.deleteRecursively()
+        }
+    }
+
     @Test fun groupedTracksSleepAndRestorationSeed() {
         val inst = InstrumentationRegistry.getInstrumentation(); val app = inst.targetContext; assertNoInternetNetwork(app)
         val source = File(app.cacheDir,"chapters.zip"); val sound = wav()

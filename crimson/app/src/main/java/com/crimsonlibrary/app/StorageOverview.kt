@@ -66,7 +66,7 @@ private fun Long.asStorageSize(): String {
 }
 
 @Composable
-fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: String?, driveStatus: String, driveAuthorized: Boolean, verifiedCloudBytes: Long, remoteObjects: List<com.crimsonlibrary.app.storage.RemoteObject>, discoveryLoading: Boolean, onConnectDrive: () -> Unit, onRefreshDrive: () -> Unit, onRestoreRemote: (com.crimsonlibrary.app.storage.RemoteObject) -> Unit, onDismiss: () -> Unit) {
+fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: String?, driveStatus: String, driveAuthorized: Boolean, verifiedCloudBytes: Long, remoteObjects: List<com.crimsonlibrary.app.storage.RemoteObject>, discoveryLoading: Boolean, onConnectDrive: () -> Unit, onRefreshDrive: () -> Unit, onRestoreRemote: (com.crimsonlibrary.app.storage.RemoteObject) -> Unit, onBackupQueue: () -> Unit, onRestoreQueue: () -> Unit, queueBusy: Boolean, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Storage used on this device") },
@@ -95,6 +95,12 @@ fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: S
                             if (discoveryLoading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                             else Text("Discover cloud library")
                         }
+                        Spacer(Modifier.height(8.dp))
+                        Text("Listening queue backup", style = MaterialTheme.typography.titleSmall)
+                        Text("Back up the queue separately from audiobooks. Restore requires matching audiobook originals on this device.", style = MaterialTheme.typography.bodySmall)
+                        Button(onClick = onBackupQueue, enabled = driveAuthorized && !queueBusy, modifier = Modifier.fillMaxWidth()) { Text("Back up listening queue") }
+                        Button(onClick = onRestoreQueue, enabled = driveAuthorized && !queueBusy, modifier = Modifier.fillMaxWidth()) { Text("Restore listening queue") }
+                        if (queueBusy) Text("Working on listening queue…", style = MaterialTheme.typography.bodySmall)
                         if (remoteObjects.isNotEmpty()) {
                             Spacer(Modifier.height(8.dp))
                             Text("Discovered in Google Drive (${remoteObjects.size})", style = MaterialTheme.typography.titleSmall)

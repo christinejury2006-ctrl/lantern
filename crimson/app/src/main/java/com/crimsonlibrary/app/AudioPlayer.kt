@@ -85,7 +85,7 @@ class AudioClient(private val context: Context) {
         val sessionPrefs = context.getSharedPreferences("audio-session", Context.MODE_PRIVATE)
         sessionPrefs.getString("queueWarning", null)?.let { error = it; sessionPrefs.edit().remove("queueWarning").apply() }
     }
-    fun open(book: ShelfItem) {
+    fun open(book: ShelfItem, cloudFileAvailable: Boolean = false) {
         val request = ++openGeneration
         trackSelectionGeneration++
         scope.launch {
@@ -104,7 +104,7 @@ class AudioClient(private val context: Context) {
             val dao = LibraryDatabase.get(context).library()
             val file = withContext(Dispatchers.IO) { dao.audioForBook(book.id) }
             val local = file?.let { File(context.filesDir, "originals/${it.relativePath}") }
-            if (file == null || local?.isFile != true) { error = "The local audiobook file is unavailable."; return@launch }
+            if (file == null || (local?.isFile != true && !(cloudFileAvailable && file.format == "AUDIO"))) { error = "The audiobook file is unavailable."; return@launch }
             error = null
             if (p.currentMediaItem?.mediaId?.let(AudioItems::sourceId) != file.id) {
                 loading = true
@@ -143,6 +143,87 @@ class AudioClient(private val context: Context) {
             finally { loading = false }
         }
     }
+    internal suspend fun portableQueue(): com.crimsonlibrary.app.audiocloud.PortableAudioQueue {
+        val p = controller ?: error("The audiobook player is still connecting.")
+        require(p.mediaItemCount in 1..2000) { "The listening queue is empty." }
+        val ids = (0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId }
+        val tracks = (0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaMetadata.extras?.getInt("crimsonTrackIndex") ?: 0 }
+        val index = p.currentMediaItemIndex
+        require(index in ids.indices)
+        val position = p.currentPosition.coerceAtLeast(0); val speed = p.playbackParameters.speed
+        val repeat = p.repeatMode; val shuffle = p.shuffleModeEnabled
+        val dao = LibraryDatabase.get(context).library()
+        val entries = withContext(Dispatchers.IO) {
+            ids.mapIndexed { i, id ->
+                val file = dao.fileById(AudioItems.sourceId(id)) ?: error("A queued audiobook is no longer in the library.")
+                com.crimsonlibrary.app.audiocloud.PortableQueueTrack(file.bookId, file.sha256, file.bytes, file.format, tracks[i])
+            }
+        }
+        require(controller === p && p.currentMediaItemIndex == index && ids == (0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId }) {
+            "The queue changed during backup; try again."
+        }
+        return com.crimsonlibrary.app.audiocloud.PortableAudioQueue(entries, index, position, speed, repeat, shuffle, System.currentTimeMillis())
+    }
+
+    /** A failed/missing restore never replaces the live queue; restored playback stays paused. */
+    internal suspend fun restorePortableQueue(snapshot: com.crimsonlibrary.app.audiocloud.PortableAudioQueue) {
+        com.crimsonlibrary.app.audiocloud.PortableAudioQueueCodec.encode(snapshot)
+        val p = controller ?: error("The audiobook player is still connecting.")
+        val previousIds = (0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId }
+        val previousIndex = p.currentMediaItemIndex
+        val request = ++trackSelectionGeneration
+        val opening = openGeneration
+        val dao = LibraryDatabase.get(context).library()
+        val createdDirectories = mutableListOf<File>()
+        var published = false
+        try {
+            val items = withContext(Dispatchers.IO) {
+                val byBook = mutableMapOf<String, List<MediaItem>>()
+                snapshot.tracks.map { row ->
+                    val file = dao.audioForBook(row.bookId) ?: error("A queued audiobook is missing. Restore its original first.")
+                    val book = dao.getBook(row.bookId) ?: error("A queued audiobook is missing from the library.")
+                    require(file.format == row.format && file.bytes == row.bytes && file.sha256.equals(row.sha256, true)) {
+                        "A queued audiobook does not match the backup."
+                    }
+                    val prepared = byBook.getOrPut(row.bookId) {
+                        val root = File(context.filesDir, "originals").canonicalFile
+                        val source = File(root, file.relativePath).canonicalFile
+                        require(source.parentFile == root && source.isFile && ImportJournal.matches(source,
+                            PendingImport(file.id, "", file.format, file.bytes, file.sha256.lowercase()))) {
+                            "Restore each queued audiobook locally before restoring the queue."
+                        }
+                        if (file.format == "AUDIO_BUNDLE") {
+                            val index = com.crimsonlibrary.app.audiocloud.AudioBundleArchiveIndex.build(source, file.sha256)
+                            val bytes = index.tracks.sumOf { it.sizeBytes }.coerceAtLeast(1L)
+                            val admission = com.crimsonlibrary.app.storage.StorageMutationGate.coordinator(context.filesDir, context.cacheDir).reserve(bytes, true)
+                            require(admission is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Granted) {
+                                "Restoring the queue would reach the 1 GiB storage protection limit."
+                            }
+                            try { AudioItems.create(context, book, file).also { result ->
+                                result.firstOrNull()?.localConfiguration?.uri?.path?.let { createdDirectories.add(File(it).parentFile!!) }
+                            } } finally { admission.reservation.close() }
+                        } else AudioItems.create(context, book, file)
+                    }
+                    prepared.firstOrNull { (it.mediaMetadata.extras?.getInt("crimsonTrackIndex") ?: 0) == row.track }
+                        ?: error("A saved audiobook track is unavailable.")
+                }
+            }
+            require(controller === p && request == trackSelectionGeneration && opening == openGeneration &&
+                previousIndex == p.currentMediaItemIndex && previousIds == (0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId }) {
+                "The queue changed during restore; it was retained."
+            }
+            p.pause()
+            // Once mutation begins, never delete prepared files even if Media3 throws mid-update.
+            published = true
+            p.setMediaItems(items, snapshot.current, snapshot.positionMs)
+            p.repeatMode = snapshot.repeat; p.shuffleModeEnabled = snapshot.shuffle; p.setPlaybackSpeed(snapshot.speed)
+            p.prepare(); p.pause()
+            error = null
+        } finally {
+            if (!published) withContext(NonCancellable + Dispatchers.IO) { createdDirectories.forEach { it.deleteRecursively() } }
+        }
+    }
+
     fun previousChapter() { trackSelectionGeneration++; controller?.let { p ->
         val starts = (p.currentMediaItem?.mediaMetadata?.extras?.getLongArray("crimsonChapterStarts") ?: longArrayOf())
         val current = starts.indexOfLast { it <= p.currentPosition }

@@ -188,6 +188,8 @@ class MainActivity : ComponentActivity() {
                 var showCollections by remember { mutableStateOf(false) }
                 var showStorageInventory by remember { mutableStateOf(false) }
                 var showStorage by remember { mutableStateOf(false) }
+                var queueBackupBusy by remember { mutableStateOf(false) }
+                var confirmQueueRestore by remember { mutableStateOf(false) }
                 var showDiscovery by remember { mutableStateOf(getSharedPreferences("crimson_google_books_discovery", MODE_PRIVATE).getStringSet("genre_ids", emptySet()).isNullOrEmpty()) }
                 var storageSnapshot by remember { mutableStateOf<StorageSnapshot?>(null) }
                 var storageLoading by remember { mutableStateOf(false) }
@@ -346,8 +348,8 @@ class MainActivity : ComponentActivity() {
                             if (cloudCopy != null) require(cloudCopy.verified && cloudCopy.providerId == GoogleDriveStorageProvider.PROVIDER_ID) {
                                 "Only a verified Google Drive copy can be used for cloud-only opening."
                             }
-                            if (book.format in listOf("AUDIO", "AUDIO_BUNDLE") && !localIsTrusted) {
-                                error("Cloud-only audiobook playback is not enabled yet. Restore this audiobook locally for now.")
+                            if (book.format == "AUDIO_BUNDLE" && !localIsTrusted) {
+                                error("Cloud-only grouped audiobook playback needs a verified local restore for now.")
                             }
                             var resolved = original
                             if (cloudCopy != null) {
@@ -361,6 +363,7 @@ class MainActivity : ComponentActivity() {
                                 // zero bytes and should work offline without demanding Drive auth.
                                 val cached = cache.existingVerified(book.id, book.sha256)
                                 if (cached != null) {
+                                    require(cached.length() == book.bytes) { "The cached book does not match its catalogue size." }
                                     resolved = cached
                                 } else {
                                     com.crimsonlibrary.app.storage.StorageMutationGate.mutex.withLock {
@@ -382,7 +385,18 @@ class MainActivity : ComponentActivity() {
                                         pendingCloudOpen = book
                                         return@launch
                                     }
-                                    resolved = cache.resolve(book.id, cloudCopy.objectId, book.sha256, expectedRemote = remote)
+                                    val admission = withContext(Dispatchers.IO) {
+                                        com.crimsonlibrary.app.storage.StorageMutationGate.coordinator(filesDir, cacheDir).reserve(cloudCopy.sizeBytes, confirmedOverBudget)
+                                    }
+                                    when (admission) {
+                                        is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Rejected -> {
+                                            if (admission.decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION) { pendingCloudOpen = book; return@launch }
+                                            error("Opening this book would reach the 1 GiB device protection limit.")
+                                        }
+                                        is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Granted -> try {
+                                            resolved = cache.resolve(book.id, cloudCopy.objectId, book.sha256, expectedRemote = remote)
+                                        } finally { admission.reservation.close() }
+                                    }
                                     }
                                 }
                                 resolvedCloudFiles = resolvedCloudFiles + (book.id to resolved.absolutePath)
@@ -400,7 +414,7 @@ class MainActivity : ComponentActivity() {
                                 resolvedCloudFiles = resolvedCloudFiles - book.id
                             } else if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) {
                                 if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                                audioClient.open(book); audioExpanded = true
+                                audioClient.open(book, cloudFileAvailable = cloudCopy != null); audioExpanded = true
                             } else {
                                 activeReadLease?.close()
                                 activeReadLease = openingLease
@@ -1334,7 +1348,41 @@ class MainActivity : ComponentActivity() {
                     personalizedStatus = booksStatus,
                     onConnectPersonalized = requestBooksAuthorization
                 ) { showDiscovery = false }
-                if (showStorage) StorageOverviewDialog(storageSnapshot, storageLoading, storageError, driveStatus, !driveAccessToken.isNullOrBlank(), cloudCopies.filter { it.verified }.sumOf { it.sizeBytes }, driveRemoteObjects, driveDiscoveryBusy, requestDriveAuthorization, refreshDriveLibrary, { remote -> restoreRemoteBook(remote, false) }) { showStorage = false }
+                if (showStorage) StorageOverviewDialog(storageSnapshot, storageLoading, storageError, driveStatus, !driveAccessToken.isNullOrBlank(), cloudCopies.filter { it.verified }.sumOf { it.sizeBytes }, driveRemoteObjects, driveDiscoveryBusy, requestDriveAuthorization, refreshDriveLibrary, { remote -> restoreRemoteBook(remote, false) },
+                    onBackupQueue = {
+                        val token = driveAccessToken
+                        if (!queueBackupBusy && !token.isNullOrBlank()) scope.launch {
+                            queueBackupBusy = true
+                            try {
+                                val snapshot = audioClient.portableQueue()
+                                val provider = GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { token })
+                                com.crimsonlibrary.app.storage.AudioQueueBackup.upload(provider, filesDir, cacheDir, snapshot)
+                                driveStatus = "Listening queue backed up to Google Drive."
+                            } catch (failure: Exception) {
+                                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                                driveStatus = "Could not back up listening queue: " + (failure.message ?: "unknown error")
+                            } finally { queueBackupBusy = false }
+                        }
+                    }, onRestoreQueue = { confirmQueueRestore = true }, queueBusy = queueBackupBusy) { showStorage = false }
+                if (confirmQueueRestore) AlertDialog(onDismissRequest = { confirmQueueRestore = false },
+                    title = { Text("Replace your listening queue?") },
+                    text = { Text("Restoring replaces the current queue and leaves playback paused. Restore every audiobook locally first. Grouped tracks may use temporary storage above the 200 MiB preferred budget; Crimson still blocks the 1 GiB protection limit.") },
+                    confirmButton = { TextButton(onClick = {
+                        confirmQueueRestore = false
+                        val token = driveAccessToken
+                        if (!queueBackupBusy && !token.isNullOrBlank()) scope.launch {
+                            queueBackupBusy = true
+                            try {
+                                val provider = GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { token })
+                                val snapshot = com.crimsonlibrary.app.storage.AudioQueueBackup.download(provider, filesDir, cacheDir)
+                                audioClient.restorePortableQueue(snapshot)
+                                driveStatus = "Listening queue restored and paused."
+                            } catch (failure: Exception) {
+                                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                                driveStatus = "Could not restore listening queue: " + (failure.message ?: "unknown error")
+                            } finally { queueBackupBusy = false }
+                        }
+                    }) { Text("Restore queue") } }, dismissButton = { TextButton(onClick = { confirmQueueRestore = false }) { Text("Cancel") } })
                 if (pendingImportUris.isNotEmpty()) {
                     AlertDialog(
                         onDismissRequest = { pendingImportUris = emptyList(); pendingImportBytes = 0L },
@@ -1367,7 +1415,7 @@ class MainActivity : ComponentActivity() {
                     AlertDialog(
                         onDismissRequest = { pendingCloudOpen = null },
                         title = { Text("Use temporary storage to open this book?") },
-                        text = { Text("Opening ${book.title} requires a verified temporary download. This exceeds the 200 MiB default device budget, but remains below the 1 GiB protection limit. The temporary copy will be cleared when you leave the reader.") },
+                        text = { Text("Opening ${book.title} requires a verified temporary download. This exceeds the 200 MiB default device budget, but remains below the 1 GiB protection limit. Temporary reader copies may be cleared when you leave; audio cache may remain for offline playback and can be removed by Android.") },
                         confirmButton = { TextButton(onClick = {
                             pendingCloudOpen = null
                             openBook(book, true)

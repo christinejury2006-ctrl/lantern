@@ -124,6 +124,18 @@ class GoogleDriveStorageProvider(
     override suspend fun listManifests(): List<RemoteObject> =
         gateway.listManifests().map { it.copy(providerId = PROVIDER_ID, objectType = "manifest") }
 
+    /** Separate object type keeps queue records out of book-manifest discovery. */
+    suspend fun uploadAudioQueue(localFile: File, sha256: String): RemoteObject {
+        require(localFile.isFile && localFile.length() in 1L..(2L * 1024 * 1024))
+        require(gateway.sha256(localFile).equals(sha256, true))
+        val result = gateway.upload(localFile, "audio-queue:current", "crimson-listening-queue.json",
+            "application/json", sha256, "queue-v1", { _, _ -> }, "audio_queue")
+        require(result.objectKey == "audio-queue:current" && result.objectType == "audio_queue" &&
+            result.sizeBytes == localFile.length() && result.sha256.equals(sha256, true))
+        return result.copy(providerId = PROVIDER_ID, verified = true)
+    }
+    suspend fun listAudioQueues(): List<RemoteObject> = gateway.listAudioQueues().map { it.copy(providerId = PROVIDER_ID) }
+
     suspend fun uploadCover(localFile: File, bookId: String, sha256: String): RemoteObject {
         require(bookId.isNotBlank() && localFile.isFile && localFile.length() in 1L..(8L * 1024L * 1024L)) {
             "The cover is missing or exceeds the 8 MiB cover limit."
@@ -199,6 +211,8 @@ interface GoogleDriveGateway {
     suspend fun listObjects(): List<RemoteObject>
 
     suspend fun listManifests(): List<RemoteObject> = emptyList()
+
+    suspend fun listAudioQueues(): List<RemoteObject> = emptyList()
 
     suspend fun listCovers(): List<RemoteObject> = emptyList()
 

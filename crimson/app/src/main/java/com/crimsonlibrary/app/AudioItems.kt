@@ -11,8 +11,17 @@ import java.io.File
 object AudioItems {
     /** Call on an IO dispatcher. Cached track files live for at least the current media session. */
     fun create(context: Context, book: Book, record: BookFile): List<MediaItem> {
-        val source = File(context.filesDir, "originals/${record.relativePath}")
-        require(source.isFile) { "Private audiobook source is missing" }
+        val root = File(context.filesDir, "originals").canonicalFile
+        val local = File(root, record.relativePath).canonicalFile
+        require(local.parentFile == root) { "Invalid audiobook path" }
+        // Cloud-only single-file audio may reuse the exact verified download after process restart.
+        // Grouped cloud playback stays blocked until its mapping and extraction lifecycle are coordinated.
+        val source = if (local.isFile) local else if (record.format == "AUDIO")
+            com.crimsonlibrary.app.storage.cachedAudioFile(context.cacheDir, book.id, record.sha256, record.bytes)
+        else null
+        require(source != null && ImportJournal.matches(source, PendingImport(record.id, "", record.format, record.bytes, record.sha256.lowercase()))) {
+            "Audiobook source is unavailable or failed verification; restore it first."
+        }
         val tracks = when (record.format) {
             "AUDIO" -> listOf(AudioBundle.Track(book.title, source))
             "AUDIO_BUNDLE" -> AudioBundle.prepare(context, source, record.id)

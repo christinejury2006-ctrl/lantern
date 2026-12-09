@@ -218,3 +218,7 @@ See [cross-shelf edition search report](investigation/cross-shelf-edition-search
 ## 2026-12-02 — reader/offload safety integration
 
 See [offload and reader safety batch](investigation/offload-reader-safety-batch-2026-12-02.md) for HEAD-derived changes, unrun Android tests, and unresolved cloud/audio and durability risks. Merge with ongoing dirty storage/audio edits; do not overwrite them.
+
+## 2026-12-02 — listening queue and single-file cloud audio integration
+
+See [queue/cloud integration batch](investigation/queue-cloud-integration-batch-2026-12-02.md) for HEAD-derived code, required integration with dirty files, tests not run, and remaining grouped-audio, storage and cross-device gaps.

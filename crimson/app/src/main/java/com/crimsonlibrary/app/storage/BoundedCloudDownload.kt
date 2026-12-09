@@ -9,7 +9,7 @@ internal object BoundedCloudDownload {
 
     fun validatedSize(type: String, size: Long): Long {
         val limit = when (type) {
-            "manifest" -> 2L * MIB
+            "manifest", "audio_queue" -> 2L * MIB
             "cover" -> 8L * MIB
             "original" -> StorageBudgetPolicy.PROTECTION_THRESHOLD_BYTES - 1L
             else -> error("Unsupported cloud object type: $type")

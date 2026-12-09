@@ -32,7 +32,7 @@ data class CloudLibraryState(
             memberships.all { member -> collections.any { it.id == member.collectionId } && member.bookId.isNotBlank() })
         require(recommendationDecisions.map { it.volumeId }.distinct().size == recommendationDecisions.size)
         require(recommendationDecisions.all { it.volumeId.isNotBlank() && it.workKey.isNotBlank() &&
-            it.title.isNotBlank() && it.author.length <= 512 && it.decision in setOf("SAVED", "OWNED", "DISMISSED") &&
+            it.title.isNotBlank() && it.author.length <= 512 && it.decision in setOf("SAVED", "OWNED", "DISMISSED", "REMOVED") &&
             it.updatedAt >= 0 && (it.metadataJson?.length ?: 0) <= MAX_METADATA_CHARS })
         require(editionLinks.map { it.bookId }.distinct().size == editionLinks.size &&
             editionLinks.all { it.bookId.isNotBlank() && it.workId.matches(WORK_ID) })

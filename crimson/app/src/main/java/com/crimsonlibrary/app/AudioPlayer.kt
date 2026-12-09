@@ -187,8 +187,13 @@ class AudioClient(private val context: Context) {
         require(queueIdentity() == expected) { "The listening queue changed during download; it was retained." }
         com.crimsonlibrary.app.audiocloud.PortableAudioQueueCodec.encode(snapshot)
         val p = controller ?: error("The audiobook player is still connecting.")
-        val previousIds = (0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId }
+        val previousItems = (0 until p.mediaItemCount).map { p.getMediaItemAt(it) }
+        val previousIds = previousItems.map { it.mediaId }
         val previousIndex = p.currentMediaItemIndex
+        val previousPosition = p.currentPosition.coerceAtLeast(0)
+        val previousSpeed = p.playbackParameters.speed
+        val previousRepeat = p.repeatMode
+        val previousShuffle = p.shuffleModeEnabled
         val request = ++trackSelectionGeneration
         val opening = openGeneration
         val dao = LibraryDatabase.get(context).library()
@@ -240,11 +245,31 @@ class AudioClient(private val context: Context) {
                 "The queue changed during restore; it was retained."
             }
             p.pause()
-            // Once mutation begins, never delete prepared files even if Media3 throws mid-update.
+            // Media3 playlist mutation is not treated as an all-or-nothing transaction.
+            // Keep the old in-memory playlist and restore it if any publication step fails.
             published = true
-            p.setMediaItems(items, snapshot.current, snapshot.positionMs)
-            p.repeatMode = snapshot.repeat; p.shuffleModeEnabled = snapshot.shuffle; p.setPlaybackSpeed(snapshot.speed)
-            p.prepare(); p.pause()
+            try {
+                p.setMediaItems(items, snapshot.current, snapshot.positionMs)
+                p.repeatMode = snapshot.repeat; p.shuffleModeEnabled = snapshot.shuffle; p.setPlaybackSpeed(snapshot.speed)
+                p.prepare(); p.pause()
+            } catch (failure: Throwable) {
+                try {
+                    if (previousItems.isEmpty()) p.clearMediaItems()
+                    else {
+                        p.setMediaItems(previousItems, previousIndex.coerceIn(previousItems.indices), previousPosition)
+                        p.repeatMode = previousRepeat
+                        p.shuffleModeEnabled = previousShuffle
+                        p.setPlaybackSpeed(previousSpeed)
+                        p.prepare()
+                        p.pause()
+                    }
+                    published = false
+                } catch (rollbackFailure: Throwable) {
+                    failure.addSuppressed(rollbackFailure)
+                    // Keep prepared files: a partially published player may still reference them.
+                }
+                throw failure
+            }
             error = null
         } finally {
             if (!published) withContext(NonCancellable + Dispatchers.IO) { createdDirectories.forEach { it.deleteRecursively() } }

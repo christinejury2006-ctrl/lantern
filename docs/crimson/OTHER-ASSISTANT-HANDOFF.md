@@ -170,3 +170,7 @@ See [rich blossom animation report](investigation/rich-blossom-animation-handoff
 ## Feature lane: audiobook snapshot strict decoding — 2026-12-02
 
 See [strict decoding report](investigation/audiobook-snapshot-strict-decoding-handoff.md) for `1d6664b`, strict parsing compatibility, test status and open cloud integration work.
+
+## Feature lane: comic page navigation — 2026-12-02
+
+See [comic page navigation report](investigation/comic-page-navigation-handoff.md) for `bf85bf5`, tests, device review and acceptance gaps.

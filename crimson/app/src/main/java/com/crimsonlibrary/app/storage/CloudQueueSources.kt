@@ -18,7 +18,7 @@ internal object CloudQueueSources {
         val sha256: String,
         val localOriginal: Boolean,
         val cache: CloudPayloadCache,
-        val cachedAtPreflight: File?,
+        val cloudObjectId: String?,
         val remote: RemoteObject?
     )
 
@@ -78,7 +78,7 @@ internal object CloudQueueSources {
                         "A queued cloud audiobook no longer matches its saved identity."
                     }
                 }
-                Source(entry, book.id, file.format, file.bytes, file.sha256, false, cache, existing, remote)
+                Source(entry, book.id, file.format, file.bytes, file.sha256, false, cache, copy.objectId, remote)
             }
         }
 
@@ -111,11 +111,9 @@ internal object CloudQueueSources {
                     // combined peak rather than only one manifest's maximum size.
                     val reservation = reserve(filesDir, cacheDir, 4L * 1024 * 1024)
                     try {
-                        val remote = source.remote ?: provider.inspect(
-                            dao.cloudCopy(source.bookId)?.objectId
-                                ?: error("A queued audiobook has no verified cloud copy.")
-                        ) ?: error("A queued audiobook is missing from Google Drive.")
-                        require(remote.objectType == "original" && remote.objectKey == source.bookId &&
+                        val remote = source.remote ?: provider.inspect(requireNotNull(source.cloudObjectId))
+                            ?: error("A queued audiobook is missing from Google Drive.")
+                        require(remote.objectId == source.cloudObjectId && remote.objectType == "original" && remote.objectKey == source.bookId &&
                             remote.sizeBytes == source.bytes && remote.sha256.equals(source.sha256, true)) {
                             "A queued cloud audiobook no longer matches its saved identity."
                         }

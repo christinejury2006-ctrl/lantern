@@ -108,7 +108,7 @@ class LibraryJourneyTest {
                 zip.write("<container/>".toByteArray())
                 zip.closeEntry()
             }
-            ActivityScenario.launch(MainActivity::class.java).use {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(15000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("storage-inventory").performClick()

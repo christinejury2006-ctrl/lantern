@@ -1,5 +1,8 @@
 package com.crimsonlibrary.app.storage
 
+import com.crimsonlibrary.app.audiocloud.AudioBundleArchiveIndex
+import com.crimsonlibrary.app.audiocloud.AudioCloudBundle
+import com.crimsonlibrary.app.audiocloud.AudioCloudSnapshotCodec
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -8,7 +11,7 @@ import org.json.JSONObject
  * The manifest contains metadata and state only; book/cover payloads remain separate objects.
  */
 data class CloudLibraryManifest(
-    val schemaVersion: Int = CURRENT_VERSION,
+    val schemaVersion: Int = DEFAULT_VERSION,
     val bookId: String,
     val originalObjectKey: String,
     val originalSha256: String,
@@ -35,6 +38,7 @@ data class CloudLibraryManifest(
     val readingProgress: ManifestReadingProgress? = null,
     val listeningProgress: List<ManifestListeningProgress> = emptyList(),
     val libraryState: ManifestLibraryState? = null,
+    val audioBundleSnapshot: String? = null,
     val updatedAtEpochMillis: Long
 ) {
     init {
@@ -62,6 +66,15 @@ data class CloudLibraryManifest(
                     state.speed in 0.5f..3f && state.lastPlayedEpochMillis >= 0 && state.revision >= 0
             }) { "Invalid single-file audiobook listening state." }
         }
+        if (format.equals("AUDIO_BUNDLE", ignoreCase = true)) {
+            require(schemaVersion >= BUNDLE_VERSION) { "Grouped audiobooks require a version 4 manifest." }
+            val bundle = requireNotNull(bundleMapping()) { "Grouped audiobook track mapping is required." }
+            require(listeningProgress.size <= 1 && listeningProgress.all { state ->
+                state.fileKey.isNotBlank() && state.fileKey.length <= 128 && state.trackIndex in bundle.tracks.indices &&
+                    state.positionMs >= 0 && state.durationMs >= 0 && state.speed.isFinite() &&
+                    state.speed in 0.5f..3f && state.lastPlayedEpochMillis >= 0 && state.revision >= 0
+            }) { "Invalid grouped audiobook listening state." }
+        } else require(audioBundleSnapshot == null) { "Track mappings are only valid for grouped audiobooks." }
         require(annotations.size <= MAX_ANNOTATIONS) { "The manifest contains too many EPUB annotations." }
         require(annotations.map { it.id }.distinct().size == annotations.size) { "Annotation IDs must be unique within a manifest." }
         annotations.forEach { annotation ->
@@ -70,6 +83,24 @@ data class CloudLibraryManifest(
             require(annotation.quote.isNotBlank() && annotation.quote.length <= MAX_QUOTE_CHARS)
             require(annotation.anchorVersion > 0)
         }
+    }
+
+    /** Track identities are tied to this manifest's book and original, not a transferable path. */
+    internal fun bundleMapping(): AudioCloudBundle? {
+        val raw = audioBundleSnapshot ?: return null
+        val snapshot = AudioCloudSnapshotCodec.decode(raw)
+        require(snapshot.queue == null && snapshot.bundles.size == 1) { "Invalid grouped audiobook mapping." }
+        val bundle = snapshot.bundles.single()
+        require(bundle.bookId == bookId && bundle.originalObjectKey == originalObjectKey &&
+            bundle.archiveSha256.equals(originalSha256, ignoreCase = true) && bundle.archiveSizeBytes == originalSizeBytes &&
+            bundle.progress.isEmpty()) { "Audiobook mapping does not match the original." }
+        return bundle
+    }
+
+    /** Verify the actual downloaded archive against the mapping before enabling playback. */
+    internal fun validateBundleArchive(index: AudioBundleArchiveIndex.Index) {
+        val bundle = requireNotNull(bundleMapping()) { "Grouped audiobook track mapping is required." }
+        AudioCloudSnapshotCodec.validateArchiveMapping(bundle, index)
     }
 
     /** Rejects cross-book, stale-size and unsupported-format manifest pairings. */
@@ -153,11 +184,14 @@ data class CloudLibraryManifest(
                 put("trackIndex", p.trackIndex)
             })
         } })
+        if (audioBundleSnapshot != null) put("audioBundleSnapshot", audioBundleSnapshot)
         put("updatedAt", updatedAtEpochMillis)
     }.toString()
 
     companion object {
-        const val CURRENT_VERSION = 3
+        const val DEFAULT_VERSION = 3
+        const val BUNDLE_VERSION = 4
+        const val CURRENT_VERSION = BUNDLE_VERSION
         private const val MAX_ANNOTATIONS = 5_000
         private const val MAX_LOCATOR_CHARS = 64 * 1024
         private const val MAX_QUOTE_CHARS = 20_000
@@ -205,9 +239,10 @@ data class CloudLibraryManifest(
                     updatedAtEpochMillis = item.optLong("updatedAt")
                 )
             }
-            if (original.getString("format").equals("AUDIO", ignoreCase = true) && root.has("listeningProgress")) {
+            val audioFormat = original.getString("format")
+            if ((audioFormat.equals("AUDIO", ignoreCase = true) || audioFormat.equals("AUDIO_BUNDLE", ignoreCase = true)) && root.has("listeningProgress")) {
                 val entries = root.getJSONArray("listeningProgress")
-                require(entries.length() <= 1) { "A single-file audiobook can have at most one checkpoint." }
+                require(entries.length() <= 1) { "An audiobook can have at most one checkpoint." }
                 for (i in 0 until entries.length()) {
                     val item = entries.getJSONObject(i)
                     require(item.get("fileKey") is String && item.get("completed") is Boolean && item.get("speed") is Number) {
@@ -219,8 +254,8 @@ data class CloudLibraryManifest(
                     }
                     if (item.has("trackIndex")) {
                         val index = item.get("trackIndex")
-                        require((index is Int || index is Long) && (index as Number).toLong() == 0L) {
-                            "Single-file audiobooks can only reference track zero."
+                        require((index is Int || index is Long) && (index as Number).toLong() in 0L..Int.MAX_VALUE.toLong()) {
+                            "Invalid audiobook checkpoint track index."
                         }
                     }
                 }
@@ -245,7 +280,13 @@ data class CloudLibraryManifest(
                 coverSha256 = metadata.optNullableString("coverSha256"), series = metadata.optString("series"),
                 seriesNumber = if (metadata.isNull("seriesNumber")) null else metadata.optInt("seriesNumber"),
                 collections = collections, bookmarks = bookmarks, annotations = annotations, readingProgress = progress,
-                listeningProgress = listening, libraryState = libraryState, updatedAtEpochMillis = root.getLong("updatedAt")
+                listeningProgress = listening, libraryState = libraryState,
+                audioBundleSnapshot = if (root.has("audioBundleSnapshot")) {
+                    val raw = root.get("audioBundleSnapshot")
+                    require(raw is String) { "Invalid audiobook track mapping." }
+                    raw
+                } else null,
+                updatedAtEpochMillis = root.getLong("updatedAt")
             )
         }
 

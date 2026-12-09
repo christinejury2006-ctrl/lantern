@@ -13,7 +13,7 @@ concurrency:
   # This branch is already covered by pull_request synchronize events. Key by PR
   # rather than the head branch so manual runs cannot cancel the PR verification.
   group: crimson-integrated-ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read

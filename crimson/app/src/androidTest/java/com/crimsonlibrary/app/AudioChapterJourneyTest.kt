@@ -44,7 +44,9 @@ class AudioChapterJourneyTest {
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 val cardTag = "book-card-${book.id}"
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag(cardTag))
-                compose.onNodeWithTag(cardTag).assertIsDisplayed().performClick()
+                // Ask the item itself to reveal its bounds as well. The grid matcher can
+                // find a lazy item in semantics before that item has entered the viewport.
+                compose.onNodeWithTag(cardTag).performScrollTo().assertIsDisplayed().performClick()
                 compose.waitForIdle()
                 compose.waitUntil(20000) {
                     compose.onAllNodesWithTag("book-detail-dialog").fetchSemanticsNodes().isNotEmpty()

@@ -197,9 +197,14 @@ class MainActivity : ComponentActivity() {
                 var editionReconcileBusy by remember { mutableStateOf(false) }
                 var queueBackupBusy by remember { mutableStateOf(false) }
                 var libraryStateBackupBusy by remember { mutableStateOf(false) }
+                var libraryStateBackupPending by remember { mutableStateOf(false) }
                 fun backupLibraryState(prefix: String) {
                     val token = driveAccessToken
-                    if (libraryStateBackupBusy || token.isNullOrBlank()) return
+                    if (token.isNullOrBlank()) return
+                    if (libraryStateBackupBusy) {
+                        libraryStateBackupPending = true
+                        return
+                    }
                     libraryStateBackupBusy = true
                     scope.launch {
                         val file = File(cacheDir, prefix + UUID.randomUUID() + ".json")
@@ -218,7 +223,14 @@ class MainActivity : ComponentActivity() {
                         } catch (failure: Exception) {
                             if (failure is kotlinx.coroutines.CancellationException) throw failure
                             driveStatus = "Could not back up library organization: " + (failure.message ?: "unknown error")
-                        } finally { file.delete(); libraryStateBackupBusy = false }
+                        } finally {
+                            file.delete()
+                            libraryStateBackupBusy = false
+                            if (libraryStateBackupPending) {
+                                libraryStateBackupPending = false
+                                backupLibraryState("library-state-auto-")
+                            }
+                        }
                     }
                 }
                 var confirmQueueRestore by remember { mutableStateOf(false) }

@@ -18,7 +18,17 @@ internal object AudioQueueBackup {
             withContext(Dispatchers.IO) { file.outputStream().use { it.write(bytes); it.fd.sync() } }
             val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
             val uploaded = provider.uploadAudioQueue(file, hash)
-            provider.verifyRemote(uploaded.objectId, hash)
+            require(uploaded.verified && uploaded.objectType == "audio_queue" &&
+                uploaded.objectKey == "audio-queue:current" && uploaded.sizeBytes == bytes.size.toLong() &&
+                uploaded.sha256.equals(hash, true) && uploaded.objectId.isNotBlank()) {
+                "The listening queue upload did not return the expected remote identity."
+            }
+            val verified = provider.verifyRemote(uploaded.objectId, hash)
+            require(verified.verified && verified.objectId == uploaded.objectId &&
+                verified.objectType == "audio_queue" && verified.objectKey == "audio-queue:current" &&
+                verified.sizeBytes == bytes.size.toLong() && verified.sha256.equals(hash, true)) {
+                "The listening queue could not be independently verified on Drive."
+            }
         } finally { file.delete(); reservation.close() }
     }
 

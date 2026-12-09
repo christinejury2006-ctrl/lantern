@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,6 +73,14 @@ fun ColumnScope.LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set
     val catalogued = LibraryCatalogue.filterAndSort(books, query, filter, readingState, collectionId, memberships, sorting, collections)
     val visible = if (duplicatesOnly) catalogued.filter { it.id in duplicateIds } else catalogued
 
+    Box(Modifier.weight(1f).fillMaxWidth()) {
+        // A quiet botanical background, below real shelf content and with no semantics or
+        // pointer handling. It remains within the existing shelf bounds rather than floating
+        // over the toolbar or adding extra space above the book grid.
+        Image(painter = painterResource(R.drawable.crimson_blossom_canopy), contentDescription = null,
+            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter, alpha = 0.70f)
+        Column(Modifier.fillMaxSize()) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("shelf-controls"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Choice("Sort", sorting, listOf("Recent", "Last opened", "Title", "Author", "Publisher", "Language", "Series", "Progress")) { sorting = it }
         Choice("Format", filter, listOf("All", "EPUB", "PDF", "MOBI", "Comics", "AUDIO")) { filter = it }
@@ -155,6 +164,8 @@ fun ColumnScope.LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set
                     }
                 }
             }
+        }
+    }
         }
     }
 }

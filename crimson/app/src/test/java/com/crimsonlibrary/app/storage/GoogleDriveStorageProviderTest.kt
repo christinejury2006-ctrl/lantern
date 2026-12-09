@@ -104,6 +104,35 @@ class GoogleDriveStorageProviderTest {
         } finally { local.delete() }
     }
 
+
+    @Test
+    fun queueUploadIdentityMustMatchExpectedQueueAndPayload() {
+        val hash = "a".repeat(64)
+        val uploaded = RemoteObject(GoogleDriveStorageProvider.PROVIDER_ID, "queue-id", "audio-queue:current",
+            "queue.json", "application/json", 128, hash, true, 1, "queue-v1", "audio_queue")
+        validateAudioQueueUploadIdentity(uploaded, 128, hash)
+        assertTrue(runCatching {
+            validateAudioQueueUploadIdentity(uploaded.copy(objectKey = "manifest:book-1"), 128, hash)
+        }.isFailure)
+        assertTrue(runCatching {
+            validateAudioQueueUploadIdentity(uploaded.copy(sizeBytes = 129), 128, hash)
+        }.isFailure)
+    }
+
+    @Test
+    fun queueReadBackMustMatchTheUploadedObjectIdentity() {
+        val hash = "a".repeat(64)
+        val uploaded = RemoteObject(GoogleDriveStorageProvider.PROVIDER_ID, "queue-id", "audio-queue:current",
+            "queue.json", "application/json", 128, hash, true, 1, "queue-v1", "audio_queue")
+        validateAudioQueueRemoteVerification(uploaded, uploaded, 128, hash)
+        assertTrue(runCatching {
+            validateAudioQueueRemoteVerification(uploaded, uploaded.copy(objectId = "different-id"), 128, hash)
+        }.isFailure)
+        assertTrue(runCatching {
+            validateAudioQueueRemoteVerification(uploaded, uploaded.copy(objectType = "manifest"), 128, hash)
+        }.isFailure)
+    }
+
     private class FakeGateway(private val remoteHash: String? = null) : GoogleDriveGateway {
         var listCalled = false
         var uploadCalled = false

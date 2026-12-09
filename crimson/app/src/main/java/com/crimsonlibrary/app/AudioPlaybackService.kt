@@ -167,7 +167,12 @@ class AudioPlaybackService : MediaSessionService() {
 
     /** Queue snapshot is the only queue source of truth; Room retains independent listening checkpoints. */
     private fun persistQueue() {
-        if (restoring || !queueRecovery.mayPersist() || player.playerError != null || player.mediaItemCount == 0) return
+        if (restoring || !queueRecovery.mayPersist() || player.playerError != null) return
+        if (player.mediaItemCount == 0) {
+            // An explicit queue clear must not resurrect the previous queue after process death.
+            preferences.edit().remove("queue").remove("activeFile").apply()
+            return
+        }
         val entries = JSONArray()
         for (index in 0 until player.mediaItemCount) {
             val item = player.getMediaItemAt(index)

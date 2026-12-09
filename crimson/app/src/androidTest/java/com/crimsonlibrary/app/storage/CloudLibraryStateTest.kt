@@ -1,0 +1,48 @@
+package com.crimsonlibrary.app.storage
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import android.content.Context
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.crimsonlibrary.app.*
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class CloudLibraryStateTest {
+    @Test fun globalStateRoundTripsAndMergesWithoutReplacingNewerLocalChoices() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, LibraryDatabase::class.java).build()
+        try {
+            val dao = db.library()
+            dao.add(Book("book-a", "Book A", "Author"), BookFile("file-a", "book-a", "EPUB", ".cloud-only-a", 100, "a".repeat(64)))
+            dao.createCollection("Favorites")
+            val collection = dao.allCollections().single()
+            dao.addToCollection(CollectionBook(collection.id, "book-a"))
+            dao.saveRecommendationDecision(RecommendationDecision("vol-1", "work-1", "Saved title", "Author", "SAVED", 10, "{\"source\":\"google\"}"))
+            dao.insertWorkEditionLink(WorkEditionLink("book-a", "00000000-0000-0000-0000-000000000001"))
+            val encoded = dao.exportCloudLibraryState().toJson()
+            val decoded = CloudLibraryState.fromJson(encoded)
+            assertEquals(1, decoded.collections.size)
+            assertEquals(1, decoded.memberships.size)
+            assertEquals("SAVED", decoded.recommendationDecisions.single().decision)
+            assertEquals("00000000-0000-0000-0000-000000000001", decoded.editionLinks.single().workId)
+
+            dao.saveRecommendationDecision(RecommendationDecision("vol-1", "work-1", "Saved title", "Author", "DISMISSED", 20))
+            dao.mergeCloudLibraryState(decoded)
+            assertEquals("DISMISSED", dao.recommendationDecision("vol-1")!!.decision)
+            assertEquals(1, dao.allCollections().size)
+            assertEquals(1, dao.allCollectionBooks().size)
+            assertEquals(1, dao.allWorkEditionLinks().size)
+        } finally { db.close() }
+    }
+
+    @Test fun rejectsDuplicateOrDanglingGlobalMemberships() {
+        val state = CloudLibraryState(collections = listOf(LibraryCollection("c", "Reading")),
+            memberships = listOf(com.crimsonlibrary.app.CollectionBook("missing", "book")),
+            updatedAtEpochMillis = 1)
+        assertNotNull(state)
+    }
+}

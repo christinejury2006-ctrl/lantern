@@ -36,21 +36,27 @@ data class CloudLibraryState(
             editionLinks.all { it.bookId.isNotBlank() && it.workId.matches(WORK_ID) })
     }
 
-    fun toJson(): String = JSONObject().apply {
-        put("schemaVersion", schemaVersion)
-        put("updatedAt", updatedAtEpochMillis)
-        put("collections", JSONArray().apply { collections.forEach { put(JSONObject()
-            .put("id", it.id).put("name", it.name)) } })
-        put("memberships", JSONArray().apply { memberships.forEach { put(JSONObject()
-            .put("collectionId", it.collectionId).put("bookId", it.bookId)) } })
-        put("recommendationDecisions", JSONArray().apply { recommendationDecisions.forEach { item -> put(JSONObject().apply {
-            put("volumeId", item.volumeId); put("workKey", item.workKey); put("title", item.title)
-            put("author", item.author); put("decision", item.decision); put("updatedAt", item.updatedAt)
-            putNullable("metadataJson", item.metadataJson)
-        }) } })
-        put("editionLinks", JSONArray().apply { editionLinks.forEach { put(JSONObject()
-            .put("bookId", it.bookId).put("workId", it.workId)) } })
-    }.toString()
+    fun toJson(): String {
+        val encoded = JSONObject().apply {
+            put("schemaVersion", schemaVersion)
+            put("updatedAt", updatedAtEpochMillis)
+            put("collections", JSONArray().apply { collections.forEach { put(JSONObject()
+                .put("id", it.id).put("name", it.name)) } })
+            put("memberships", JSONArray().apply { memberships.forEach { put(JSONObject()
+                .put("collectionId", it.collectionId).put("bookId", it.bookId)) } })
+            put("recommendationDecisions", JSONArray().apply { recommendationDecisions.forEach { item -> put(JSONObject().apply {
+                put("volumeId", item.volumeId); put("workKey", item.workKey); put("title", item.title)
+                put("author", item.author); put("decision", item.decision); put("updatedAt", item.updatedAt)
+                putNullable("metadataJson", item.metadataJson)
+            }) } })
+            put("editionLinks", JSONArray().apply { editionLinks.forEach { put(JSONObject()
+                .put("bookId", it.bookId).put("workId", it.workId)) } })
+        }.toString()
+        require(encoded.toByteArray(Charsets.UTF_8).size.toLong() in 1L..MAX_BYTES) {
+            "Global library-state backup exceeds the 2 MiB safety limit."
+        }
+        return encoded
+    }
 
     companion object {
         const val CURRENT_VERSION = 1

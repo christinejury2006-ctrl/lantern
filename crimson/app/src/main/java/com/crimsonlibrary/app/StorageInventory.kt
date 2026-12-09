@@ -52,7 +52,7 @@ object StorageInventory {
                         incomplete = true
                     } else totals[category] += length
                 } else if (file.exists()) incomplete = true
-            } catch (_: SecurityException) {
+            } catch (_: Exception) {
                 incomplete = true
             }
         }

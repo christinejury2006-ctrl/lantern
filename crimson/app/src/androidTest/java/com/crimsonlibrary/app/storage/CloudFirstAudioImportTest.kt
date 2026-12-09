@@ -60,7 +60,10 @@ class CloudFirstAudioImportTest {
             return record
         }
         override suspend fun openDownload(objectId: String, sink: OutputStream) { sink.write(requireNotNull(bytes[objectId])) }
-        fun manifest(bookId: String) = String(requireNotNull(bytes[objects.values.single { it.objectKey == "manifest:$bookId" }!!.objectId]))
+        fun manifest(bookId: String): String {
+            val objectId = objects.values.single { it.objectKey == "manifest:$bookId" }.objectId
+            return requireNotNull(bytes[objectId]).toString(Charsets.UTF_8)
+        }
     }
 
     private fun wav(): ByteArray {

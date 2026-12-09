@@ -178,3 +178,7 @@ See [comic page navigation report](investigation/comic-page-navigation-handoff.m
 ## Feature lane: comic reading direction — 2026-12-02
 
 See [comic direction report](investigation/comic-reading-direction-handoff.md) for `d3f843a`, device-local preference, tests, device review and open acceptance.
+
+## Feature lane: single-file audiobook Drive integration — 2026-12-02
+
+See [single-audio Drive report](investigation/single-audio-drive-integration-handoff.md) for `6e535c9`, shared-file overlap, unverified restore path, safety boundaries and remaining grouped/queue work.

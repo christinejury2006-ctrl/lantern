@@ -2,14 +2,6 @@ name: Crimson integrated CI
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - "arena/a383a1e2-lantern"
-    paths:
-      - "crimson/**"
-      - ".github/workflows/crimson-ci.yml"
-      - "gradle/wrapper/**"
-      - "gradlew"
   pull_request:
     paths:
       - "crimson/**"
@@ -18,7 +10,9 @@ on:
       - "gradlew"
 
 concurrency:
-  group: crimson-integrated-ci-${{ github.ref }}
+  # This branch is already covered by pull_request synchronize events. Key by PR
+  # rather than the head branch so manual runs cannot cancel the PR verification.
+  group: crimson-integrated-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:

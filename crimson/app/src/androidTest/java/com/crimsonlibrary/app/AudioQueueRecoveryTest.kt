@@ -27,7 +27,10 @@ class AudioQueueRecoveryTest {
     private fun waitFor(test: () -> Boolean) {
         val end = SystemClock.uptimeMillis() + 30000
         while (SystemClock.uptimeMillis() < end) { var ok = false; inst.runOnMainSync { ok = test() }; if (ok) return; SystemClock.sleep(100) }
-        fail("Queue recovery timed out")
+        val player = client?.controller
+        fail("Queue recovery timed out: count=${player?.mediaItemCount}, current=${player?.currentMediaItem?.mediaId}, " +
+            "error=${client?.error}, warning=${app.getSharedPreferences("audio-session", 0).getString("queueWarning", null)}, " +
+            "restoring=${app.getSharedPreferences("audio-session", 0).getBoolean("queueRestoring", true)}")
     }
     private fun bundle(name: String) {
         val bytes = ByteArrayOutputStream()
@@ -121,11 +124,15 @@ class AudioQueueRecoveryTest {
         var client: AudioClient? = null
         try {
             inst.runOnMainSync { client = AudioClient(app) }
-            val count = if (expected == "track") 3 else 2
-            waitFor { client!!.controller?.mediaItemCount == count && client!!.error?.contains("current track is unavailable") == true }
+            // Removing one ZIP member changes the archive checksum. The app must reject the
+            // entire modified bundle, not salvage a remaining track from untrusted bytes.
+            // Removing the book has the same recovery shape: preserve only the other book.
+            val count = 2
+            waitFor { client!!.controller?.mediaItemCount == count }
+            waitFor { client!!.error?.contains("current track is unavailable") == true }
             inst.runOnMainSync {
                 val player = client!!.controller!!
-                val wanted = listOf("${ids[0].id}:0", "${ids[0].id}:1") + if (expected == "track") listOf("${ids[1].id}:0") else emptyList()
+                val wanted = listOf("${ids[0].id}:0", "${ids[0].id}:1")
                 assertEquals(wanted, (0 until count).map { player.getMediaItemAt(it).mediaId })
                 assertEquals(wanted.first(),player.currentMediaItem!!.mediaId); assertEquals(0,player.currentPosition)
                 assertFalse(player.playWhenReady)

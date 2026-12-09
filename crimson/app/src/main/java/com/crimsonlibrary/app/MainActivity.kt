@@ -1624,7 +1624,7 @@ class MainActivity : ComponentActivity() {
                         } })
                 }
                 if (showStorageInventory) StorageInventoryDialog { showStorageInventory = false }
-                if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook, onDismiss = { showCollections = false; collectionBook = null; collectionBooks = emptyList() }, selectedBooks = collectionBooks)
+                if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook, onDismiss = { showCollections = false; collectionBook = null; collectionBooks = emptyList() }, selectedBooks = collectionBooks, onLibraryStateChanged = { backupLibraryState("library-state-auto-") })
                 if (showDiscovery) GoogleBooksDiscoveryDialog(
                     dao = dao,
                     excludedTitles = allBookTitles,

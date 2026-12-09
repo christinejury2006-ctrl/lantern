@@ -7,6 +7,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import kotlinx.coroutines.runBlocking
 
 @RunWith(AndroidJUnit4::class)
 class OffloadJournalTest {
@@ -24,7 +25,7 @@ class OffloadJournalTest {
         assertTrue(marker.exists())
     }
 
-    @Test fun recoveryClearsOnlyMarkersWithMatchingRetainedOriginal() {
+    @Test fun recoveryClearsOnlyMarkersWithMatchingRetainedOriginal() = runBlocking {
         val original = File(temp.root, "originals/a.pdf")
         original.parentFile!!.mkdirs(); original.writeText("user bytes")
         val hash = java.security.MessageDigest.getInstance("SHA-256").digest(original.readBytes()).joinToString("") { "%02x".format(it.toInt() and 0xff) }
@@ -34,6 +35,20 @@ class OffloadJournalTest {
         assertFalse(matched.exists()); assertTrue(unmatched.exists()); assertEquals("user bytes", original.readText())
         original.delete()
         assertEquals(0, OffloadJournal.recoverRetained(temp.root)); assertTrue(unmatched.exists())
+    }
+
+    @Test fun retainedOriginalMarkerWaitsForCatalogueReconciliation() = runBlocking {
+        val original = File(temp.root, "originals/a.pdf")
+        original.parentFile!!.mkdirs(); original.writeText("retained original")
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(original.readBytes())
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val marker = OffloadJournal.begin(temp.root, "book", "a.pdf", hash, "remote")
+        assertEquals(0, OffloadJournal.recoverRetained(temp.root) { false })
+        assertTrue("Marker must survive until the catalogue path is reconciled", marker.exists())
+        assertEquals(1, OffloadJournal.recoverRetained(temp.root) { entry ->
+            entry.bookId == "book" && entry.relativePath == "a.pdf" && entry.sha256 == hash
+        })
+        assertFalse(marker.exists())
     }
 
     @Test fun rejectsUnsafePaths() {

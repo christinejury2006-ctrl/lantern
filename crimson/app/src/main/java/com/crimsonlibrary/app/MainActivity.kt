@@ -618,6 +618,7 @@ class MainActivity : ComponentActivity() {
                             } finally { manifestFile.delete() }
                             val evictionLease = com.crimsonlibrary.app.storage.BookAccess.offload(applicationContext, book.id)
                                 ?: error("This book is open or has a pending position save. The local original was retained.")
+                            var audioCacheCleared = true
                             try {
                                 require(reading?.id != book.id && getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null) != book.id) {
                                     "This book is open. The local original was retained."
@@ -638,10 +639,19 @@ class MainActivity : ComponentActivity() {
                                     if (localFile.isFile) journal.delete()
                                 }
                                 journal.delete()
+                                if (book.format == "AUDIO_BUNDLE") {
+                                    audioCacheCleared = withContext(Dispatchers.IO) {
+                                        runCatching { AudioBundle.clearCachedTracks(applicationContext, book.id) }.getOrDefault(false)
+                                    }
+                                }
                             } finally { evictionLease.close() }
                             val latest = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
                             storageSnapshot = latest
-                            driveStatus = "Local original offloaded. Google Drive original and latest catalogue manifest were independently verified. The book remains in your cloud library."
+                            driveStatus = if (audioCacheCleared) {
+                                "Local original offloaded. Google Drive original and latest catalogue manifest were independently verified. The book remains in your cloud library."
+                            } else {
+                                "Local original offloaded and verified, but some extracted audiobook tracks could not be cleared from temporary cache."
+                            }
                             message = driveStatus
                             damaged = damaged - book.id
                         } catch (cancelled: kotlinx.coroutines.CancellationException) {

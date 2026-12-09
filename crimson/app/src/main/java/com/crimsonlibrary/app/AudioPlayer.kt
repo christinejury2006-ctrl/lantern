@@ -46,6 +46,7 @@ class AudioClient(private val context: Context) {
     var chapterIndex by mutableIntStateOf(0); private set
     var sleepMode by mutableStateOf<String?>(null); private set
     var loading by mutableStateOf(false); private set
+    var queueRestoring by mutableStateOf(false); private set
     private var openGeneration = 0
     private var trackSelectionGeneration = 0
     private val sleepPrefs = context.getSharedPreferences("audio-sleep", Context.MODE_PRIVATE)
@@ -83,6 +84,7 @@ class AudioClient(private val context: Context) {
         chapterIndex = chapterStarts.indexOfLast { it <= position }.coerceAtLeast(0)
         sleepMode = sleepPrefs.getString("mode", null)
         val sessionPrefs = context.getSharedPreferences("audio-session", Context.MODE_PRIVATE)
+        queueRestoring = sessionPrefs.getBoolean("queueRestoring", false)
         sessionPrefs.getString("queueWarning", null)?.let { error = it; sessionPrefs.edit().remove("queueWarning").apply() }
     }
     fun open(book: ShelfItem, cloudFileAvailable: Boolean = false, confirmedOverPreferred: Boolean = false) {

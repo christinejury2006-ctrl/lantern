@@ -182,3 +182,7 @@ See [comic direction report](investigation/comic-reading-direction-handoff.md) f
 ## Feature lane: single-file audiobook Drive integration — 2026-12-02
 
 See [single-audio Drive report](investigation/single-audio-drive-integration-handoff.md) for `6e535c9`, shared-file overlap, unverified restore path, safety boundaries and remaining grouped/queue work.
+
+## Feature lane: grouped audiobook manifest mapping — 2026-12-02
+
+See [grouped audio manifest report](investigation/grouped-audio-manifest-mapping-handoff.md) for `ceea3fc`, shared-file overlap, unrun tests, gates and required restore integration.

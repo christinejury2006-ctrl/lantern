@@ -66,9 +66,17 @@ data class CloudLibraryState(
             require(raw.toByteArray(Charsets.UTF_8).size.toLong() in 1L..MAX_BYTES)
             val json = JSONObject(raw)
             require(json.getInt("schemaVersion") == CURRENT_VERSION)
-            fun array(key: String, max: Int): JSONArray = json.optJSONArray(key) ?: JSONArray().also {
-                require(json.has(key) || key in setOf("memberships", "recommendationDecisions", "editionLinks"))
-            }.also { require(it.length() <= max) }
+            fun array(key: String, max: Int): JSONArray {
+                val rows = json.optJSONArray(key)
+                if (rows == null) {
+                    require(!json.has(key) && key in setOf("memberships", "recommendationDecisions", "editionLinks")) {
+                        "Global library-state field $key must be an array."
+                    }
+                    return JSONArray()
+                }
+                require(rows.length() <= max) { "Global library-state field $key exceeds its safety limit." }
+                return rows
+            }
             val collections = array("collections", MAX_COLLECTIONS).let { rows ->
                 List(rows.length()) { i -> rows.getJSONObject(i).let { LibraryCollection(it.getString("id"), it.getString("name")) } }
             }

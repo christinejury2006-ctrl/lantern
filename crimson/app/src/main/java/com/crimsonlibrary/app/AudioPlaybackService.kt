@@ -112,7 +112,7 @@ class AudioPlaybackService : MediaSessionService() {
                                 scope.launch(Dispatchers.IO) {
                                     try { saveSnapshot(id, endedAt, endedAt, speed, index == count - 1, revision, index, trackCompleted = true) }
                                     finally { checkpointLease.close() }
-                                }
+                                }.invokeOnCompletion { checkpointLease.close() }
                             }
                         }
                     }
@@ -243,7 +243,7 @@ class AudioPlaybackService : MediaSessionService() {
         scope.launch(Dispatchers.IO) {
             try { saveSnapshot(id, position, duration, speed, completed, revision, trackIndex) }
             finally { checkpointLease.close() }
-        }
+        }.invokeOnCompletion { checkpointLease.close() }
     }
     private suspend fun saveSnapshot(id: String, position: Long, duration: Long, speed: Float, completed: Boolean, revision: Long, trackIndex: Int, trackCompleted: Boolean = completed) {
         val file = dao.fileById(id) ?: return

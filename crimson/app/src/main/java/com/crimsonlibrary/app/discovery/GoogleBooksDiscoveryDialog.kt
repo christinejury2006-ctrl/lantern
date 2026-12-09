@@ -176,7 +176,10 @@ fun GoogleBooksDiscoveryDialog(
                         metadataJson = book.toJson().toString()
                     )
                 }
-                if (legacy.isNotEmpty()) dao.saveRecommendationDecisions(legacy)
+                if (legacy.isNotEmpty()) {
+                    dao.saveRecommendationDecisions(legacy)
+                    onLibraryStateChanged()
+                }
             } else {
                 val saved = roomDecisions.filter { it.decision == "SAVED" }
                 val owned = roomDecisions.filter { it.decision == "OWNED" }

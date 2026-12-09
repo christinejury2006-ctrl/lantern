@@ -111,37 +111,11 @@ data class CloudLibraryState(
     }
 }
 
-/** Merge global state without deleting newer local decisions or replacing existing identities. */
+/** Export a transactionally consistent snapshot of global library organization. */
 suspend fun com.crimsonlibrary.app.LibraryDao.exportCloudLibraryState(): CloudLibraryState =
-    CloudLibraryState(collections = allCollections(), memberships = allCollectionBooks(),
-        recommendationDecisions = allRecommendationDecisions(), editionLinks = allWorkEditionLinks(),
-        updatedAtEpochMillis = System.currentTimeMillis())
+    snapshotCloudLibraryState()
 
+/** Restore global state atomically without deleting newer local decisions or relationships. */
 suspend fun com.crimsonlibrary.app.LibraryDao.mergeCloudLibraryState(state: CloudLibraryState) {
-    // Each operation is idempotent. Existing local collections are matched by name, not blindly
-    // replaced by a remote ID that may already belong to another collection on this device.
-    val collectionIds = mutableMapOf<String, String>()
-    state.collections.forEach { remote ->
-        val local = collectionByName(remote.name)
-        val target = local ?: LibraryCollection(
-            if (collectionById(remote.id) == null) remote.id else java.util.UUID.randomUUID().toString(),
-            remote.name
-        ).also { insertManifestCollection(it) }
-        collectionIds[remote.id] = target.id
-    }
-    state.memberships.forEach { remote ->
-        val collectionId = collectionIds[remote.collectionId] ?: return@forEach
-        if (getBook(remote.bookId) != null) addToCollection(CollectionBook(collectionId, remote.bookId))
-    }
-    state.recommendationDecisions.forEach { remote ->
-        val local = recommendationDecision(remote.volumeId)
-        if (local == null || remote.updatedAt > local.updatedAt) saveRecommendationDecision(remote)
-    }
-    state.editionLinks.forEach { remote ->
-        if (getBook(remote.bookId) != null && workEditionLink(remote.bookId) == null) {
-            // Explicit user-confirmed links are only restored when the book exists. Do not
-            // silently replace a local relationship established on this device.
-            insertWorkEditionLink(remote)
-        }
-    }
+    mergeCloudLibraryStateTransaction(state)
 }

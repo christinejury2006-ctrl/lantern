@@ -301,11 +301,35 @@ abstract class LibraryDao {
         val id = expectedBook.id
         if (getBook(id) != expectedBook || fileById(expectedFile.id) != expectedFile || cloudCopy(id) != expectedCopy) return false
         if (workEditionLink(id)?.workId != manifest.workId) return false
-        if (expectedFile.bookId != id || expectedFile.format in listOf("AUDIO", "AUDIO_BUNDLE")) return false
+        if (expectedFile.bookId != id) return false
         if (!expectedCopy.verified || expectedCopy.bookId != id || expectedCopy.objectKey != id ||
             expectedCopy.sizeBytes != expectedFile.bytes || !expectedCopy.sha256.equals(expectedFile.sha256, true) ||
             manifest.bookId != id || manifest.originalObjectKey != id || manifest.originalSizeBytes != expectedFile.bytes ||
             !manifest.originalSha256.equals(expectedFile.sha256, true) || manifest.format != expectedFile.format) return false
+        if (expectedFile.format in listOf("AUDIO", "AUDIO_BUNDLE")) {
+            val audioFile = audioForBook(id) ?: return false
+            if (audioFile != expectedFile) return false
+            val currentListening = manifestListeningPositions(id).map {
+                ManifestListeningProgress(it.fileId, it.positionMs, it.durationMs, it.speed,
+                    it.lastPlayed, it.completed, it.revision, it.trackIndex)
+            }.toSet()
+            if (currentListening != manifest.listeningProgress.toSet()) return false
+            val currentTracks = audioTrackPositions(audioFile.id).map {
+                com.crimsonlibrary.app.audiocloud.AudioCloudProgress(it.trackIndex, it.positionMs,
+                    it.durationMs, it.speed.toDouble(), it.completed, it.revision, it.lastPlayed)
+            }.sortedBy { it.trackIndex }
+            if (expectedFile.format == "AUDIO") {
+                if (manifest.audioBundleSnapshot != null) return false
+                val savedTracks = manifest.listeningProgress.map {
+                    com.crimsonlibrary.app.audiocloud.AudioCloudProgress(it.trackIndex, it.positionMs,
+                        it.durationMs, it.speed.toDouble(), it.completed, it.revision, it.lastPlayedEpochMillis)
+                }.sortedBy { it.trackIndex }
+                if (currentTracks != savedTracks || currentTracks.any { it.trackIndex != 0 }) return false
+            } else {
+                val bundle = runCatching { manifest.bundleMapping() }.getOrNull() ?: return false
+                if (bundle.progress.sortedBy { it.trackIndex } != currentTracks) return false
+            }
+        } else if (manifest.listeningProgress.isNotEmpty() || manifest.audioBundleSnapshot != null) return false
         if (manifest.title != expectedBook.title || manifest.author != expectedBook.author || manifest.description != expectedBook.description ||
             manifest.isbn != expectedBook.isbn || manifest.asin != expectedBook.asin || manifest.publisher != expectedBook.publisher ||
             manifest.publicationDate != expectedBook.publicationDate || manifest.language != expectedBook.language ||

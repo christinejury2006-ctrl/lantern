@@ -463,6 +463,7 @@ fun GoogleBooksDiscoveryDialog(
                             .putString(KEY_SUBJECTS, subjectsText)
                             .putInt(KEY_PAGE_GENERATION, -1)
                             .apply()
+                        onLibraryStateChanged()
                         candidatePool = emptyList()
                         books = emptyList()
                         pageGeneration = -1

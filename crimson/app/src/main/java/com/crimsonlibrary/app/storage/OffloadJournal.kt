@@ -2,6 +2,7 @@ package com.crimsonlibrary.app.storage
 
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
 /** Records intent before local deletion; recovery never deletes an original. */
@@ -72,6 +73,8 @@ internal object OffloadJournal {
                 if (!actual.equals(expected, true)) continue
                 val entry = RetainedOffload(id, name, expected, remote)
                 if (reconcileCatalogue(entry) && (marker.delete() || !marker.exists())) recovered++
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
                 // Keep malformed, changed, or unreconciled markers for explicit review.
             }
@@ -105,6 +108,8 @@ internal object OffloadJournal {
                 require(original.parentFile == root)
                 if (original.exists()) continue
                 if (finalizeCloudOnly(entry) && (marker.delete() || !marker.exists())) recovered++
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
                 // Keep malformed or unverified operations for explicit review.
             }

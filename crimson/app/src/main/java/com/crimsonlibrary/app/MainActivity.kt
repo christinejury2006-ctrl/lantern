@@ -692,7 +692,9 @@ class MainActivity : ComponentActivity() {
                                 }
                             } finally { manifestFile.delete() }
                             // Upload global state separately from per-book manifests.
-                            val libraryState = dao.exportCloudLibraryState()
+                            val selectedGenres = getSharedPreferences("crimson_google_books_discovery", MODE_PRIVATE)
+                                .getStringSet("genre_ids", emptySet()).orEmpty().toList()
+                            val libraryState = dao.exportCloudLibraryState().copy(recommendationGenreIds = selectedGenres)
                             val libraryStateEncoded = CloudLibraryStateCodec.encode(libraryState)
                             val libraryStateFile = File(cacheDir, "library-state-" + UUID.randomUUID() + ".json")
                             try {

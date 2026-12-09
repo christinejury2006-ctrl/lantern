@@ -28,6 +28,8 @@ class WorkEditionDialogTest {
                 onLink = { linked = true }, onUnlink = { linked = false })
         } }
         compose.onNodeWithTag("edition-link-b").performClick()
+        compose.onNodeWithTag("edition-link-confirmation").assertExists()
+        compose.onNodeWithTag("confirm-edition-link").performClick()
         compose.onNodeWithTag("edition-unlink-b").assertExists()
         compose.runOnIdle { assertEquals("", opened) }
         compose.onNodeWithTag("edition-b").performClick()

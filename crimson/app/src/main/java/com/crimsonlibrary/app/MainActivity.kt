@@ -1163,7 +1163,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 selected?.takeIf { !showingOtherEditions }?.let { book ->
-                    val editionCandidates = when (shelfView) { "Archive" -> archivedBooks.orEmpty(); "Trash" -> trashedBooks.orEmpty(); else -> books.orEmpty() }
+                    val editionCandidates = (books.orEmpty() + archivedBooks.orEmpty() + trashedBooks.orEmpty()).distinctBy { it.id }
                     val workId = workEditionLinks.firstOrNull { it.bookId == book.id }?.workId
                     val linkedIds = workEditionLinks.filter { it.workId == workId && workId != null }.map { it.bookId }.toSet()
                     val otherEditions = remember(book, editionCandidates, linkedIds) {
@@ -1182,8 +1182,8 @@ class MainActivity : ComponentActivity() {
                                 book.language?.let { "Language: $it" }
                             )
                             if (editionDetails.isNotEmpty()) Text(editionDetails.joinToString("\n"), style = MaterialTheme.typography.bodySmall)
-                            if (otherEditions.isNotEmpty()) TextButton(onClick = { editionNotice = null; showingOtherEditions = true }, modifier = Modifier.testTag("other-editions")) {
-                                Text("Possible other editions (${otherEditions.size})")
+                            TextButton(onClick = { editionNotice = null; showingOtherEditions = true }, modifier = Modifier.testTag("other-editions")) {
+                                Text("Editions (${otherEditions.size})")
                             }
                             if (book.series.isNotBlank()) Text("Series: ${book.series}" + (book.seriesNumber?.let { " · #$it" } ?: ""))
                             val names = collections.filter { collection -> memberships.any { it.collectionId == collection.id && it.bookId == book.id } }.joinToString { it.name }
@@ -1231,14 +1231,22 @@ class MainActivity : ComponentActivity() {
                         } })
                 }
                 if (showingOtherEditions) selected?.let { book ->
-                    val editionCandidates = when (shelfView) { "Archive" -> archivedBooks.orEmpty(); "Trash" -> trashedBooks.orEmpty(); else -> books.orEmpty() }
+                    val editionCandidates = (books.orEmpty() + archivedBooks.orEmpty() + trashedBooks.orEmpty()).distinctBy { it.id }
                     val workId = workEditionLinks.firstOrNull { it.bookId == book.id }?.workId
                     val linkedIds = workEditionLinks.filter { it.workId == workId && workId != null }.map { it.bookId }.toSet()
                     val options = (editionCandidates.filter { it.id != book.id && it.id in linkedIds } +
                         LibraryCatalogue.possibleOtherEditions(book, editionCandidates)).distinctBy { it.id }
+                    val shelfNames = buildMap {
+                        books.orEmpty().forEach { put(it.id, "Library") }
+                        archivedBooks.orEmpty().forEach { put(it.id, "Archive") }
+                        trashedBooks.orEmpty().forEach { put(it.id, "Trash") }
+                    }
                     OtherEditionsDialog(book, options,
-                        onDismiss = { showingOtherEditions = false }, onSelect = { edition -> selected = edition; showingOtherEditions = false },
-                        linkedIds = linkedIds, notice = editionNotice,
+                        onDismiss = { showingOtherEditions = false }, onSelect = { edition ->
+                            shelfView = shelfNames[edition.id] ?: shelfView
+                            selected = edition; showingOtherEditions = false
+                        },
+                        linkedIds = linkedIds, notice = editionNotice, searchableBooks = editionCandidates, shelfNames = shelfNames,
                         onLink = { edition -> scope.launch {
                             editionNotice = try {
                                 if (dao.linkEditions(book.id, edition.id)) "Editions linked on this device."

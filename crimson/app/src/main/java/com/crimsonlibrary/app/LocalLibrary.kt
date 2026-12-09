@@ -945,7 +945,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             onProgress("Uploading catalogue manifest")
             val importedAt = System.currentTimeMillis()
             val manifest = CloudLibraryManifest(
-                schemaVersion = if (format == "AUDIO_BUNDLE") CloudLibraryManifest.BUNDLE_PROGRESS_VERSION else CloudLibraryManifest.EDITIONS_VERSION,
+                schemaVersion = CloudLibraryManifest.EDITIONS_VERSION,
                 audioBundleSnapshot = bundleIndex?.let { com.crimsonlibrary.app.storage.GroupedAudioCloud.mapping(id, it) },
                 libraryState = com.crimsonlibrary.app.storage.ManifestLibraryState("ACTIVE", importedAt, null, null),
                 bookId = id, originalObjectKey = id, originalSha256 = hash,

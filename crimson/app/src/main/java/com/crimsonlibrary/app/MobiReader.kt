@@ -108,7 +108,7 @@ fun MobiReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?
     val scope = rememberCoroutineScope()
     val bookmarks by dao.bookmarks(book.id).collectAsState(initial = emptyList())
     LaunchedEffect(book.id) {
-        try { document = withContext(Dispatchers.IO) { require(book.format == "MOBI") { "Unsupported reader format" }; MobiDocument.read(file) } }
+        try { document = withContext(Dispatchers.IO) { com.crimsonlibrary.app.storage.withBookReadLease(context.applicationContext, book.id) { require(book.format == "MOBI") { "Unsupported reader format" }; MobiDocument.read(file) } } }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { error = "Unable to open ${book.format}: ${e.message ?: "invalid document"}" }
     }

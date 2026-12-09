@@ -61,7 +61,7 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
     LaunchedEffect(book.id, file.absolutePath) {
         outlineLoading = true
         outline = withContext(Dispatchers.IO) {
-            PdfOutlineReader.read(context.applicationContext, file)
+            com.crimsonlibrary.app.storage.withBookReadLease(context.applicationContext, book.id) { PdfOutlineReader.read(context.applicationContext, file) }
         }
         outlineLoading = false
     }
@@ -69,7 +69,7 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
         val revision = PositionClock.next(book.positionRevision)
         lastRequest = revision
         message = "Saving position…"
-        pdfSaveScope.launch {
+        com.crimsonlibrary.app.storage.launchBookCheckpoint(context.applicationContext, book.id, pdfSaveScope) {
             val result = PositionSaver { id, pos, opened, rev ->
                 dao.savePdfPosition(id, pos, ((pos + 1).toLong() * 100 / total).toInt(), opened, rev)
             }.save(book.id, p, System.currentTimeMillis(), revision)
@@ -95,6 +95,7 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
         var unowned: Bitmap? = null
         try {
             val rendered = withContext(Dispatchers.IO) {
+                com.crimsonlibrary.app.storage.withBookReadLease(context.applicationContext, book.id) {
                 ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
                     PdfRenderer(fd).use { pdf ->
                         require(pdf.pageCount > 0) { "PDF has no pages" }
@@ -114,6 +115,7 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
                             }
                         }
                     }
+                }
                 }
             }
             currentCoroutineContext().ensureActive()

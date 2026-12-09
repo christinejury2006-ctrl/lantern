@@ -214,3 +214,7 @@ See [cross-shelf edition search report](investigation/cross-shelf-edition-search
 - 2026-12-02: EPUB ownership, offload snapshot rechecks, discovery retries/ISBN identity and manual audio-track resume: [integrated feature batch](investigation/integrated-feature-batch-2026-12-02.md). Offload remains race-prone; Android/JVM and device/account tests remain outstanding.
 
 - 2026-12-02: Extended cloud/cover and grouped-audio progress batch: [integration report](investigation/extended-storage-audio-batch-2026-12-02.md). Manifest v5 requires compatibility review; offload is not race-proof. Tests and real-account/device verification outstanding.
+
+## 2026-12-02 — reader/offload safety integration
+
+See [offload and reader safety batch](investigation/offload-reader-safety-batch-2026-12-02.md) for HEAD-derived changes, unrun Android tests, and unresolved cloud/audio and durability risks. Merge with ongoing dirty storage/audio edits; do not overwrite them.

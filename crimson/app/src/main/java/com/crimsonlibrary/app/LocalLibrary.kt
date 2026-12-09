@@ -290,6 +290,42 @@ abstract class LibraryDao {
             }
         }
     }
+    /** Recheck the complete uploaded state under Room's write transaction before unlinking. */
+    @Transaction open suspend fun deleteVerifiedOriginalIfUnchanged(
+        expectedBook: Book, expectedFile: BookFile, expectedCopy: CloudCopy,
+        manifest: CloudLibraryManifest, filesDir: File
+    ): Boolean {
+        val id = expectedBook.id
+        if (getBook(id) != expectedBook || fileById(expectedFile.id) != expectedFile || cloudCopy(id) != expectedCopy) return false
+        if (expectedFile.bookId != id || expectedFile.format in listOf("AUDIO", "AUDIO_BUNDLE")) return false
+        if (!expectedCopy.verified || expectedCopy.bookId != id || expectedCopy.objectKey != id ||
+            expectedCopy.sizeBytes != expectedFile.bytes || !expectedCopy.sha256.equals(expectedFile.sha256, true) ||
+            manifest.bookId != id || manifest.originalObjectKey != id || manifest.originalSizeBytes != expectedFile.bytes ||
+            !manifest.originalSha256.equals(expectedFile.sha256, true) || manifest.format != expectedFile.format) return false
+        if (manifest.title != expectedBook.title || manifest.author != expectedBook.author || manifest.description != expectedBook.description ||
+            manifest.isbn != expectedBook.isbn || manifest.asin != expectedBook.asin || manifest.publisher != expectedBook.publisher ||
+            manifest.publicationDate != expectedBook.publicationDate || manifest.language != expectedBook.language ||
+            manifest.series != expectedBook.series || manifest.seriesNumber != expectedBook.seriesNumber) return false
+        val state = manifest.libraryState ?: return false
+        val progress = manifest.readingProgress ?: return false
+        if (state.state != expectedBook.libraryState || state.importedAtEpochMillis != expectedBook.importedAt ||
+            state.archivedAtEpochMillis != expectedBook.archivedAt || state.trashedAtEpochMillis != expectedBook.trashedAt ||
+            progress.position != expectedBook.position || progress.progressPercent != expectedBook.progressPercent ||
+            progress.epubScrollOffset != expectedBook.epubScrollOffset || progress.epubLocator != expectedBook.epubLocator ||
+            progress.status != expectedBook.status || progress.lastOpenedEpochMillis != expectedBook.lastOpened ||
+            progress.revision != expectedBook.positionRevision) return false
+        if (manifestBookmarks(id).map { com.crimsonlibrary.app.storage.ManifestBookmark(it.id, it.position, it.label, it.createdAt, it.locator) }.toSet() != manifest.bookmarks.toSet()) return false
+        if (manifestCollections(id).map { com.crimsonlibrary.app.storage.ManifestCollection(it.id, it.name) }.toSet() != manifest.collections.toSet()) return false
+        val annotations = if (expectedFile.format.equals("EPUB", ignoreCase = true)) manifestEpubAnnotations(id).map {
+            com.crimsonlibrary.app.storage.ManifestAnnotation(it.id, it.locatorJson, it.quote, it.tintArgb, it.anchorVersion, it.createdAt, it.updatedAt)
+        }.toSet() else emptySet()
+        if (annotations != manifest.annotations.toSet()) return false
+        val root = File(filesDir, "originals").canonicalFile
+        val original = File(root, expectedFile.relativePath).canonicalFile
+        if (original.parentFile != root || !original.isFile) return false
+        if (!ImportJournal.matches(original, PendingImport(id, "", expectedFile.format, expectedFile.bytes, expectedFile.sha256))) return false
+        return original.delete()
+    }
     @Query("UPDATE books SET title = :title, author = :author, description = :description WHERE id = :id")
     abstract suspend fun updateMetadata(id: String, title: String, author: String, description: String): Int
     @Query("UPDATE books SET coverPath = :coverPath WHERE id = :id")

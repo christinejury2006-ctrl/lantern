@@ -168,11 +168,19 @@ class MainActivity : ComponentActivity() {
                 var pendingOffload by remember { mutableStateOf<ShelfItem?>(null) }
                 var offloadBusy by remember { mutableStateOf(false) }
                 var cloudOpenBusy by remember { mutableStateOf(false) }
+                var activeReadLease by remember { mutableStateOf<com.crimsonlibrary.app.storage.StorageCoordinator.Lease?>(null) }
+                val epubLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+                    activeReadLease?.close()
+                    activeReadLease = null
+                }
+                DisposableEffect(Unit) { onDispose { activeReadLease?.close(); activeReadLease = null } }
                 val closeReader: () -> Unit = {
                     reading?.let { current ->
                         resolvedCloudFiles = resolvedCloudFiles - current.id
                     }
                     reading = null
+                    activeReadLease?.close()
+                    activeReadLease = null
                 }
                 var editing by remember { mutableStateOf<ShelfItem?>(null) }
                 var collectionBook by remember { mutableStateOf<ShelfItem?>(null) }
@@ -234,7 +242,7 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     try {
                         withContext(Dispatchers.IO) { cleanupInterruptedCloudPayloads(cacheDir) }
-                        val issues = importer.recover()
+                        val issues = importer.recover() + withContext(Dispatchers.IO) { com.crimsonlibrary.app.storage.OffloadJournal.inspect(filesDir) }
                         damaged = importer.auditFiles()
                         message = (issues + if (damaged.isNotEmpty()) listOf("${damaged.size} book file(s) are missing or changed; originals were not deleted.") else emptyList()).joinToString("\n")
                         recoveryComplete = true
@@ -324,7 +332,10 @@ class MainActivity : ComponentActivity() {
                 val openBook: (ShelfItem, Boolean) -> Unit = { book, confirmedOverBudget ->
                     if (!cloudOpenBusy && !importing && !offloadBusy && !driveRestoreBusy && !driveUploadBusy) scope.launch {
                         cloudOpenBusy = true
+                        var openingLease: com.crimsonlibrary.app.storage.StorageCoordinator.Lease? = null
                         try {
+                            openingLease = com.crimsonlibrary.app.storage.BookAccess.read(applicationContext, book.id)
+                                ?: error("This book is being offloaded. Please try again.")
                             val originalsRoot = File(filesDir, "originals").canonicalFile
                             val original = File(originalsRoot, book.relativePath).canonicalFile
                             require(original.parentFile == originalsRoot) { "Invalid local book path." }
@@ -380,17 +391,27 @@ class MainActivity : ComponentActivity() {
                             latestRequested = 0L
                             saveError = null
                             if (book.format == "EPUB") {
-                                startActivity(android.content.Intent(this@MainActivity, ReadiumReaderActivity::class.java)
+                                epubLauncher.launch(android.content.Intent(this@MainActivity, ReadiumReaderActivity::class.java)
                                     .putExtra("bookId", book.id)
                                     .putExtra("payloadPath", if (cloudCopy != null) resolved.absolutePath else ""))
+                                activeReadLease?.close()
+                                activeReadLease = openingLease
+                                openingLease = null
                                 resolvedCloudFiles = resolvedCloudFiles - book.id
                             } else if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) {
                                 if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                                 audioClient.open(book); audioExpanded = true
-                            } else reading = book
+                            } else {
+                                activeReadLease?.close()
+                                activeReadLease = openingLease
+                                openingLease = null
+                                reading = book
+                            }
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
                         } catch (failure: Exception) {
                             message = failure.message ?: "Could not open this book."
-                        } finally { cloudOpenBusy = false }
+                        } finally { openingLease?.close(); cloudOpenBusy = false }
                     }
                 }
                 val ensureCloudCover: suspend (ShelfItem, GoogleDriveStorageProvider, GoogleDriveV3Gateway) -> Pair<String?, String?> = { book, provider, gateway ->
@@ -497,22 +518,29 @@ class MainActivity : ComponentActivity() {
                                     "The catalogue manifest could not be independently verified. The local original was retained."
                                 }
                             } finally { manifestFile.delete() }
-                            require(gateway.sha256(localFile).equals(book.sha256, true)) {
-                                "The local original changed during verification. It was retained."
-                            }
-                            // The upload may have taken minutes. Do not delete after a local
-                            // metadata, bookmark, annotation, collection or reader change.
-                            require(dao.getBook(book.id) == currentLibraryBook &&
-                                dao.filesForBook(book.id).any { it.relativePath == book.relativePath && it.sha256.equals(book.sha256, true) && it.format == book.format } &&
-                                dao.manifestBookmarks(book.id).map { ManifestBookmark(it.id, it.position, it.label, it.createdAt, it.locator) }.toSet() == bookmarks.toSet() &&
-                                dao.manifestCollections(book.id).map { ManifestCollection(it.id, it.name) }.toSet() == collections.toSet() &&
-                                (if (book.format.equals("EPUB", ignoreCase = true)) dao.manifestEpubAnnotations(book.id).map {
-                                    ManifestAnnotation(it.id, it.locatorJson, it.quote, it.tintArgb, it.anchorVersion, it.createdAt, it.updatedAt)
-                                }.toSet() else emptySet()) == annotations.toSet() &&
-                                reading?.id != book.id && getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null) != book.id
-                            ) { "The book or its reading state changed during backup. The local original was retained; retry offload." }
-                            kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                            check(localFile.delete()) { "The cloud backup is verified, but the local original could not be removed." }
+                            val evictionLease = com.crimsonlibrary.app.storage.BookAccess.offload(applicationContext, book.id)
+                                ?: error("This book is open or has a pending position save. The local original was retained.")
+                            try {
+                                require(reading?.id != book.id && getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null) != book.id) {
+                                    "This book is open. The local original was retained."
+                                }
+                                val expectedFile = dao.filesForBook(book.id).singleOrNull {
+                                    it.relativePath == book.relativePath && it.sha256.equals(book.sha256, true) && it.format == book.format
+                                } ?: error("The local file record changed. The original was retained.")
+                                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                                val journal = withContext(Dispatchers.IO) {
+                                    com.crimsonlibrary.app.storage.OffloadJournal.begin(filesDir, book.id, expectedFile.relativePath, expectedFile.sha256, remote.objectId)
+                                }
+                                try {
+                                    val removed = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                                        dao.deleteVerifiedOriginalIfUnchanged(currentLibraryBook, expectedFile, cloudCopy, manifest, filesDir)
+                                    }
+                                    check(removed) { "The book or reading state changed during backup. The local original was retained; retry offload." }
+                                } finally {
+                                    if (localFile.isFile) journal.delete()
+                                }
+                                journal.delete()
+                            } finally { evictionLease.close() }
                             val latest = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
                             storageSnapshot = latest
                             driveStatus = "Local original offloaded. Google Drive original and latest catalogue manifest were independently verified. The book remains in your cloud library."
@@ -1073,7 +1101,7 @@ class MainActivity : ComponentActivity() {
                                     val revision = PositionClock.next(current.positionRevision)
                                     latestRequested = revision
                                     saveError = "Saving position…"
-                                    checkpointScope.launch {
+                                    com.crimsonlibrary.app.storage.launchBookCheckpoint(applicationContext, current.id, checkpointScope) {
                                         val result = PositionSaver { id, pos, opened, rev -> dao.saveEpubPosition(id, pos, percent, scrollOffset, opened, rev) }
                                             .save(current.id, position, System.currentTimeMillis(), revision)
                                         withContext(Dispatchers.Main) {
@@ -1091,7 +1119,7 @@ class MainActivity : ComponentActivity() {
                                 val revision = PositionClock.next(current.positionRevision)
                                 latestRequested = revision
                                 saveError = "Saving position…"
-                                checkpointScope.launch {
+                                com.crimsonlibrary.app.storage.launchBookCheckpoint(applicationContext, current.id, checkpointScope) {
                                     val result = PositionSaver { id, pos, opened, rev -> dao.savePdfPosition(id, pos, percent, opened, rev) }.save(current.id, position, System.currentTimeMillis(), revision)
                                     withContext(Dispatchers.Main) {
                                         if (revision == latestRequested) saveError = when (result) {
@@ -1108,7 +1136,7 @@ class MainActivity : ComponentActivity() {
                                 val revision = PositionClock.next(current.positionRevision)
                                 latestRequested = revision
                                 saveError = "Saving position…"
-                                checkpointScope.launch {
+                                com.crimsonlibrary.app.storage.launchBookCheckpoint(applicationContext, current.id, checkpointScope) {
                                     val result = PositionSaver { id, pos, opened, rev -> dao.savePdfPosition(id, pos, percent, opened, rev) }
                                         .save(current.id, position, System.currentTimeMillis(), revision)
                                     withContext(Dispatchers.Main) {

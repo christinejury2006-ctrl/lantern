@@ -82,7 +82,7 @@ fun ComicReader(
         pages = emptyList()
         bitmap = null
         try {
-            val indexed = withContext(Dispatchers.IO) { ComicArchive.pages(file, book.format) }
+            val indexed = withContext(Dispatchers.IO) { com.crimsonlibrary.app.storage.withBookReadLease(context.applicationContext, book.id) { ComicArchive.pages(file, book.format) } }
             pages = indexed
             page = book.position.coerceIn(0, indexed.lastIndex)
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -102,7 +102,9 @@ fun ComicReader(
         scale = 1f; offsetX = 0f; offsetY = 0f
         try {
             val rendered = withContext(Dispatchers.IO) {
-                ComicArchive.decodePage(file, book.format, pages[page], context.cacheDir)
+                com.crimsonlibrary.app.storage.withBookReadLease(context.applicationContext, book.id) {
+                    ComicArchive.decodePage(file, book.format, pages[page], context.cacheDir)
+                }
             }
             try { kotlinx.coroutines.currentCoroutineContext().ensureActive() }
             catch (e: kotlinx.coroutines.CancellationException) { rendered.recycle(); throw e }

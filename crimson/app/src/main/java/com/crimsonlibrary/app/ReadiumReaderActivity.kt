@@ -64,6 +64,7 @@ class ReadiumReaderActivity : FragmentActivity() {
     private var reflowInProgress = false
     private var restoreLocked = false
     private var settingsJob: Job? = null
+    private var readLease: com.crimsonlibrary.app.storage.StorageCoordinator.Lease? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Fragment constructors require a live Publication. Reopen it from the durable book ID
@@ -103,6 +104,8 @@ class ReadiumReaderActivity : FragmentActivity() {
         root.addView(footer)
         setContentView(root)
         val id = intent.getStringExtra("bookId") ?: run { finish(); return }
+        readLease = com.crimsonlibrary.app.storage.BookAccess.read(applicationContext, id)
+        if (readLease == null) { status.text = "This book is being offloaded. Please try again."; finish(); return }
         getSharedPreferences("reader-state", MODE_PRIVATE).edit().putString("activeBookId", id).apply()
         lifecycleScope.launch {
             try {
@@ -123,7 +126,9 @@ class ReadiumReaderActivity : FragmentActivity() {
                 // Do not apply or overwrite a saved locator against different bytes at the
                 // same path. Verify off the main thread before opening the publication.
                 val matches = withContext(Dispatchers.IO) {
-                    ImportJournal.matches(file, PendingImport(record.id, "", record.format, record.bytes, record.sha256))
+                    com.crimsonlibrary.app.storage.withBookReadLease(applicationContext, id) {
+                        ImportJournal.matches(file, PendingImport(record.id, "", record.format, record.bytes, record.sha256))
+                    }
                 }
                 if (!matches) {
                     restoreOutcome(RestoreQuality.SOURCE_CHANGED, "EPUB file changed or is corrupt; saved position was retained.")
@@ -132,8 +137,10 @@ class ReadiumReaderActivity : FragmentActivity() {
                 val http = DefaultHttpClient()
                 val retriever = AssetRetriever(contentResolver, http)
                 val opened = withContext(Dispatchers.IO) {
-                    val asset = retriever.retrieve(file.toUrl()).getOrElse { error("Cannot open EPUB file: $it") }
-                    PublicationOpener(EpubParser()).open(asset, allowUserInteraction = false).getOrElse { error("Cannot parse EPUB: $it") }
+                    com.crimsonlibrary.app.storage.withBookReadLease(applicationContext, id) {
+                        val asset = retriever.retrieve(file.toUrl()).getOrElse { error("Cannot open EPUB file: $it") }
+                        PublicationOpener(EpubParser()).open(asset, allowUserInteraction = false).getOrElse { error("Cannot parse EPUB: $it") }
+                    }
                 }
                 publication = opened
                 require(opened.conformsTo(Publication.Profile.EPUB) && opened.readingOrder.isNotEmpty()) { "Unsupported EPUB" }
@@ -262,6 +269,8 @@ class ReadiumReaderActivity : FragmentActivity() {
         }
         publication?.close()
         publication = null
+        readLease?.close()
+        readLease = null
         super.onDestroy()
     }
 
@@ -277,7 +286,7 @@ class ReadiumReaderActivity : FragmentActivity() {
         val json = anchor.toJSON().toString()
         val approximate = anchor.text.highlight.isNullOrBlank()
         status.text = "$percent% · Saving…"
-        readerCheckpointScope.launch {
+        com.crimsonlibrary.app.storage.launchBookCheckpoint(applicationContext, current.id, readerCheckpointScope) {
             val result = runCatching { dao.saveEpubLocator(current.id, json, percent, System.currentTimeMillis(), revision) }
             withContext(Dispatchers.Main) {
                 if (!closing && checkpointSequence == revision) status.text = when {

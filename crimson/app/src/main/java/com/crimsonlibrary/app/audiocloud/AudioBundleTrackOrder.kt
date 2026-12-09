@@ -9,6 +9,12 @@ import java.util.Locale
  */
 internal object AudioBundleTrackOrder {
     val comparator = Comparator<String> { a, b ->
+        // Bonus material is conventionally appended after the numbered main chapters,
+        // rather than being alphabetically inserted before "chapter...".
+        val bonus = Regex("(?i)(^|[ _.-])bonus([ _.-]|$)")
+        val aBonus = bonus.containsMatchIn(a.substringAfterLast('/'))
+        val bBonus = bonus.containsMatchIn(b.substringAfterLast('/'))
+        if (aBonus != bBonus) return@Comparator if (aBonus) 1 else -1
         val parts = Regex("\\d+|\\D+")
         val x = parts.findAll(a.lowercase(Locale.ROOT)).map { it.value }.toList()
         val y = parts.findAll(b.lowercase(Locale.ROOT)).map { it.value }.toList()

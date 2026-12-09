@@ -46,15 +46,17 @@ private fun cloudPayloadFile(cacheRoot: File, bookId: String, sha256: String? = 
 
 /** Offline lookup used by the background audio session; never downloads or deletes. */
 internal fun cachedAudioFile(cacheRoot: File, bookId: String, sha256: String, size: Long): File? {
-    val file = cloudPayloadFile(cacheRoot, bookId, sha256)
-    if (!file.isFile || file.length() != size || size <= 0) return null
-    val digest = MessageDigest.getInstance("SHA-256")
-    file.inputStream().use { input ->
-        val bytes = ByteArray(64 * 1024)
-        while (true) { val n = input.read(bytes); if (n < 0) break; if (n > 0) digest.update(bytes, 0, n) }
+    if (size <= 0) return null
+    return listOf(cloudPayloadFile(cacheRoot, bookId, sha256), cloudPayloadFile(cacheRoot, bookId)).firstOrNull { file ->
+        if (!file.isFile || file.length() != size) return@firstOrNull false
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val bytes = ByteArray(64 * 1024)
+            while (true) { val n = input.read(bytes); if (n < 0) break; if (n > 0) digest.update(bytes, 0, n) }
+        }
+        val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        hash.equals(sha256, true)
     }
-    val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-    return file.takeIf { hash.equals(sha256, true) }
 }
 
 private fun discardCloudPayloadUnlocked(cacheRoot: File, bookId: String) {

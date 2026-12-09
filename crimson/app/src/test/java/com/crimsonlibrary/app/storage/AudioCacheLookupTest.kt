@@ -12,6 +12,17 @@ class AudioCacheLookupTest {
     private fun hash(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
         .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
+    @Test fun legacyCloudCacheIsReusableOnlyWhenVerified() {
+        val bytes = "legacy audio".toByteArray()
+        val sha = hash(bytes); val key = hash("book-legacy".toByteArray())
+        val dir = File(temp.root, "cloud-payloads").apply { mkdirs() }
+        val payload = File(dir, "$key.payload").apply { writeBytes(bytes) }
+        assertEquals(payload.canonicalFile, cachedAudioFile(temp.root, "book-legacy", sha, bytes.size.toLong()))
+        payload.writeBytes("other audio!".toByteArray())
+        assertNull(cachedAudioFile(temp.root, "book-legacy", sha, bytes.size.toLong()))
+        assertTrue(payload.exists())
+    }
+
     @Test fun cachedAudioRequiresExactBookDigestAndSize() {
         val bytes = "audio test bytes".toByteArray()
         val sha = hash(bytes)

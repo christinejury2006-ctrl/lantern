@@ -165,8 +165,18 @@ class AudioClient(private val context: Context) {
         return com.crimsonlibrary.app.audiocloud.PortableAudioQueue(entries, index, position, speed, repeat, shuffle, System.currentTimeMillis())
     }
 
+    internal data class QueueIdentity(val player: MediaController, val ids: List<String>, val index: Int,
+        val speed: Float, val repeat: Int, val shuffle: Boolean, val playWhenReady: Boolean, val selection: Int, val opening: Int)
+
+    internal fun queueIdentity(): QueueIdentity {
+        val p = controller ?: error("The audiobook player is still connecting.")
+        return QueueIdentity(p, (0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId }, p.currentMediaItemIndex,
+            p.playbackParameters.speed, p.repeatMode, p.shuffleModeEnabled, p.playWhenReady, trackSelectionGeneration, openGeneration)
+    }
+
     /** A failed/missing restore never replaces the live queue; restored playback stays paused. */
-    internal suspend fun restorePortableQueue(snapshot: com.crimsonlibrary.app.audiocloud.PortableAudioQueue) {
+    internal suspend fun restorePortableQueue(snapshot: com.crimsonlibrary.app.audiocloud.PortableAudioQueue, expected: QueueIdentity) {
+        require(queueIdentity() == expected) { "The listening queue changed during download; it was retained." }
         com.crimsonlibrary.app.audiocloud.PortableAudioQueueCodec.encode(snapshot)
         val p = controller ?: error("The audiobook player is still connecting.")
         val previousIds = (0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId }
@@ -216,7 +226,9 @@ class AudioClient(private val context: Context) {
                 }
             }
             require(controller === p && request == trackSelectionGeneration && opening == openGeneration &&
-                previousIndex == p.currentMediaItemIndex && previousIds == (0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId }) {
+                previousIndex == p.currentMediaItemIndex && previousIds == (0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId } &&
+                p.playbackParameters.speed == expected.speed && p.repeatMode == expected.repeat &&
+                p.shuffleModeEnabled == expected.shuffle && p.playWhenReady == expected.playWhenReady) {
                 "The queue changed during restore; it was retained."
             }
             p.pause()

@@ -1441,16 +1441,19 @@ class MainActivity : ComponentActivity() {
                 }
                 if (confirmQueueRestore) AlertDialog(onDismissRequest = { confirmQueueRestore = false },
                     title = { Text("Replace your listening queue?") },
-                    text = { Text("Restoring replaces the current queue and leaves playback paused. Restore every audiobook locally or open its cloud copy on this device first. Grouped tracks may use temporary storage above the 200 MiB preferred budget; Crimson still blocks the 1 GiB protection limit.") },
+                    text = { Text("Restoring replaces the current queue and leaves playback paused. Crimson may download missing verified audiobooks and extract grouped tracks, using temporary storage above the 200 MiB preferred budget. The 1 GiB protection limit still applies. Discover the cloud library first. Downloads may remain cached if restoration fails.") },
                     confirmButton = { TextButton(onClick = {
                         confirmQueueRestore = false
                         val token = driveAccessToken
                         if (!queueBackupBusy && !token.isNullOrBlank()) scope.launch {
                             queueBackupBusy = true
                             try {
-                                val provider = GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { token })
+                                val expectedQueue = audioClient.queueIdentity()
+                                val gateway = GoogleDriveV3Gateway(applicationContext) { token }
+                                val provider = GoogleDriveStorageProvider(gateway)
                                 val snapshot = com.crimsonlibrary.app.storage.AudioQueueBackup.download(provider, filesDir, cacheDir)
-                                audioClient.restorePortableQueue(snapshot)
+                                com.crimsonlibrary.app.storage.CloudQueueSources.prepare(snapshot, dao, provider, filesDir, cacheDir, gateway::sha256)
+                                audioClient.restorePortableQueue(snapshot, expectedQueue)
                                 driveStatus = "Listening queue restored and paused."
                             } catch (failure: Exception) {
                                 if (failure is kotlinx.coroutines.CancellationException) throw failure

@@ -234,3 +234,7 @@ See [edition/queue/recovery batch](investigation/edition-queue-recovery-batch-20
 ## 2026-12-02 — edition conflict review and queue recovery
 
 See [edition conflict and queue recovery](investigation/edition-conflicts-queue-recovery-2026-12-02.md) for changes, tests not run, dirty-file integration and remaining audio/storage/sync gaps.
+
+## 2026-12-02 — cloud queue source preparation
+
+See [cloud queue source preparation](investigation/cloud-queue-sources-2026-12-02.md) for HEAD-derived integration, fake-provider tests not run, and remaining storage/audio/sync acceptance gaps. Reconcile with shared dirty files.

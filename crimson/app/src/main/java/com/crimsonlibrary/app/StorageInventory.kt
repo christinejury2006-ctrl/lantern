@@ -36,11 +36,14 @@ object StorageInventory {
                 // Never follow a link outside an app-owned tree or count its target twice.
                 if (Files.isSymbolicLink(file.toPath())) { incomplete = true; return }
                 if (file.isDirectory) {
-                    val entries = file.listFiles()
-                    if (entries == null) incomplete = true
-                    else for (entry in entries) {
-                        if (remaining <= 0 || budgetExpired()) { incomplete = true; break }
-                        visit(entry, category, depth + 1)
+                    // Iterate lazily. File.listFiles() materializes an entire directory before
+                    // the entry/time budget can run, which can leave the inventory dialog stuck
+                    // on devices with very large cache directories.
+                    Files.newDirectoryStream(file.toPath()).use { entries ->
+                        for (entry in entries) {
+                            if (remaining <= 0 || budgetExpired()) { incomplete = true; break }
+                            visit(entry.toFile(), category, depth + 1)
+                        }
                     }
                 } else if (file.isFile) {
                     val length = file.length().coerceAtLeast(0)
@@ -55,14 +58,17 @@ object StorageInventory {
         }
 
         // Count direct files and unrecognized directories as other app files.
-        val children = filesDir.listFiles()
-        if (children == null) incomplete = true else children.forEach { child ->
-            if (remaining <= 0 || budgetExpired()) {
-                incomplete = true
-                return@forEach
+        try {
+            Files.newDirectoryStream(filesDir.toPath()).use { children ->
+                for (entry in children) {
+                    if (remaining <= 0 || budgetExpired()) { incomplete = true; break }
+                    val child = entry.toFile()
+                    val category = when (child.name) { "originals" -> 0; "covers" -> 1; else -> 2 }
+                    visit(child, category, 0)
+                }
             }
-            val category = when (child.name) { "originals" -> 0; "covers" -> 1; else -> 2 }
-            visit(child, category, 0)
+        } catch (_: Exception) {
+            incomplete = true
         }
         if (budgetExpired()) incomplete = true else visit(cacheDir, 3, 0)
         return Snapshot(totals[0], totals[1], totals[2], totals[3], incomplete)

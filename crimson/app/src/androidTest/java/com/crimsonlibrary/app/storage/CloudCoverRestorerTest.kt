@@ -78,6 +78,9 @@ class CloudCoverRestorerTest {
             val remote = RemoteObject("google_drive", "cover-id", "cover:stale-cover-book", "cover.png",
                 "image/png", bytes.size.toLong(), hash, false, null, objectType = "cover")
             val dao = db.library()
+            val brokenCover = File(context.filesDir, "covers/00000000-0000-0000-0000-000000000001.png")
+            brokenCover.parentFile?.mkdirs()
+            brokenCover.writeText("not an image")
             dao.add(Book("stale-cover-book", "Book", "Author", coverPath = "covers/00000000-0000-0000-0000-000000000001.png"),
                 BookFile("stale-cover-file", "stale-cover-book", "EPUB", ".cloud-only-book", 100, originalHash))
             assertTrue(CloudCoverRestorer(context, dao, FakeProvider(bytes, remote)).restoreMissing(manifest, listOf(remote)))
@@ -85,6 +88,7 @@ class CloudCoverRestorerTest {
             restored = File(context.filesDir, updated)
             assertTrue(restored!!.isFile)
             assertFalse(updated.endsWith("00000000-0000-0000-0000-000000000001.png"))
+            assertFalse("The replaced corrupt cover should be cleaned after the new pointer commits", brokenCover.exists())
         } finally {
             restored?.delete()
             db.close()

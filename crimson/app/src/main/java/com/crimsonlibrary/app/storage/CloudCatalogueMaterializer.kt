@@ -52,6 +52,7 @@ internal class CloudCatalogueMaterializer(private val dao: LibraryDao) {
                 "MOBI" -> "mobi"
                 "COMIC_CBZ" -> "cbz"
                 "COMIC_CBR" -> "cbr"
+                "AUDIO_BUNDLE" -> "zip"
                 "AUDIO" -> manifest.displayName.substringAfterLast('.', "").lowercase()
                     .takeIf { it.matches(Regex("^[a-z0-9]{1,8}$")) } ?: "audio"
                 else -> error("Unsupported cloud catalogue format: $format")

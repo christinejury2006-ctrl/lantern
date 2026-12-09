@@ -235,7 +235,7 @@ abstract class LibraryDao {
                     )
                 }
             }
-            if (file.format == "AUDIO") {
+            if (file.format in listOf("AUDIO", "AUDIO_BUNDLE")) {
                 manifest.listeningProgress.firstOrNull()?.let { state ->
                     insertListeningPosition(ListeningPosition(
                         fileId = file.id, positionMs = state.positionMs, durationMs = state.durationMs,

@@ -45,11 +45,12 @@ class AudioBundleManifestTest {
         assertThrows(IllegalArgumentException::class.java) { CloudLibraryManifest.fromJson(json.toString()) }
     }
 
-    @Test fun ordinaryFormatsKeepVersionThreeAndBundleRestoreRemainsGated() {
+    @Test fun ordinaryFormatsKeepVersionThreeAndBundleManifestBindsRemote() {
         val ordinary = manifest().copy(format = "PDF", schemaVersion = CloudLibraryManifest.DEFAULT_VERSION,
             audioBundleSnapshot = null, listeningProgress = emptyList())
         assertEquals(3, ordinary.schemaVersion)
         val remote = RemoteObject("google-drive", "id", "book-1", "book.zip", "application/zip", 100, archiveHash, true, 500, "AUDIO_BUNDLE")
-        assertThrows(IllegalArgumentException::class.java) { manifest().validateFor(remote) }
+        assertEquals(manifest(), manifest().validateFor(remote))
+        assertThrows(IllegalArgumentException::class.java) { manifest().validateFor(remote.copy(sha256 = "f".repeat(64))) }
     }
 }

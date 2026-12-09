@@ -195,7 +195,7 @@ data class CloudLibraryManifest(
         private const val MAX_ANNOTATIONS = 5_000
         private const val MAX_LOCATOR_CHARS = 64 * 1024
         private const val MAX_QUOTE_CHARS = 20_000
-        private val SUPPORTED_FORMATS = setOf("EPUB", "PDF", "MOBI", "COMIC_CBZ", "COMIC_CBR", "AUDIO")
+        private val SUPPORTED_FORMATS = setOf("EPUB", "PDF", "MOBI", "COMIC_CBZ", "COMIC_CBR", "AUDIO", "AUDIO_BUNDLE")
 
         fun fromJson(source: String): CloudLibraryManifest {
             val root = JSONObject(source)

@@ -248,7 +248,18 @@ class MainActivity : ComponentActivity() {
                     try {
                         withContext(Dispatchers.IO) { cleanupInterruptedCloudPayloads(cacheDir) }
                         val issues = importer.recover() + withContext(Dispatchers.IO) {
-                            com.crimsonlibrary.app.storage.OffloadJournal.recoverRetained(filesDir)
+                            com.crimsonlibrary.app.storage.OffloadJournal.recoverRetained(filesDir) { retained ->
+                                val matching = dao.filesForBook(retained.bookId).singleOrNull {
+                                    it.sha256.equals(retained.sha256, ignoreCase = true)
+                                }
+                                when {
+                                    matching == null -> false
+                                    matching.relativePath == retained.relativePath -> true
+                                    matching.relativePath.startsWith(".cloud-only-") ->
+                                        dao.updateFileRelativePath(matching.id, retained.relativePath) == 1
+                                    else -> false
+                                }
+                            }
                             com.crimsonlibrary.app.storage.OffloadJournal.inspect(filesDir)
                         }
                         damaged = importer.auditFiles()

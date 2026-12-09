@@ -72,6 +72,12 @@ class AudioQueueTest {
             while (SystemClock.uptimeMillis() < deadline && runBlocking { (dao.listeningPosition(fileTwo.id)?.positionMs ?: 0) < 500 }) SystemClock.sleep(100)
             val saved = runBlocking { dao.listeningPosition(fileTwo.id)!! }
             assertEquals(0,saved.trackIndex); assertTrue(saved.positionMs >= 500)
+            val queuePrefs = app.getSharedPreferences("audio-session", 0)
+            waitFor(5000) { queuePrefs.getString("queue", null) != null }
+            inst.runOnMainSync { client!!.controller!!.clearMediaItems() }
+            waitFor(5000) {
+                client!!.controller!!.mediaItemCount == 0 && queuePrefs.getString("queue", null) == null
+            }
         } finally {
             inst.runOnMainSync { client?.close() }; app.stopService(android.content.Intent(app,AudioPlaybackService::class.java))
             books.forEach { book -> LibraryDatabase.get(app).openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?",arrayOf(book.id)); File(app.filesDir,"originals/${book.relativePath}").delete() }

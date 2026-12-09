@@ -228,6 +228,8 @@ interface GoogleDriveGateway {
 
     suspend fun listManifests(): List<RemoteObject> = emptyList()
 
+    suspend fun listLibraryStates(): List<RemoteObject> = emptyList()
+
     suspend fun listAudioQueues(): List<RemoteObject> = emptyList()
 
     suspend fun listCovers(): List<RemoteObject> = emptyList()

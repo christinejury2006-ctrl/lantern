@@ -202,3 +202,7 @@ See [possible editions report](investigation/possible-editions-ui-handoff.md) fo
 ## Feature lane: user-confirmed local Work/Edition links — 2026-12-02
 
 See [local edition linking report](investigation/local-work-edition-linking-handoff.md) for `9415a84`, Room v17 migration, integration overlap, tests and remaining cloud/cross-shelf work. Non-audio features remain prioritized.
+
+## Feature lane: cross-shelf edition search — 2026-12-02
+
+See [cross-shelf edition search report](investigation/cross-shelf-edition-search-handoff.md) for `b37ead0`, explicit confirmation, shared UI overlap, tests and remaining cloud work.

@@ -115,7 +115,6 @@ data class CloudLibraryState(
 suspend fun com.crimsonlibrary.app.LibraryDao.exportCloudLibraryState(): CloudLibraryState =
     snapshotCloudLibraryState()
 
-/** Restore global state atomically without deleting newer local decisions or relationships. */
 suspend fun com.crimsonlibrary.app.LibraryDao.mergeCloudLibraryState(state: CloudLibraryState) {
     mergeCloudLibraryStateTransaction(state)
 }

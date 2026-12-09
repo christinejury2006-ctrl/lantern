@@ -30,6 +30,17 @@ class StorageInventoryTest {
             assertTrue(StorageInventory.scan(files, cache, maxEntries = 1).incomplete)
         } finally { root.deleteRecursively() }
     }
+    @Test fun stopsAtTimeBudgetAndMarksSnapshotIncomplete() {
+        val root = Files.createTempDirectory("inventory-time").toFile()
+        try {
+            val files = root.resolve("files").apply { mkdirs() }
+            val cache = root.resolve("cache").apply { mkdirs() }
+            val originals = files.resolve("originals").apply { mkdirs() }
+            repeat(2_000) { index -> originals.resolve("book-$index").writeText("payload-$index") }
+            val result = StorageInventory.scan(files, cache, maxEntries = 10_000, maxDurationMs = 1)
+            assertTrue("A time-bounded scan must disclose partial totals", result.incomplete)
+        } finally { root.deleteRecursively() }
+    }
     @Test fun neverFollowsSymbolicLinks() {
         val root = Files.createTempDirectory("inventory-link").toFile()
         try {

@@ -11,7 +11,6 @@ import kotlinx.coroutines.withContext
 /** Prepares missing, verified cloud audiobook bytes before a queue is changed. */
 internal object CloudQueueSources {
     private data class Source(
-        val entry: PortableQueueTrack,
         val bookId: String,
         val format: String,
         val bytes: Long,
@@ -56,7 +55,7 @@ internal object CloudQueueSources {
             val original = File(root, file.relativePath).canonicalFile
             require(original.parentFile == root) { "Invalid audiobook path." }
             if (original.isFile) {
-                Source(entry, book.id, file.format, file.bytes, file.sha256, true, cache, null, null)
+                Source(book.id, file.format, file.bytes, file.sha256, true, cache, null, null)
             } else {
                 val copy = dao.cloudCopy(book.id)
                     ?: error("A queued audiobook has no verified cloud copy.")
@@ -78,7 +77,7 @@ internal object CloudQueueSources {
                         "A queued cloud audiobook no longer matches its saved identity."
                     }
                 }
-                Source(entry, book.id, file.format, file.bytes, file.sha256, false, cache, copy.objectId, remote)
+                Source(book.id, file.format, file.bytes, file.sha256, false, cache, copy.objectId, remote)
             }
         }
 

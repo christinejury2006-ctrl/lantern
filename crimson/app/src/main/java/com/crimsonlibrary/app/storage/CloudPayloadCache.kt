@@ -64,7 +64,9 @@ private fun discardCloudPayloadUnlocked(cacheRoot: File, bookId: String) {
     val prefix = legacy.name.removeSuffix(".payload") + "."
     legacy.parentFile.listFiles().orEmpty().filter {
         it.name == legacy.name || (it.name.startsWith(prefix) && it.name.endsWith(".payload"))
-    }.forEach { it.delete() }
+    }.forEach { cached ->
+        check(cached.delete() || !cached.exists()) { "Could not remove the disposable cloud payload cache." }
+    }
 }
 
 /**

@@ -154,3 +154,7 @@ See [audiobook cloud snapshot report](investigation/audiobook-cloud-snapshot-han
 - CI run `48229475440` is the current validation run for `7367978`; at handoff time its build and instrumentation jobs are still running. Do not treat the retry journey, storage time-budget change, or audiobook chapter scrolling adjustment as CI-verified until this run finishes.
 - Remaining broad-suite UI issues from the earlier instrumentation report: common detail-dialog action wait in `ShelfJourneySetup.waitForBookAction`, EPUB physical text selection, heavy EPUB/PDF journeys, and bulk selection. The helper first observes `book-detail-dialog` and then times out waiting for its action text; do not misreport this as the dialog itself failing to open.
 - Preserve the one-branch policy. No Lore files, shared manifest/storage coordinator, or separate feature branches were changed in this pass.
+
+## Feature lane: MOBI visual reference — 2026-12-02
+
+See [MOBI visual reference report](investigation/mobi-visual-reference-handoff.md) for commit `1f98334`, Drive references reviewed, tests, current CI status and outstanding product acceptance.

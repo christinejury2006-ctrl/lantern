@@ -898,23 +898,29 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             SourceVerification.verify(expectedSize, secondSize, copied, secondSource, maxCopyBytes)
             require(sourceSize(uri) == expectedSize) { "The selected source changed during cloud-first import." }
             val format = FileInspector.detect(stage, name)
-            require(format != "AUDIO") {
-                "Cloud-first audiobook import is deferred until grouped tracks and listening state can be backed up together."
-            }
-            require(format in setOf("EPUB", "PDF", "MOBI", ComicArchive.CBZ, ComicArchive.CBR)) {
+            require(CloudFirstFormatSupport.supports(format)) {
                 "This file format is not supported for cloud-first import."
             }
             if (dao.countHash(hash) > 0) return@withLock "Already in your library: $name."
             onProgress("Reading book metadata")
-            val extracted = BookMetadata.extract(stage, format, context.filesDir, id)
+            // Audio is validated with the platform media parser; grouped archives are indexed
+            // without extracting their tracks. The manifest receives that stable mapping so a
+            // cloud-only import can be opened and restored on another device.
+            val bundleIndex = when (format) {
+                "AUDIO" -> { AudioMetadata.validate(stage); null }
+                "AUDIO_BUNDLE" -> com.crimsonlibrary.app.audiocloud.AudioBundleArchiveIndex.build(stage, hash)
+                else -> null
+            }
+            val extracted = when (format) {
+                "AUDIO" -> AudioMetadata.extract(stage, context.filesDir, id)
+                "AUDIO_BUNDLE" -> ExtractedMetadata(
+                    title = name.substringBeforeLast('.', name).ifBlank { "Untitled audiobook" }
+                )
+                else -> BookMetadata.extract(stage, format, context.filesDir, id)
+            }
             createdCoverPath = extracted.coverPath
             val title = extracted.title ?: name.substringBeforeLast('.', name).ifBlank { "Untitled" }
-            val mime = when (format) {
-                "PDF" -> "application/pdf"
-                "EPUB" -> "application/epub+zip"
-                "MOBI" -> "application/x-mobipocket-ebook"
-                else -> "application/octet-stream"
-            }
+            val mime = CloudFirstFormatSupport.mimeType(format)
             onProgress("Uploading original to Google Drive")
             val uploaded = provider.upload(stage, id, name, mime, hash, format) { _, _ -> }
             uploadedOriginalId = uploaded.objectId
@@ -938,6 +944,8 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             onProgress("Uploading catalogue manifest")
             val importedAt = System.currentTimeMillis()
             val manifest = CloudLibraryManifest(
+                schemaVersion = if (format == "AUDIO_BUNDLE") CloudLibraryManifest.BUNDLE_PROGRESS_VERSION else CloudLibraryManifest.EDITIONS_VERSION,
+                audioBundleSnapshot = bundleIndex?.let { com.crimsonlibrary.app.storage.GroupedAudioCloud.mapping(id, it) },
                 libraryState = com.crimsonlibrary.app.storage.ManifestLibraryState("ACTIVE", importedAt, null, null),
                 bookId = id, originalObjectKey = id, originalSha256 = hash,
                 originalSizeBytes = size, displayName = name, mimeType = mime, format = format,

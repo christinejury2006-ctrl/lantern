@@ -9,6 +9,7 @@ import com.crimsonlibrary.app.BookFile
 import com.crimsonlibrary.app.Bookmark
 import com.crimsonlibrary.app.CloudCopy
 import com.crimsonlibrary.app.LibraryDatabase
+import com.crimsonlibrary.app.ListeningPosition
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
@@ -53,6 +54,49 @@ class OffloadSafetyTest {
             assertEquals(".cloud-only-book", dao.filesForBook("book").single().relativePath)
             assertEquals(book, dao.getBook("book"))
         } finally { db.close(); root.deleteRecursively() }
+    }
+
+    @Test fun audiobookOffloadRequiresLatestListeningCheckpoint() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, LibraryDatabase::class.java).build()
+        val root = File(context.cacheDir, "audio-offload-test-${UUID.randomUUID()}")
+        try {
+            val original = File(root, "originals/audio.mp3")
+            original.parentFile!!.mkdirs(); original.writeText("audio payload")
+            val hash = MessageDigest.getInstance("SHA-256").digest(original.readBytes()).joinToString("") { "%02x".format(it) }
+            val book = Book("audio-book", "Audio book", "Author", importedAt = 1)
+            val file = BookFile("audio-file", "audio-book", "AUDIO", "audio.mp3", original.length(), hash)
+            val copy = CloudCopy("audio-book", "google_drive", "audio-remote", "audio-book", "audio.mp3",
+                "audio/mpeg", original.length(), hash, true, 1)
+            val dao = db.library()
+            dao.addCloudImportedBook(book, file, copy)
+            val first = ListeningPosition(file.id, 1_000, 10_000, 1f, 2, false, 1, 0)
+            assertTrue(dao.saveListeningPosition(first))
+            val manifest = CloudLibraryManifest(
+                bookId = book.id, originalObjectKey = book.id, originalSha256 = hash,
+                originalSizeBytes = original.length(), displayName = "audio.mp3", mimeType = "audio/mpeg",
+                format = "AUDIO", title = book.title, author = book.author,
+                libraryState = ManifestLibraryState("ACTIVE", 1, null, null),
+                readingProgress = ManifestReadingProgress(0, 0, 0, null, "UNREAD", 0, 0),
+                listeningProgress = listOf(ManifestListeningProgress(file.id, first.positionMs, first.durationMs,
+                    first.speed, first.lastPlayed, first.completed, first.revision, first.trackIndex)),
+                updatedAtEpochMillis = 3
+            )
+            val latest = first.copy(positionMs = 2_000, lastPlayed = 4, revision = 2)
+            assertTrue(dao.saveListeningPosition(latest))
+            assertFalse(dao.deleteVerifiedOriginalIfUnchanged(book, file, copy, manifest, root))
+            assertTrue(original.isFile)
+            val currentManifest = manifest.copy(listeningProgress = listOf(ManifestListeningProgress(
+                file.id, latest.positionMs, latest.durationMs, latest.speed, latest.lastPlayed,
+                latest.completed, latest.revision, latest.trackIndex
+            )), updatedAtEpochMillis = 5)
+            assertTrue(dao.deleteVerifiedOriginalIfUnchanged(book, file, copy, currentManifest, root))
+            assertFalse(original.exists())
+            assertEquals(".cloud-only-audio-book", dao.filesForBook(book.id).single().relativePath)
+        } finally {
+            db.close()
+            root.deleteRecursively()
+        }
     }
 
     @Test fun readLeaseExcludesOffloadUntilEveryReadCloses() {

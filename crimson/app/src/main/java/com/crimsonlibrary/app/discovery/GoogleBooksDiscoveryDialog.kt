@@ -116,12 +116,19 @@ fun GoogleBooksDiscoveryDialog(
     personalizedAccessToken: String? = null,
     personalizedStatus: String = "Not connected",
     onConnectPersonalized: () -> Unit = {},
+    onLibraryStateChanged: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     val client = remember { GoogleBooksClient() }
     val scope = rememberCoroutineScope()
+    fun persistDecision(decision: RecommendationDecision) {
+        scope.launch {
+            dao.saveRecommendationDecision(decision)
+            onLibraryStateChanged()
+        }
+    }
     val roomDecisions by dao.recommendationDecisions().collectAsState(initial = emptyList())
     var roomDecisionsLoaded by remember { mutableStateOf(false) }
 
@@ -364,7 +371,7 @@ fun GoogleBooksDiscoveryDialog(
                 savedBooks = savedBooks.filterNot { it.id == book.id } + book
                 persistIds(KEY_SAVED, savedIds)
                 prefs.edit().putString(KEY_SAVED_BOOK_PREFIX + book.id, book.toJson().toString()).apply()
-                scope.launch { dao.saveRecommendationDecision(RecommendationDecision(book.id, recommendationWorkKey(book), book.title, book.authors.joinToString(), "SAVED", metadataJson = book.toJson().toString())) }
+                persistDecision(RecommendationDecision(book.id, recommendationWorkKey(book), book.title, book.authors.joinToString(), "SAVED", metadataJson = book.toJson().toString()))
                 null // Wishlist is not the same as ownership, so do not send HAVE_IT.
             }
             owned -> {
@@ -372,7 +379,7 @@ fun GoogleBooksDiscoveryDialog(
                 ownedBooks = ownedBooks.filterNot { it.id == book.id } + book
                 persistIds(KEY_OWNED, ownedIds)
                 prefs.edit().putString(KEY_OWNED_BOOK_PREFIX + book.id, book.toJson().toString()).apply()
-                scope.launch { dao.saveRecommendationDecision(RecommendationDecision(book.id, recommendationWorkKey(book), book.title, book.authors.joinToString(), "OWNED", metadataJson = book.toJson().toString())) }
+                persistDecision(RecommendationDecision(book.id, recommendationWorkKey(book), book.title, book.authors.joinToString(), "OWNED", metadataJson = book.toJson().toString()))
                 "HAVE_IT"
             }
             else -> {
@@ -380,7 +387,7 @@ fun GoogleBooksDiscoveryDialog(
                 dismissedBooks = dismissedBooks.filterNot { it.id == book.id } + book
                 persistIds(KEY_DISMISSED, dismissedIds)
                 prefs.edit().putString(KEY_DISMISSED_BOOK_PREFIX + book.id, book.toJson().toString()).apply()
-                scope.launch { dao.saveRecommendationDecision(RecommendationDecision(book.id, recommendationWorkKey(book), book.title, book.authors.joinToString(), "DISMISSED", metadataJson = book.toJson().toString())) }
+                persistDecision(RecommendationDecision(book.id, recommendationWorkKey(book), book.title, book.authors.joinToString(), "DISMISSED", metadataJson = book.toJson().toString()))
                 "NOT_INTERESTED"
             }
         }

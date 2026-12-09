@@ -495,6 +495,9 @@ class MainActivity : ComponentActivity() {
                     if (!offloadBusy && !cloudOpenBusy && !driveUploadBusy && !driveRestoreBusy && !importing && reading?.id != book.id && getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null) != book.id) scope.launch {
                         offloadBusy = true
                         try {
+                            require(book.format !in listOf("AUDIO", "AUDIO_BUNDLE")) {
+                                "Audiobook offload stays disabled until the background playback service holds reader leases for every queued book."
+                            }
                             val originalsRoot = File(filesDir, "originals").canonicalFile
                             val localFile = File(originalsRoot, book.relativePath).canonicalFile
                             require(localFile.parentFile == originalsRoot && localFile.isFile) { "The local original is not available to offload." }

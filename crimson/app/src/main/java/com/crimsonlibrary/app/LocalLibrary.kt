@@ -342,8 +342,15 @@ abstract class LibraryDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertManifestBookmark(bookmark: Bookmark)
     @Query("SELECT * FROM bookmarks WHERE bookId = :bookId ORDER BY createdAt DESC") abstract fun bookmarks(bookId: String): Flow<List<Bookmark>>
     @Query("SELECT * FROM bookmarks WHERE bookId = :bookId ORDER BY createdAt DESC") abstract suspend fun manifestBookmarks(bookId: String): List<Bookmark>
-    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun upsertEpubAnnotation(annotation: EpubAnnotation)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) protected abstract suspend fun replaceEpubAnnotation(annotation: EpubAnnotation)
     @Query("SELECT * FROM epub_annotations WHERE id = :id LIMIT 1") abstract suspend fun epubAnnotationById(id: String): EpubAnnotation?
+    @Transaction open suspend fun upsertEpubAnnotation(annotation: EpubAnnotation) {
+        val existing = epubAnnotationById(annotation.id)
+        require(existing == null || existing.fileAssetId == annotation.fileAssetId) {
+            "Annotation ID belongs to another file."
+        }
+        replaceEpubAnnotation(if (existing == null) annotation else annotation.copy(createdAt = existing.createdAt))
+    }
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertManifestEpubAnnotation(annotation: EpubAnnotation)
     @Query("SELECT * FROM epub_annotations WHERE fileAssetId = :fileAssetId ORDER BY createdAt ASC") abstract suspend fun epubAnnotations(fileAssetId: String): List<EpubAnnotation>
     @Query("SELECT epub_annotations.* FROM epub_annotations INNER JOIN book_files ON book_files.id = epub_annotations.fileAssetId WHERE book_files.bookId = :bookId ORDER BY epub_annotations.createdAt ASC")

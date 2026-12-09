@@ -1,5 +1,6 @@
 package com.crimsonlibrary.app.discovery
 
+import com.crimsonlibrary.app.CatalogueRules
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.ln
@@ -193,8 +194,13 @@ object RecommendationEngine {
         return if (parts.size >= 2) parts.first() + " " + parts.last() else parts.joinToString(" ")
     }
 
-    private fun normaliseIsbn(value: String?): String? =
-        value?.filter { it.isLetterOrDigit() }?.uppercase(Locale.ROOT)?.takeIf { it.length in 10..13 }
+    private fun normaliseIsbn(value: String?): String? {
+        val isbn = value?.let(CatalogueRules::normaliseIsbn) ?: return null
+        if (isbn.length == 13) return isbn
+        val prefix = "978" + isbn.take(9)
+        val sum = prefix.mapIndexed { index, c -> c.digitToInt() * if (index % 2 == 0) 1 else 3 }.sum()
+        return prefix + ((10 - sum % 10) % 10)
+    }
 
     private fun normalise(value: String): String = value.lowercase(Locale.ROOT)
         .replace(Regex("[^\\p{L}\\p{N}]+"), " ")

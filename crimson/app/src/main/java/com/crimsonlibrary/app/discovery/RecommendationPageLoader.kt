@@ -35,7 +35,7 @@ internal suspend fun loadRecommendationPages(
     var pagesLoaded = 0
     var ranked = rank(accumulated)
 
-    while (pagesLoaded < maxPages && (ranked.size < targetCount || (replacePool && pagesLoaded == 0))) {
+    while (pagesLoaded < maxPages && (ranked.size < targetCount || (targetCount > 0 && pagesLoaded == 0))) {
         val generation = nextRecommendationGeneration(lastSuccessful, replacePool && pagesLoaded == 0)
         val page = recommendationPage(generation)
         val response = try {

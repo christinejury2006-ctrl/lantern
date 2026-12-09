@@ -47,6 +47,7 @@ class AudioClient(private val context: Context) {
     var sleepMode by mutableStateOf<String?>(null); private set
     var loading by mutableStateOf(false); private set
     private var openGeneration = 0
+    private var trackSelectionGeneration = 0
     private val sleepPrefs = context.getSharedPreferences("audio-sleep", Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val future: ListenableFuture<MediaController> = MediaController.Builder(context, SessionToken(context, ComponentName(context, AudioPlaybackService::class.java))).buildAsync()
@@ -86,6 +87,7 @@ class AudioClient(private val context: Context) {
     }
     fun open(book: ShelfItem) {
         val request = ++openGeneration
+        trackSelectionGeneration++
         scope.launch {
             // The controller is connected asynchronously when MainActivity creates this client.
             // A user can reach the audiobook detail action before MediaSessionService finishes
@@ -141,18 +143,39 @@ class AudioClient(private val context: Context) {
             finally { loading = false }
         }
     }
-    fun previousChapter() { controller?.let { p ->
+    fun previousChapter() { trackSelectionGeneration++; controller?.let { p ->
         val starts = (p.currentMediaItem?.mediaMetadata?.extras?.getLongArray("crimsonChapterStarts") ?: longArrayOf())
         val current = starts.indexOfLast { it <= p.currentPosition }
         if (current > 0) p.seekTo(starts[current - 1]) else if (p.currentMediaItemIndex > 0) p.seekTo(p.currentMediaItemIndex - 1, 0) else p.seekTo(0)
     } }
-    fun nextChapter() { controller?.let { p ->
+    fun nextChapter() { trackSelectionGeneration++; controller?.let { p ->
         val starts = (p.currentMediaItem?.mediaMetadata?.extras?.getLongArray("crimsonChapterStarts") ?: longArrayOf())
         val next = starts.firstOrNull { it > p.currentPosition + 200 }
         if (next != null) p.seekTo(next) else if (p.currentMediaItemIndex < p.mediaItemCount - 1) p.seekTo(p.currentMediaItemIndex + 1, 0)
     } }
-    fun selectChapter(index: Int) { controller?.let { p -> p.currentMediaItem?.mediaMetadata?.extras?.getLongArray("crimsonChapterStarts")?.getOrNull(index)?.let { p.seekTo(it) } } }
-    fun selectTrack(index: Int) { controller?.let { if (index in 0 until it.mediaItemCount) it.seekTo(index, 0) } }
+    fun selectChapter(index: Int) { trackSelectionGeneration++; controller?.let { p -> p.currentMediaItem?.mediaMetadata?.extras?.getLongArray("crimsonChapterStarts")?.getOrNull(index)?.let { p.seekTo(it) } } }
+    fun selectTrack(index: Int) {
+        val p = controller ?: return
+        val request = ++trackSelectionGeneration
+        if (index !in 0 until p.mediaItemCount || index == p.currentMediaItemIndex) return
+        val target = p.getMediaItemAt(index)
+        val sourceId = AudioItems.sourceId(target.mediaId)
+        val track = target.mediaMetadata.extras?.getInt("crimsonTrackIndex") ?: 0
+        val previousId = p.currentMediaItem?.mediaId
+        scope.launch {
+            try {
+                val position = withContext(Dispatchers.IO) {
+                    LibraryDatabase.get(context).library().audioTrackPositions(sourceId)
+                        .firstOrNull { it.trackIndex == track }
+                }
+                if (request != trackSelectionGeneration || controller !== p ||
+                    p.currentMediaItem?.mediaId != previousId || index !in 0 until p.mediaItemCount ||
+                    p.getMediaItemAt(index).mediaId != target.mediaId) return@launch
+                p.seekTo(index, audioTrackResumePosition(position))
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { error = "Could not resume this track. Please try again." }
+        }
+    }
     fun sleepAfter(minutes: Int) { sleepPrefs.edit().putString("mode", "time").putLong("deadline", android.os.SystemClock.elapsedRealtime() + minutes * 60_000L).apply(); sleepMode = "time" }
     fun sleepAtChapterEnd() {
         val player = controller ?: return
@@ -163,7 +186,7 @@ class AudioClient(private val context: Context) {
     }
     fun cancelSleep() { sleepPrefs.edit().clear().apply(); sleepMode = null }
     fun toggle() { controller?.let { if (it.isPlaying) it.pause() else it.play() } }
-    fun seek(ms: Long) { controller?.seekTo(ms.coerceIn(0, duration.takeIf { it > 0 } ?: Long.MAX_VALUE)) }
+    fun seek(ms: Long) { trackSelectionGeneration++; controller?.seekTo(ms.coerceIn(0, duration.takeIf { it > 0 } ?: Long.MAX_VALUE)) }
     fun cycleSpeed() { controller?.let { val rates = listOf(0.75f, 1f, 1.25f, 1.5f, 2f); val next = rates.firstOrNull { rate -> rate > it.playbackParameters.speed + .01f } ?: rates.first(); it.setPlaybackSpeed(next) } }
     fun close() { scope.cancel(); controller?.removeListener(listener); MediaController.releaseFuture(future) }
 }

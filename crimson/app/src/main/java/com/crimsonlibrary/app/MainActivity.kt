@@ -49,6 +49,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
@@ -454,6 +455,7 @@ class MainActivity : ComponentActivity() {
                             }
                             val (coverObjectKey, coverSha256) = ensureCloudCover(book, provider, gateway)
                             val currentLibraryBook = dao.getBook(book.id) ?: error("The book was removed while preparing its backup.")
+                            require(currentLibraryBook.coverPath == book.coverPath) { "The cover changed during backup. The local original was retained; retry offload." }
                             val manifest = CloudLibraryManifest(
                                 libraryState = ManifestLibraryState(currentLibraryBook.libraryState, currentLibraryBook.importedAt,
                                     currentLibraryBook.archivedAt, currentLibraryBook.trashedAt),
@@ -466,19 +468,19 @@ class MainActivity : ComponentActivity() {
                                 displayName = remote.displayName,
                                 mimeType = remote.mimeType,
                                 format = book.format,
-                                title = book.title,
-                                author = book.author,
-                                description = book.description,
-                                isbn = book.isbn, asin = book.asin, publisher = book.publisher,
-                                publicationDate = book.publicationDate, language = book.language,
-                                series = book.series,
-                                seriesNumber = book.seriesNumber,
+                                title = currentLibraryBook.title,
+                                author = currentLibraryBook.author,
+                                description = currentLibraryBook.description,
+                                isbn = currentLibraryBook.isbn, asin = currentLibraryBook.asin, publisher = currentLibraryBook.publisher,
+                                publicationDate = currentLibraryBook.publicationDate, language = currentLibraryBook.language,
+                                series = currentLibraryBook.series,
+                                seriesNumber = currentLibraryBook.seriesNumber,
                                 collections = collections,
                                 bookmarks = bookmarks,
                                 annotations = annotations,
                                 readingProgress = ManifestReadingProgress(
-                                    book.position, book.progressPercent, book.epubScrollOffset, book.epubLocator,
-                                    book.status, book.lastOpened, book.positionRevision
+                                    currentLibraryBook.position, currentLibraryBook.progressPercent, currentLibraryBook.epubScrollOffset, currentLibraryBook.epubLocator,
+                                    currentLibraryBook.status, currentLibraryBook.lastOpened, currentLibraryBook.positionRevision
                                 ),
                                 listeningProgress = audioState,
                                 updatedAtEpochMillis = System.currentTimeMillis()
@@ -497,12 +499,26 @@ class MainActivity : ComponentActivity() {
                             require(gateway.sha256(localFile).equals(book.sha256, true)) {
                                 "The local original changed during verification. It was retained."
                             }
+                            // The upload may have taken minutes. Do not delete after a local
+                            // metadata, bookmark, annotation, collection or reader change.
+                            require(dao.getBook(book.id) == currentLibraryBook &&
+                                dao.filesForBook(book.id).any { it.relativePath == book.relativePath && it.sha256.equals(book.sha256, true) && it.format == book.format } &&
+                                dao.manifestBookmarks(book.id).map { ManifestBookmark(it.id, it.position, it.label, it.createdAt, it.locator) }.toSet() == bookmarks.toSet() &&
+                                dao.manifestCollections(book.id).map { ManifestCollection(it.id, it.name) }.toSet() == collections.toSet() &&
+                                (if (book.format.equals("EPUB", ignoreCase = true)) dao.manifestEpubAnnotations(book.id).map {
+                                    ManifestAnnotation(it.id, it.locatorJson, it.quote, it.tintArgb, it.anchorVersion, it.createdAt, it.updatedAt)
+                                }.toSet() else emptySet()) == annotations.toSet() &&
+                                reading?.id != book.id && getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null) != book.id
+                            ) { "The book or its reading state changed during backup. The local original was retained; retry offload." }
+                            kotlinx.coroutines.currentCoroutineContext().ensureActive()
                             check(localFile.delete()) { "The cloud backup is verified, but the local original could not be removed." }
                             val latest = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
                             storageSnapshot = latest
                             driveStatus = "Local original offloaded. Google Drive original and latest catalogue manifest were independently verified. The book remains in your cloud library."
                             message = driveStatus
                             damaged = damaged - book.id
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
                         } catch (failure: Exception) {
                             message = failure.message ?: "Offloading failed. The local original was retained unless deletion had already completed."
                         } finally { offloadBusy = false }

@@ -210,3 +210,5 @@ See [cross-shelf edition search report](investigation/cross-shelf-edition-search
 - 2026-12-02: MOBI sizing, PDF retry and discovery replacement/retry improvements: see [multi-feature reader and discovery handoff](investigation/multi-feature-reader-discovery-handoff.md). Android/JVM/device validation remains outstanding.
 
 - 2026-12-02: Comic archive path/retry safety, proportional PDF covers and edition identifier search: see [batch handoff](investigation/batch-comic-cover-edition-handoff.md). Android/JVM and real-archive validation remains outstanding.
+
+- 2026-12-02: EPUB ownership, offload snapshot rechecks, discovery retries/ISBN identity and manual audio-track resume: [integrated feature batch](investigation/integrated-feature-batch-2026-12-02.md). Offload remains race-prone; Android/JVM and device/account tests remain outstanding.

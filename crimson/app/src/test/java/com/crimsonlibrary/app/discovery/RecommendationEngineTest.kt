@@ -44,6 +44,15 @@ class RecommendationEngineTest {
         assertTrue(RecommendationEngine.sameWork(first, second))
     }
 
+    @Test fun validIsbn10And13AreEquivalentButInvalidIdentifiersDoNotHideBooks() {
+        val first = book("a", title = "First", author = "One", isbn = "0-306-40615-2")
+        val second = book("b", title = "Second", author = "Two", isbn = "9780306406157")
+        assertTrue(RecommendationEngine.sameWork(first, second))
+        val bad1 = book("c", title = "Third", author = "Three", isbn = "1234567890")
+        val bad2 = book("d", title = "Fourth", author = "Four", isbn = "1234567890")
+        assertFalse(RecommendationEngine.sameWork(bad1, bad2))
+    }
+
     @Test fun rankingCapsRepeatedAuthorsAndKeepsAvoidedBooksBehindFreshOnes() {
         val candidates = (1..24).map { index ->
             val author = "Writer ${(index - 1) / 3 + 1}"

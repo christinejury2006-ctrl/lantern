@@ -99,19 +99,10 @@ object AudioBundle {
      * single track is staged, and that temporary write participates in the shared storage
      * coordinator just like normal playback extraction.
      */
-    fun validate(context: Context, file: File, id: String) {
+    fun validate(context: Context, file: File, id: String, expectedHash: String) {
         require(id.matches(Regex("[0-9a-fA-F-]{36}")))
+        require(expectedHash.matches(Regex("(?i)^[a-f0-9]{64}$"))) { "A trusted audiobook checksum is required." }
         require(file.isFile && file.length() in 1..MAX_ARCHIVE) { "Audiobook ZIP exceeds 512 MB or is unavailable." }
-        val archiveDigest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                if (count > 0) archiveDigest.update(buffer, 0, count)
-            }
-        }
-        val expectedHash = archiveDigest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
         val index = com.crimsonlibrary.app.audiocloud.AudioBundleArchiveIndex.build(file, expectedHash)
         require(index.tracks.all { it.sizeBytes > 0L }) { "Audiobook ZIP contains an empty audio track." }
         val largestTrack = index.tracks.maxOf { it.sizeBytes }

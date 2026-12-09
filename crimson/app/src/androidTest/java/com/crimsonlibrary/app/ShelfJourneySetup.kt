@@ -53,8 +53,13 @@ internal fun ComposeTestRule.dismissRetainedImportNoticeIfPresent() {
 /** Wait for the selected book detail dialog to finish entering the semantics tree. */
 internal fun ComposeTestRule.waitForBookAction(action: String = "Read") {
     waitUntil(10000) { onAllNodesWithTag("book-detail-dialog").fetchSemanticsNodes().isNotEmpty() }
-    waitUntil(10000) {
-        onAllNodesWithTag("book-detail-primary-action").fetchSemanticsNodes().isNotEmpty()
+    if (action == "Read" || action == "Listen") {
+        waitUntil(10000) {
+            onAllNodesWithTag("book-detail-primary-action").fetchSemanticsNodes().isNotEmpty()
+        }
+        onNodeWithTag("book-detail-primary-action").assertTextContains(action)
+    } else {
+        // Some journeys wait for a secondary dialog action such as Edit details.
+        waitUntil(10000) { onAllNodesWithText(action).fetchSemanticsNodes().isNotEmpty() }
     }
-    onNodeWithTag("book-detail-primary-action").assertTextContains(action)
 }

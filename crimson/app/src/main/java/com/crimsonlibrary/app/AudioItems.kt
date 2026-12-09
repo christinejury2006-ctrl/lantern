@@ -21,6 +21,7 @@ object AudioItems {
         require(source != null && ImportJournal.matches(source, PendingImport(record.id, "", record.format, record.bytes, record.sha256.lowercase()))) {
             "Audiobook source is unavailable or failed verification; restore it first."
         }
+        var bundleIndex: com.crimsonlibrary.app.audiocloud.AudioBundleArchiveIndex.Index? = null
         val tracks = when (record.format) {
             "AUDIO" -> listOf(AudioBundle.Track(book.title, source))
             "AUDIO_BUNDLE" -> {
@@ -31,6 +32,7 @@ object AudioItems {
                 // Extraction writes every decoded track into cache, so bypassing the shared
                 // reservation here could exceed the phone's hard storage protection threshold.
                 val index = com.crimsonlibrary.app.audiocloud.AudioBundleArchiveIndex.build(source, record.sha256)
+                bundleIndex = index
                 val required = index.tracks.sumOf { it.sizeBytes }.coerceAtLeast(1L)
                 val admission = com.crimsonlibrary.app.storage.StorageMutationGate.coordinator(context.filesDir, context.cacheDir)
                     .reserve(required, confirmedOverPreferred)
@@ -44,7 +46,12 @@ object AudioItems {
         return tracks.mapIndexed { index, track ->
             val chapters = AudioChapters.read(track.file)
             val extras = Bundle().apply {
+                val indexedTrack = bundleIndex?.tracks?.getOrNull(index)
                 putString("crimsonBookId", book.id); putString("crimsonTrackTitle", track.title); putInt("crimsonTrackIndex", index); putInt("crimsonTrackCount", tracks.size)
+                putString("crimsonSourceSha256", record.sha256.lowercase())
+                putLong("crimsonSourceBytes", record.bytes)
+                putString("crimsonTrackSha256", indexedTrack?.sha256 ?: record.sha256.lowercase())
+                putString("crimsonTrackEntryName", indexedTrack?.entryName ?: record.relativePath)
                 putLongArray("crimsonChapterStarts", chapters.map { it.startMs }.toLongArray())
                 putStringArray("crimsonChapterTitles", chapters.map { it.title }.toTypedArray())
             }

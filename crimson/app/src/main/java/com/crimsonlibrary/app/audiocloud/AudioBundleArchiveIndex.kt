@@ -45,7 +45,7 @@ internal object AudioBundleArchiveIndex {
                 total += entry.size
                 require(total <= MAX_TOTAL) { "Audiobook ZIP expands beyond its limit." }
             }.filter { !it.isDirectory && it.name.substringAfterLast('.', "").lowercase(Locale.ROOT) in extensions }
-                .sortedWith { a, b -> natural.compare(a.name, b.name) }
+                .sortedWith { a, b -> AudioBundleTrackOrder.comparator.compare(a.name, b.name) }
             require(entries.size in 1..MAX_TRACKS) { "Audiobook ZIP must contain 1–200 audio tracks." }
             entries.mapIndexed { index, entry ->
                 val digest = MessageDigest.getInstance("SHA-256")
@@ -92,21 +92,4 @@ internal object AudioBundleArchiveIndex {
 
     private fun ByteArray.hex(): String = joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
-    // Kept equivalent to AudioBundle's track comparator until both paths can share a
-    // reviewed implementation; archive order and extracted-file names are not stable IDs.
-    private val natural = Comparator<String> { a, b ->
-        val parts = Regex("\\d+|\\D+")
-        val x = parts.findAll(a.lowercase(Locale.ROOT)).map { it.value }.toList()
-        val y = parts.findAll(b.lowercase(Locale.ROOT)).map { it.value }.toList()
-        var result = 0
-        for (i in 0 until minOf(x.size, y.size)) {
-            val l = x[i]; val r = y[i]
-            result = if (l.first().isDigit() && r.first().isDigit()) {
-                val nl = l.trimStart('0').ifEmpty { "0" }; val nr = r.trimStart('0').ifEmpty { "0" }
-                (nl.length.compareTo(nr.length)).takeIf { it != 0 } ?: nl.compareTo(nr).takeIf { it != 0 } ?: l.length.compareTo(r.length)
-            } else l.compareTo(r)
-            if (result != 0) break
-        }
-        if (result != 0) result else a.compareTo(b, ignoreCase = true)
-    }
 }

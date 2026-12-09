@@ -25,14 +25,17 @@ class CloudLibraryStateTest {
             dao.addToCollection(CollectionBook(collection.id, "book-a"))
             dao.saveRecommendationDecision(RecommendationDecision("vol-1", "work-1", "Saved title", "Author", "SAVED", 10, "{\"source\":\"google\"}"))
             dao.insertWorkEditionLink(WorkEditionLink("book-a", "00000000-0000-0000-0000-000000000001"))
-            val encoded = CloudLibraryStateCodec.encode(dao.exportCloudLibraryState())
+            val encoded = CloudLibraryStateCodec.encode(dao.exportCloudLibraryState().copy(
+                recommendationGenreIds = listOf("fantasy", "romance")
+            ))
             val decoded = CloudLibraryStateCodec.decode(encoded.bytes, encoded.sha256)
             assertThrows(IllegalArgumentException::class.java) {
                 CloudLibraryStateCodec.decode(encoded.bytes, "0".repeat(64))
             }
             assertEquals(1, decoded.collections.size)
             assertEquals(1, decoded.memberships.size)
-            assertEquals("SAVED", decoded.recommendationDecisions.single().decision)
+            assertEquals("SAVED", decoded.recommendationDecisions.single { it.volumeId == "vol-1" }.decision)
+            assertEquals("REMOVED", decoded.recommendationDecisions.single { it.volumeId == "vol-2" }.decision)
             assertEquals(listOf("fantasy", "romance"), decoded.recommendationGenreIds)
             assertEquals("00000000-0000-0000-0000-000000000001", decoded.editionLinks.single().workId)
 

@@ -33,6 +33,7 @@ class CloudLibraryStateTest {
             assertEquals(1, decoded.collections.size)
             assertEquals(1, decoded.memberships.size)
             assertEquals("SAVED", decoded.recommendationDecisions.single().decision)
+            assertEquals(listOf("fantasy", "romance"), decoded.recommendationGenreIds)
             assertEquals("00000000-0000-0000-0000-000000000001", decoded.editionLinks.single().workId)
 
             dao.saveRecommendationDecision(RecommendationDecision("vol-1", "work-1", "Saved title", "Author", "DISMISSED", 20))

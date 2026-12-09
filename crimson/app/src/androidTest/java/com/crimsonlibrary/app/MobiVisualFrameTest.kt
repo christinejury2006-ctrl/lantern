@@ -48,9 +48,9 @@ class MobiVisualFrameTest {
             compose.setContent { MaterialTheme { MobiReader(book, file, dao, null, { _, _ -> }, {}) } }
             compose.waitUntil(15000) { compose.onAllNodesWithTag("mobi-page-frame").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("mobi-content").assertIsDisplayed()
-            compose.onNodeWithText("Readable sample paragraph.").assertExists()
-            compose.onNodeWithText("Bookmark").assertExists()
-            compose.onNodeWithText("Contents").assertExists()
+            compose.onNodeWithText("Readable sample paragraph.").assertIsDisplayed()
+            compose.onNodeWithText("Bookmark").assertIsDisplayed()
+            compose.onNodeWithText("Contents").assertIsDisplayed()
         } finally {
             db.close()
             file.delete()

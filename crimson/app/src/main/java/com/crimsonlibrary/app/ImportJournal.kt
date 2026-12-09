@@ -26,7 +26,7 @@ object ImportJournal {
         val p = Properties().apply { FileInputStream(file).use { load(it) } }
         val id = requireNotNull(p.getProperty("id")); require(idPattern.matches(id))
         require(file.name == ".$id.pending")
-        val format = requireNotNull(p.getProperty("format")); require(format in listOf("TXT", "HTML", "PDF", "EPUB", "AUDIO", "DOCX", "HTML_BUNDLE", "MOBI", "AUDIO_BUNDLE"))
+        val format = requireNotNull(p.getProperty("format")); require(format in listOf("PDF", "EPUB", "AUDIO", "MOBI", "AUDIO_BUNDLE", "COMIC_CBZ", "COMIC_CBR"))
         val hash = requireNotNull(p.getProperty("sha256")); require(hash.matches(Regex("[0-9a-f]{64}")))
         val size = requireNotNull(p.getProperty("size")).toLong(); require(size in 1..(512L * 1024 * 1024))
         return PendingImport(id, requireNotNull(p.getProperty("title")), format, size, hash, p.getProperty("sourceVerified") == "true")

@@ -84,6 +84,7 @@ object AudioBundle {
      */
     fun validate(context: Context, file: File, id: String) {
         require(id.matches(Regex("[0-9a-fA-F-]{36}")))
+        require(file.isFile && file.length() in 1..MAX_ARCHIVE) { "Audiobook ZIP exceeds 512 MB or is unavailable." }
         val archiveDigest = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
             val buffer = ByteArray(64 * 1024)
@@ -102,18 +103,20 @@ object AudioBundle {
         require(admission is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Granted) {
             "Audiobook validation would reach the 1 GiB device protection limit."
         }
-        val validationRoot = File(context.cacheDir, "audiobook-validation").canonicalFile
-        validationRoot.mkdirs()
-        val staging = File(validationRoot, "$id-${UUID.randomUUID()}").canonicalFile
-        require(staging.parentFile == validationRoot && !staging.exists() && staging.mkdirs()) {
-            "Could not create bounded audiobook validation storage."
-        }
+        var staging: File? = null
         try {
+            val validationRoot = File(context.cacheDir, "audiobook-validation").canonicalFile
+            check(validationRoot.isDirectory || validationRoot.mkdirs()) { "Could not create audiobook validation storage." }
+            val created = File(validationRoot, "$id-${UUID.randomUUID()}").canonicalFile
+            require(created.parentFile == validationRoot && !created.exists() && created.mkdirs()) {
+                "Could not create bounded audiobook validation storage."
+            }
+            staging = created
             ZipFile(file).use { zip ->
                 index.tracks.forEach { track ->
                     val entry = zip.getEntry(track.entryName) ?: error("Audiobook track disappeared during validation.")
                     val extension = track.entryName.substringAfterLast('.').lowercase(Locale.ROOT)
-                    val output = File(staging, "track-${track.index}.$extension").canonicalFile
+                    val output = File(requireNotNull(staging), "track-${track.index}.$extension").canonicalFile
                     require(output.parentFile == staging && !output.exists())
                     val copied = zip.getInputStream(entry).use { input ->
                         output.outputStream().use { stream ->
@@ -142,7 +145,7 @@ object AudioBundle {
                 "Audiobook archive changed during validation."
             }
         } finally {
-            staging.deleteRecursively()
+            staging?.deleteRecursively()
             admission.reservation.close()
         }
     }

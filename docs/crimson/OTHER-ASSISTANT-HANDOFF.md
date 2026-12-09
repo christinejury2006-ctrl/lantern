@@ -230,3 +230,7 @@ See [grouped cloud audio integration](investigation/grouped-cloud-audio-integrat
 ## 2026-12-02 — edition backup, queue and recovery
 
 See [edition/queue/recovery batch](investigation/edition-queue-recovery-batch-2026-12-02.md) for v6 compatibility, HEAD-derived changes, unrun tests and unresolved synchronization/offload issues. Reconcile with shared dirty files.
+
+## 2026-12-02 — edition conflict review and queue recovery
+
+See [edition conflict and queue recovery](investigation/edition-conflicts-queue-recovery-2026-12-02.md) for changes, tests not run, dirty-file integration and remaining audio/storage/sync gaps.

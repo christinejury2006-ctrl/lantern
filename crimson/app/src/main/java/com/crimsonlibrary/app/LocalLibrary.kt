@@ -357,6 +357,17 @@ abstract class LibraryDao {
     @Query("SELECT * FROM work_edition_links WHERE bookId = :bookId LIMIT 1") abstract suspend fun workEditionLink(bookId: String): WorkEditionLink?
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertWorkEditionLink(link: WorkEditionLink)
     @Query("DELETE FROM work_edition_links WHERE bookId = :bookId") abstract suspend fun removeWorkEditionLink(bookId: String): Int
+    /** Apply one explicit cloud proposal only if the compared local state is still current. */
+    @Transaction open suspend fun applyCloudEditionChoice(bookId: String, sha256: String, bytes: Long, format: String,
+        expectedLocalWorkId: String?, desiredWorkId: String?): Boolean {
+        if (desiredWorkId != null && !desiredWorkId.matches(Regex("(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"))) return false
+        if (getBook(bookId) == null || workEditionLink(bookId)?.workId != expectedLocalWorkId) return false
+        if (filesForBook(bookId).count { it.bytes == bytes && it.format.equals(format, true) && it.sha256.equals(sha256, true) } != 1) return false
+        if (expectedLocalWorkId == desiredWorkId) return true
+        if (expectedLocalWorkId != null && removeWorkEditionLink(bookId) != 1) return false
+        if (desiredWorkId != null) insertWorkEditionLink(WorkEditionLink(bookId, desiredWorkId))
+        return true
+    }
     @Transaction open suspend fun linkEditions(firstId: String, secondId: String): Boolean {
         if (firstId == secondId || getBook(firstId) == null || getBook(secondId) == null) return false
         val first = workEditionLink(firstId)

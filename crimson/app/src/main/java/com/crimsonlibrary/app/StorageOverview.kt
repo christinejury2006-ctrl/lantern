@@ -66,7 +66,7 @@ private fun Long.asStorageSize(): String {
 }
 
 @Composable
-fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: String?, driveStatus: String, driveAuthorized: Boolean, verifiedCloudBytes: Long, remoteObjects: List<com.crimsonlibrary.app.storage.RemoteObject>, discoveryLoading: Boolean, onConnectDrive: () -> Unit, onRefreshDrive: () -> Unit, onRestoreRemote: (com.crimsonlibrary.app.storage.RemoteObject) -> Unit, onBackupQueue: () -> Unit, onRestoreQueue: () -> Unit, queueBusy: Boolean, onDismiss: () -> Unit) {
+fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: String?, driveStatus: String, driveAuthorized: Boolean, verifiedCloudBytes: Long, remoteObjects: List<com.crimsonlibrary.app.storage.RemoteObject>, discoveryLoading: Boolean, onConnectDrive: () -> Unit, onRefreshDrive: () -> Unit, onRestoreRemote: (com.crimsonlibrary.app.storage.RemoteObject) -> Unit, onBackupQueue: () -> Unit, onRestoreQueue: () -> Unit, queueBusy: Boolean, editionConflictCount: Int, onReviewEditions: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Storage used on this device") },
@@ -94,6 +94,9 @@ fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: S
                         Button(onClick = onRefreshDrive, enabled = driveAuthorized && !discoveryLoading, modifier = Modifier.fillMaxWidth()) {
                             if (discoveryLoading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                             else Text("Discover cloud library")
+                        }
+                        if (editionConflictCount > 0) {
+                            Button(onClick = onReviewEditions, modifier = Modifier.fillMaxWidth()) { Text("Review $editionConflictCount edition differences") }
                         }
                         Spacer(Modifier.height(8.dp))
                         Text("Listening queue backup", style = MaterialTheme.typography.titleSmall)

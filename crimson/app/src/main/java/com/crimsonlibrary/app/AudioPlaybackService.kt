@@ -24,6 +24,7 @@ class AudioPlaybackService : MediaSessionService() {
     private val preferences by lazy { getSharedPreferences("audio-session", MODE_PRIVATE) }
     private var restoring = true
     private var pendingSelection = false
+    private val queueRecovery = QueueRecoveryGuard()
     private val sleepPrefs by lazy { getSharedPreferences("audio-sleep", MODE_PRIVATE) }
     private fun clearSleep() { sleepPrefs.edit().clear().apply() }
 
@@ -47,7 +48,10 @@ class AudioPlaybackService : MediaSessionService() {
             override fun onRepeatModeChanged(repeatMode: Int) { persistQueue() }
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) { persistQueue() }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) pendingSelection = false
+                if (playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
+                    pendingSelection = false
+                    if (!restoring) queueRecovery.userContinued()
+                }
                 persistQueue()
             }
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
@@ -65,7 +69,11 @@ class AudioPlaybackService : MediaSessionService() {
                         scope.launch(Dispatchers.IO) { saveSnapshot(id, endedAt, endedAt, speed, index == count - 1, revision, index, trackCompleted = true) }
                     }
                 }
-                if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) { pendingSelection = false; checkpoint() }
+                if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) {
+                    pendingSelection = false
+                    if (!restoring) queueRecovery.userContinued()
+                    checkpoint()
+                }
                 persistQueue()
             }
             override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) { checkpoint() }
@@ -76,7 +84,9 @@ class AudioPlaybackService : MediaSessionService() {
             val snapshot = preferences.getString("queue", null)
             val legacy = preferences.getString("activeFile", null)
             val result = withContext(Dispatchers.IO) { restoreItems(snapshot, legacy) }
-            if (player.mediaItemCount == 0 && result.items.isNotEmpty()) {
+            val adoptedSnapshot = player.mediaItemCount == 0
+            queueRecovery.restored(result.missing, adoptedSnapshot)
+            if (adoptedSnapshot && result.items.isNotEmpty()) {
                 player.setMediaItems(result.items, result.index, result.position)
                 player.repeatMode = result.repeatMode
                 player.shuffleModeEnabled = result.shuffle
@@ -108,7 +118,7 @@ class AudioPlaybackService : MediaSessionService() {
 
     /** Queue snapshot is the only queue source of truth; Room retains independent listening checkpoints. */
     private fun persistQueue() {
-        if (restoring || player.playerError != null || player.mediaItemCount == 0) return
+        if (restoring || !queueRecovery.mayPersist() || player.playerError != null || player.mediaItemCount == 0) return
         val entries = JSONArray()
         for (index in 0 until player.mediaItemCount) {
             val item = player.getMediaItemAt(index)

@@ -188,6 +188,9 @@ class MainActivity : ComponentActivity() {
                 var showCollections by remember { mutableStateOf(false) }
                 var showStorageInventory by remember { mutableStateOf(false) }
                 var showStorage by remember { mutableStateOf(false) }
+                var editionConflicts by remember { mutableStateOf<List<com.crimsonlibrary.app.storage.EditionConflict>>(emptyList()) }
+                var reviewingCloudEdition by remember { mutableStateOf(false) }
+                var editionReconcileBusy by remember { mutableStateOf(false) }
                 var queueBackupBusy by remember { mutableStateOf(false) }
                 var confirmQueueRestore by remember { mutableStateOf(false) }
                 var showDiscovery by remember { mutableStateOf(getSharedPreferences("crimson_google_books_discovery", MODE_PRIVATE).getStringSet("genre_ids", emptySet()).isNullOrEmpty()) }
@@ -764,9 +767,11 @@ class MainActivity : ComponentActivity() {
                     val authorizedToken = driveAccessToken
                     if (authorizedToken.isNullOrBlank()) {
                         driveStatus = "Authorize Google Drive before discovering your cloud library."
-                    } else if (!driveDiscoveryBusy) {
+                    } else if (!driveDiscoveryBusy && !editionReconcileBusy) {
                         scope.launch {
                             driveDiscoveryBusy = true
+                            reviewingCloudEdition = false
+                            editionConflicts = emptyList()
                             driveStatus = "Discovering your Crimson books in Google Drive…"
                             try {
                                 val provider = GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { authorizedToken })
@@ -799,6 +804,9 @@ class MainActivity : ComponentActivity() {
                                 }
                                 val materialized = withContext(Dispatchers.IO) {
                                     CloudCatalogueMaterializer(dao).materialize(catalogueEntries)
+                                }
+                                editionConflicts = withContext(Dispatchers.IO) {
+                                    com.crimsonlibrary.app.storage.CloudEditionReconciliation.find(dao, catalogueEntries)
                                 }
                                 val restoredCovers = try {
                                     val covers = provider.listCovers()
@@ -1403,7 +1411,34 @@ class MainActivity : ComponentActivity() {
                                 driveStatus = "Could not back up listening queue: " + (failure.message ?: "unknown error")
                             } finally { queueBackupBusy = false }
                         }
-                    }, onRestoreQueue = { confirmQueueRestore = true }, queueBusy = queueBackupBusy) { showStorage = false }
+                    }, onRestoreQueue = { confirmQueueRestore = true }, queueBusy = queueBackupBusy,
+                    editionConflictCount = editionConflicts.size, onReviewEditions = { reviewingCloudEdition = true }) { showStorage = false }
+                if (reviewingCloudEdition && editionConflicts.isNotEmpty()) {
+                    val proposal = editionConflicts.first()
+                    CloudEditionReviewDialog(proposal, editionConflicts.size, editionReconcileBusy,
+                        onApply = {
+                            if (!editionReconcileBusy) scope.launch {
+                                editionReconcileBusy = true
+                                try {
+                                    val applied = withContext(Dispatchers.IO) { com.crimsonlibrary.app.storage.CloudEditionReconciliation.apply(dao, proposal) }
+                                    if (applied) {
+                                        editionConflicts = editionConflicts.filterNot { it.bookId == proposal.bookId }
+                                        driveStatus = "Edition decision applied. Back up this book again to save your choice."
+                                    } else {
+                                        editionConflicts = editionConflicts.filterNot { it.bookId == proposal.bookId }
+                                        driveStatus = "The local edition or file changed. Discover the cloud library again before reviewing it."
+                                    }
+                                    if (editionConflicts.isEmpty()) reviewingCloudEdition = false
+                                } catch (failure: Exception) {
+                                    if (failure is kotlinx.coroutines.CancellationException) throw failure
+                                    driveStatus = "Could not apply the edition decision: " + (failure.message ?: "unknown error")
+                                } finally { editionReconcileBusy = false }
+                            }
+                        }, onSkip = {
+                            editionConflicts = editionConflicts.filterNot { it.bookId == proposal.bookId }
+                            if (editionConflicts.isEmpty()) reviewingCloudEdition = false
+                        }, onDismiss = { reviewingCloudEdition = false })
+                }
                 if (confirmQueueRestore) AlertDialog(onDismissRequest = { confirmQueueRestore = false },
                     title = { Text("Replace your listening queue?") },
                     text = { Text("Restoring replaces the current queue and leaves playback paused. Restore every audiobook locally or open its cloud copy on this device first. Grouped tracks may use temporary storage above the 200 MiB preferred budget; Crimson still blocks the 1 GiB protection limit.") },

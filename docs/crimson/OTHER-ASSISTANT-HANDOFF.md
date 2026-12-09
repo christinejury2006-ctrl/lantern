@@ -158,3 +158,7 @@ See [audiobook cloud snapshot report](investigation/audiobook-cloud-snapshot-han
 ## Feature lane: MOBI visual reference — 2026-12-02
 
 See [MOBI visual reference report](investigation/mobi-visual-reference-handoff.md) for commit `1f98334`, Drive references reviewed, tests, current CI status and outstanding product acceptance.
+
+## Feature lane: realistic integrated blossom canopy — 2026-12-02
+
+See [blossom shelf report](investigation/blossom-shelf-handoff.md) for commit `f4c05d4`, merge `da232e2`, CI state, visual review and outstanding work. The petals are currently static.

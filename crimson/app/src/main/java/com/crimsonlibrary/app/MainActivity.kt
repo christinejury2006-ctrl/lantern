@@ -1612,14 +1612,18 @@ class MainActivity : ComponentActivity() {
                         linkedIds = linkedIds, notice = editionNotice, searchableBooks = editionCandidates, shelfNames = shelfNames,
                         onLink = { edition -> scope.launch {
                             editionNotice = try {
-                                if (dao.linkEditions(book.id, edition.id)) "Editions linked on this device."
-                                else "Unable to link: a book is missing or belongs to another work."
+                                if (dao.linkEditions(book.id, edition.id)) {
+                                    backupLibraryState("library-state-auto-")
+                                    "Editions linked on this device."
+                                } else "Unable to link: a book is missing or belongs to another work."
                             } catch (_: Exception) { "Could not link editions; no existing books were changed." }
                         } },
                         onUnlink = { edition -> scope.launch {
                             editionNotice = try {
-                                if (dao.unlinkEditions(book.id, edition.id)) "Edition unlinked on this device."
-                                else "Edition was already unlinked."
+                                if (dao.unlinkEditions(book.id, edition.id)) {
+                                    backupLibraryState("library-state-auto-")
+                                    "Edition unlinked on this device."
+                                } else "Edition was already unlinked."
                             } catch (_: Exception) { "Could not unlink edition." }
                         } })
                 }

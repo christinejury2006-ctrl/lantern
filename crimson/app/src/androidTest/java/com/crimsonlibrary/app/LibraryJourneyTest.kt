@@ -99,7 +99,16 @@ class LibraryJourneyTest {
             assertEquals("A test collection.", epub.description)
             assertTrue(File(app.filesDir, epub.coverPath!!).isFile)
             assertTrue(File(app.filesDir, pdf.coverPath!!).isFile)
-            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+
+            // The direct importer calls above seed the database but do not update MainActivity's
+            // transient message state. Recreate a failed source and exercise retry through the
+            // actual picker UI, rather than waiting for a banner that those calls cannot create.
+            ZipOutputStream(File(app.cacheDir, "broken.epub").outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("META-INF/container.xml"))
+                zip.write("<container/>".toByteArray())
+                zip.closeEntry()
+            }
+            ActivityScenario.launch(MainActivity::class.java).use {
                 compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(15000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("storage-inventory").performClick()
@@ -107,20 +116,38 @@ class LibraryJourneyTest {
                 catch (e: Throwable) { throw AssertionError("Inventory UI: " + compose.onAllNodes(isRoot()).fetchSemanticsNodes().joinToString { it.config.toString() } + "; error=" + compose.onAllNodesWithText("Could not inspect local storage.", substring = true).fetchSemanticsNodes().size + "; loading=" + compose.onAllNodesWithText("Measuring app files…").fetchSemanticsNodes().size + "; title=" + compose.onAllNodesWithText("Local storage snapshot").fetchSemanticsNodes().size, e) }
                 compose.onNodeWithText("Approximate snapshot, not a storage limit.", substring = true).assertExists()
                 compose.onNodeWithText("Close").performClick()
-                // Re-select a duplicate through the actual retry button; the system picker result
-                // is supplied by an ActivityMonitor, not by a real DocumentsUI interaction.
-                compose.waitUntil(10000) { compose.onAllNodesWithText("Retry: select files").fetchSemanticsNodes().isNotEmpty() }
-                val monitor = instrumentation.addMonitor(IntentFilter(Intent.ACTION_OPEN_DOCUMENT).apply {
+
+                val pickerFilter = IntentFilter(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     addDataType("*/*")
-                },
-                    Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(uri("sample.pdf"))), true)
+                }
+                val failedImportMonitor = instrumentation.addMonitor(
+                    pickerFilter,
+                    Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(uri("broken.epub"))),
+                    true
+                )
+                try {
+                    compose.onNodeWithText("Import books").performClick()
+                    compose.waitUntil(15000) {
+                        compose.onAllNodesWithText("Could not import", substring = true).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    assertEquals(1, failedImportMonitor.hits)
+                } finally { instrumentation.removeMonitor(failedImportMonitor) }
+
+                File(app.cacheDir, "plain.epub").copyTo(File(app.cacheDir, "broken.epub"), overwrite = true)
+                val retryMonitor = instrumentation.addMonitor(
+                    pickerFilter,
+                    Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(uri("broken.epub"))),
+                    true
+                )
                 try {
                     compose.onNodeWithText("Retry: select files").performClick()
-                    compose.waitUntil(15000) { compose.onAllNodesWithText("Already in your library:", substring = true).fetchSemanticsNodes().isNotEmpty() }
-                    assertEquals(1, monitor.hits)
+                    compose.waitUntil(15000) {
+                        compose.onAllNodesWithText("Already in your library:", substring = true).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    assertEquals(1, retryMonitor.hits)
                     compose.onNodeWithText("Dismiss").performClick()
-                } finally { instrumentation.removeMonitor(monitor) }
+                } finally { instrumentation.removeMonitor(retryMonitor) }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Blossom Stories"))
                 compose.onNodeWithText("Blossom Stories").performScrollTo().performClick()
                 instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-detail.png").close()

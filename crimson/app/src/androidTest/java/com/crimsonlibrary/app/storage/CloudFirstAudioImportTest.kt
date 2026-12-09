@@ -104,6 +104,7 @@ class CloudFirstAudioImportTest {
             assertFalse(File(app.filesDir, "originals/${file.relativePath}").exists())
             val manifest = CloudLibraryManifest.fromJson(provider.manifest(book.id))
             assertEquals("AUDIO_BUNDLE", manifest.format)
+            assertEquals(CloudLibraryManifest.EDITIONS_VERSION, manifest.schemaVersion)
             assertEquals(3, manifest.bundleMapping()!!.tracks.size)
             assertEquals(listOf("1 Opening.wav", "2 Middle.wav", "3 Finale.wav"),
                 manifest.bundleMapping()!!.tracks.map { it.entryName })

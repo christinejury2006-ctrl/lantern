@@ -495,7 +495,6 @@ class MainActivity : ComponentActivity() {
                     if (!offloadBusy && !cloudOpenBusy && !driveUploadBusy && !driveRestoreBusy && !importing && reading?.id != book.id && getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null) != book.id) scope.launch {
                         offloadBusy = true
                         try {
-                            require(book.format !in listOf("AUDIO", "AUDIO_BUNDLE")) { "Audiobook offloading is held until multi-file listening state is fully supported." }
                             val originalsRoot = File(filesDir, "originals").canonicalFile
                             val localFile = File(originalsRoot, book.relativePath).canonicalFile
                             require(localFile.parentFile == originalsRoot && localFile.isFile) { "The local original is not available to offload." }
@@ -525,16 +524,51 @@ class MainActivity : ComponentActivity() {
                                         item.anchorVersion, item.createdAt, item.updatedAt)
                                 }
                             } else emptyList()
+                            val isAudio = book.format in listOf("AUDIO", "AUDIO_BUNDLE")
+                            val audioFile = if (isAudio) dao.audioForBook(book.id)
+                                ?: error("The audiobook file record is missing.") else null
+                            if (audioFile != null) {
+                                require(audioFile.relativePath == book.relativePath && audioFile.sha256.equals(book.sha256, true) &&
+                                    audioFile.bytes == book.bytes) { "The audiobook file identity changed; it was retained." }
+                            }
+                            val bundleIndex = when (book.format) {
+                                "AUDIO" -> { withContext(Dispatchers.IO) { AudioMetadata.validate(localFile) }; null }
+                                "AUDIO_BUNDLE" -> withContext(Dispatchers.IO) {
+                                    com.crimsonlibrary.app.audiocloud.AudioBundleArchiveIndex.build(localFile, localHash)
+                                }
+                                else -> null
+                            }
                             val audioState = dao.manifestListeningPositions(book.id).map { state ->
                                 ManifestListeningProgress(state.fileId, state.positionMs, state.durationMs,
                                     state.speed, state.lastPlayed, state.completed, state.revision, state.trackIndex)
                             }
+                            if (isAudio) require(audioState.all { it.fileKey == audioFile?.id }) {
+                                "The saved listening checkpoint belongs to a different audiobook file."
+                            }
+                            val bundleMapping = if (bundleIndex != null) {
+                                val audioId = requireNotNull(audioFile).id
+                                val byTrack = dao.audioTrackPositions(audioId).associateBy { it.trackIndex }.toMutableMap()
+                                audioState.singleOrNull()?.let { active ->
+                                    val previous = byTrack[active.trackIndex]
+                                    if (previous == null || active.revision > previous.revision) {
+                                        byTrack[active.trackIndex] = AudioTrackPosition(audioId, active.trackIndex,
+                                            active.positionMs, active.durationMs, active.speed, active.lastPlayedEpochMillis,
+                                            active.completed, active.revision)
+                                    }
+                                }
+                                val progress = byTrack.values.sortedBy { it.trackIndex }.map {
+                                    com.crimsonlibrary.app.audiocloud.AudioCloudProgress(it.trackIndex, it.positionMs,
+                                        it.durationMs, it.speed.toDouble(), it.completed, it.revision, it.lastPlayed)
+                                }
+                                com.crimsonlibrary.app.storage.GroupedAudioCloud.mapping(book.id, bundleIndex, progress)
+                            } else null
                             val (coverObjectKey, coverSha256) = ensureCloudCover(book, provider, gateway)
                             val currentLibraryBook = dao.getBook(book.id) ?: error("The book was removed while preparing its backup.")
                             require(currentLibraryBook.coverPath == book.coverPath) { "The cover changed during backup. The local original was retained; retry offload." }
                             val manifest = CloudLibraryManifest(
                                 schemaVersion = CloudLibraryManifest.EDITIONS_VERSION,
                                 workId = dao.workEditionLink(book.id)?.workId,
+                                audioBundleSnapshot = bundleMapping,
                                 libraryState = ManifestLibraryState(currentLibraryBook.libraryState, currentLibraryBook.importedAt,
                                     currentLibraryBook.archivedAt, currentLibraryBook.trashedAt),
                                 bookId = book.id,

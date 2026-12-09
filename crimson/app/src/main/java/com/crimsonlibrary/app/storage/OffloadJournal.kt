@@ -79,6 +79,39 @@ internal object OffloadJournal {
         return recovered
     }
 
+    /** Finish cleanup after a crash that happened after the catalogue became cloud-only and the original was deleted. */
+    suspend fun recoverCompleted(
+        filesDir: File,
+        finalizeCloudOnly: suspend (RetainedOffload) -> Boolean
+    ): Int {
+        val directory = File(filesDir, "offload-journal")
+        if (!directory.isDirectory) return 0
+        val root = File(filesDir, "originals").canonicalFile
+        var recovered = 0
+        for (marker in directory.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".json") }) {
+            try {
+                require(marker.length() in 1L..16_384L)
+                val json = JSONObject(marker.readText(Charsets.UTF_8))
+                require(json.getInt("version") == 1)
+                val entry = RetainedOffload(
+                    json.getString("bookId"), json.getString("relativePath"),
+                    json.getString("sha256"), json.getString("remoteObjectId")
+                )
+                require(entry.bookId.isNotBlank() && entry.remoteObjectId.isNotBlank())
+                require(entry.relativePath.isNotBlank() && File(entry.relativePath).name == entry.relativePath &&
+                    entry.relativePath !in setOf(".", ".."))
+                require(entry.sha256.matches(Regex("(?i)^[a-f0-9]{64}$")))
+                val original = File(root, entry.relativePath).canonicalFile
+                require(original.parentFile == root)
+                if (original.exists()) continue
+                if (finalizeCloudOnly(entry) && (marker.delete() || !marker.exists())) recovered++
+            } catch (_: Exception) {
+                // Keep malformed or unverified operations for explicit review.
+            }
+        }
+        return recovered
+    }
+
     /** Report interrupted operations; leave every marker and payload intact for review. */
     fun inspect(filesDir: File): List<String> {
         val directory = File(filesDir, "offload-journal")

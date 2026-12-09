@@ -1125,7 +1125,7 @@ class MainActivity : ComponentActivity() {
                             if (names.isNotBlank()) Text("Collections: $names", style = MaterialTheme.typography.bodySmall)
                              Text("Reading progress: ${book.progressPercent}%", style = MaterialTheme.typography.bodySmall)
                         } },
-                        confirmButton = { TextButton(onClick = { openBook(book, false) }, enabled = (book.id !in damaged || cloudCopies.any { it.bookId == book.id && it.verified }) && !cloudOpenBusy) { Text(if (cloudOpenBusy) "Opening…" else if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) "Listen" else "Read") } },
+                        confirmButton = { TextButton(onClick = { openBook(book, false) }, modifier = Modifier.testTag("book-detail-primary-action"), enabled = (book.id !in damaged || cloudCopies.any { it.bookId == book.id && it.verified }) && !cloudOpenBusy) { Text(if (cloudOpenBusy) "Opening…" else if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) "Listen" else "Read") } },
                         dismissButton = { Column {
                             Row(horizontalArrangement = Arrangement.End) {
                                 if (driveAccessToken != null && shelfView != "Trash") {

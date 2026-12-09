@@ -972,7 +972,8 @@ class MainActivity : ComponentActivity() {
                                 val uniqueLibraryStates = libraryStates.filter {
                                     it.objectKey == GoogleDriveStorageProvider.LIBRARY_STATE_KEY &&
                                         it.objectType == GoogleDriveStorageProvider.LIBRARY_STATE_TYPE &&
-                                        it.sizeBytes in 1L..CloudLibraryState.MAX_BYTES
+                                        it.sizeBytes in 1L..CloudLibraryState.MAX_BYTES &&
+                                        it.sha256?.matches(Regex("(?i)^[a-f0-9]{64}$")) == true
                                 }
                                 val newestLibraryStateTime = uniqueLibraryStates.mapNotNull { it.createdAtEpochMillis }.maxOrNull()
                                 val newestLibraryStateCandidates = if (newestLibraryStateTime == null) uniqueLibraryStates

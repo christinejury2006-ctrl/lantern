@@ -25,6 +25,33 @@ internal object OffloadJournal {
         }
     }
 
+    /** Clear only markers whose original still exists with the exact recorded digest.
+     * Missing, malformed or changed originals and their markers are never modified. */
+    fun recoverRetained(filesDir: File): Int {
+        val directory = File(filesDir, "offload-journal")
+        if (!directory.isDirectory) return 0
+        val root = File(filesDir, "originals").canonicalFile
+        return directory.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".json") }.count { marker ->
+            try {
+                require(marker.length() in 1L..16_384L)
+                val json = JSONObject(marker.readText(Charsets.UTF_8))
+                require(json.getInt("version") == 1 && json.getString("bookId").isNotBlank() && json.getString("remoteObjectId").isNotBlank())
+                val name = json.getString("relativePath")
+                val expected = json.getString("sha256")
+                require(name.isNotBlank() && File(name).name == name && name !in setOf(".", "..") && expected.matches(Regex("(?i)^[a-f0-9]{64}$")))
+                val original = File(root, name).canonicalFile
+                require(original.parentFile == root && original.isFile)
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
+                original.inputStream().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) { val n = input.read(buffer); if (n < 0) break; if (n > 0) digest.update(buffer, 0, n) }
+                }
+                val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                actual.equals(expected, true) && marker.delete()
+            } catch (_: Exception) { false }
+        }
+    }
+
     /** Report interrupted operations; leave every marker and payload intact for review. */
     fun inspect(filesDir: File): List<String> {
         val directory = File(filesDir, "offload-journal")

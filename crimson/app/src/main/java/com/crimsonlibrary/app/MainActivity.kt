@@ -244,7 +244,10 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit) {
                     try {
                         withContext(Dispatchers.IO) { cleanupInterruptedCloudPayloads(cacheDir) }
-                        val issues = importer.recover() + withContext(Dispatchers.IO) { com.crimsonlibrary.app.storage.OffloadJournal.inspect(filesDir) }
+                        val issues = importer.recover() + withContext(Dispatchers.IO) {
+                            com.crimsonlibrary.app.storage.OffloadJournal.recoverRetained(filesDir)
+                            com.crimsonlibrary.app.storage.OffloadJournal.inspect(filesDir)
+                        }
                         damaged = importer.auditFiles()
                         message = (issues + if (damaged.isNotEmpty()) listOf("${damaged.size} book file(s) are missing or changed; originals were not deleted.") else emptyList()).joinToString("\n")
                         recoveryComplete = true
@@ -527,6 +530,8 @@ class MainActivity : ComponentActivity() {
                             val currentLibraryBook = dao.getBook(book.id) ?: error("The book was removed while preparing its backup.")
                             require(currentLibraryBook.coverPath == book.coverPath) { "The cover changed during backup. The local original was retained; retry offload." }
                             val manifest = CloudLibraryManifest(
+                                schemaVersion = CloudLibraryManifest.EDITIONS_VERSION,
+                                workId = dao.workEditionLink(book.id)?.workId,
                                 libraryState = ManifestLibraryState(currentLibraryBook.libraryState, currentLibraryBook.importedAt,
                                     currentLibraryBook.archivedAt, currentLibraryBook.trashedAt),
                                 bookId = book.id,
@@ -694,7 +699,8 @@ class MainActivity : ComponentActivity() {
                                 val currentLibraryBook = dao.getBook(book.id) ?: error("The book was removed while preparing its backup.")
                                 require(currentLibraryBook.coverPath == book.coverPath) { "The cover changed while preparing backup. Retry to include the latest cover." }
                                 val manifest = CloudLibraryManifest(
-                                    schemaVersion = if (bundleMapping != null) CloudLibraryManifest.BUNDLE_PROGRESS_VERSION else CloudLibraryManifest.DEFAULT_VERSION,
+                                    schemaVersion = CloudLibraryManifest.EDITIONS_VERSION,
+                                    workId = dao.workEditionLink(book.id)?.workId,
                                     audioBundleSnapshot = bundleMapping,
                                     libraryState = ManifestLibraryState(currentLibraryBook.libraryState, currentLibraryBook.importedAt,
                                         currentLibraryBook.archivedAt, currentLibraryBook.trashedAt),
@@ -1400,7 +1406,7 @@ class MainActivity : ComponentActivity() {
                     }, onRestoreQueue = { confirmQueueRestore = true }, queueBusy = queueBackupBusy) { showStorage = false }
                 if (confirmQueueRestore) AlertDialog(onDismissRequest = { confirmQueueRestore = false },
                     title = { Text("Replace your listening queue?") },
-                    text = { Text("Restoring replaces the current queue and leaves playback paused. Restore every audiobook locally first. Grouped tracks may use temporary storage above the 200 MiB preferred budget; Crimson still blocks the 1 GiB protection limit.") },
+                    text = { Text("Restoring replaces the current queue and leaves playback paused. Restore every audiobook locally or open its cloud copy on this device first. Grouped tracks may use temporary storage above the 200 MiB preferred budget; Crimson still blocks the 1 GiB protection limit.") },
                     confirmButton = { TextButton(onClick = {
                         confirmQueueRestore = false
                         val token = driveAccessToken

@@ -43,7 +43,12 @@ class OffloadSafetyTest {
             original.writeText("changed bytes")
             assertFalse(dao.deleteVerifiedOriginalIfUnchanged(book, file, copy, updated, root))
             original.writeText("private original")
-            assertTrue(dao.deleteVerifiedOriginalIfUnchanged(book, file, copy, updated, root))
+            dao.insertBook(Book("second", "Second", "Author"))
+            assertTrue(dao.linkEditions("book", "second"))
+            assertFalse(dao.deleteVerifiedOriginalIfUnchanged(book, file, copy, updated, root))
+            assertTrue(original.exists())
+            val linked = updated.copy(schemaVersion = CloudLibraryManifest.EDITIONS_VERSION, workId = dao.workEditionLink("book")!!.workId)
+            assertTrue(dao.deleteVerifiedOriginalIfUnchanged(book, file, copy, linked, root))
             assertFalse(original.exists())
             assertEquals(book, dao.getBook("book"))
         } finally { db.close(); root.deleteRecursively() }

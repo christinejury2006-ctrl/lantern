@@ -227,6 +227,9 @@ abstract class LibraryDao {
         insertFile(file)
         saveCloudCopy(copy)
         if (manifest != null) {
+            // A restored edition is new: preserve the saved user-confirmed identity, without
+            // changing any existing book, progress, annotations, or an existing local decision.
+            manifest.workId?.let { insertWorkEditionLink(WorkEditionLink(book.id, it)) }
             manifest.collections.forEach { item ->
                 val collection = collectionByName(item.name) ?: LibraryCollection(
                     if (collectionById(item.id) == null) item.id else UUID.randomUUID().toString(), item.name
@@ -297,6 +300,7 @@ abstract class LibraryDao {
     ): Boolean {
         val id = expectedBook.id
         if (getBook(id) != expectedBook || fileById(expectedFile.id) != expectedFile || cloudCopy(id) != expectedCopy) return false
+        if (workEditionLink(id)?.workId != manifest.workId) return false
         if (expectedFile.bookId != id || expectedFile.format in listOf("AUDIO", "AUDIO_BUNDLE")) return false
         if (!expectedCopy.verified || expectedCopy.bookId != id || expectedCopy.objectKey != id ||
             expectedCopy.sizeBytes != expectedFile.bytes || !expectedCopy.sha256.equals(expectedFile.sha256, true) ||

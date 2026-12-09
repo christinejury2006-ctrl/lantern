@@ -97,7 +97,7 @@ fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: S
                         }
                         Spacer(Modifier.height(8.dp))
                         Text("Listening queue backup", style = MaterialTheme.typography.titleSmall)
-                        Text("Back up the queue separately from audiobooks. Restore requires matching audiobook originals on this device.", style = MaterialTheme.typography.bodySmall)
+                        Text("Back up the queue separately from audiobooks. Restore requires each audiobook's matching local original or a verified, previously opened cloud cache.", style = MaterialTheme.typography.bodySmall)
                         Button(onClick = onBackupQueue, enabled = driveAuthorized && !queueBusy, modifier = Modifier.fillMaxWidth()) { Text("Back up listening queue") }
                         Button(onClick = onRestoreQueue, enabled = driveAuthorized && !queueBusy, modifier = Modifier.fillMaxWidth()) { Text("Restore listening queue") }
                         if (queueBusy) Text("Working on listening queue…", style = MaterialTheme.typography.bodySmall)

@@ -39,6 +39,7 @@ data class CloudLibraryManifest(
     val listeningProgress: List<ManifestListeningProgress> = emptyList(),
     val libraryState: ManifestLibraryState? = null,
     val audioBundleSnapshot: String? = null,
+    val workId: String? = null,
     val updatedAtEpochMillis: Long
 ) {
     init {
@@ -53,6 +54,9 @@ data class CloudLibraryManifest(
         require(coverObjectKey == null || coverObjectKey.startsWith("cover:"))
         require(coverSha256 == null || coverSha256.matches(Regex("(?i)^[a-f0-9]{64}$")))
         require(seriesNumber == null || seriesNumber > 0)
+        require(workId == null || (schemaVersion >= EDITIONS_VERSION && workId.matches(Regex("(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")))) {
+            "Invalid edition work identity."
+        }
         libraryState?.let {
             require(it.state in setOf("ACTIVE", "ARCHIVED", "TRASHED")) { "Invalid library state." }
             require(it.importedAtEpochMillis >= 0 && (it.archivedAtEpochMillis == null || it.archivedAtEpochMillis >= 0) &&
@@ -186,6 +190,7 @@ data class CloudLibraryManifest(
             })
         } })
         if (audioBundleSnapshot != null) put("audioBundleSnapshot", audioBundleSnapshot)
+        if (schemaVersion >= EDITIONS_VERSION) putNullable("workId", workId)
         put("updatedAt", updatedAtEpochMillis)
     }.toString()
 
@@ -193,7 +198,8 @@ data class CloudLibraryManifest(
         const val DEFAULT_VERSION = 3
         const val BUNDLE_VERSION = 4
         const val BUNDLE_PROGRESS_VERSION = 5
-        const val CURRENT_VERSION = BUNDLE_PROGRESS_VERSION
+        const val EDITIONS_VERSION = 6
+        const val CURRENT_VERSION = EDITIONS_VERSION
         private const val MAX_ANNOTATIONS = 5_000
         private const val MAX_LOCATOR_CHARS = 64 * 1024
         private const val MAX_QUOTE_CHARS = 20_000
@@ -268,6 +274,8 @@ data class CloudLibraryManifest(
                     item.optLong("lastPlayed"), item.optBoolean("completed"), item.optLong("revision"),
                     item.optInt("trackIndex", 0))
             }
+            if (version < EDITIONS_VERSION) require(!root.has("workId")) { "Edition identity requires manifest version 6." }
+            if (version >= EDITIONS_VERSION) require(root.has("workId") && (root.isNull("workId") || root.get("workId") is String)) { "Invalid edition work identity." }
             return CloudLibraryManifest(
                 schemaVersion = version, bookId = root.getString("bookId"),
                 originalObjectKey = original.getString("objectKey"), originalSha256 = original.getString("sha256"),
@@ -288,6 +296,7 @@ data class CloudLibraryManifest(
                     require(raw is String) { "Invalid audiobook track mapping." }
                     raw
                 } else null,
+                workId = if (version >= EDITIONS_VERSION && !root.isNull("workId")) root.getString("workId") else null,
                 updatedAtEpochMillis = root.getLong("updatedAt")
             )
         }

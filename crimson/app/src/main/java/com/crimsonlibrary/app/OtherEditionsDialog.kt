@@ -36,7 +36,7 @@ internal fun OtherEditionsDialog(book: ShelfItem, candidates: List<ShelfItem>, o
         title = { Text("Possible other editions") },
         text = {
             Column {
-                Text("Link editions only when you are sure they are the same work. Each book keeps its own files and progress.", style = MaterialTheme.typography.bodySmall)
+                Text("Link editions only when you are sure they are the same work. Each book keeps its own files and progress. Back up each affected edition after linking or unlinking to preserve that decision on a new device.", style = MaterialTheme.typography.bodySmall)
                 if (!notice.isNullOrBlank()) Text(notice, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("editions-notice"))
                 OutlinedTextField(value = query, onValueChange = { if (it.length <= 160) query = it },
                     label = { Text("Find another book") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("edition-search"))

@@ -188,11 +188,18 @@ class AudioClient(private val context: Context) {
                     val prepared = byBook.getOrPut(row.bookId) {
                         val root = File(context.filesDir, "originals").canonicalFile
                         val source = File(root, file.relativePath).canonicalFile
-                        require(source.parentFile == root && source.isFile && ImportJournal.matches(source,
-                            PendingImport(file.id, "", file.format, file.bytes, file.sha256.lowercase()))) {
-                            "Restore each queued audiobook locally before restoring the queue."
+                        require(source.parentFile == root) { "Invalid audiobook path." }
+                        val local = source.isFile
+                        if (local) require(ImportJournal.matches(source, PendingImport(file.id, "", file.format, file.bytes, file.sha256.lowercase()))) {
+                            "A queued local audiobook failed verification."
                         }
-                        if (file.format == "AUDIO_BUNDLE") {
+                        // A previously opened cloud audiobook may be reused offline. AudioItems
+                        // rehashes its cache and, for bundles, verifies mapping and reserves extraction.
+                        if (!local) {
+                            AudioItems.create(context, book, file, confirmedOverPreferred = true).also { result ->
+                                if (file.format == "AUDIO_BUNDLE") result.firstOrNull()?.localConfiguration?.uri?.path?.let { createdDirectories.add(File(it).parentFile!!) }
+                            }
+                        } else if (file.format == "AUDIO_BUNDLE") {
                             val index = com.crimsonlibrary.app.audiocloud.AudioBundleArchiveIndex.build(source, file.sha256)
                             val bytes = index.tracks.sumOf { it.sizeBytes }.coerceAtLeast(1L)
                             val admission = com.crimsonlibrary.app.storage.StorageMutationGate.coordinator(context.filesDir, context.cacheDir).reserve(bytes, true)

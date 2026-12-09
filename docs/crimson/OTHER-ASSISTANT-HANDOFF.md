@@ -226,3 +226,7 @@ See [queue/cloud integration batch](investigation/queue-cloud-integration-batch-
 ## 2026-12-02 — grouped cloud audiobook playback
 
 See [grouped cloud audio integration](investigation/grouped-cloud-audio-integration-2026-12-02.md) for committed integration, unrun tests, and remaining storage/queue/service risks. Reconcile with ongoing dirty shared edits.
+
+## 2026-12-02 — edition backup, queue and recovery
+
+See [edition/queue/recovery batch](investigation/edition-queue-recovery-batch-2026-12-02.md) for v6 compatibility, HEAD-derived changes, unrun tests and unresolved synchronization/offload issues. Reconcile with shared dirty files.

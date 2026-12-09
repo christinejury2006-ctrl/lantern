@@ -24,6 +24,18 @@ class OffloadJournalTest {
         assertTrue(marker.exists())
     }
 
+    @Test fun recoveryClearsOnlyMarkersWithMatchingRetainedOriginal() {
+        val original = File(temp.root, "originals/a.pdf")
+        original.parentFile!!.mkdirs(); original.writeText("user bytes")
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(original.readBytes()).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val matched = OffloadJournal.begin(temp.root, "book", "a.pdf", hash, "remote")
+        val unmatched = OffloadJournal.begin(temp.root, "book2", "a.pdf", "b".repeat(64), "remote")
+        assertEquals(1, OffloadJournal.recoverRetained(temp.root))
+        assertFalse(matched.exists()); assertTrue(unmatched.exists()); assertEquals("user bytes", original.readText())
+        original.delete()
+        assertEquals(0, OffloadJournal.recoverRetained(temp.root)); assertTrue(unmatched.exists())
+    }
+
     @Test fun rejectsUnsafePaths() {
         assertThrows(IllegalArgumentException::class.java) {
             OffloadJournal.begin(temp.root, "book", "../outside", "a".repeat(64), "remote")

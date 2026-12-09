@@ -102,6 +102,28 @@ class CloudCatalogueMaterializerTest {
         }
     }
 
+    @Test fun editionLinksRestoreForNewBooksButNeverOverrideExistingDecisions() = runBlocking {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val dao = LibraryDatabase.get(app).library()
+        val first = UUID.randomUUID().toString(); val second = UUID.randomUUID().toString()
+        val work = UUID.randomUUID().toString(); val oneHash = "c".repeat(64); val twoHash = "d".repeat(64)
+        val one = fixture(first, oneHash).copy(schemaVersion = CloudLibraryManifest.EDITIONS_VERSION, workId = work)
+        val two = fixture(second, twoHash).copy(schemaVersion = CloudLibraryManifest.EDITIONS_VERSION, workId = work)
+        try {
+            val entries = listOf(remote(first, oneHash) to one, remote(second, twoHash) to two)
+            assertEquals(2, CloudCatalogueMaterializer(dao).materialize(entries).added)
+            assertEquals(work, dao.workEditionLink(first)?.workId)
+            assertEquals(work, dao.workEditionLink(second)?.workId)
+            assertTrue(dao.unlinkEditions(first, second))
+            CloudCatalogueMaterializer(dao).materialize(entries)
+            assertEquals(work, dao.workEditionLink(first)?.workId)
+            assertNull(dao.workEditionLink(second))
+            assertEquals(23, dao.getBook(first)?.position)
+        } finally {
+            LibraryDatabase.get(app).openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id IN (?, ?)", arrayOf(first, second))
+        }
+    }
+
     @Test fun duplicateLocalPayloadIsNotInsertedAsASecondBook() = runBlocking {
         val app = InstrumentationRegistry.getInstrumentation().targetContext
         val dao = LibraryDatabase.get(app).library()

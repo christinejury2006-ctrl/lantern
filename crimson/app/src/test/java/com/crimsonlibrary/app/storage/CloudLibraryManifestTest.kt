@@ -29,6 +29,17 @@ class CloudLibraryManifestTest {
     }
 
 
+    @Test fun editionIdentityRequiresVersionSixAndRoundTrips() {
+        val id = "0e66e625-b5e5-4a29-b57f-f727d466caa7"
+        val linked = sample().copy(schemaVersion = CloudLibraryManifest.EDITIONS_VERSION, workId = id)
+        assertEquals(linked, CloudLibraryManifest.fromJson(linked.toJson()))
+        val unlinked = linked.copy(workId = null)
+        assertEquals(unlinked, CloudLibraryManifest.fromJson(unlinked.toJson()))
+        assertThrows(IllegalArgumentException::class.java) { sample().copy(workId = id) }
+        assertThrows(IllegalArgumentException::class.java) { linked.copy(workId = "../not-a-uuid") }
+        assertThrows(IllegalArgumentException::class.java) { CloudLibraryManifest.fromJson(linked.toJson().replace(id, "")) }
+    }
+
     @Test fun versionOneManifestRemainsReadableWithoutEditionFields() {
         val legacy = sample().copy(schemaVersion = 1, annotations = emptyList()).toJson()
             .replace(",\"annotations\":[]", "")

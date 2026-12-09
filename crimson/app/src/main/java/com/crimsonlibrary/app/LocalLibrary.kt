@@ -328,7 +328,10 @@ abstract class LibraryDao {
         val original = File(root, expectedFile.relativePath).canonicalFile
         if (original.parentFile != root || !original.isFile) return false
         if (!ImportJournal.matches(original, PendingImport(id, "", expectedFile.format, expectedFile.bytes, expectedFile.sha256))) return false
-        return original.delete()
+        if (!original.delete()) return false
+        // The cloud copy and manifest are already verified. Mark the Room record cloud-only
+        // so routine integrity audits do not report an intentional offload as a damaged book.
+        return updateFileRelativePath(expectedFile.id, ".cloud-only-$id") == 1
     }
     @Query("UPDATE books SET title = :title, author = :author, description = :description WHERE id = :id")
     abstract suspend fun updateMetadata(id: String, title: String, author: String, description: String): Int

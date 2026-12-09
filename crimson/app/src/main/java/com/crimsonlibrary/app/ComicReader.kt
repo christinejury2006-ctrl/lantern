@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
@@ -41,6 +43,11 @@ fun ComicReader(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // This preference is local to the device and does not change archive page order.
+    val readerPrefs = remember(context) { context.getSharedPreferences("comic-reader", android.content.Context.MODE_PRIVATE) }
+    var direction by remember(readerPrefs) {
+        mutableStateOf(if (readerPrefs.getBoolean("right-to-left", false)) ComicReadingDirection.RIGHT_TO_LEFT else ComicReadingDirection.LEFT_TO_RIGHT)
+    }
     val bookmarks by dao.bookmarks(book.id).collectAsState(initial = emptyList())
     var pages by remember(book.id) { mutableStateOf<List<ComicPageEntry>>(emptyList()) }
     var page by remember(book.id) { mutableIntStateOf(book.position.coerceAtLeast(0)) }
@@ -118,15 +125,13 @@ fun ComicReader(
             }
             bitmap != null -> Box(
                 Modifier.weight(1f).fillMaxWidth().clipToBounds()
-                    .pointerInput(page, pages.size) {
+                    .pointerInput(page, pages.size, direction, scale) {
                         var drag = 0f
                         detectHorizontalDragGestures(
                             onHorizontalDrag = { change, amount -> drag += amount; change.consume() },
                             onDragEnd = {
-                                if (scale <= 1.01f) {
-                                    if (drag < -60f && page < pages.lastIndex) page++
-                                    else if (drag > 60f && page > 0) page--
-                                }
+                                val delta = comicSwipePageDelta(drag, direction, zoomed = scale > 1.01f)
+                                page = (page + delta).coerceIn(0, pages.lastIndex)
                                 drag = 0f
                             },
                             onDragCancel = { drag = 0f }
@@ -155,7 +160,7 @@ fun ComicReader(
                 }
                 TextButton(onClick = { page++ }, enabled = page < pages.lastIndex) { Text("Next") }
             }
-            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { scale = (scale / 1.25f).coerceAtLeast(1f); if (scale == 1f) { offsetX = 0f; offsetY = 0f } }) { Text("−") }
                 TextButton(onClick = { scale = (scale * 1.25f).coerceAtMost(4f) }) { Text("Zoom") }
                 TextButton(onClick = {
@@ -166,6 +171,10 @@ fun ComicReader(
                         }.onSuccess { message = "Bookmark saved" }.onFailure { message = "Could not save bookmark" }
                     }
                 }) { Text("Bookmark") }
+                ComicDirectionButton(direction) {
+                    direction = if (direction == ComicReadingDirection.LEFT_TO_RIGHT) ComicReadingDirection.RIGHT_TO_LEFT else ComicReadingDirection.LEFT_TO_RIGHT
+                    readerPrefs.edit().putBoolean("right-to-left", direction == ComicReadingDirection.RIGHT_TO_LEFT).apply()
+                }
             }
         }
     }

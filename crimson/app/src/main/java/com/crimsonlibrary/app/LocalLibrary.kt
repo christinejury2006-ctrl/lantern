@@ -386,6 +386,42 @@ abstract class LibraryDao {
     abstract suspend fun allCollectionBooks(): List<CollectionBook>
     @Query("SELECT * FROM work_edition_links")
     abstract suspend fun allWorkEditionLinks(): List<WorkEditionLink>
+
+    /** Read all device-wide user state from one consistent Room snapshot. */
+    @Transaction open suspend fun snapshotCloudLibraryState(): com.crimsonlibrary.app.storage.CloudLibraryState =
+        com.crimsonlibrary.app.storage.CloudLibraryState(
+            collections = allCollections(),
+            memberships = allCollectionBooks(),
+            recommendationDecisions = allRecommendationDecisions(),
+            editionLinks = allWorkEditionLinks(),
+            updatedAtEpochMillis = System.currentTimeMillis()
+        )
+
+    /** Merge is atomic and idempotent; newer local decisions and explicit edition links win. */
+    @Transaction open suspend fun mergeCloudLibraryStateTransaction(state: com.crimsonlibrary.app.storage.CloudLibraryState) {
+        val collectionIds = mutableMapOf<String, String>()
+        state.collections.forEach { remote ->
+            val local = collectionByName(remote.name)
+            val target = local ?: LibraryCollection(
+                if (collectionById(remote.id) == null) remote.id else UUID.randomUUID().toString(),
+                remote.name
+            ).also { insertManifestCollection(it) }
+            collectionIds[remote.id] = target.id
+        }
+        state.memberships.forEach { remote ->
+            val collectionId = collectionIds[remote.collectionId] ?: return@forEach
+            if (getBook(remote.bookId) != null) addToCollection(CollectionBook(collectionId, remote.bookId))
+        }
+        state.recommendationDecisions.forEach { remote ->
+            val local = recommendationDecision(remote.volumeId)
+            if (local == null || remote.updatedAt > local.updatedAt) saveRecommendationDecision(remote)
+        }
+        state.editionLinks.forEach { remote ->
+            if (getBook(remote.bookId) != null && workEditionLink(remote.bookId) == null) {
+                insertWorkEditionLink(remote)
+            }
+        }
+    }
     @Query("SELECT * FROM recommendation_decisions WHERE decision = :decision ORDER BY updatedAt DESC")
     abstract suspend fun recommendationDecisions(decision: String): List<RecommendationDecision>
     @Query("DELETE FROM recommendation_decisions WHERE volumeId = :volumeId")

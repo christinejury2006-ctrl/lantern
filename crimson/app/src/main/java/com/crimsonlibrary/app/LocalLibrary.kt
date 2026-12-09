@@ -100,6 +100,12 @@ data class ListeningPosition(@PrimaryKey val fileId: String, val positionMs: Lon
     val speed: Float, val lastPlayed: Long, val completed: Boolean, val revision: Long,
     @androidx.room.ColumnInfo(defaultValue = "0") val trackIndex: Int = 0)
 
+/** Per-track history complements, but never replaces, the last-active audiobook checkpoint. */
+@Entity(tableName = "audio_track_positions", primaryKeys = ["fileId", "trackIndex"],
+    foreignKeys = [ForeignKey(entity = BookFile::class, parentColumns = ["id"], childColumns = ["fileId"], onDelete = ForeignKey.CASCADE)])
+data class AudioTrackPosition(val fileId: String, val trackIndex: Int, val positionMs: Long, val durationMs: Long,
+    val speed: Float, val lastPlayed: Long, val completed: Boolean, val revision: Long)
+
 /** A user's explicit Google Books decision, retained independently of the current recommendation feed. */
 @Entity(tableName = "recommendation_decisions", indices = [Index("workKey"), Index("updatedAt")])
 data class RecommendationDecision(
@@ -180,11 +186,20 @@ abstract class LibraryDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertListeningPosition(position: ListeningPosition): Long
     @Query("UPDATE listening_positions SET positionMs = :positionMs, durationMs = :durationMs, speed = :speed, lastPlayed = :lastPlayed, completed = :completed, revision = :revision, trackIndex = :trackIndex WHERE fileId = :fileId AND revision < :revision")
     abstract suspend fun updateListeningPosition(fileId: String, positionMs: Long, durationMs: Long, speed: Float, lastPlayed: Long, completed: Boolean, revision: Long, trackIndex: Int): Int
+    @Query("SELECT * FROM audio_track_positions WHERE fileId = :fileId ORDER BY trackIndex")
+    abstract suspend fun audioTrackPositions(fileId: String): List<AudioTrackPosition>
+    @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertAudioTrackPosition(position: AudioTrackPosition): Long
+    @Query("UPDATE audio_track_positions SET positionMs = :positionMs, durationMs = :durationMs, speed = :speed, lastPlayed = :lastPlayed, completed = :completed, revision = :revision WHERE fileId = :fileId AND trackIndex = :trackIndex AND revision < :revision")
+    abstract suspend fun updateAudioTrackPosition(fileId: String, trackIndex: Int, positionMs: Long, durationMs: Long, speed: Float, lastPlayed: Long, completed: Boolean, revision: Long): Int
     @Transaction open suspend fun saveListeningPosition(position: ListeningPosition): Boolean {
-        // Validate under the same transaction as the foreign-key insert: the book may
-        // disappear between the player's checkpoint and the database write.
+        // Both views are written atomically. Independent per-track revision checks preserve
+        // an older track's last position even if another track is now active.
         val file = fileById(position.fileId) ?: return false
-        if (file.format !in listOf("AUDIO", "AUDIO_BUNDLE")) return false
+        if (file.format !in listOf("AUDIO", "AUDIO_BUNDLE") || position.trackIndex < 0) return false
+        val track = AudioTrackPosition(position.fileId, position.trackIndex, position.positionMs, position.durationMs,
+            position.speed, position.lastPlayed, position.completed, position.revision)
+        if (insertAudioTrackPosition(track) == -1L) updateAudioTrackPosition(track.fileId, track.trackIndex,
+            track.positionMs, track.durationMs, track.speed, track.lastPlayed, track.completed, track.revision)
         if (insertListeningPosition(position) != -1L) return true
         return updateListeningPosition(position.fileId, position.positionMs, position.durationMs, position.speed, position.lastPlayed, position.completed, position.revision, position.trackIndex) == 1
     }
@@ -242,6 +257,8 @@ abstract class LibraryDao {
                         speed = state.speed, lastPlayed = state.lastPlayedEpochMillis,
                         completed = state.completed, revision = state.revision, trackIndex = state.trackIndex
                     ))
+                    insertAudioTrackPosition(AudioTrackPosition(file.id, state.trackIndex, state.positionMs, state.durationMs,
+                        state.speed, state.lastPlayedEpochMillis, state.completed, state.revision))
                 }
             }
         }
@@ -318,7 +335,7 @@ abstract class LibraryDao {
     abstract suspend fun savePosition(id: String, position: Int, opened: Long, revision: Long): Int
 }
 
-@Database(entities = [Book::class, BookFile::class, Bookmark::class, EpubAnnotation::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class, CloudCopy::class, RecommendationDecision::class, com.crimsonlibrary.app.storage.CloudTransferRecord::class], version = 15, exportSchema = false)
+@Database(entities = [Book::class, BookFile::class, Bookmark::class, EpubAnnotation::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class, AudioTrackPosition::class, CloudCopy::class, RecommendationDecision::class, com.crimsonlibrary.app.storage.CloudTransferRecord::class], version = 16, exportSchema = false)
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
     companion object {
@@ -433,13 +450,19 @@ abstract class LibraryDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_epub_annotations_updatedAt` ON `epub_annotations` (`updatedAt`)")
             }
         }
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `audio_track_positions` (`fileId` TEXT NOT NULL, `trackIndex` INTEGER NOT NULL, `positionMs` INTEGER NOT NULL, `durationMs` INTEGER NOT NULL, `speed` REAL NOT NULL, `lastPlayed` INTEGER NOT NULL, `completed` INTEGER NOT NULL, `revision` INTEGER NOT NULL, PRIMARY KEY(`fileId`, `trackIndex`), FOREIGN KEY(`fileId`) REFERENCES `book_files`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("INSERT INTO audio_track_positions (fileId, trackIndex, positionMs, durationMs, speed, lastPlayed, completed, revision) SELECT p.fileId, p.trackIndex, p.positionMs, p.durationMs, p.speed, p.lastPlayed, p.completed, p.revision FROM listening_positions p INNER JOIN book_files f ON f.id = p.fileId WHERE p.trackIndex >= 0 AND f.format IN ('AUDIO', 'AUDIO_BUNDLE')")
+            }
+        }
         fun get(context: Context): LibraryDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, "crimson-library.db")
                 .addMigrations(object : Migration(1, 2) {
                     override fun migrate(db: SupportSQLiteDatabase) {
                         db.execSQL("ALTER TABLE books ADD COLUMN positionRevision INTEGER NOT NULL DEFAULT 0")
                     }
-                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15).build().also { INSTANCE = it }
+                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16).build().also { INSTANCE = it }
         }
     }
 }

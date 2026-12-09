@@ -10,6 +10,9 @@ import com.crimsonlibrary.app.Bookmark
 import com.crimsonlibrary.app.CloudCopy
 import com.crimsonlibrary.app.LibraryDatabase
 import com.crimsonlibrary.app.ListeningPosition
+import com.crimsonlibrary.app.AudioTrackPosition
+import com.crimsonlibrary.app.audiocloud.AudioBundleArchiveIndex
+import com.crimsonlibrary.app.audiocloud.AudioCloudProgress
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
@@ -93,6 +96,58 @@ class OffloadSafetyTest {
             assertTrue(dao.deleteVerifiedOriginalIfUnchanged(book, file, copy, currentManifest, root))
             assertFalse(original.exists())
             assertEquals(".cloud-only-audio-book", dao.filesForBook(book.id).single().relativePath)
+        } finally {
+            db.close()
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun groupedAudiobookOffloadRequiresEveryLatestTrackCheckpoint() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, LibraryDatabase::class.java).build()
+        val root = File(context.cacheDir, "bundle-offload-test-${UUID.randomUUID()}")
+        try {
+            val original = File(root, "originals/story.zip")
+            original.parentFile!!.mkdirs(); original.writeText("grouped audiobook archive")
+            val hash = MessageDigest.getInstance("SHA-256").digest(original.readBytes()).joinToString("") { "%02x".format(it) }
+            val book = Book("bundle-book", "Story", "Author", importedAt = 1)
+            val file = BookFile("bundle-file", book.id, "AUDIO_BUNDLE", "story.zip", original.length(), hash)
+            val copy = CloudCopy(book.id, "google_drive", "bundle-remote", book.id, "story.zip",
+                "application/zip", original.length(), hash, true, 1)
+            val dao = db.library()
+            dao.addCloudImportedBook(book, file, copy)
+            val index = AudioBundleArchiveIndex.Index(hash, original.length(), listOf(
+                AudioBundleArchiveIndex.Track(0, "01.mp3", 10, "b".repeat(64)),
+                AudioBundleArchiveIndex.Track(1, "02.m4b", 20, "c".repeat(64))
+            ))
+            dao.insertAudioTrackPosition(AudioTrackPosition(file.id, 0, 100, 1_000, 1f, 10, true, 5))
+            dao.insertAudioTrackPosition(AudioTrackPosition(file.id, 1, 250, 1_000, 1.25f, 21, false, 7))
+            val active = ListeningPosition(file.id, 250, 1_000, 1.25f, 21, false, 7, 1)
+            assertTrue(dao.saveListeningPosition(active))
+            fun progress() = runBlocking {
+                dao.audioTrackPositions(file.id).map {
+                    AudioCloudProgress(it.trackIndex, it.positionMs, it.durationMs, it.speed.toDouble(),
+                        it.completed, it.revision, it.lastPlayed)
+                }
+            }
+            val manifest = CloudLibraryManifest(schemaVersion = CloudLibraryManifest.BUNDLE_PROGRESS_VERSION,
+                bookId = book.id, originalObjectKey = book.id, originalSha256 = hash,
+                originalSizeBytes = original.length(), displayName = "story.zip", mimeType = "application/zip",
+                format = "AUDIO_BUNDLE", title = book.title, author = book.author,
+                libraryState = ManifestLibraryState("ACTIVE", 1, null, null),
+                readingProgress = ManifestReadingProgress(0, 0, 0, null, "UNREAD", 0, 0),
+                listeningProgress = listOf(ManifestListeningProgress(file.id, active.positionMs, active.durationMs,
+                    active.speed, active.lastPlayed, active.completed, active.revision, active.trackIndex)),
+                audioBundleSnapshot = GroupedAudioCloud.mapping(book.id, index, progress()),
+                updatedAtEpochMillis = 30)
+            assertEquals(1, dao.updateAudioTrackPosition(file.id, 0, 150, 1_000, 1f, 11, true, 6))
+            assertFalse(dao.deleteVerifiedOriginalIfUnchanged(book, file, copy, manifest, root))
+            assertTrue(original.isFile)
+            val latestManifest = manifest.copy(audioBundleSnapshot = GroupedAudioCloud.mapping(book.id, index, progress()),
+                updatedAtEpochMillis = 31)
+            assertTrue(dao.deleteVerifiedOriginalIfUnchanged(book, file, copy, latestManifest, root))
+            assertFalse(original.exists())
+            assertEquals(".cloud-only-bundle-book", dao.filesForBook(book.id).single().relativePath)
         } finally {
             db.close()
             root.deleteRecursively()

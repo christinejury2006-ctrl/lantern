@@ -27,6 +27,7 @@ import com.crimsonlibrary.app.storage.ManifestAnnotation
 import com.crimsonlibrary.app.storage.RemoteObject
 import com.crimsonlibrary.app.storage.StorageBudgetPolicy
 import com.crimsonlibrary.app.discovery.GoogleBooksDiscoveryDialog
+import com.crimsonlibrary.app.discovery.GenreCatalog
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
@@ -210,7 +211,9 @@ class MainActivity : ComponentActivity() {
                         val file = File(cacheDir, prefix + UUID.randomUUID() + ".json")
                         try {
                             val provider = GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { token })
-                            val encoded = CloudLibraryStateCodec.encode(dao.exportCloudLibraryState())
+                            val genreIds = getSharedPreferences("crimson_google_books_discovery", MODE_PRIVATE)
+                                .getStringSet("genre_ids", emptySet()).orEmpty().toList()
+                            val encoded = CloudLibraryStateCodec.encode(dao.exportCloudLibraryState().copy(recommendationGenreIds = genreIds))
                             file.writeBytes(encoded.bytes)
                             val uploaded = provider.uploadLibraryState(file, encoded.sha256)
                             val verified = provider.verifyRemote(uploaded.objectId, encoded.sha256)
@@ -979,6 +982,13 @@ class MainActivity : ComponentActivity() {
                                         val state = CloudLibraryStateCodec.decode(stateFile.readBytes(),
                                             requireNotNull(remoteState.sha256))
                                         withContext(Dispatchers.IO) { dao.mergeCloudLibraryState(state) }
+                                        if (state.recommendationGenreIds.isNotEmpty()) {
+                                            val discoveryPrefs = getSharedPreferences("crimson_google_books_discovery", MODE_PRIVATE)
+                                            discoveryPrefs.edit()
+                                                .putStringSet("genre_ids", state.recommendationGenreIds.toSet())
+                                                .putString("subjects", GenreCatalog.labels(state.recommendationGenreIds.toSet()).joinToString(", "))
+                                                .apply()
+                                        }
                                         true
                                     } finally { stateFile.delete() }
                                 } else false

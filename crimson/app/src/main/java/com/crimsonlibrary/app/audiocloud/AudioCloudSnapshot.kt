@@ -69,10 +69,40 @@ internal object AudioCloudSnapshotCodec {
         return text
     }
 
+    private fun JSONObject.strictLong(key: String): Long {
+        val value = get(key)
+        require(value is Int || value is Long) { "Expected integer for $key." }
+        return (value as Number).toLong()
+    }
+
+    private fun JSONObject.strictInt(key: String): Int {
+        val value = strictLong(key)
+        require(value in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()) { "Integer out of range for $key." }
+        return value.toInt()
+    }
+
+    private fun JSONObject.strictString(key: String): String {
+        val value = get(key)
+        require(value is String) { "Expected string for $key." }
+        return value
+    }
+
+    private fun JSONObject.strictBoolean(key: String): Boolean {
+        val value = get(key)
+        require(value is Boolean) { "Expected boolean for $key." }
+        return value
+    }
+
+    private fun JSONObject.strictDouble(key: String): Double {
+        val value = get(key)
+        require(value is Number) { "Expected number for $key." }
+        return value.toDouble()
+    }
+
     fun decode(text: String): AudioCloudSnapshot {
         require(text.toByteArray(Charsets.UTF_8).size <= MAX_BYTES) { "Audio cloud snapshot exceeds its size limit." }
         val root = JSONObject(text)
-        require(root.getInt("version") == VERSION) { "Unsupported audio cloud snapshot version." }
+        require(root.strictInt("version") == VERSION) { "Unsupported audio cloud snapshot version." }
         val bundleJson = root.getJSONArray("bundles")
         require(bundleJson.length() <= MAX_BUNDLES)
         val bundles = (0 until bundleJson.length()).map { index ->
@@ -81,13 +111,13 @@ internal object AudioCloudSnapshotCodec {
             val progressJson = item.getJSONArray("progress")
             require(trackJson.length() <= MAX_TRACKS && progressJson.length() <= MAX_TRACKS)
             AudioCloudBundle(
-                item.getString("bookId"), item.getString("originalObjectKey"), item.getString("archiveSha256"), item.getLong("archiveSizeBytes"),
+                item.strictString("bookId"), item.strictString("originalObjectKey"), item.strictString("archiveSha256"), item.strictLong("archiveSizeBytes"),
                 (0 until trackJson.length()).map { i -> trackJson.getJSONObject(i).let {
-                    AudioCloudTrack(it.getInt("index"), it.getString("entryName"), it.getLong("sizeBytes"), it.getString("sha256"))
+                    AudioCloudTrack(it.strictInt("index"), it.strictString("entryName"), it.strictLong("sizeBytes"), it.strictString("sha256"))
                 } },
                 (0 until progressJson.length()).map { i -> progressJson.getJSONObject(i).let {
-                    AudioCloudProgress(it.getInt("trackIndex"), it.getLong("positionMs"), it.getLong("durationMs"),
-                        it.getDouble("speed"), it.getBoolean("completed"), it.getLong("revision"), it.getLong("lastPlayed"))
+                    AudioCloudProgress(it.strictInt("trackIndex"), it.strictLong("positionMs"), it.strictLong("durationMs"),
+                        it.strictDouble("speed"), it.strictBoolean("completed"), it.strictLong("revision"), it.strictLong("lastPlayed"))
                 } }
             )
         }
@@ -95,10 +125,11 @@ internal object AudioCloudSnapshotCodec {
         val queue = (if (root.isNull("queue")) null else root.getJSONObject("queue"))?.let { item ->
             val entries = item.getJSONArray("entries")
             require(entries.length() <= MAX_QUEUE)
+            require(item.has("currentIndex")) { "Missing audio queue current index." }
             AudioCloudQueue((0 until entries.length()).map { i -> entries.getJSONObject(i).let {
-                AudioCloudQueueEntry(it.getString("bookId"), it.getInt("trackIndex"))
-            } }, if (item.isNull("currentIndex")) null else item.getInt("currentIndex"),
-                item.getLong("positionMs"), item.getDouble("speed"), item.getLong("revision"))
+                AudioCloudQueueEntry(it.strictString("bookId"), it.strictInt("trackIndex"))
+            } }, if (item.isNull("currentIndex")) null else item.strictInt("currentIndex"),
+                item.strictLong("positionMs"), item.strictDouble("speed"), item.strictLong("revision"))
         }
         return AudioCloudSnapshot(bundles, queue).also(::validate)
     }

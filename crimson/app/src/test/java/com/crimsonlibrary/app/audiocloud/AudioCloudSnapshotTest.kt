@@ -79,4 +79,32 @@ class AudioCloudSnapshotTest {
         }
         assertThrows(IllegalArgumentException::class.java) { AudioCloudSnapshotCodec.decode("x".repeat(2 * 1024 * 1024 + 1)) }
     }
+    @Test fun malformedScalarTypesAndMissingQueueIndexFailClosed() {
+        val json = AudioCloudSnapshotCodec.encode(snapshot())
+        fun root() = JSONObject(json)
+        val changes: List<(JSONObject) -> Unit> = listOf(
+            { it.put("version", "1") },
+            { it.put("version", 1.5) },
+            { it.getJSONArray("bundles").getJSONObject(0).put("archiveSizeBytes", 1.5) },
+            { it.getJSONArray("bundles").getJSONObject(0).put("bookId", 1) },
+            { it.getJSONArray("bundles").getJSONObject(0).getJSONArray("tracks").getJSONObject(0).put("index", 4294967296L) },
+            { it.getJSONArray("bundles").getJSONObject(0).getJSONArray("progress").getJSONObject(0).put("positionMs", "100") },
+            { it.getJSONArray("bundles").getJSONObject(0).getJSONArray("progress").getJSONObject(0).put("completed", "false") },
+            { it.getJSONObject("queue").put("speed", "1.25") },
+            { it.getJSONObject("queue").remove("currentIndex") }
+        )
+        changes.forEach { change ->
+            val document = root().also(change).toString()
+            assertThrows(IllegalArgumentException::class.java) { AudioCloudSnapshotCodec.decode(document) }
+        }
+    }
+
+    @Test fun emptyQueueRequiresAnExplicitNullCurrentIndex() {
+        val source = snapshot().copy(queue = AudioCloudQueue(emptyList(), null, 0, 1.0, 0))
+        assertEquals(source, AudioCloudSnapshotCodec.decode(AudioCloudSnapshotCodec.encode(source)))
+        val missing = JSONObject(AudioCloudSnapshotCodec.encode(source))
+        missing.getJSONObject("queue").remove("currentIndex")
+        assertThrows(IllegalArgumentException::class.java) { AudioCloudSnapshotCodec.decode(missing.toString()) }
+    }
+
 }

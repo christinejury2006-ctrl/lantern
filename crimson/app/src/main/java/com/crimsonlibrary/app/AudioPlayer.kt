@@ -190,7 +190,6 @@ class AudioClient(private val context: Context) {
         val previousItems = (0 until p.mediaItemCount).map { p.getMediaItemAt(it) }
         val previousIds = previousItems.map { it.mediaId }
         val previousIndex = p.currentMediaItemIndex
-        val previousPosition = p.currentPosition.coerceAtLeast(0)
         val previousSpeed = p.playbackParameters.speed
         val previousRepeat = p.repeatMode
         val previousShuffle = p.shuffleModeEnabled
@@ -244,6 +243,8 @@ class AudioClient(private val context: Context) {
                 p.shuffleModeEnabled == expected.shuffle && p.playWhenReady == expected.playWhenReady) {
                 "The queue changed during restore; it was retained."
             }
+            val previousPosition = p.currentPosition.coerceAtLeast(0)
+            val previousPlayWhenReady = p.playWhenReady
             p.pause()
             // Media3 playlist mutation is not treated as an all-or-nothing transaction.
             // Keep the old in-memory playlist and restore it if any publication step fails.
@@ -255,14 +256,12 @@ class AudioClient(private val context: Context) {
             } catch (failure: Throwable) {
                 try {
                     if (previousItems.isEmpty()) p.clearMediaItems()
-                    else {
-                        p.setMediaItems(previousItems, previousIndex.coerceIn(previousItems.indices), previousPosition)
-                        p.repeatMode = previousRepeat
-                        p.shuffleModeEnabled = previousShuffle
-                        p.setPlaybackSpeed(previousSpeed)
-                        p.prepare()
-                        p.pause()
-                    }
+                    else p.setMediaItems(previousItems, previousIndex.coerceIn(previousItems.indices), previousPosition)
+                    p.repeatMode = previousRepeat
+                    p.shuffleModeEnabled = previousShuffle
+                    p.setPlaybackSpeed(previousSpeed)
+                    if (previousItems.isNotEmpty()) p.prepare()
+                    if (previousPlayWhenReady && previousItems.isNotEmpty()) p.play() else p.pause()
                     published = false
                 } catch (rollbackFailure: Throwable) {
                     failure.addSuppressed(rollbackFailure)

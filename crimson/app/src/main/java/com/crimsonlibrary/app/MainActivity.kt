@@ -974,8 +974,14 @@ class MainActivity : ComponentActivity() {
                                         it.objectType == GoogleDriveStorageProvider.LIBRARY_STATE_TYPE &&
                                         it.sizeBytes in 1L..CloudLibraryState.MAX_BYTES
                                 }
-                                val restoredLibraryState = if (uniqueLibraryStates.size == 1) {
-                                    val remoteState = uniqueLibraryStates.single()
+                                val newestLibraryStateTime = uniqueLibraryStates.mapNotNull { it.createdAtEpochMillis }.maxOrNull()
+                                val newestLibraryStateCandidates = if (newestLibraryStateTime == null) uniqueLibraryStates
+                                    else uniqueLibraryStates.filter { it.createdAtEpochMillis == newestLibraryStateTime }
+                                val newestLibraryState = newestLibraryStateCandidates
+                                    .distinctBy { it.sha256 }
+                                    .singleOrNull()
+                                val restoredLibraryState = if (newestLibraryState != null) {
+                                    val remoteState = newestLibraryState
                                     val stateFile = File(cacheDir, "discover-library-state-" + UUID.randomUUID() + ".json")
                                     try {
                                         val verified = provider.download(remoteState.objectId, stateFile)

@@ -93,6 +93,18 @@ object LibraryCatalogue {
             .sortedBy { group -> group.first().title.lowercase(Locale.ROOT) }
     }
 
+    /** Advisory only: identical non-placeholder title and author can indicate other editions.
+     * Never merges records or uses edition identifiers as a work identity. */
+    fun possibleOtherEditions(book: ShelfItem, candidates: List<ShelfItem>): List<ShelfItem> {
+        val title = normaliseIdentity(book.title)
+        val author = normaliseIdentity(book.author)
+        if (title.isBlank() || title == "untitled" || author.isBlank() || author == "unknown author") return emptyList()
+        return candidates.asSequence().filter { it.id != book.id && normaliseIdentity(it.title) == title &&
+            normaliseIdentity(it.author) == author }.distinctBy { it.id }
+            .sortedWith(compareBy<ShelfItem> { it.format.lowercase(Locale.ROOT) }.thenBy { it.importedAt }.thenBy { it.id })
+            .toList()
+    }
+
     fun duplicateEvidenceLabel(group: List<ShelfItem>): String {
         val isbns = group.mapNotNull { it.isbn?.let(CatalogueRules::normaliseIsbn) }.toSet()
         if (isbns.size == 1 && group.all { it.isbn?.let(CatalogueRules::normaliseIsbn) == isbns.first() }) {

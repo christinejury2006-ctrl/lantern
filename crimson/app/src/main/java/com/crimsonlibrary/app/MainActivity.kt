@@ -158,6 +158,7 @@ class MainActivity : ComponentActivity() {
                 val focusManager = LocalFocusManager.current
                 val shelfState = rememberSaveableStateHolder()
                 var selected by remember { mutableStateOf<ShelfItem?>(null) }
+                var showingOtherEditions by remember { mutableStateOf(false) }
                 var reading by remember { mutableStateOf<ShelfItem?>(null) }
                 var resolvedCloudFiles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
                 var pendingCloudOpen by remember { mutableStateOf<ShelfItem?>(null) }
@@ -1159,7 +1160,9 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                selected?.let { book ->
+                selected?.takeIf { !showingOtherEditions }?.let { book ->
+                    val editionCandidates = when (shelfView) { "Archive" -> archivedBooks.orEmpty(); "Trash" -> trashedBooks.orEmpty(); else -> books.orEmpty() }
+                    val otherEditions = remember(book, editionCandidates) { LibraryCatalogue.possibleOtherEditions(book, editionCandidates) }
                     AlertDialog(onDismissRequest = { selected = null }, modifier = Modifier.testTag("book-detail-dialog"), title = { Text(book.title) },
                         text = { Column {
                             Cover(book, filesDir, Modifier.width(120.dp).height(160.dp))
@@ -1173,6 +1176,9 @@ class MainActivity : ComponentActivity() {
                                 book.language?.let { "Language: $it" }
                             )
                             if (editionDetails.isNotEmpty()) Text(editionDetails.joinToString("\n"), style = MaterialTheme.typography.bodySmall)
+                            if (otherEditions.isNotEmpty()) TextButton(onClick = { showingOtherEditions = true }, modifier = Modifier.testTag("other-editions")) {
+                                Text("Possible other editions (${otherEditions.size})")
+                            }
                             if (book.series.isNotBlank()) Text("Series: ${book.series}" + (book.seriesNumber?.let { " · #$it" } ?: ""))
                             val names = collections.filter { collection -> memberships.any { it.collectionId == collection.id && it.bookId == book.id } }.joinToString { it.name }
                             if (names.isNotBlank()) Text("Collections: $names", style = MaterialTheme.typography.bodySmall)
@@ -1217,6 +1223,11 @@ class MainActivity : ComponentActivity() {
                                 TextButton(onClick = { selected = null }) { Text("Close") }
                             }
                         } })
+                }
+                if (showingOtherEditions) selected?.let { book ->
+                    val editionCandidates = when (shelfView) { "Archive" -> archivedBooks.orEmpty(); "Trash" -> trashedBooks.orEmpty(); else -> books.orEmpty() }
+                    OtherEditionsDialog(book, LibraryCatalogue.possibleOtherEditions(book, editionCandidates),
+                        onDismiss = { showingOtherEditions = false }, onSelect = { edition -> selected = edition; showingOtherEditions = false })
                 }
                 if (showStorageInventory) StorageInventoryDialog { showStorageInventory = false }
                 if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook, onDismiss = { showCollections = false; collectionBook = null; collectionBooks = emptyList() }, selectedBooks = collectionBooks)

@@ -364,6 +364,8 @@ abstract class LibraryDao {
     abstract suspend fun updateCoverPath(id: String, coverPath: String?): Int
     @Query("UPDATE books SET coverPath = :coverPath WHERE id = :id AND coverPath IS NULL")
     abstract suspend fun setCoverIfMissing(id: String, coverPath: String): Int
+    @Query("UPDATE books SET coverPath = :newPath WHERE id = :id AND coverPath = :expectedPath")
+    abstract suspend fun replaceCoverIfUnchanged(id: String, expectedPath: String, newPath: String): Int
     @Query("UPDATE book_files SET relativePath = :relativePath WHERE id = :fileId")
     abstract suspend fun updateFileRelativePath(fileId: String, relativePath: String): Int
     @Query("UPDATE books SET title = :title, author = :author, description = :description, series = :series, seriesNumber = :number, isbn = :isbn, asin = :asin, publisher = :publisher, publicationDate = :publicationDate, language = :language WHERE id = :id")

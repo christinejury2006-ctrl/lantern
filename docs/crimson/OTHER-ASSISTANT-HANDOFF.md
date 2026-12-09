@@ -194,3 +194,7 @@ See [grouped audio Drive report](investigation/grouped-audio-drive-integration-h
 ## Feature lane: independent audio track checkpoints — 2026-12-02
 
 See [track checkpoint migration report](investigation/audio-track-position-migration-handoff.md) for `e24070d`, Room v16, shared-file overlap, unrun migration tests and remaining player/cloud integration.
+
+## Feature lane: possible other editions — 2026-12-02
+
+See [possible editions report](investigation/possible-editions-ui-handoff.md) for `9da0387`, advisory limitations, shared dialog overlap and unrun tests. User now prioritizes all non-audio features before remaining audio work.

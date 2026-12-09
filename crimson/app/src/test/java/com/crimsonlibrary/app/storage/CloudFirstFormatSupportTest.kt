@@ -1,25 +1,25 @@
 package com.crimsonlibrary.app.storage
 
-/** Single source of truth for formats that can be imported directly to Drive without a local original. */
-internal object CloudFirstFormatSupport {
-    private val supported = setOf("PDF", "EPUB", "MOBI", "AUDIO", "AUDIO_BUNDLE", "COMIC_CBZ", "COMIC_CBR")
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
-    fun supports(format: String): Boolean = format.uppercase() in supported
+class CloudFirstFormatSupportTest {
+    @Test fun everyActiveFormatCanUseCloudFirstImport() {
+        listOf("PDF", "EPUB", "MOBI", "AUDIO", "AUDIO_BUNDLE", "COMIC_CBZ", "COMIC_CBR")
+            .forEach { assertTrue("$it should support cloud-first import", CloudFirstFormatSupport.supports(it)) }
+    }
 
-    fun mimeType(format: String, displayName: String = ""): String = when (format.uppercase()) {
-        "PDF" -> "application/pdf"
-        "EPUB" -> "application/epub+zip"
-        "MOBI" -> "application/x-mobipocket-ebook"
-        "AUDIO" -> when (displayName.substringAfterLast('.', "").lowercase()) {
-            "mp3" -> "audio/mpeg"
-            "m4a", "m4b" -> "audio/mp4"
-            "aac" -> "audio/aac"
-            "flac" -> "audio/flac"
-            "ogg" -> "audio/ogg"
-            "wav" -> "audio/wav"
-            else -> "application/octet-stream"
-        }
-        "AUDIO_BUNDLE" -> "application/zip"
-        else -> "application/octet-stream"
+    @Test fun retiredFormatsStayOutOfCloudFirstImport() {
+        listOf("DOCX", "TXT", "HTML", "HTML_BUNDLE", "AZW3", "KF8")
+            .forEach { assertFalse("$it must remain retired", CloudFirstFormatSupport.supports(it)) }
+    }
+
+    @Test fun audioPayloadsUseConcreteTransportMimeTypes() {
+        assertEquals("audio/mpeg", CloudFirstFormatSupport.mimeType("AUDIO", "book.mp3"))
+        assertEquals("audio/mp4", CloudFirstFormatSupport.mimeType("AUDIO", "book.m4b"))
+        assertEquals("audio/wav", CloudFirstFormatSupport.mimeType("AUDIO", "book.wav"))
+        assertEquals("application/zip", CloudFirstFormatSupport.mimeType("AUDIO_BUNDLE"))
     }
 }

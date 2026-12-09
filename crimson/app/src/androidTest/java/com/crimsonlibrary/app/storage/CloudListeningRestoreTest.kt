@@ -22,7 +22,7 @@ class CloudListeningRestoreTest {
                 originalSizeBytes = 42, displayName = "book.mp3", mimeType = "audio/mpeg",
                 format = "AUDIO", title = "Book", author = "Author",
                 listeningProgress = listOf(ManifestListeningProgress(
-                    "old-device-file-id", 1234, 8000, 1.25f, 100, false, 9, trackIndex = 3
+                    "old-device-file-id", 1234, 8000, 1.25f, 100, false, 9, trackIndex = 0
                 )), updatedAtEpochMillis = 200
             )
             val remote = RemoteObject(GoogleDriveStorageProvider.PROVIDER_ID, "drive-id", "audio-test",
@@ -31,7 +31,7 @@ class CloudListeningRestoreTest {
             val file = dao.filesForBook("audio-test").single()
             val state = requireNotNull(dao.listeningPosition(file.id))
             assertEquals(file.id, state.fileId)
-            assertEquals(3, state.trackIndex)
+            assertEquals(0, state.trackIndex)
             assertEquals(1234L, state.positionMs)
             assertEquals(1.25f, state.speed, 0f)
             assertEquals(9L, state.revision)

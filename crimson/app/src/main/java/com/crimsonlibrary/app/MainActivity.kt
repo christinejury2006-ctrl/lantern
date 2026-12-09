@@ -196,6 +196,7 @@ class MainActivity : ComponentActivity() {
                 var reviewingCloudEdition by remember { mutableStateOf(false) }
                 var editionReconcileBusy by remember { mutableStateOf(false) }
                 var queueBackupBusy by remember { mutableStateOf(false) }
+                var libraryStateBackupBusy by remember { mutableStateOf(false) }
                 var confirmQueueRestore by remember { mutableStateOf(false) }
                 var showDiscovery by remember { mutableStateOf(getSharedPreferences("crimson_google_books_discovery", MODE_PRIVATE).getStringSet("genre_ids", emptySet()).isNullOrEmpty()) }
                 var storageSnapshot by remember { mutableStateOf<StorageSnapshot?>(null) }
@@ -1585,7 +1586,29 @@ class MainActivity : ComponentActivity() {
                     onConnectPersonalized = requestBooksAuthorization
                 ) { showDiscovery = false }
                 if (showStorage) StorageOverviewDialog(storageSnapshot, storageLoading, storageError, driveStatus, !driveAccessToken.isNullOrBlank(), cloudCopies.filter { it.verified }.sumOf { it.sizeBytes }, driveRemoteObjects, driveDiscoveryBusy, requestDriveAuthorization, refreshDriveLibrary, { remote -> restoreRemoteBook(remote, false) },
-                    onBackupQueue = {
+                    onBackupLibraryState = {
+                        val token = driveAccessToken
+                        if (!libraryStateBackupBusy && !token.isNullOrBlank()) scope.launch {
+                            libraryStateBackupBusy = true
+                            val file = File(cacheDir, "library-state-manual-" + UUID.randomUUID() + ".json")
+                            try {
+                                val provider = GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { token })
+                                val encoded = CloudLibraryStateCodec.encode(dao.exportCloudLibraryState())
+                                file.writeBytes(encoded.bytes)
+                                val uploaded = provider.uploadLibraryState(file, encoded.sha256)
+                                val verified = provider.verifyRemote(uploaded.objectId, encoded.sha256)
+                                require(verified.objectType == GoogleDriveStorageProvider.LIBRARY_STATE_TYPE &&
+                                    verified.objectKey == GoogleDriveStorageProvider.LIBRARY_STATE_KEY &&
+                                    verified.sizeBytes == file.length() && verified.sha256.equals(encoded.sha256, true)) {
+                                    "Global library-state backup verification failed."
+                                }
+                                driveStatus = "Library organization backed up and independently verified in Google Drive."
+                            } catch (failure: Exception) {
+                                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                                driveStatus = "Could not back up library organization: " + (failure.message ?: "unknown error")
+                            } finally { file.delete(); libraryStateBackupBusy = false }
+                        }
+                    }, libraryStateBusy = libraryStateBackupBusy, onBackupQueue = {
                         val token = driveAccessToken
                         if (!queueBackupBusy && !token.isNullOrBlank()) scope.launch {
                             queueBackupBusy = true

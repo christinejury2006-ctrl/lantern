@@ -18,10 +18,9 @@ internal object AudioQueueBackup {
             withContext(Dispatchers.IO) { file.outputStream().use { it.write(bytes); it.fd.sync() } }
             val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
             val uploaded = provider.uploadAudioQueue(file, hash)
-            val verifiedUpload = provider.uploadAudioQueue(file, hash)
-            validateAudioQueueUploadIdentity(verifiedUpload, bytes.size.toLong(), hash)
-            val independentlyVerified = provider.verifyRemote(verifiedUpload.objectId, hash)
-            validateAudioQueueRemoteVerification(verifiedUpload, independentlyVerified, bytes.size.toLong(), hash)
+            validateAudioQueueUploadIdentity(uploaded, bytes.size.toLong(), hash)
+            val independentlyVerified = provider.verifyRemote(uploaded.objectId, hash)
+            validateAudioQueueRemoteVerification(uploaded, independentlyVerified, bytes.size.toLong(), hash)
         } finally { file.delete(); reservation.close() }
     }
 

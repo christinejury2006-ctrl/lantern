@@ -591,7 +591,14 @@ fun GoogleBooksDiscoveryDialog(
                                                 savedBooks = savedBooks.filterNot { it.id == book.id }
                                                 persistIds(KEY_SAVED, savedIds)
                                                 prefs.edit().remove(KEY_SAVED_BOOK_PREFIX + book.id).apply()
-                                                scope.launch { dao.removeRecommendationDecision(book.id) }
+                                                persistDecision(RecommendationDecision(
+                                                    volumeId = book.id,
+                                                    workKey = recommendationWorkKey(book),
+                                                    title = book.title,
+                                                    author = book.authors.joinToString(),
+                                                    decision = "REMOVED",
+                                                    metadataJson = book.toJson().toString()
+                                                ))
                                             }) { Text("Remove") }
                                         } else {
                                             TextButton(onClick = { removeFromDiscover(book, save = true) }) { Text("Save") }

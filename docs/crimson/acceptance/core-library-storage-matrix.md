@@ -2,6 +2,10 @@
 
 Canonical implementation branch: `arena/a383a1e2-lantern` (PR #7). This document distinguishes code consolidation from acceptance. A feature being present in source, or passing a focused historical test, does not make its full user journey accepted.
 
+## Latest verification for code revision `aec1615`
+
+GitHub Actions run [48242840812](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48242840812) passed the foundation isolation checks, JVM test task and debug APK build, but failed instrumentation-test APK compilation on unresolved Compose assertion imports. All ten jobs concluded failure; no current-head Android end-to-end journey is accepted from this run. Live Drive, physical audio routes and real-device validation were not performed. The second run for the same revision also failed; earlier cancelled runs are not evidence of passing. See [verification report](../investigation/end-to-end-verification-aec1615.md) for details and remaining gates. Historical status below does not supersede this result. The integration assistant owns CI remediation.
+
 ## Consolidation accounting
 
 | Source | What is on the canonical branch | Disposition |

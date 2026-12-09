@@ -238,3 +238,7 @@ See [edition conflict and queue recovery](investigation/edition-conflicts-queue-
 ## 2026-12-02 — cloud queue source preparation
 
 See [cloud queue source preparation](investigation/cloud-queue-sources-2026-12-02.md) for HEAD-derived integration, fake-provider tests not run, and remaining storage/audio/sync acceptance gaps. Reconcile with shared dirty files.
+
+## End-to-end verification — code revision aec1615
+
+See [verification report](investigation/end-to-end-verification-aec1615.md) and the acceptance matrix for current-head JVM/build passes, instrumentation compilation blocker, failed Android jobs and unverified account/device gates. CI remediation remains with the integration assistant.

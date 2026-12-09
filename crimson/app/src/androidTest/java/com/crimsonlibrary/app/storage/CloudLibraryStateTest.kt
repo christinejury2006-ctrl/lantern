@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.crimsonlibrary.app.*
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -40,9 +41,10 @@ class CloudLibraryStateTest {
     }
 
     @Test fun rejectsDuplicateOrDanglingGlobalMemberships() {
-        val state = CloudLibraryState(collections = listOf(LibraryCollection("c", "Reading")),
-            memberships = listOf(com.crimsonlibrary.app.CollectionBook("missing", "book")),
-            updatedAtEpochMillis = 1)
-        assertNotNull(state)
+        assertThrows(IllegalArgumentException::class.java) {
+            CloudLibraryState(collections = listOf(LibraryCollection("c", "Reading")),
+                memberships = listOf(com.crimsonlibrary.app.CollectionBook("missing", "book")),
+                updatedAtEpochMillis = 1)
+        }
     }
 }

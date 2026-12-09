@@ -260,6 +260,26 @@ class MainActivity : ComponentActivity() {
                                     else -> false
                                 }
                             }
+                            com.crimsonlibrary.app.storage.OffloadJournal.recoverCompleted(filesDir) { completed ->
+                                val matching = dao.filesForBook(completed.bookId).singleOrNull {
+                                    it.relativePath.startsWith(".cloud-only-") &&
+                                        it.sha256.equals(completed.sha256, ignoreCase = true)
+                                }
+                                val remote = dao.cloudCopy(completed.bookId)
+                                if (matching == null || remote?.verified != true ||
+                                    remote.objectId != completed.remoteObjectId ||
+                                    !remote.sha256.equals(completed.sha256, ignoreCase = true)) {
+                                    false
+                                } else {
+                                    com.crimsonlibrary.app.storage.StorageMutationGate.mutex.withLock {
+                                        com.crimsonlibrary.app.storage.discardCloudPayload(cacheDir, completed.bookId)
+                                        if (matching.format == "AUDIO_BUNDLE") {
+                                            check(AudioBundle.clearCachedTracks(applicationContext, completed.bookId))
+                                        }
+                                    }
+                                    true
+                                }
+                            }
                             com.crimsonlibrary.app.storage.OffloadJournal.inspect(filesDir)
                         }
                         damaged = importer.auditFiles()

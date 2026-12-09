@@ -266,7 +266,7 @@ class MainActivity : ComponentActivity() {
                                         it.sha256.equals(completed.sha256, ignoreCase = true)
                                 }
                                 val remote = dao.cloudCopy(completed.bookId)
-                                if (matching == null || remote?.verified != true ||
+                                if (matching == null || remote == null || !remote.verified ||
                                     remote.objectId != completed.remoteObjectId ||
                                     !remote.sha256.equals(completed.sha256, ignoreCase = true)) {
                                     false

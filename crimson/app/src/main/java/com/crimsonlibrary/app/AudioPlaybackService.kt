@@ -104,8 +104,16 @@ class AudioPlaybackService : MediaSessionService() {
                         val speed = player.playbackParameters.speed
                         val revision = PositionClock.next(System.currentTimeMillis() * 1000)
                         val bookId = oldItem.mediaMetadata.extras?.getString("crimsonBookId")
-                        if (bookId == null || bookId !in blockedQueueBooks) {
-                            scope.launch(Dispatchers.IO) { saveSnapshot(id, endedAt, endedAt, speed, index == count - 1, revision, index, trackCompleted = true) }
+                        if (bookId != null && bookId !in blockedQueueBooks) {
+                            // The queue lease may be released by a simultaneous queue edit.
+                            // Hold a second lease until this asynchronous completion write ends.
+                            val checkpointLease = BookAccess.read(applicationContext, bookId)
+                            if (checkpointLease != null) {
+                                scope.launch(Dispatchers.IO) {
+                                    try { saveSnapshot(id, endedAt, endedAt, speed, index == count - 1, revision, index, trackCompleted = true) }
+                                    finally { checkpointLease.close() }
+                                }
+                            }
                         }
                     }
                 }
@@ -220,8 +228,8 @@ class AudioPlaybackService : MediaSessionService() {
 
     private fun checkpoint() {
         if (restoring || pendingSelection || player.playerError != null) return
-        val currentBookId = player.currentMediaItem?.mediaMetadata?.extras?.getString("crimsonBookId")
-        if (currentBookId != null && currentBookId in blockedQueueBooks) return
+        val currentBookId = player.currentMediaItem?.mediaMetadata?.extras?.getString("crimsonBookId") ?: return
+        if (currentBookId in blockedQueueBooks) return
         val id = player.currentMediaItem?.mediaId?.takeIf { it.isNotEmpty() }?.let(AudioItems::sourceId) ?: return
         val position = player.currentPosition.coerceAtLeast(0)
         val duration = player.duration.takeIf { it > 0 && it != C.TIME_UNSET } ?: 0L
@@ -229,7 +237,13 @@ class AudioPlaybackService : MediaSessionService() {
         val trackIndex = player.currentMediaItem?.mediaMetadata?.extras?.getInt("crimsonTrackIndex") ?: 0
         val completed = player.playbackState == Player.STATE_ENDED
         val revision = PositionClock.next(System.currentTimeMillis() * 1000)
-        scope.launch(Dispatchers.IO) { saveSnapshot(id, position, duration, speed, completed, revision, trackIndex) }
+        // A checkpoint is a storage reader too. Keep its lease until the Room write finishes,
+        // even if the queue is edited and its long-lived lease is released in the meantime.
+        val checkpointLease = BookAccess.read(applicationContext, currentBookId) ?: return
+        scope.launch(Dispatchers.IO) {
+            try { saveSnapshot(id, position, duration, speed, completed, revision, trackIndex) }
+            finally { checkpointLease.close() }
+        }
     }
     private suspend fun saveSnapshot(id: String, position: Long, duration: Long, speed: Float, completed: Boolean, revision: Long, trackIndex: Int, trackCompleted: Boolean = completed) {
         val file = dao.fileById(id) ?: return
@@ -245,7 +259,13 @@ class AudioPlaybackService : MediaSessionService() {
         val trackIndex = player.currentMediaItem?.mediaMetadata?.extras?.getInt("crimsonTrackIndex") ?: 0
         val completed = player.playbackState == Player.STATE_ENDED
         val currentBookId = player.currentMediaItem?.mediaMetadata?.extras?.getString("crimsonBookId")
-        if (id != null && (currentBookId == null || currentBookId !in blockedQueueBooks) && !pendingSelection && player.playerError == null) runBlocking(Dispatchers.IO) { runCatching { saveSnapshot(id, position, duration, speed, completed, PositionClock.next(System.currentTimeMillis() * 1000), trackIndex) } }
+        if (id != null && currentBookId != null && currentBookId !in blockedQueueBooks && !pendingSelection && player.playerError == null) {
+            val checkpointLease = BookAccess.read(applicationContext, currentBookId)
+            if (checkpointLease != null) runBlocking(Dispatchers.IO) {
+                try { runCatching { saveSnapshot(id, position, duration, speed, completed, PositionClock.next(System.currentTimeMillis() * 1000), trackIndex) } }
+                finally { checkpointLease.close() }
+            }
+        }
         persistQueue()
         scope.cancel()
         audioReadLeases.values.forEach { it.close() }

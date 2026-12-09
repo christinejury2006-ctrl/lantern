@@ -196,13 +196,13 @@ abstract class LibraryDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun insertAudioTrackPosition(position: AudioTrackPosition): Long
     @Query("UPDATE audio_track_positions SET positionMs = :positionMs, durationMs = :durationMs, speed = :speed, lastPlayed = :lastPlayed, completed = :completed, revision = :revision WHERE fileId = :fileId AND trackIndex = :trackIndex AND revision < :revision")
     abstract suspend fun updateAudioTrackPosition(fileId: String, trackIndex: Int, positionMs: Long, durationMs: Long, speed: Float, lastPlayed: Long, completed: Boolean, revision: Long): Int
-    @Transaction open suspend fun saveListeningPosition(position: ListeningPosition): Boolean {
+    @Transaction open suspend fun saveListeningPosition(position: ListeningPosition, trackCompleted: Boolean = position.completed): Boolean {
         // Both views are written atomically. Independent per-track revision checks preserve
         // an older track's last position even if another track is now active.
         val file = fileById(position.fileId) ?: return false
         if (file.format !in listOf("AUDIO", "AUDIO_BUNDLE") || position.trackIndex < 0) return false
         val track = AudioTrackPosition(position.fileId, position.trackIndex, position.positionMs, position.durationMs,
-            position.speed, position.lastPlayed, position.completed, position.revision)
+            position.speed, position.lastPlayed, trackCompleted, position.revision)
         if (insertAudioTrackPosition(track) == -1L) updateAudioTrackPosition(track.fileId, track.trackIndex,
             track.positionMs, track.durationMs, track.speed, track.lastPlayed, track.completed, track.revision)
         if (insertListeningPosition(position) != -1L) return true
@@ -257,13 +257,35 @@ abstract class LibraryDao {
             }
             if (file.format in listOf("AUDIO", "AUDIO_BUNDLE")) {
                 manifest.listeningProgress.firstOrNull()?.let { state ->
+                    // Both snapshots come from the same device; avoid restoring an older
+                    // active offset if the same track was saved again during backup.
+                    val savedBundle = if (file.format == "AUDIO_BUNDLE") manifest.bundleMapping() else null
+                    val newerTrack = savedBundle?.progress
+                        ?.firstOrNull { it.trackIndex == state.trackIndex && it.revision > state.revision }
+                    val current = if (newerTrack == null) state else state.copy(
+                        positionMs = newerTrack.positionMs, durationMs = newerTrack.durationMs,
+                        speed = newerTrack.speed.toFloat(), lastPlayedEpochMillis = newerTrack.lastPlayedEpochMillis,
+                        completed = newerTrack.completed && newerTrack.trackIndex == savedBundle?.tracks?.lastIndex,
+                        revision = newerTrack.revision
+                    )
                     insertListeningPosition(ListeningPosition(
-                        fileId = file.id, positionMs = state.positionMs, durationMs = state.durationMs,
-                        speed = state.speed, lastPlayed = state.lastPlayedEpochMillis,
-                        completed = state.completed, revision = state.revision, trackIndex = state.trackIndex
+                        fileId = file.id, positionMs = current.positionMs, durationMs = current.durationMs,
+                        speed = current.speed, lastPlayed = current.lastPlayedEpochMillis,
+                        completed = current.completed, revision = current.revision, trackIndex = current.trackIndex
                     ))
-                    insertAudioTrackPosition(AudioTrackPosition(file.id, state.trackIndex, state.positionMs, state.durationMs,
-                        state.speed, state.lastPlayedEpochMillis, state.completed, state.revision))
+                    val trackCompleted = savedBundle?.progress?.firstOrNull {
+                        it.trackIndex == current.trackIndex && it.revision == current.revision
+                    }?.completed ?: current.completed
+                    insertAudioTrackPosition(AudioTrackPosition(file.id, current.trackIndex, current.positionMs, current.durationMs,
+                        current.speed, current.lastPlayedEpochMillis, trackCompleted, current.revision))
+                }
+                if (file.format == "AUDIO_BUNDLE") {
+                    manifest.bundleMapping()?.progress.orEmpty().forEach { state ->
+                        val track = AudioTrackPosition(file.id, state.trackIndex, state.positionMs, state.durationMs,
+                            state.speed.toFloat(), state.lastPlayedEpochMillis, state.completed, state.revision)
+                        if (insertAudioTrackPosition(track) == -1L) updateAudioTrackPosition(track.fileId, track.trackIndex,
+                            track.positionMs, track.durationMs, track.speed, track.lastPlayed, track.completed, track.revision)
+                    }
                 }
             }
         }
@@ -272,6 +294,8 @@ abstract class LibraryDao {
     abstract suspend fun updateMetadata(id: String, title: String, author: String, description: String): Int
     @Query("UPDATE books SET coverPath = :coverPath WHERE id = :id")
     abstract suspend fun updateCoverPath(id: String, coverPath: String?): Int
+    @Query("UPDATE books SET coverPath = :coverPath WHERE id = :id AND coverPath IS NULL")
+    abstract suspend fun setCoverIfMissing(id: String, coverPath: String): Int
     @Query("UPDATE book_files SET relativePath = :relativePath WHERE id = :fileId")
     abstract suspend fun updateFileRelativePath(fileId: String, relativePath: String): Int
     @Query("UPDATE books SET title = :title, author = :author, description = :description, series = :series, seriesNumber = :number, isbn = :isbn, asin = :asin, publisher = :publisher, publicationDate = :publicationDate, language = :language WHERE id = :id")
@@ -720,6 +744,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
         var uploadedManifestId: String? = null
         var uploadedCoverId: String? = null
         var createdCoverPath: String? = null
+        var catalogueCommitted = false
         try {
             check(stagingRoot.isDirectory || stagingRoot.mkdirs()) { "Could not create the cloud staging directory." }
             onProgress("Staging selected source")
@@ -771,15 +796,15 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             }
             var coverObjectKey: String? = null
             var coverSha256: String? = null
-            val coverFile = extracted.coverPath?.let { File(it) }?.takeIf { it.isFile }
-            if (coverFile != null && provider is GoogleDriveStorageProvider) {
-                runCatching {
-                    val coverHash = sha256File(coverFile)
-                    val remoteCover = provider.uploadCover(coverFile, id, coverHash)
-                    uploadedCoverId = remoteCover.objectId
-                    coverObjectKey = remoteCover.objectKey
-                    coverSha256 = coverHash
-                }
+            val coverFile = existingOwnedCover(context.filesDir, extracted.coverPath)
+            if (extracted.coverPath != null) {
+                requireNotNull(coverFile) { "The extracted cover is missing or invalid." }
+                require(provider is GoogleDriveStorageProvider) { "This cloud provider cannot preserve the extracted cover." }
+                val coverHash = sha256File(coverFile)
+                val remoteCover = provider.uploadCover(coverFile, id, coverHash)
+                uploadedCoverId = remoteCover.objectId
+                coverObjectKey = remoteCover.objectKey
+                coverSha256 = coverHash
             }
             onProgress("Uploading catalogue manifest")
             val importedAt = System.currentTimeMillis()
@@ -813,6 +838,9 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
                 objectKey = verifiedOriginal.objectKey, displayName = name, mimeType = mime,
                 sizeBytes = verifiedOriginal.sizeBytes, sha256 = hash, verified = true
             )
+            // Once the DB transaction commits, cancellation must not roll back the
+            // remote objects it references. Mark publication in the same non-cancellable block.
+            withContext(kotlinx.coroutines.NonCancellable) {
             dao.addCloudImportedBook(
                 Book(id = id, title = title, author = extracted.author ?: "Unknown author",
                     importedAt = importedAt,
@@ -821,12 +849,16 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
                     publicationDate = extracted.publicationDate, language = extracted.language),
                 file, copy
             )
+            catalogueCommitted = true
+            }
             "Imported to Google Drive (cloud-only): $name"
         } catch (failure: Exception) {
-            uploadedManifestId?.let { runCatching { provider.delete(it) } }
-            uploadedCoverId?.let { runCatching { provider.delete(it) } }
-            uploadedOriginalId?.let { runCatching { provider.delete(it) } }
-            createdCoverPath?.let { runCatching { File(it).delete() } }
+            if (!catalogueCommitted) {
+                uploadedManifestId?.let { runCatching { provider.delete(it) } }
+                uploadedCoverId?.let { runCatching { provider.delete(it) } }
+                uploadedOriginalId?.let { runCatching { provider.delete(it) } }
+                createdCoverPath?.let { runCatching { CoverStore.deleteOwned(context, it) } }
+            }
             if (failure is CancellationException) throw failure
             "Cloud-first import failed for $name: ${failure.message ?: "unknown error"}. No cloud-only catalogue entry was created."
         } finally {

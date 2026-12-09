@@ -68,7 +68,7 @@ object CoverStore {
     }
 
     fun deleteOwned(context: Context, relativePath: String?) {
-        if (relativePath == null || !relativePath.matches(Regex("covers/[0-9a-fA-F-]{36}\\.png"))) return
+        if (relativePath == null || !relativePath.matches(Regex("covers/[0-9a-fA-F-]{36}\\.(png|jpg|webp|gif)"))) return
         val root = File(context.filesDir, "covers").canonicalFile
         val file = File(context.filesDir, relativePath).canonicalFile
         if (file.parentFile == root) file.delete()

@@ -398,9 +398,10 @@ class MainActivity : ComponentActivity() {
                     if (relative.isNullOrBlank()) null to null else {
                         val coversRoot = File(filesDir, "covers").canonicalFile
                         val cover = File(filesDir, relative).canonicalFile
-                        if (cover.parentFile != coversRoot || !cover.isFile) {
-                            null to null
-                        } else {
+                        require(cover.parentFile == coversRoot && cover.isFile) {
+                            "The current cover is missing or invalid. It was not removed; repair it before backup."
+                        }
+                        run {
                             val hash = gateway.sha256(cover)
                             val existing = provider.listCovers().firstOrNull {
                                 it.objectKey == "cover:" + book.id && it.sha256.equals(hash, true)
@@ -540,14 +541,11 @@ class MainActivity : ComponentActivity() {
                                 val provider = GoogleDriveStorageProvider(gateway)
                                 val checksum = gateway.sha256(localFile)
                                 val isAudio = book.format in listOf("AUDIO", "AUDIO_BUNDLE")
-                                if (isAudio) {
-                                    require(checksum.equals(book.sha256, ignoreCase = true) && localFile.length() == book.bytes) {
-                                        "The audiobook changed since import; its local original was retained."
-                                    }
+                                require(checksum.equals(book.sha256, ignoreCase = true) && localFile.length() == book.bytes) {
+                                    "The original changed since import; its local file was retained."
                                 }
-                                val bundleMapping = if (book.format == "AUDIO_BUNDLE") withContext(Dispatchers.IO) {
-                                    val index = com.crimsonlibrary.app.audiocloud.AudioBundleArchiveIndex.build(localFile, checksum)
-                                    com.crimsonlibrary.app.storage.GroupedAudioCloud.mapping(book.id, index)
+                                val bundleIndex = if (book.format == "AUDIO_BUNDLE") withContext(Dispatchers.IO) {
+                                    com.crimsonlibrary.app.audiocloud.AudioBundleArchiveIndex.build(localFile, checksum)
                                 } else null
                                 if (book.format == "AUDIO") withContext(Dispatchers.IO) { AudioMetadata.validate(localFile) }
                                 val mime = when (book.format.uppercase()) {
@@ -563,22 +561,9 @@ class MainActivity : ComponentActivity() {
                                 val remote = provider.upload(localFile, book.id, book.title, mime, checksum, book.format) { sent, total ->
                                     driveStatus = "Uploading " + book.title + ": " + ((sent * 100L) / total.coerceAtLeast(1L)) + "%"
                                 }
-                                if (isAudio) {
-                                    require(gateway.sha256(localFile).equals(checksum, true) && localFile.length() == book.bytes) {
-                                        "The audiobook changed during upload; its local original was retained."
-                                    }
+                                require(gateway.sha256(localFile).equals(checksum, true) && localFile.length() == book.bytes) {
+                                    "The original changed during upload; its local file was retained."
                                 }
-                                if (!isAudio) dao.saveCloudCopy(CloudCopy(
-                                    bookId = book.id,
-                                    providerId = remote.providerId,
-                                    objectId = remote.objectId,
-                                    objectKey = remote.objectKey,
-                                    displayName = remote.displayName,
-                                    mimeType = remote.mimeType,
-                                    sizeBytes = remote.sizeBytes,
-                                    sha256 = checksum,
-                                    verified = remote.verified
-                                ))
                                 driveStatus = "Book verified. Preparing its cover and library manifest…"
                                 val (coverObjectKey, coverSha256) = ensureCloudCover(book, provider, gateway)
                                 val bookmarks = dao.manifestBookmarks(book.id).map {
@@ -612,9 +597,28 @@ class MainActivity : ComponentActivity() {
                                         "The audiobook checkpoint no longer matches its original. The local file was retained."
                                     }
                                 }
+                                val bundleMapping = if (bundleIndex != null) {
+                                    val audioFile = dao.audioForBook(book.id) ?: error("The audiobook file record is missing.")
+                                    val byTrack = dao.audioTrackPositions(audioFile.id).associateBy { it.trackIndex }.toMutableMap()
+                                    // Include a newer current checkpoint if it raced the per-track read.
+                                    audioState.singleOrNull()?.let { active ->
+                                        val previous = byTrack[active.trackIndex]
+                                        if (previous == null || active.revision > previous.revision) {
+                                            byTrack[active.trackIndex] = AudioTrackPosition(audioFile.id, active.trackIndex,
+                                                active.positionMs, active.durationMs, active.speed, active.lastPlayedEpochMillis,
+                                                active.completed, active.revision)
+                                        }
+                                    }
+                                    val progress = byTrack.values.sortedBy { it.trackIndex }.map {
+                                        com.crimsonlibrary.app.audiocloud.AudioCloudProgress(it.trackIndex, it.positionMs,
+                                            it.durationMs, it.speed.toDouble(), it.completed, it.revision, it.lastPlayed)
+                                    }
+                                    com.crimsonlibrary.app.storage.GroupedAudioCloud.mapping(book.id, bundleIndex, progress)
+                                } else null
                                 val currentLibraryBook = dao.getBook(book.id) ?: error("The book was removed while preparing its backup.")
+                                require(currentLibraryBook.coverPath == book.coverPath) { "The cover changed while preparing backup. Retry to include the latest cover." }
                                 val manifest = CloudLibraryManifest(
-                                    schemaVersion = if (bundleMapping != null) CloudLibraryManifest.BUNDLE_VERSION else CloudLibraryManifest.DEFAULT_VERSION,
+                                    schemaVersion = if (bundleMapping != null) CloudLibraryManifest.BUNDLE_PROGRESS_VERSION else CloudLibraryManifest.DEFAULT_VERSION,
                                     audioBundleSnapshot = bundleMapping,
                                     libraryState = ManifestLibraryState(currentLibraryBook.libraryState, currentLibraryBook.importedAt,
                                         currentLibraryBook.archivedAt, currentLibraryBook.trashedAt),
@@ -627,39 +631,42 @@ class MainActivity : ComponentActivity() {
                                     displayName = remote.displayName,
                                     mimeType = remote.mimeType,
                                     format = book.format,
-                                    title = book.title,
-                                    author = book.author,
-                                    description = book.description,
-                                    isbn = book.isbn, asin = book.asin, publisher = book.publisher,
-                                    publicationDate = book.publicationDate, language = book.language,
-                                    series = book.series,
-                                    seriesNumber = book.seriesNumber,
+                                    title = currentLibraryBook.title,
+                                    author = currentLibraryBook.author,
+                                    description = currentLibraryBook.description,
+                                    isbn = currentLibraryBook.isbn, asin = currentLibraryBook.asin, publisher = currentLibraryBook.publisher,
+                                    publicationDate = currentLibraryBook.publicationDate, language = currentLibraryBook.language,
+                                    series = currentLibraryBook.series,
+                                    seriesNumber = currentLibraryBook.seriesNumber,
                                     collections = collections,
                                     bookmarks = bookmarks,
                                     annotations = annotations,
                                     readingProgress = ManifestReadingProgress(
-                                        position = book.position,
-                                        progressPercent = book.progressPercent,
-                                        epubScrollOffset = book.epubScrollOffset,
-                                        epubLocator = book.epubLocator,
-                                        status = book.status,
-                                        lastOpenedEpochMillis = book.lastOpened,
-                                        revision = book.positionRevision
+                                        position = currentLibraryBook.position,
+                                        progressPercent = currentLibraryBook.progressPercent,
+                                        epubScrollOffset = currentLibraryBook.epubScrollOffset,
+                                        epubLocator = currentLibraryBook.epubLocator,
+                                        status = currentLibraryBook.status,
+                                        lastOpenedEpochMillis = currentLibraryBook.lastOpened,
+                                        revision = currentLibraryBook.positionRevision
                                     ),
                                     listeningProgress = audioState,
                                     updatedAtEpochMillis = System.currentTimeMillis()
                                 )
-                                if (isAudio) manifest.validateFor(remote)
+                                manifest.validateFor(remote)
                                 val manifestFile = File(cacheDir, "manifest-" + book.id + ".json")
                                 try {
                                     manifestFile.writeText(manifest.toJson(), Charsets.UTF_8)
                                     require(manifestFile.length() <= 2L * 1024L * 1024L) { "The catalogue manifest is too large to safely discover on another device." }
                                     val manifestHash = gateway.sha256(manifestFile)
-                                    provider.uploadManifest(manifestFile, book.id, manifestHash)
+                                    val uploadedManifest = provider.uploadManifest(manifestFile, book.id, manifestHash)
+                                    val verifiedManifest = provider.verifyRemote(uploadedManifest.objectId, manifestHash)
+                                    require(verifiedManifest.objectType == "manifest" && verifiedManifest.objectKey == "manifest:" + book.id &&
+                                        verifiedManifest.sizeBytes == manifestFile.length()) { "The uploaded catalogue manifest could not be independently verified." }
                                 } finally {
                                     manifestFile.delete()
                                 }
-                                if (isAudio) dao.saveCloudCopy(CloudCopy(
+                                dao.saveCloudCopy(CloudCopy(
                                     bookId = book.id, providerId = remote.providerId, objectId = remote.objectId,
                                     objectKey = remote.objectKey, displayName = remote.displayName, mimeType = remote.mimeType,
                                     sizeBytes = remote.sizeBytes, sha256 = checksum, verified = remote.verified
@@ -683,8 +690,11 @@ class MainActivity : ComponentActivity() {
                                 val provider = GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { authorizedToken })
                                 val discovered = provider.listObjects()
                                 val manifests = provider.listManifests()
-                                val manifestByBook = manifests.mapNotNull { remoteManifest ->
-                                    runCatching {
+                                val uniqueOriginals = discovered.groupBy { it.objectKey }.filterValues { it.size == 1 }.mapValues { it.value.single() }
+                                val uniqueManifests = manifests.groupBy { it.objectKey }.filterValues { it.size == 1 }.values.map { it.single() }
+                                val ambiguousCount = discovered.size - uniqueOriginals.size + manifests.size - uniqueManifests.size
+                                val manifestByBook = uniqueManifests.mapNotNull { remoteManifest ->
+                                    try {
                                         require(remoteManifest.sizeBytes in 1L..(2L * 1024L * 1024L)) {
                                             "Manifest exceeds the safe metadata size limit."
                                         }
@@ -692,23 +702,30 @@ class MainActivity : ComponentActivity() {
                                         try {
                                             val verified = provider.download(remoteManifest.objectId, temp)
                                             require(temp.length() <= 2L * 1024L * 1024L) { "Downloaded manifest exceeds the safe metadata size limit." }
-                                            require(verified.verified) { "Manifest integrity verification failed." }
+                                            com.crimsonlibrary.app.storage.validateDownloadedAuxiliary(remoteManifest, verified, "manifest")
                                             val parsed = CloudLibraryManifest.fromJson(temp.readText(Charsets.UTF_8))
                                             require(remoteManifest.objectKey == "manifest:" + parsed.originalObjectKey)
-                                            val original = discovered.firstOrNull { it.objectKey == parsed.originalObjectKey }
+                                            val original = uniqueOriginals[parsed.originalObjectKey]
                                                 ?: error("The manifest has no matching remote original.")
                                             parsed.validateFor(original)
                                             parsed.bookId to parsed
                                         } finally { temp.delete() }
-                                    }.getOrNull()
+                                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { null }
                                 }.toMap()
                                 val catalogueEntries = manifestByBook.values.mapNotNull { manifest ->
-                                    discovered.firstOrNull { it.objectKey == manifest.originalObjectKey }?.let { it to manifest }
+                                    uniqueOriginals[manifest.originalObjectKey]?.let { it to manifest }
                                 }
                                 val materialized = withContext(Dispatchers.IO) {
                                     CloudCatalogueMaterializer(dao).materialize(catalogueEntries)
                                 }
-                                driveRemoteObjects = discovered.map { original ->
+                                val restoredCovers = try {
+                                    val covers = provider.listCovers()
+                                    withContext(Dispatchers.IO) {
+                                        val restorer = com.crimsonlibrary.app.storage.CloudCoverRestorer(applicationContext, dao, provider)
+                                        catalogueEntries.count { (_, manifest) -> restorer.restoreMissing(manifest, covers) }
+                                    }
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { 0 }
+                                driveRemoteObjects = uniqueOriginals.values.map { original ->
                                     val manifest = manifestByBook[original.objectKey]
                                     if (manifest != null && manifest.originalSha256.equals(original.sha256, ignoreCase = true)) {
                                         original.copy(displayName = manifest.title, bookFormat = manifest.format)
@@ -719,7 +736,8 @@ class MainActivity : ComponentActivity() {
                                 }
                                 val entryWord = if (materialized.added == 1) "entry" else "entries"
                                 driveStatus = if (discovered.isEmpty()) "No Crimson book backups were found in this Drive folder."
-                                    else "Found ${discovered.size} cloud book(s). Read ${enriched} verified catalogue manifest(s). Added ${materialized.added} metadata-only shelf ${entryWord}; book payloads were not downloaded."
+                                    else "Found ${discovered.size} cloud book(s). Read ${enriched} verified catalogue manifest(s). Added ${materialized.added} metadata-only shelf ${entryWord} and $restoredCovers cover(s); book payloads were not downloaded." +
+                                        if (ambiguousCount > 0) " $ambiguousCount ambiguous Drive object(s) were skipped for review." else ""
                             } catch (failure: Exception) {
                                 driveStatus = failure.message ?: "Could not discover the Google Drive library."
                             } finally { driveDiscoveryBusy = false }
@@ -823,6 +841,7 @@ class MainActivity : ComponentActivity() {
                                     val matchingManifests = provider.listManifests().filter {
                                         it.objectKey == "manifest:" + remote.objectKey
                                     }
+                                    require(matchingManifests.size <= 1) { "Multiple catalogue manifests match this book; no data was restored." }
                                     if (remote.bookFormat.equals("AUDIO_BUNDLE", ignoreCase = true)) {
                                         require(matchingManifests.size == 1) { "A unique grouped audiobook manifest is required." }
                                     }
@@ -876,7 +895,7 @@ class MainActivity : ComponentActivity() {
                                             try {
                                                 val manifestDownload = provider.download(manifestObject.objectId, manifestFile)
                                                 require(manifestFile.length() <= 2L * 1024L * 1024L) { "Downloaded manifest exceeds the safe metadata size limit." }
-                                                require(manifestDownload.verified) { "The cloud manifest could not be verified." }
+                                                com.crimsonlibrary.app.storage.validateDownloadedAuxiliary(manifestObject, manifestDownload, "manifest")
                                                 val parsed = CloudLibraryManifest.fromJson(manifestFile.readText(Charsets.UTF_8))
                                                 val validated = parsed.validateFor(remote)
                                                 if (validated.format.equals("AUDIO_BUNDLE", ignoreCase = true)) {
@@ -917,8 +936,8 @@ class MainActivity : ComponentActivity() {
                                         val manifestCoverHash = restoredManifest?.coverSha256
                                         if (manifestCoverKey != null && manifestCoverHash != null) {
                                             runCatching {
-                                                val coverRemote = provider.listCovers().firstOrNull { it.objectKey == manifestCoverKey }
-                                                    ?: error("The backed-up cover is unavailable.")
+                                                val coverRemote = provider.listCovers().filter { it.objectKey == manifestCoverKey }.singleOrNull()
+                                                    ?: error("The backed-up cover is missing or ambiguous.")
                                                 require(coverRemote.sizeBytes in 1L..(8L * 1024L * 1024L)) { "The cloud cover exceeds the 8 MiB cover limit." }
                                                 val coverSnapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
                                                 val coverBudget = StorageBudgetPolicy.evaluate(
@@ -943,7 +962,8 @@ class MainActivity : ComponentActivity() {
                                                 require(coverFile.parentFile == coversRoot && !coverFile.exists())
                                                 restoredCoverFile = coverFile
                                                 val coverDownloaded = provider.download(coverRemote.objectId, coverFile)
-                                                require(coverDownloaded.verified && coverDownloaded.sha256.equals(manifestCoverHash, true)) {
+                                                com.crimsonlibrary.app.storage.validateDownloadedAuxiliary(coverRemote, coverDownloaded, "cover")
+                                                require(coverDownloaded.sha256.equals(manifestCoverHash, true)) {
                                                     "The restored cover failed integrity verification."
                                                 }
                                                 restoredCoverPath = "covers/" + coverFile.name

@@ -62,7 +62,7 @@ class AudioPlaybackService : MediaSessionService() {
                         val endedAt = oldPosition.positionMs.coerceAtLeast(0)
                         val speed = player.playbackParameters.speed
                         val revision = PositionClock.next(System.currentTimeMillis() * 1000)
-                        scope.launch(Dispatchers.IO) { saveSnapshot(id, endedAt, endedAt, speed, index == count - 1, revision, index) }
+                        scope.launch(Dispatchers.IO) { saveSnapshot(id, endedAt, endedAt, speed, index == count - 1, revision, index, trackCompleted = true) }
                     }
                 }
                 if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT) { pendingSelection = false; checkpoint() }
@@ -178,10 +178,10 @@ class AudioPlaybackService : MediaSessionService() {
         val revision = PositionClock.next(System.currentTimeMillis() * 1000)
         scope.launch(Dispatchers.IO) { saveSnapshot(id, position, duration, speed, completed, revision, trackIndex) }
     }
-    private suspend fun saveSnapshot(id: String, position: Long, duration: Long, speed: Float, completed: Boolean, revision: Long, trackIndex: Int) {
+    private suspend fun saveSnapshot(id: String, position: Long, duration: Long, speed: Float, completed: Boolean, revision: Long, trackIndex: Int, trackCompleted: Boolean = completed) {
         val file = dao.fileById(id) ?: return
         if (file.format !in listOf("AUDIO", "AUDIO_BUNDLE")) return
-        dao.saveListeningPosition(ListeningPosition(id, position, duration, speed, System.currentTimeMillis(), completed, revision, trackIndex))
+        dao.saveListeningPosition(ListeningPosition(id, position, duration, speed, System.currentTimeMillis(), completed, revision, trackIndex), trackCompleted)
     }
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
     override fun onDestroy() {

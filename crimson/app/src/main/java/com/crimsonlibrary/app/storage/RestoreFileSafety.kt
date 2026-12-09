@@ -36,3 +36,15 @@ internal fun validateDownloadedOriginal(discovered: RemoteObject, downloaded: Re
         "The Drive original changed after discovery; no book was restored."
     }
 }
+
+/** Metadata/cover downloads must still be the exact objects seen during listing. */
+internal fun validateDownloadedAuxiliary(expected: RemoteObject, actual: RemoteObject, type: String) {
+    require(type == "manifest" || type == "cover")
+    require(expected.objectType == type && actual.objectType == type && actual.verified &&
+        expected.providerId == actual.providerId && expected.objectId == actual.objectId &&
+        expected.objectKey == actual.objectKey && expected.sizeBytes == actual.sizeBytes &&
+        expected.sizeBytes > 0 && expected.sha256?.matches(Regex("(?i)^[a-f0-9]{64}$")) == true &&
+        expected.sha256.equals(actual.sha256, ignoreCase = true)) {
+        "The Drive $type changed after discovery; its metadata was not restored."
+    }
+}

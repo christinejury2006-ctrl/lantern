@@ -5,14 +5,15 @@ import com.crimsonlibrary.app.audiocloud.AudioCloudBundle
 import com.crimsonlibrary.app.audiocloud.AudioCloudSnapshot
 import com.crimsonlibrary.app.audiocloud.AudioCloudSnapshotCodec
 import com.crimsonlibrary.app.audiocloud.AudioCloudTrack
+import com.crimsonlibrary.app.audiocloud.AudioCloudProgress
 import java.io.File
 import java.util.UUID
 
 /** Archive identity and mapping operations; never extracts tracks or deletes an original. */
 internal object GroupedAudioCloud {
-    fun mapping(bookId: String, index: AudioBundleArchiveIndex.Index): String = AudioCloudSnapshotCodec.encode(
+    fun mapping(bookId: String, index: AudioBundleArchiveIndex.Index, progress: List<AudioCloudProgress> = emptyList()): String = AudioCloudSnapshotCodec.encode(
         AudioCloudSnapshot(listOf(AudioCloudBundle(bookId, bookId, index.archiveSha256, index.archiveSizeBytes,
-            index.tracks.map { AudioCloudTrack(it.index, it.entryName, it.sizeBytes, it.sha256) }, emptyList())), null)
+            index.tracks.map { AudioCloudTrack(it.index, it.entryName, it.sizeBytes, it.sha256) }, progress)), null)
     )
 
     fun verifyArchive(manifest: CloudLibraryManifest, archive: File) {

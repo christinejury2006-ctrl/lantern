@@ -93,7 +93,8 @@ data class CloudLibraryManifest(
         val bundle = snapshot.bundles.single()
         require(bundle.bookId == bookId && bundle.originalObjectKey == originalObjectKey &&
             bundle.archiveSha256.equals(originalSha256, ignoreCase = true) && bundle.archiveSizeBytes == originalSizeBytes &&
-            bundle.progress.isEmpty()) { "Audiobook mapping does not match the original." }
+            (schemaVersion >= BUNDLE_PROGRESS_VERSION || bundle.progress.isEmpty()) &&
+            bundle.progress.all { it.speed in 0.5..3.0 }) { "Audiobook mapping does not match the original." }
         return bundle
     }
 
@@ -191,7 +192,8 @@ data class CloudLibraryManifest(
     companion object {
         const val DEFAULT_VERSION = 3
         const val BUNDLE_VERSION = 4
-        const val CURRENT_VERSION = BUNDLE_VERSION
+        const val BUNDLE_PROGRESS_VERSION = 5
+        const val CURRENT_VERSION = BUNDLE_PROGRESS_VERSION
         private const val MAX_ANNOTATIONS = 5_000
         private const val MAX_LOCATOR_CHARS = 64 * 1024
         private const val MAX_QUOTE_CHARS = 20_000

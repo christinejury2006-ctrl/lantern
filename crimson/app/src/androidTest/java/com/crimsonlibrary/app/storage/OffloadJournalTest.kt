@@ -51,6 +51,21 @@ class OffloadJournalTest {
         assertFalse(marker.exists())
     }
 
+    @Test fun completedOffloadCleanupRequiresVerifiedCatalogueAndCloudCopy() = runBlocking {
+        val original = File(temp.root, "originals/a.pdf")
+        original.parentFile!!.mkdirs(); original.writeText("original removed after verified backup")
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(original.readBytes())
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val marker = OffloadJournal.begin(temp.root, "book", "a.pdf", hash, "remote")
+        assertTrue(original.delete())
+        assertEquals(0, OffloadJournal.recoverCompleted(temp.root) { false })
+        assertTrue("Unverified cloud state must retain the journal", marker.exists())
+        assertEquals(1, OffloadJournal.recoverCompleted(temp.root) { entry ->
+            entry.bookId == "book" && entry.remoteObjectId == "remote" && entry.sha256 == hash
+        })
+        assertFalse(marker.exists())
+    }
+
     @Test fun rejectsUnsafePaths() {
         assertThrows(IllegalArgumentException::class.java) {
             OffloadJournal.begin(temp.root, "book", "../outside", "a".repeat(64), "remote")

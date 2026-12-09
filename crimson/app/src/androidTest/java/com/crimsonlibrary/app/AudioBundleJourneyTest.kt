@@ -39,7 +39,10 @@ class AudioBundleJourneyTest {
         assertTrue(result,result.startsWith("Imported:")); val book = runBlocking { dao.shelf().first().first { it.title == "chapters" } }
         val file = runBlocking { dao.audioForBook(book.id)!! }; var success = false
         try {
-            assertEquals("AUDIO_BUNDLE",file.format); assertTrue(source.delete()); assertEquals(1,runBlocking { dao.shelf().first().count { it.id == book.id } })
+            assertEquals("AUDIO_BUNDLE",file.format)
+            assertTrue("Validation must remove its bounded temporary track after each import",
+                File(app.cacheDir, "audiobook-validation").listFiles().orEmpty().none { it.name.startsWith(book.id + "-") })
+            assertTrue(source.delete()); assertEquals(1,runBlocking { dao.shelf().first().count { it.id == book.id } })
             assertEquals(listOf("1 Opening","2 Second","10 Finale"),AudioBundle.listNames(File(app.filesDir,"originals/${file.relativePath}")))
             ActivityScenario.launch(MainActivity::class.java).use {
                 compose.awaitShelfAfterOnboarding()

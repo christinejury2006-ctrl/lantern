@@ -60,6 +60,33 @@ class CloudQueueSourcesTest {
             try { CloudQueueSources.prepare(mismatch, dao, provider, app.filesDir, app.cacheDir) { sha(it) }; fail("Expected identity mismatch") }
             catch (_: IllegalArgumentException) { }
             assertEquals(1, downloads)
+
+            // A later invalid queue entry must be discovered before an earlier cloud-only
+            // source is downloaded or added to the reusable cache.
+            discardCloudPayload(app.cacheDir, bookId)
+            val laterBookId = UUID.randomUUID().toString()
+            val laterSource = File(app.cacheDir, "test-audio-$laterBookId").apply { writeText("later-audio") }
+            val laterHash = sha(laterSource)
+            dao.addCloudImportedBook(
+                Book(laterBookId, "Later", "Author"),
+                BookFile(UUID.randomUUID().toString(), laterBookId, "AUDIO", ".cloud-only-$laterBookId",
+                    laterSource.length(), laterHash),
+                CloudCopy(laterBookId, "fake", "remote-later", laterBookId, "later.mp3", "audio/mpeg",
+                    laterSource.length(), laterHash, true, 1)
+            )
+            val mixed = PortableAudioQueue(
+                listOf(
+                    snapshot.tracks.single(),
+                    PortableQueueTrack(laterBookId, laterHash, laterSource.length() + 1, "AUDIO", 0)
+                ), 0, 10, 1f, 0, false, 1
+            )
+            try {
+                CloudQueueSources.prepare(mixed, dao, provider, app.filesDir, app.cacheDir) { sha(it) }
+                fail("Expected later queue identity mismatch")
+            } catch (_: IllegalArgumentException) { }
+            assertEquals("The first cloud source must not be downloaded before all entries validate.", 1, downloads)
+            assertNull(cachedAudioFile(app.cacheDir, bookId, hash, source.length()))
+            laterSource.delete()
         } finally {
             discardCloudPayload(app.cacheDir, bookId)
             source.delete(); db.close()

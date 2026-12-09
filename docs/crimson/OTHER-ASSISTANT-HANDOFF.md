@@ -166,3 +166,7 @@ See [blossom shelf report](investigation/blossom-shelf-handoff.md) for commit `f
 ## Feature lane: full canopy and falling petals — 2026-12-02
 
 See [rich blossom animation report](investigation/rich-blossom-animation-handoff.md) for `44f7e0b`, motion/reduced-motion behavior, unrun tests and review points.
+
+## Feature lane: audiobook snapshot strict decoding — 2026-12-02
+
+See [strict decoding report](investigation/audiobook-snapshot-strict-decoding-handoff.md) for `1d6664b`, strict parsing compatibility, test status and open cloud integration work.

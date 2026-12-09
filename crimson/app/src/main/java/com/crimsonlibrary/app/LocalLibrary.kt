@@ -732,7 +732,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             val format = FileInspector.detect(stage, name)
             onProgress("Inspecting book and cover")
             if (format == "AUDIO") AudioMetadata.validate(stage)
-            if (format == "AUDIO_BUNDLE") AudioBundle.validate(context, stage, id)
+            if (format == "AUDIO_BUNDLE") AudioBundle.validate(context, stage, id, hash)
             val extracted = if (format == "AUDIO") AudioMetadata.extract(stage, context.filesDir, id) else BookMetadata.extract(stage, format, context.filesDir, id)
             val title = extracted.title ?: name.substringBeforeLast('.', name).ifBlank { "Untitled" }
             val pending = PendingImport(id, title, format, size, hash, sourceVerified = true)
@@ -1004,7 +1004,7 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
                     issues += "Could not publish retained import ${p.id}."; continue
                 }
                 if (p.format == "AUDIO") AudioMetadata.validate(dest)
-                if (p.format == "AUDIO_BUNDLE") AudioBundle.validate(context, dest, p.id)
+                if (p.format == "AUDIO_BUNDLE") AudioBundle.validate(context, dest, p.id, p.sha256)
                 val metadata = if (p.format == "AUDIO") AudioMetadata.extract(dest, context.filesDir, p.id) else BookMetadata.extract(dest, p.format, context.filesDir, p.id)
                 dao.add(Book(id = p.id, title = metadata.title ?: p.title, author = metadata.author ?: "Unknown author",
                     description = metadata.description.orEmpty(), coverPath = metadata.coverPath,

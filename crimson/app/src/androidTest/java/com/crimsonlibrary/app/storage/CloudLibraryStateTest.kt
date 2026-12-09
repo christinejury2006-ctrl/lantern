@@ -24,6 +24,7 @@ class CloudLibraryStateTest {
             val collection = dao.allCollections().single()
             dao.addToCollection(CollectionBook(collection.id, "book-a"))
             dao.saveRecommendationDecision(RecommendationDecision("vol-1", "work-1", "Saved title", "Author", "SAVED", 10, "{\"source\":\"google\"}"))
+            dao.saveRecommendationDecision(RecommendationDecision("vol-2", "work-2", "Removed title", "Author", "REMOVED", 15))
             dao.insertWorkEditionLink(WorkEditionLink("book-a", "00000000-0000-0000-0000-000000000001"))
             val encoded = CloudLibraryStateCodec.encode(dao.exportCloudLibraryState().copy(
                 recommendationGenreIds = listOf("fantasy", "romance")

@@ -124,6 +124,20 @@ class GoogleDriveStorageProvider(
     override suspend fun listManifests(): List<RemoteObject> =
         gateway.listManifests().map { it.copy(providerId = PROVIDER_ID, objectType = "manifest") }
 
+    /** Upload the device-wide library state as a separate, versioned Drive object. */
+    suspend fun uploadLibraryState(localFile: File, sha256: String): RemoteObject {
+        require(localFile.isFile && localFile.length() in 1L..CloudLibraryState.MAX_BYTES)
+        require(gateway.sha256(localFile).equals(sha256, true))
+        val result = gateway.upload(localFile, LIBRARY_STATE_KEY, "crimson-library-state.json",
+            "application/json", sha256, "library-state-v1", { _, _ -> }, LIBRARY_STATE_TYPE)
+        require(result.objectKey == LIBRARY_STATE_KEY && result.objectType == LIBRARY_STATE_TYPE &&
+            result.sizeBytes == localFile.length() && result.sha256.equals(sha256, true))
+        return result.copy(providerId = PROVIDER_ID, verified = true, objectType = LIBRARY_STATE_TYPE)
+    }
+
+    suspend fun listLibraryStates(): List<RemoteObject> =
+        gateway.listLibraryStates().map { it.copy(providerId = PROVIDER_ID, objectType = LIBRARY_STATE_TYPE) }
+
     /** Separate object type keeps queue records out of book-manifest discovery. */
     suspend fun uploadAudioQueue(localFile: File, sha256: String): RemoteObject {
         require(localFile.isFile && localFile.length() in 1L..(2L * 1024 * 1024))
@@ -171,6 +185,8 @@ class GoogleDriveStorageProvider(
 
     companion object {
         const val PROVIDER_ID = "google_drive"
+        const val LIBRARY_STATE_KEY = "library-state:current"
+        const val LIBRARY_STATE_TYPE = "library_state"
     }
 }
 

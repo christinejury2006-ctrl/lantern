@@ -79,7 +79,7 @@ class AudioPlaybackService : MediaSessionService() {
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) { persistQueue() }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 val requestedBook = player.currentMediaItem?.mediaMetadata?.extras?.getString("crimsonBookId")
-                if (playWhenReady && requestedBook in blockedQueueBooks) {
+                if (playWhenReady && requestedBook != null && requestedBook in blockedQueueBooks) {
                     player.pause()
                     preferences.edit().putString("queueWarning",
                         "This audiobook is temporarily unavailable because its verified cloud copy is being offloaded. Reopen it after the operation finishes.").apply()
@@ -104,7 +104,7 @@ class AudioPlaybackService : MediaSessionService() {
                         val speed = player.playbackParameters.speed
                         val revision = PositionClock.next(System.currentTimeMillis() * 1000)
                         val bookId = oldItem.mediaMetadata.extras?.getString("crimsonBookId")
-                        if (bookId !in blockedQueueBooks) {
+                        if (bookId == null || bookId !in blockedQueueBooks) {
                             scope.launch(Dispatchers.IO) { saveSnapshot(id, endedAt, endedAt, speed, index == count - 1, revision, index, trackCompleted = true) }
                         }
                     }
@@ -221,7 +221,7 @@ class AudioPlaybackService : MediaSessionService() {
     private fun checkpoint() {
         if (restoring || pendingSelection || player.playerError != null) return
         val currentBookId = player.currentMediaItem?.mediaMetadata?.extras?.getString("crimsonBookId")
-        if (currentBookId in blockedQueueBooks) return
+        if (currentBookId != null && currentBookId in blockedQueueBooks) return
         val id = player.currentMediaItem?.mediaId?.takeIf { it.isNotEmpty() }?.let(AudioItems::sourceId) ?: return
         val position = player.currentPosition.coerceAtLeast(0)
         val duration = player.duration.takeIf { it > 0 && it != C.TIME_UNSET } ?: 0L
@@ -245,7 +245,7 @@ class AudioPlaybackService : MediaSessionService() {
         val trackIndex = player.currentMediaItem?.mediaMetadata?.extras?.getInt("crimsonTrackIndex") ?: 0
         val completed = player.playbackState == Player.STATE_ENDED
         val currentBookId = player.currentMediaItem?.mediaMetadata?.extras?.getString("crimsonBookId")
-        if (id != null && currentBookId !in blockedQueueBooks && !pendingSelection && player.playerError == null) runBlocking(Dispatchers.IO) { runCatching { saveSnapshot(id, position, duration, speed, completed, PositionClock.next(System.currentTimeMillis() * 1000), trackIndex) } }
+        if (id != null && (currentBookId == null || currentBookId !in blockedQueueBooks) && !pendingSelection && player.playerError == null) runBlocking(Dispatchers.IO) { runCatching { saveSnapshot(id, position, duration, speed, completed, PositionClock.next(System.currentTimeMillis() * 1000), trackIndex) } }
         persistQueue()
         scope.cancel()
         audioReadLeases.values.forEach { it.close() }

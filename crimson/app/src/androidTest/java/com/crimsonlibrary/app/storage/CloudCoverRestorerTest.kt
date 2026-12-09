@@ -62,4 +62,33 @@ class CloudCoverRestorerTest {
             assertEquals(path, dao.getBook("book")!!.coverPath)
         } finally { restored?.delete(); db.close() }
     }
+    @Test fun repairsOnlyMissingOwnedCoverPointersWithoutReplacingARealLocalCover() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, LibraryDatabase::class.java).build()
+        var restored: File? = null
+        try {
+            val bitmap = Bitmap.createBitmap(3, 4, Bitmap.Config.ARGB_8888)
+            val bytes = try { ByteArrayOutputStream().use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out); out.toByteArray() } } finally { bitmap.recycle() }
+            val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            val originalHash = "c".repeat(64)
+            val manifest = CloudLibraryManifest(bookId = "stale-cover-book", originalObjectKey = "stale-cover-book",
+                originalSha256 = originalHash, originalSizeBytes = 100, displayName = "book.epub",
+                mimeType = "application/epub+zip", format = "EPUB", title = "Book", author = "Author",
+                coverObjectKey = "cover:stale-cover-book", coverSha256 = hash, updatedAtEpochMillis = 10)
+            val remote = RemoteObject("google_drive", "cover-id", "cover:stale-cover-book", "cover.png",
+                "image/png", bytes.size.toLong(), hash, false, null, objectType = "cover")
+            val dao = db.library()
+            dao.add(Book("stale-cover-book", "Book", "Author", coverPath = "covers/00000000-0000-0000-0000-000000000001.png"),
+                BookFile("stale-cover-file", "stale-cover-book", "EPUB", ".cloud-only-book", 100, originalHash))
+            assertTrue(CloudCoverRestorer(context, dao, FakeProvider(bytes, remote)).restoreMissing(manifest, listOf(remote)))
+            val updated = dao.getBook("stale-cover-book")!!.coverPath!!
+            restored = File(context.filesDir, updated)
+            assertTrue(restored!!.isFile)
+            assertFalse(updated.endsWith("00000000-0000-0000-0000-000000000001.png"))
+        } finally {
+            restored?.delete()
+            db.close()
+        }
+    }
+
 }

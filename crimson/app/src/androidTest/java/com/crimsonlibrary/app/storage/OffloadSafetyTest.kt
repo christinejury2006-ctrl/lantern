@@ -50,6 +50,7 @@ class OffloadSafetyTest {
             val linked = updated.copy(schemaVersion = CloudLibraryManifest.EDITIONS_VERSION, workId = dao.workEditionLink("book")!!.workId)
             assertTrue(dao.deleteVerifiedOriginalIfUnchanged(book, file, copy, linked, root))
             assertFalse(original.exists())
+            assertEquals(".cloud-only-book", dao.filesForBook("book").single().relativePath)
             assertEquals(book, dao.getBook("book"))
         } finally { db.close(); root.deleteRecursively() }
     }

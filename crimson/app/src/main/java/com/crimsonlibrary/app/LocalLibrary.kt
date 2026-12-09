@@ -295,7 +295,7 @@ abstract class LibraryDao {
         }
     }
     /** Recheck the complete uploaded state under Room's write transaction before unlinking. */
-    @Transaction open suspend fun deleteVerifiedOriginalIfUnchanged(
+    @Transaction open suspend fun markVerifiedOriginalCloudOnlyIfUnchanged(
         expectedBook: Book, expectedFile: BookFile, expectedCopy: CloudCopy,
         manifest: CloudLibraryManifest, filesDir: File
     ): Boolean {
@@ -353,9 +353,9 @@ abstract class LibraryDao {
         val original = File(root, expectedFile.relativePath).canonicalFile
         if (original.parentFile != root || !original.isFile) return false
         if (!ImportJournal.matches(original, PendingImport(id, "", expectedFile.format, expectedFile.bytes, expectedFile.sha256))) return false
-        if (!original.delete()) return false
-        // The cloud copy and manifest are already verified. Mark the Room record cloud-only
-        // so routine integrity audits do not report an intentional offload as a damaged book.
+        // Commit the catalogue transition before deleting user bytes. Filesystem deletion
+        // cannot participate in Room's transaction: deleting here could strand a committed
+        // local-path record if the SQL update or transaction commit failed afterward.
         return updateFileRelativePath(expectedFile.id, ".cloud-only-$id") == 1
     }
     @Query("UPDATE books SET title = :title, author = :author, description = :description WHERE id = :id")

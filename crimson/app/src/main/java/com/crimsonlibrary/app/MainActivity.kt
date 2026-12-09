@@ -618,7 +618,7 @@ class MainActivity : ComponentActivity() {
                             } finally { manifestFile.delete() }
                             val evictionLease = com.crimsonlibrary.app.storage.BookAccess.offload(applicationContext, book.id)
                                 ?: error("This book is open or has a pending position save. The local original was retained.")
-                            var audioCacheCleared = true
+                            var localCachesCleared = true
                             try {
                                 require(reading?.id != book.id && getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null) != book.id) {
                                     "This book is open. The local original was retained."
@@ -638,19 +638,26 @@ class MainActivity : ComponentActivity() {
                                 } finally {
                                     if (localFile.isFile) journal.delete()
                                 }
-                                if (book.format == "AUDIO_BUNDLE") {
-                                    audioCacheCleared = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
-                                        runCatching { AudioBundle.clearCachedTracks(applicationContext, book.id) }.getOrDefault(false)
-                                    }
+                                localCachesCleared = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                                    runCatching {
+                                        com.crimsonlibrary.app.storage.StorageMutationGate.mutex.withLock {
+                                            com.crimsonlibrary.app.storage.discardCloudPayload(cacheDir, book.id)
+                                            if (book.format == "AUDIO_BUNDLE") {
+                                                check(AudioBundle.clearCachedTracks(applicationContext, book.id)) {
+                                                    "Some extracted audiobook tracks could not be cleared."
+                                                }
+                                            }
+                                        }
+                                    }.isSuccess
                                 }
                                 journal.delete()
                             } finally { evictionLease.close() }
                             val latest = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
                             storageSnapshot = latest
-                            driveStatus = if (audioCacheCleared) {
+                            driveStatus = if (localCachesCleared) {
                                 "Local original offloaded. Google Drive original and latest catalogue manifest were independently verified. The book remains in your cloud library."
                             } else {
-                                "Local original offloaded and verified, but some extracted audiobook tracks could not be cleared from temporary cache."
+                                "Local original offloaded and verified, but some cached payload or extracted audiobook tracks could not be cleared from temporary storage."
                             }
                             message = driveStatus
                             damaged = damaged - book.id

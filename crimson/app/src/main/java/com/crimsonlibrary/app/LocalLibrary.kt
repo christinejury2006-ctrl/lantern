@@ -721,6 +721,10 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
             val secondSource = context.contentResolver.openInputStream(uri) ?: error("Cannot reread source for verification")
             SourceVerification.verify(expectedSize, sizeAfter, copied, secondSource, 512L * 1024 * 1024)
             require(sourceSize(uri) == expectedSize) { "Source size changed during verification" }
+            // The complete, verified stage is now visible to the shared inventory under
+            // originals/. Release its in-flight reservation before reserving validation
+            // scratch space, avoiding a second count of the same staged payload.
+            reservation.close()
             if (dao.countHash(hash) > 0) {
                 ImportStateLog.write(root, id, ImportState.FAILED)
                 return@withLock "Already in your library: $name; the new private copy was retained."

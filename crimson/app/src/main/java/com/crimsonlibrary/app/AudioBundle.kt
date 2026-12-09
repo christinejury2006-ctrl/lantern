@@ -4,6 +4,7 @@ import android.content.Context
 import java.io.File
 import java.util.Locale
 import java.util.UUID
+import java.security.MessageDigest
 import java.util.zip.CRC32
 import java.util.zip.ZipFile
 
@@ -76,8 +77,73 @@ object AudioBundle {
         val root = File(context.cacheDir, "audiobooks").apply { mkdirs() }
         return extract(source, File(root, "$id-${UUID.randomUUID()}"))
     }
+    /**
+     * Validate every track without expanding the entire archive at once. Only the largest
+     * single track is staged, and that temporary write participates in the shared storage
+     * coordinator just like normal playback extraction.
+     */
     fun validate(context: Context, file: File, id: String) {
-        val tracks = prepare(context, file, id)
-        tracks.firstOrNull()?.file?.parentFile?.deleteRecursively()
+        require(id.matches(Regex("[0-9a-fA-F-]{36}")))
+        val archiveDigest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                if (count > 0) archiveDigest.update(buffer, 0, count)
+            }
+        }
+        val expectedHash = archiveDigest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val index = com.crimsonlibrary.app.audiocloud.AudioBundleArchiveIndex.build(file, expectedHash)
+        require(index.tracks.all { it.sizeBytes > 0L }) { "Audiobook ZIP contains an empty audio track." }
+        val largestTrack = index.tracks.maxOf { it.sizeBytes }
+        val admission = com.crimsonlibrary.app.storage.StorageMutationGate.coordinator(context.filesDir, context.cacheDir)
+            .reserve(largestTrack, confirmedOverPreferred = true)
+        require(admission is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Granted) {
+            "Audiobook validation would reach the 1 GiB device protection limit."
+        }
+        val validationRoot = File(context.cacheDir, "audiobook-validation").canonicalFile
+        validationRoot.mkdirs()
+        val staging = File(validationRoot, "$id-${UUID.randomUUID()}").canonicalFile
+        require(staging.parentFile == validationRoot && !staging.exists() && staging.mkdirs()) {
+            "Could not create bounded audiobook validation storage."
+        }
+        try {
+            ZipFile(file).use { zip ->
+                index.tracks.forEach { track ->
+                    val entry = zip.getEntry(track.entryName) ?: error("Audiobook track disappeared during validation.")
+                    val extension = track.entryName.substringAfterLast('.').lowercase(Locale.ROOT)
+                    val output = File(staging, "track-${track.index}.$extension").canonicalFile
+                    require(output.parentFile == staging && !output.exists())
+                    val copied = zip.getInputStream(entry).use { input ->
+                        output.outputStream().use { stream ->
+                            val result = ImportBytes.copy(input, stream, track.sizeBytes)
+                            stream.flush()
+                            result
+                        }
+                    }
+                    require(copied.size == track.sizeBytes && copied.sha256.equals(track.sha256, true)) {
+                        "Audiobook track changed during validation."
+                    }
+                    AudioMetadata.validate(output)
+                    check(output.delete()) { "Could not remove temporary audiobook validation track." }
+                }
+            }
+            val after = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (count > 0) after.update(buffer, 0, count)
+                }
+            }
+            require(after.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }.equals(expectedHash, true)) {
+                "Audiobook archive changed during validation."
+            }
+        } finally {
+            staging.deleteRecursively()
+            admission.reservation.close()
+        }
     }
 }

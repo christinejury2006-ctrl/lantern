@@ -124,8 +124,7 @@ suspend fun com.crimsonlibrary.app.LibraryDao.mergeCloudLibraryState(state: Clou
         if (local == null || remote.updatedAt > local.updatedAt) saveRecommendationDecision(remote)
     }
     state.editionLinks.forEach { remote ->
-        if (getBook(remote.bookId) != null && workEditionLink(remote.bookId) == null &&
-            collectionIds.isNotEmpty().let { true }) {
+        if (getBook(remote.bookId) != null && workEditionLink(remote.bookId) == null) {
             // Explicit user-confirmed links are only restored when the book exists. Do not
             // silently replace a local relationship established on this device.
             insertWorkEditionLink(remote)

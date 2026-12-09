@@ -18,9 +18,14 @@ internal class CloudCoverRestorer(private val context: Context, private val dao:
             val hash = manifest.coverSha256 ?: return@withLock false
             val book = dao.getBook(manifest.bookId) ?: return@withLock false
             val previousCoverPath = book.coverPath
-            if (previousCoverPath != null && com.crimsonlibrary.app.existingOwnedCover(context.filesDir, previousCoverPath) != null) {
-                return@withLock false
+            val previousCover = com.crimsonlibrary.app.existingOwnedCover(context.filesDir, previousCoverPath)
+            val staleCover = previousCover?.takeUnless { file ->
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.absolutePath, bounds)
+                bounds.outWidth > 0 && bounds.outHeight > 0 &&
+                    bounds.outWidth.toLong() * bounds.outHeight <= MAX_COVER_PIXELS
             }
+            if (previousCover != null && staleCover == null) return@withLock false
             if (previousCoverPath != null && !previousCoverPath.matches(Regex("covers/[0-9a-fA-F-]{36}\\.(png|jpg|webp|gif)"))) {
                 return@withLock false
             }
@@ -76,6 +81,7 @@ internal class CloudCoverRestorer(private val context: Context, private val dao:
             } finally {
                 stage?.delete()
                 if (linked && !published) target?.delete()
+                if (published) staleCover?.delete()
                 reservation.close()
             }
         }

@@ -14,13 +14,15 @@ data class CloudLibraryState(
     val memberships: List<CollectionBook> = emptyList(),
     val recommendationDecisions: List<RecommendationDecision> = emptyList(),
     val editionLinks: List<WorkEditionLink> = emptyList(),
+    val recommendationGenreIds: List<String> = emptyList(),
     val updatedAtEpochMillis: Long
 ) {
     init {
         require(schemaVersion == CURRENT_VERSION) { "Unsupported global library-state version." }
         require(updatedAtEpochMillis >= 0)
         require(collections.size <= MAX_COLLECTIONS && memberships.size <= MAX_MEMBERSHIPS &&
-            recommendationDecisions.size <= MAX_DECISIONS && editionLinks.size <= MAX_EDITION_LINKS) {
+            recommendationDecisions.size <= MAX_DECISIONS && editionLinks.size <= MAX_EDITION_LINKS &&
+            recommendationGenreIds.size <= MAX_GENRES) {
             "Global library state exceeds its safety limits."
         }
         require(collections.map { it.id }.distinct().size == collections.size &&
@@ -34,6 +36,8 @@ data class CloudLibraryState(
             it.updatedAt >= 0 && (it.metadataJson?.length ?: 0) <= MAX_METADATA_CHARS })
         require(editionLinks.map { it.bookId }.distinct().size == editionLinks.size &&
             editionLinks.all { it.bookId.isNotBlank() && it.workId.matches(WORK_ID) })
+        require(recommendationGenreIds.distinct().size == recommendationGenreIds.size &&
+            recommendationGenreIds.all { it.matches(Regex("^[a-z0-9_]{1,64}$")) })
     }
 
     fun toJson(): String {
@@ -64,6 +68,7 @@ data class CloudLibraryState(
         const val MAX_MEMBERSHIPS = 100_000
         const val MAX_DECISIONS = 20_000
         const val MAX_EDITION_LINKS = 50_000
+        const val MAX_GENRES = 100
         const val MAX_METADATA_CHARS = 256_000
         const val MAX_BYTES = 2L * 1024L * 1024L
         private val WORK_ID = Regex("(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -100,8 +105,12 @@ data class CloudLibraryState(
             val links = array("editionLinks", MAX_EDITION_LINKS).let { rows ->
                 List(rows.length()) { i -> rows.getJSONObject(i).let { WorkEditionLink(it.getString("bookId"), it.getString("workId")) } }
             }
+            val genres = json.optJSONArray("recommendationGenreIds")?.let { rows ->
+                require(rows.length() <= MAX_GENRES)
+                List(rows.length()) { i -> rows.getString(i) }
+            }.orEmpty()
             return CloudLibraryState(collections = collections, memberships = memberships,
-                recommendationDecisions = decisions, editionLinks = links,
+                recommendationDecisions = decisions, editionLinks = links, recommendationGenreIds = genres,
                 updatedAtEpochMillis = json.getLong("updatedAt"))
         }
 

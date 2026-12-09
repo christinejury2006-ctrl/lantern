@@ -208,3 +208,5 @@ See [local edition linking report](investigation/local-work-edition-linking-hand
 See [cross-shelf edition search report](investigation/cross-shelf-edition-search-handoff.md) for `b37ead0`, explicit confirmation, shared UI overlap, tests and remaining cloud work.
 
 - 2026-12-02: MOBI sizing, PDF retry and discovery replacement/retry improvements: see [multi-feature reader and discovery handoff](investigation/multi-feature-reader-discovery-handoff.md). Android/JVM/device validation remains outstanding.
+
+- 2026-12-02: Comic archive path/retry safety, proportional PDF covers and edition identifier search: see [batch handoff](investigation/batch-comic-cover-edition-handoff.md). Android/JVM and real-archive validation remains outstanding.

@@ -73,8 +73,7 @@ object BookMetadata {
                 PdfRenderer(descriptor).use { renderer ->
                     require(renderer.pageCount > 0) { "PDF has no readable pages" }
                     renderer.openPage(0).use { page ->
-                        val width = 400
-                        val height = (width.toFloat() * page.height / page.width).toInt().coerceIn(1, 800)
+                        val (width, height) = PdfPageSizing.coverSize(page.width, page.height)
                         Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
                             it.eraseColor(android.graphics.Color.WHITE)
                             page.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)

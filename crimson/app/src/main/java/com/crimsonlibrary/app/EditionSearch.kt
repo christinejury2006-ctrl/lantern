@@ -11,7 +11,13 @@ internal object EditionSearch {
         return books.asSequence().filter { it.id != anchorId }.distinctBy { it.id }.filter { book ->
             val fields = listOf(book.title, book.author, book.isbn.orEmpty(), book.asin.orEmpty(), book.series)
                 .joinToString(" ").lowercase(Locale.ROOT)
-            terms.all { it in fields }
+            val identifiers = listOf(book.isbn.orEmpty(), book.asin.orEmpty())
+                .map { it.lowercase(Locale.ROOT).filter(Char::isLetterOrDigit) }
+            terms.all { term ->
+                val compact = term.filter(Char::isLetterOrDigit)
+                term in fields || (compact.length >= 4 && compact.any(Char::isDigit) &&
+                    term.all { it.isLetterOrDigit() || it == '-' } && identifiers.any { compact in it })
+            }
         }.sortedWith(compareBy<ShelfItem> { it.title.lowercase(Locale.ROOT) }.thenBy { it.author.lowercase(Locale.ROOT) }.thenBy { it.id }).take(100).toList()
     }
 }

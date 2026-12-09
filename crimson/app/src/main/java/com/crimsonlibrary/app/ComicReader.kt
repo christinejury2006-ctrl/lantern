@@ -55,6 +55,8 @@ fun ComicReader(
     var error by remember(book.id) { mutableStateOf<String?>(null) }
     var message by remember(book.id) { mutableStateOf(saveStatus.orEmpty()) }
     var loading by remember(book.id) { mutableStateOf(true) }
+    var indexAttempt by remember(book.id) { mutableIntStateOf(0) }
+    var renderAttempt by remember(book.id) { mutableIntStateOf(0) }
     var marksOpen by remember { mutableStateOf(false) }
     var pageJumpOpen by remember(book.id) { mutableStateOf(false) }
     var scale by remember(book.id) { mutableFloatStateOf(1f) }
@@ -74,9 +76,11 @@ fun ComicReader(
     val close = { checkpoint(); onBack() }
     BackHandler(onBack = close)
 
-    LaunchedEffect(book.id, file.absolutePath, book.format) {
+    LaunchedEffect(book.id, file.absolutePath, book.format, indexAttempt) {
         loading = true
         error = null
+        pages = emptyList()
+        bitmap = null
         try {
             val indexed = withContext(Dispatchers.IO) { ComicArchive.pages(file, book.format) }
             pages = indexed
@@ -91,7 +95,7 @@ fun ComicReader(
         onDispose { owned?.takeUnless { it.isRecycled }?.recycle() }
     }
 
-    LaunchedEffect(book.id, pages, page) {
+    LaunchedEffect(book.id, file.absolutePath, book.format, pages, page, renderAttempt) {
         if (pages.isEmpty() || page !in pages.indices) return@LaunchedEffect
         bitmap = null
         error = null
@@ -118,7 +122,10 @@ fun ComicReader(
         if (message.isNotBlank()) Text(message, Modifier.padding(horizontal = 14.dp), color = Color(0xFFE1A0AA), style = MaterialTheme.typography.labelSmall)
         when {
             error != null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(error.orEmpty(), Modifier.padding(24.dp), color = Color(0xFFFFB8B8))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(error.orEmpty(), Modifier.padding(24.dp), color = Color(0xFFFFB8B8))
+                    TextButton(onClick = { if (pages.isEmpty()) indexAttempt++ else renderAttempt++ }, modifier = Modifier.testTag("comic-retry")) { Text("Retry") }
+                }
             }
             loading -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()

@@ -49,6 +49,7 @@ fun ComicReader(
     var message by remember(book.id) { mutableStateOf(saveStatus.orEmpty()) }
     var loading by remember(book.id) { mutableStateOf(true) }
     var marksOpen by remember { mutableStateOf(false) }
+    var pageJumpOpen by remember(book.id) { mutableStateOf(false) }
     var scale by remember(book.id) { mutableFloatStateOf(1f) }
     var offsetX by remember(book.id) { mutableFloatStateOf(0f) }
     var offsetY by remember(book.id) { mutableFloatStateOf(0f) }
@@ -86,6 +87,7 @@ fun ComicReader(
     LaunchedEffect(book.id, pages, page) {
         if (pages.isEmpty() || page !in pages.indices) return@LaunchedEffect
         bitmap = null
+        error = null
         scale = 1f; offsetX = 0f; offsetY = 0f
         try {
             val rendered = withContext(Dispatchers.IO) {
@@ -148,7 +150,9 @@ fun ComicReader(
         if (pages.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = { page--; }, enabled = page > 0) { Text("Previous") }
-                Text("${page + 1} / ${pages.size}", color = Color(0xFFF5E9E2), modifier = Modifier.testTag("comic-page-count"))
+                TextButton(onClick = { pageJumpOpen = true }, modifier = Modifier.testTag("comic-page-count")) {
+                    Text("${page + 1} / ${pages.size}", color = Color(0xFFF5E9E2))
+                }
                 TextButton(onClick = { page++ }, enabled = page < pages.lastIndex) { Text("Next") }
             }
             Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -163,6 +167,13 @@ fun ComicReader(
                     }
                 }) { Text("Bookmark") }
             }
+        }
+    }
+
+    if (pageJumpOpen && pages.isNotEmpty()) {
+        ComicPageJumpDialog(page + 1, pages.size, onDismiss = { pageJumpOpen = false }) { target ->
+            page = target
+            pageJumpOpen = false
         }
     }
 

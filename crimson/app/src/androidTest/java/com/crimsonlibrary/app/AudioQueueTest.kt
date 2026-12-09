@@ -54,7 +54,15 @@ class AudioQueueTest {
             waitFor(20000) { client!!.controller!!.mediaItemCount == 2 }
             inst.runOnMainSync { client!!.enqueue(two) }
             waitFor(5000) { client!!.error?.contains("already") == true }
-            // The service must lease every queued book, including the not-yet-current item.
+            // Wait for the service's timeline callback to acquire both read leases.
+            waitFor(5000) {
+                val first = BookAccess.offload(app, one.id)
+                val second = BookAccess.offload(app, two.id)
+                val firstProtected = first == null
+                val secondProtected = second == null
+                first?.close(); second?.close()
+                firstProtected && secondProtected
+            }
             assertNull("Current audiobook must remain protected while playing", BookAccess.offload(app, one.id))
             assertNull("Queued audiobook must remain protected before playback reaches it", BookAccess.offload(app, two.id))
             inst.runOnMainSync { assertEquals(2,client!!.controller!!.mediaItemCount); client!!.selectTrack(1) }

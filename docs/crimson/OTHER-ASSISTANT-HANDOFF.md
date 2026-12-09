@@ -190,3 +190,7 @@ See [grouped audio manifest report](investigation/grouped-audio-manifest-mapping
 ## Feature lane: grouped audiobook Drive integration — 2026-12-02
 
 See [grouped audio Drive report](investigation/grouped-audio-drive-integration-handoff.md) for `d78f3c4`, shared-file overlap, verification gates, tests and remaining queue/per-track work.
+
+## Feature lane: independent audio track checkpoints — 2026-12-02
+
+See [track checkpoint migration report](investigation/audio-track-position-migration-handoff.md) for `e24070d`, Room v16, shared-file overlap, unrun migration tests and remaining player/cloud integration.

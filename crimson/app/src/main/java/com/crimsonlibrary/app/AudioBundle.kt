@@ -77,6 +77,23 @@ object AudioBundle {
         val root = File(context.cacheDir, "audiobooks").apply { mkdirs() }
         return extract(source, File(root, "$id-${UUID.randomUUID()}"))
     }
+
+    /** Remove only disposable extracted tracks for this book after exclusive offload admission. */
+    fun clearCachedTracks(context: Context, id: String): Boolean {
+        require(id.matches(Regex("[0-9a-fA-F-]{36}")))
+        val cacheRoot = context.cacheDir.canonicalFile
+        val candidate = File(cacheRoot, "audiobooks")
+        if (!candidate.exists()) return true
+        val root = candidate.canonicalFile
+        require(root.parentFile == cacheRoot && root.isDirectory) { "Invalid audiobook cache directory." }
+        var cleared = true
+        root.listFiles().orEmpty().filter { it.isDirectory && it.name.startsWith("$id-") }.forEach { entry ->
+            val safe = entry.canonicalFile
+            require(safe.parentFile == root) { "Invalid audiobook cache entry." }
+            if (!safe.deleteRecursively()) cleared = false
+        }
+        return cleared
+    }
     /**
      * Validate every track without expanding the entire archive at once. Only the largest
      * single track is staged, and that temporary write participates in the shared storage

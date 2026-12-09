@@ -174,3 +174,7 @@ See [strict decoding report](investigation/audiobook-snapshot-strict-decoding-ha
 ## Feature lane: comic page navigation — 2026-12-02
 
 See [comic page navigation report](investigation/comic-page-navigation-handoff.md) for `bf85bf5`, tests, device review and acceptance gaps.
+
+## Feature lane: comic reading direction — 2026-12-02
+
+See [comic direction report](investigation/comic-reading-direction-handoff.md) for `d3f843a`, device-local preference, tests, device review and open acceptance.

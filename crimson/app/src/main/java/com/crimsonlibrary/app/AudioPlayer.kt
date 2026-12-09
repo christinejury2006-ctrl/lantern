@@ -115,8 +115,11 @@ class AudioClient(private val context: Context) {
             // A queued item can outlive a local-to-cloud offload if the service was
             // reconnecting during that operation. Matching IDs alone must not reuse a
             // stale file URI after the original has been removed.
+            val currentSourceHash = currentItem?.mediaMetadata?.extras?.getString("crimsonSourceSha256")
+            val currentSourceBytes = currentItem?.mediaMetadata?.extras?.getLong("crimsonSourceBytes", -1L) ?: -1L
             if (currentItem?.mediaId?.let(AudioItems::sourceId) != file.id ||
-                currentBookId != book.id || !currentSourceAvailable) {
+                currentBookId != book.id || !currentSourceAvailable ||
+                !currentSourceHash.equals(file.sha256, true) || currentSourceBytes != file.bytes) {
                 loading = true
                 try {
                     val saved = withContext(Dispatchers.IO) { dao.listeningPosition(file.id) }
@@ -162,6 +165,13 @@ class AudioClient(private val context: Context) {
             requireNotNull(item.mediaMetadata.extras) { "A queued audiobook track has no identity metadata." }
                 .getInt("crimsonTrackIndex", -1)
         }
+        val sourceHashes = mediaItems.map { item ->
+            item.mediaMetadata.extras?.getString("crimsonSourceSha256")
+                ?: error("A queued audiobook track has no original checksum identity.")
+        }
+        val sourceBytes = mediaItems.map { item ->
+            item.mediaMetadata.extras?.getLong("crimsonSourceBytes", -1L) ?: -1L
+        }
         val itemBooks = mediaItems.map { item ->
             item.mediaMetadata.extras?.getString("crimsonBookId")
                 ?: error("A queued audiobook track has no book identity.")
@@ -177,7 +187,8 @@ class AudioClient(private val context: Context) {
                 val file = dao.fileById(sourceId) ?: error("A queued audiobook is no longer in the library.")
                 val track = tracks[i]
                 com.crimsonlibrary.app.audiocloud.validateQueueTrackIdentity(
-                    id, itemBooks[i], file.bookId, file.format, track
+                    id, itemBooks[i], file.bookId, file.format, track,
+                    sourceHashes[i], file.sha256, sourceBytes[i], file.bytes
                 )
                 com.crimsonlibrary.app.audiocloud.PortableQueueTrack(file.bookId, file.sha256, file.bytes, file.format, track)
             }
@@ -186,14 +197,17 @@ class AudioClient(private val context: Context) {
         require(controller === p && p.currentMediaItemIndex == index &&
             ids == currentItems.map { it.mediaId } &&
             itemBooks == currentItems.map { it.mediaMetadata.extras?.getString("crimsonBookId").orEmpty() } &&
-            tracks == currentItems.map { it.mediaMetadata.extras?.getInt("crimsonTrackIndex", -1) ?: -1 }) {
+            tracks == currentItems.map { it.mediaMetadata.extras?.getInt("crimsonTrackIndex", -1) ?: -1 } &&
+            sourceHashes == currentItems.map { it.mediaMetadata.extras?.getString("crimsonSourceSha256").orEmpty() } &&
+            sourceBytes == currentItems.map { it.mediaMetadata.extras?.getLong("crimsonSourceBytes", -1L) ?: -1L }) {
             "The queue changed during backup; try again."
         }
         return com.crimsonlibrary.app.audiocloud.PortableAudioQueue(entries, index, position, speed, repeat, shuffle, System.currentTimeMillis())
     }
 
     internal data class QueueIdentity(val player: MediaController, val ids: List<String>, val books: List<String>,
-        val tracks: List<Int>, val index: Int, val speed: Float, val repeat: Int, val shuffle: Boolean,
+        val tracks: List<Int>, val sourceHashes: List<String>, val sourceBytes: List<Long>,
+        val index: Int, val speed: Float, val repeat: Int, val shuffle: Boolean,
         val playWhenReady: Boolean, val selection: Int, val opening: Int)
 
     internal fun queueIdentity(): QueueIdentity {
@@ -202,6 +216,8 @@ class AudioClient(private val context: Context) {
         return QueueIdentity(p, items.map { it.mediaId },
             items.map { it.mediaMetadata.extras?.getString("crimsonBookId").orEmpty() },
             items.map { it.mediaMetadata.extras?.getInt("crimsonTrackIndex", -1) ?: -1 },
+            items.map { it.mediaMetadata.extras?.getString("crimsonSourceSha256").orEmpty() },
+            items.map { it.mediaMetadata.extras?.getLong("crimsonSourceBytes", -1L) ?: -1L },
             p.currentMediaItemIndex, p.playbackParameters.speed, p.repeatMode, p.shuffleModeEnabled,
             p.playWhenReady, trackSelectionGeneration, openGeneration)
     }

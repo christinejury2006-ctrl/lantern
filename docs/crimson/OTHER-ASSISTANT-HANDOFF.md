@@ -198,3 +198,7 @@ See [track checkpoint migration report](investigation/audio-track-position-migra
 ## Feature lane: possible other editions — 2026-12-02
 
 See [possible editions report](investigation/possible-editions-ui-handoff.md) for `9da0387`, advisory limitations, shared dialog overlap and unrun tests. User now prioritizes all non-audio features before remaining audio work.
+
+## Feature lane: user-confirmed local Work/Edition links — 2026-12-02
+
+See [local edition linking report](investigation/local-work-edition-linking-handoff.md) for `9415a84`, Room v17 migration, integration overlap, tests and remaining cloud/cross-shelf work. Non-audio features remain prioritized.

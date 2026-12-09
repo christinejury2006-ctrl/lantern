@@ -25,31 +25,58 @@ internal object OffloadJournal {
         }
     }
 
-    /** Clear only markers whose original still exists with the exact recorded digest.
-     * Missing, malformed or changed originals and their markers are never modified. */
-    fun recoverRetained(filesDir: File): Int {
+    data class RetainedOffload(
+        val bookId: String,
+        val relativePath: String,
+        val sha256: String,
+        val remoteObjectId: String
+    )
+
+    /**
+     * Recover a retained original only after the catalogue has been reconciled with it.
+     * A crash can occur after the DB path is marked cloud-only but before the file is
+     * deleted. In that case the original must be reattached, not orphaned.
+     */
+    suspend fun recoverRetained(
+        filesDir: File,
+        reconcileCatalogue: suspend (RetainedOffload) -> Boolean = { true }
+    ): Int {
         val directory = File(filesDir, "offload-journal")
         if (!directory.isDirectory) return 0
         val root = File(filesDir, "originals").canonicalFile
-        return directory.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".json") }.count { marker ->
+        var recovered = 0
+        for (marker in directory.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".json") }) {
             try {
                 require(marker.length() in 1L..16_384L)
                 val json = JSONObject(marker.readText(Charsets.UTF_8))
-                require(json.getInt("version") == 1 && json.getString("bookId").isNotBlank() && json.getString("remoteObjectId").isNotBlank())
+                require(json.getInt("version") == 1)
+                val id = json.getString("bookId")
+                val remote = json.getString("remoteObjectId")
                 val name = json.getString("relativePath")
                 val expected = json.getString("sha256")
-                require(name.isNotBlank() && File(name).name == name && name !in setOf(".", "..") && expected.matches(Regex("(?i)^[a-f0-9]{64}$")))
+                require(id.isNotBlank() && remote.isNotBlank())
+                require(name.isNotBlank() && File(name).name == name && name !in setOf(".", ".."))
+                require(expected.matches(Regex("(?i)^[a-f0-9]{64}$")))
                 val original = File(root, name).canonicalFile
                 require(original.parentFile == root && original.isFile)
                 val digest = java.security.MessageDigest.getInstance("SHA-256")
                 original.inputStream().use { input ->
                     val buffer = ByteArray(64 * 1024)
-                    while (true) { val n = input.read(buffer); if (n < 0) break; if (n > 0) digest.update(buffer, 0, n) }
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        if (n > 0) digest.update(buffer, 0, n)
+                    }
                 }
                 val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-                actual.equals(expected, true) && marker.delete()
-            } catch (_: Exception) { false }
+                if (!actual.equals(expected, true)) continue
+                val entry = RetainedOffload(id, name, expected, remote)
+                if (reconcileCatalogue(entry) && (marker.delete() || !marker.exists())) recovered++
+            } catch (_: Exception) {
+                // Keep malformed, changed, or unreconciled markers for explicit review.
+            }
         }
+        return recovered
     }
 
     /** Report interrupted operations; leave every marker and payload intact for review. */

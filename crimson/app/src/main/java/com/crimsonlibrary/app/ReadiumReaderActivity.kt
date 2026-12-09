@@ -234,7 +234,7 @@ class ReadiumReaderActivity : FragmentActivity() {
                     if (reflowInProgress) return@collectLatest
                     var anchor = visibleTextLocator(nav, location)
                     var attempts = 0
-                    while (anchor == null && attempts++ < 8 && !reflowInProgress) {
+                    while (anchor == null && attempts++ < 40 && !reflowInProgress) {
                         delay(200)
                         anchor = visibleTextLocator(nav, location)
                     }

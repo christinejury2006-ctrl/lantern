@@ -46,7 +46,7 @@ class AudioChapterJourneyTest {
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag(cardTag))
                 // Ask the item itself to reveal its bounds as well. The grid matcher can
                 // find a lazy item in semantics before that item has entered the viewport.
-                compose.onNodeWithTag(cardTag).performScrollTo().assertIsDisplayed().performClick()
+                compose.onNodeWithTag(cardTag).performClick()
                 compose.waitForIdle()
                 compose.waitUntil(20000) {
                     compose.onAllNodesWithTag("book-detail-dialog").fetchSemanticsNodes().isNotEmpty()

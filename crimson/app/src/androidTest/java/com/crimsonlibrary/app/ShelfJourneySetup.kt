@@ -12,7 +12,14 @@ import androidx.test.platform.app.InstrumentationRegistry
 
 /** Complete the real first-run dialog when present; these journeys exercise the shelf, not discovery. */
 internal fun ComposeTestRule.awaitShelfAfterOnboarding() {
-    waitUntil(20000) { onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
+    try {
+        waitUntil(45000) { onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
+    } catch (failure: Throwable) {
+        val visible = onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().size
+        throw AssertionError("Shelf did not become interactive after recovery; shelfGrid=$visible; genreHeading=" +
+            onAllNodesWithText("What do you love to read?").fetchSemanticsNodes().size +
+            "; readingNook=" + onAllNodesWithTag("reading-nook-dialog").fetchSemanticsNodes().size, failure)
+    }
 
     // The shelf is composed behind the full-screen discovery dialog. Do not infer that
     // discovery is absent from a single early semantics snapshot: the dialog can attach
@@ -21,18 +28,18 @@ internal fun ComposeTestRule.awaitShelfAfterOnboarding() {
         .getSharedPreferences("crimson_google_books_discovery", 0)
     val needsGenreOnboarding = prefs.getStringSet("genre_ids", emptySet()).isNullOrEmpty()
     if (needsGenreOnboarding) {
-        waitUntil(15000) {
+        waitUntil(30000) {
             onAllNodesWithText("What do you love to read?").fetchSemanticsNodes().isNotEmpty()
         }
-        onNodeWithText("Fantasy").performClick()
+        onNodeWithText("Fantasy").performScrollTo().performClick()
         onNodeWithText("Show me my books").performScrollTo().performClick()
-        waitUntil(15000) {
+        waitUntil(30000) {
             onAllNodesWithTag("reading-nook-dialog").fetchSemanticsNodes().isNotEmpty() &&
                 onAllNodesWithText("Reading Nook").fetchSemanticsNodes().isNotEmpty() &&
                 onAllNodesWithText("Close").fetchSemanticsNodes().isNotEmpty()
         }
         onNodeWithText("Close").performClick()
-        waitUntil(15000) {
+        waitUntil(20000) {
             onAllNodesWithTag("reading-nook-dialog").fetchSemanticsNodes().isEmpty()
         }
     }

@@ -8,7 +8,7 @@ adb install -r crimson/focus-fixture/build/outputs/apk/debug/focus-fixture-debug
 adb shell am instrument -w -r -e class 'com.crimsonlibrary.app.LibraryDatabaseTest#versionThirteenMigrationPreservesListeningAndAddsTrackIndex' com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-migration.log 2>&1 || true
 grep -q 'OK (1 test)' /tmp/audio-migration.log || { tail -100 /tmp/audio-migration.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Migration: /'; exit 1; }
 adb shell am instrument -w -r -e retainBundle true -e class com.crimsonlibrary.app.AudioBundleJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-bundle.log 2>&1 || true
-grep -q 'OK (1 test)' /tmp/audio-bundle.log || { tail -100 /tmp/audio-bundle.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Bundle: /'; exit 1; }
+grep -q 'OK (2 tests)' /tmp/audio-bundle.log || { tail -100 /tmp/audio-bundle.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Bundle: /'; exit 1; }
 adb shell am force-stop com.crimsonlibrary.app
 adb shell am instrument -w -r -e class com.crimsonlibrary.app.AudioBundleRestartTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/audio-bundle-restart.log 2>&1 || true
 grep -q 'OK (1 test)' /tmp/audio-bundle-restart.log || { tail -100 /tmp/audio-bundle-restart.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Bundle restart: /'; exit 1; }

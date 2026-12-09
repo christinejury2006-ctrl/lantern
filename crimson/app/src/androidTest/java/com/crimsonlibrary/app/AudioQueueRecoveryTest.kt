@@ -24,7 +24,9 @@ class AudioQueueRecoveryTest {
     private val inst = InstrumentationRegistry.getInstrumentation()
     private val app = inst.targetContext
     private val dao = LibraryDatabase.get(app).library()
-    private fun waitFor(test: () -> Boolean, diagnostic: () -> String = { "" }) {
+    private fun waitFor(test: () -> Boolean) = waitFor(test) { "" }
+
+    private fun waitFor(test: () -> Boolean, diagnostic: () -> String) {
         val end = SystemClock.uptimeMillis() + 30000
         while (SystemClock.uptimeMillis() < end) { var ok = false; inst.runOnMainSync { ok = test() }; if (ok) return; SystemClock.sleep(100) }
         fail("Queue recovery timed out: ${diagnostic()}")

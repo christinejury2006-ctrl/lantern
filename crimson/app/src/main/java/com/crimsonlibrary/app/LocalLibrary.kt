@@ -378,6 +378,14 @@ abstract class LibraryDao {
     abstract fun recommendationDecisions(): Flow<List<RecommendationDecision>>
     @Query("SELECT * FROM recommendation_decisions ORDER BY updatedAt DESC")
     abstract suspend fun allRecommendationDecisions(): List<RecommendationDecision>
+    @Query("SELECT * FROM recommendation_decisions WHERE volumeId = :volumeId LIMIT 1")
+    abstract suspend fun recommendationDecision(volumeId: String): RecommendationDecision?
+    @Query("SELECT * FROM collections ORDER BY name COLLATE NOCASE")
+    abstract suspend fun allCollections(): List<LibraryCollection>
+    @Query("SELECT * FROM collection_books")
+    abstract suspend fun allCollectionBooks(): List<CollectionBook>
+    @Query("SELECT * FROM work_edition_links")
+    abstract suspend fun allWorkEditionLinks(): List<WorkEditionLink>
     @Query("SELECT * FROM recommendation_decisions WHERE decision = :decision ORDER BY updatedAt DESC")
     abstract suspend fun recommendationDecisions(decision: String): List<RecommendationDecision>
     @Query("DELETE FROM recommendation_decisions WHERE volumeId = :volumeId")

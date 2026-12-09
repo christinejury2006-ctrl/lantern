@@ -33,8 +33,14 @@ internal object AudioBundleProof {
         val dir = target.parentFile!!
         check(dir.isDirectory || dir.mkdirs())
         if (target.exists()) {
-            verify(cacheDir, manifest.bookId, manifest.originalSha256, manifest.originalSizeBytes, archive)
-            return
+            val alreadyValid = runCatching {
+                verify(cacheDir, manifest.bookId, manifest.originalSha256, manifest.originalSizeBytes, archive)
+            }.isSuccess
+            if (alreadyValid) return
+            // A corrupt or stale proof is disposable cache data. The archive and the
+            // catalogue identity have already been verified above, so replace only this
+            // exact book+digest proof rather than leaving repair permanently impossible.
+            check(target.delete()) { "Could not replace the invalid audiobook track mapping." }
         }
         val temp = File(dir, "${UUID.randomUUID()}.partial")
         try {

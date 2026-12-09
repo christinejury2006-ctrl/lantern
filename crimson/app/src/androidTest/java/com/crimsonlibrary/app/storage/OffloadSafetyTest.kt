@@ -124,11 +124,9 @@ class OffloadSafetyTest {
             dao.insertAudioTrackPosition(AudioTrackPosition(file.id, 1, 250, 1_000, 1.25f, 21, false, 7))
             val active = ListeningPosition(file.id, 250, 1_000, 1.25f, 21, false, 7, 1)
             assertTrue(dao.saveListeningPosition(active))
-            fun progress() = runBlocking {
-                dao.audioTrackPositions(file.id).map {
-                    AudioCloudProgress(it.trackIndex, it.positionMs, it.durationMs, it.speed.toDouble(),
-                        it.completed, it.revision, it.lastPlayed)
-                }
+            suspend fun progress() = dao.audioTrackPositions(file.id).map {
+                AudioCloudProgress(it.trackIndex, it.positionMs, it.durationMs, it.speed.toDouble(),
+                    it.completed, it.revision, it.lastPlayed)
             }
             val manifest = CloudLibraryManifest(schemaVersion = CloudLibraryManifest.BUNDLE_PROGRESS_VERSION,
                 bookId = book.id, originalObjectKey = book.id, originalSha256 = hash,

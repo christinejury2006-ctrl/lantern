@@ -1435,7 +1435,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                     if (cloudCopies.any { it.bookId == book.id && it.verified } && hasLocalPayload) {
                                         TextButton(onClick = { pendingOffload = book; selected = null },
-                                            enabled = !offloadBusy && !cloudOpenBusy && !driveUploadBusy && !driveRestoreBusy && reading?.id != book.id) { Text("Remove local copy") }
+                                            enabled = !offloadBusy && !cloudOpenBusy && !driveUploadBusy && !driveRestoreBusy && !queueBackupBusy && reading?.id != book.id) { Text("Remove local copy") }
                                     } else if (cloudCopies.any { it.bookId == book.id && it.verified } && !hasLocalPayload) {
                                         Text("Cloud-only copy", style = MaterialTheme.typography.labelSmall)
                                     }
@@ -1567,7 +1567,7 @@ class MainActivity : ComponentActivity() {
                                 driveStatus = "Could not restore listening queue: " + (failure.message ?: "unknown error")
                             } finally { queueBackupBusy = false }
                         }
-                    }) { Text("Restore queue") } }, dismissButton = { TextButton(onClick = { confirmQueueRestore = false }) { Text("Cancel") } })
+                    }, enabled = !queueBackupBusy && !offloadBusy && !driveAccessToken.isNullOrBlank()) { Text("Restore queue") } }, dismissButton = { TextButton(onClick = { confirmQueueRestore = false }) { Text("Cancel") } })
                 if (pendingImportUris.isNotEmpty()) {
                     AlertDialog(
                         onDismissRequest = { pendingImportUris = emptyList(); pendingImportBytes = 0L },

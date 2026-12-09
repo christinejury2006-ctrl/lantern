@@ -9,6 +9,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import com.crimsonlibrary.app.storage.BookAccess
 import java.io.DataOutputStream
 import java.io.File
 
@@ -53,6 +54,9 @@ class AudioQueueTest {
             waitFor(20000) { client!!.controller!!.mediaItemCount == 2 }
             inst.runOnMainSync { client!!.enqueue(two) }
             waitFor(5000) { client!!.error?.contains("already") == true }
+            // The service must lease every queued book, including the not-yet-current item.
+            assertNull("Current audiobook must remain protected while playing", BookAccess.offload(app, one.id))
+            assertNull("Queued audiobook must remain protected before playback reaches it", BookAccess.offload(app, two.id))
             inst.runOnMainSync { assertEquals(2,client!!.controller!!.mediaItemCount); client!!.selectTrack(1) }
             waitFor(20000) { client!!.title == "queue-two" && client!!.playing && client!!.position > 1000 }
             inst.runOnMainSync { client!!.controller!!.pause() }

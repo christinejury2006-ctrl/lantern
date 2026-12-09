@@ -508,8 +508,8 @@ class MainActivity : ComponentActivity() {
                 val uploadBookToDrive: (ShelfItem) -> Unit = { book ->
                     if (driveAccessToken.isNullOrBlank()) {
                         driveStatus = "Authorize Google Drive in Storage before backing up a book."
-                    } else if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) {
-                        driveStatus = "Audiobook cloud backup is held until every grouped track and its listening state can be backed up together. The local audiobook is untouched."
+                    } else if (book.format == "AUDIO_BUNDLE") {
+                        driveStatus = "Grouped audiobook cloud backup is not yet available. The local audiobook is untouched."
                     } else if (!driveUploadBusy) {
                         scope.launch {
                             driveUploadBusy = true
@@ -522,6 +522,12 @@ class MainActivity : ComponentActivity() {
                                 val gateway = GoogleDriveV3Gateway(applicationContext) { authorizedToken }
                                 val provider = GoogleDriveStorageProvider(gateway)
                                 val checksum = gateway.sha256(localFile)
+                                if (book.format == "AUDIO") {
+                                    require(checksum.equals(book.sha256, ignoreCase = true) && localFile.length() == book.bytes) {
+                                        "The audiobook changed since import; its local original was retained."
+                                    }
+                                    withContext(Dispatchers.IO) { AudioMetadata.validate(localFile) }
+                                }
                                 val mime = when (book.format.uppercase()) {
                                     "PDF" -> "application/pdf"
                                     "EPUB" -> "application/epub+zip"
@@ -533,6 +539,11 @@ class MainActivity : ComponentActivity() {
                                 }
                                 val remote = provider.upload(localFile, book.id, book.title, mime, checksum, book.format) { sent, total ->
                                     driveStatus = "Uploading " + book.title + ": " + ((sent * 100L) / total.coerceAtLeast(1L)) + "%"
+                                }
+                                if (book.format == "AUDIO") {
+                                    require(gateway.sha256(localFile).equals(checksum, true) && localFile.length() == book.bytes) {
+                                        "The audiobook changed during upload; its local original was retained."
+                                    }
                                 }
                                 dao.saveCloudCopy(CloudCopy(
                                     bookId = book.id,
@@ -571,6 +582,13 @@ class MainActivity : ComponentActivity() {
                                         trackIndex = state.trackIndex
                                     )
                                 }
+                                if (book.format == "AUDIO") {
+                                    val audioFile = dao.audioForBook(book.id) ?: error("The audiobook file record is missing.")
+                                    require(audioFile.sha256.equals(checksum, true) && audioFile.bytes == book.bytes &&
+                                        audioState.all { it.fileKey == audioFile.id }) {
+                                        "The audiobook checkpoint no longer matches its original. The local file was retained."
+                                    }
+                                }
                                 val currentLibraryBook = dao.getBook(book.id) ?: error("The book was removed while preparing its backup.")
                                 val manifest = CloudLibraryManifest(
                                     libraryState = ManifestLibraryState(currentLibraryBook.libraryState, currentLibraryBook.importedAt,
@@ -606,6 +624,7 @@ class MainActivity : ComponentActivity() {
                                     listeningProgress = audioState,
                                     updatedAtEpochMillis = System.currentTimeMillis()
                                 )
+                                if (book.format == "AUDIO") manifest.validateFor(remote)
                                 val manifestFile = File(cacheDir, "manifest-" + book.id + ".json")
                                 try {
                                     manifestFile.writeText(manifest.toJson(), Charsets.UTF_8)
@@ -689,9 +708,8 @@ class MainActivity : ComponentActivity() {
                             var restoredCoverFile: File? = null
                             try {
                                 com.crimsonlibrary.app.storage.StorageMutationGate.mutex.withLock {
-                                require(remote.bookFormat?.equals("AUDIO", ignoreCase = true) != true &&
-                                    !remote.mimeType.startsWith("audio/", ignoreCase = true)) {
-                                    "Audiobook cloud restore is held until grouped tracks and listening state are supported."
+                                require(remote.bookFormat?.equals("AUDIO_BUNDLE", ignoreCase = true) != true) {
+                                    "Grouped audiobook cloud restore is not yet available."
                                 }
                                 val existing = dao.getBook(remote.objectKey)
                                 if (existing != null) {
@@ -741,6 +759,9 @@ class MainActivity : ComponentActivity() {
                                                 require(downloadedSha.equals(existingFile.sha256, ignoreCase = true) &&
                                                     downloaded.sizeBytes == existingFile.bytes) {
                                                     "The restored original does not match this cloud catalogue entry."
+                                                }
+                                                if (existingFile.format == "AUDIO") {
+                                                    withContext(Dispatchers.IO) { AudioMetadata.validate(staging) }
                                                 }
                                                 com.crimsonlibrary.app.storage.publishRestoredFile(staging, target)
                                                 destination = target
@@ -822,9 +843,6 @@ class MainActivity : ComponentActivity() {
                                                 require(validated.originalSha256.equals(downloaded.sha256, ignoreCase = true)) {
                                                     "The manifest checksum does not match the restored book."
                                                 }
-                                                require(validated.format.uppercase() != "AUDIO") {
-                                                    "This catalogue manifest describes a grouped audiobook. Restore is held until all tracks can be reconstructed together."
-                                                }
                                                 restoredManifest = validated
                                             } finally {
                                                 manifestFile.delete()
@@ -839,6 +857,10 @@ class MainActivity : ComponentActivity() {
                                             remote.mimeType.startsWith("audio/") -> "AUDIO"
                                             remote.displayName.endsWith(".mobi", true) -> "MOBI"
                                             else -> error("Crimson cannot identify this book format safely.")
+                                        }
+                                        if (format == "AUDIO") {
+                                            require(restoredManifest != null) { "An audiobook requires its matching catalogue manifest for restore." }
+                                            withContext(Dispatchers.IO) { AudioMetadata.validate(staging) }
                                         }
                                         var restoredCoverPath: String? = null
                                         val manifestCoverKey = restoredManifest?.coverObjectKey

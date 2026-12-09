@@ -55,6 +55,13 @@ data class CloudLibraryManifest(
                 (it.trashedAtEpochMillis == null || it.trashedAtEpochMillis >= 0)) { "Invalid library state timestamp." }
         }
         require(listeningProgress.all { it.trackIndex >= 0 }) { "Listening track indices cannot be negative." }
+        if (format.equals("AUDIO", ignoreCase = true)) {
+            require(listeningProgress.size <= 1 && listeningProgress.all { state ->
+                state.fileKey.isNotBlank() && state.fileKey.length <= 128 && state.trackIndex == 0 &&
+                    state.positionMs >= 0 && state.durationMs >= 0 && state.speed.isFinite() &&
+                    state.speed in 0.5f..3f && state.lastPlayedEpochMillis >= 0 && state.revision >= 0
+            }) { "Invalid single-file audiobook listening state." }
+        }
         require(annotations.size <= MAX_ANNOTATIONS) { "The manifest contains too many EPUB annotations." }
         require(annotations.map { it.id }.distinct().size == annotations.size) { "Annotation IDs must be unique within a manifest." }
         annotations.forEach { annotation ->
@@ -197,6 +204,26 @@ data class CloudLibraryManifest(
                     createdAtEpochMillis = item.optLong("createdAt"),
                     updatedAtEpochMillis = item.optLong("updatedAt")
                 )
+            }
+            if (original.getString("format").equals("AUDIO", ignoreCase = true) && root.has("listeningProgress")) {
+                val entries = root.getJSONArray("listeningProgress")
+                require(entries.length() <= 1) { "A single-file audiobook can have at most one checkpoint." }
+                for (i in 0 until entries.length()) {
+                    val item = entries.getJSONObject(i)
+                    require(item.get("fileKey") is String && item.get("completed") is Boolean && item.get("speed") is Number) {
+                        "Invalid audiobook checkpoint field type."
+                    }
+                    for (field in listOf("positionMs", "durationMs", "lastPlayed", "revision")) {
+                        val value = item.get(field)
+                        require(value is Int || value is Long) { "Invalid audiobook checkpoint integer: $field." }
+                    }
+                    if (item.has("trackIndex")) {
+                        val index = item.get("trackIndex")
+                        require((index is Int || index is Long) && (index as Number).toLong() == 0L) {
+                            "Single-file audiobooks can only reference track zero."
+                        }
+                    }
+                }
             }
             val listening = root.optJSONArray("listeningProgress").toManifestList { item ->
                 ManifestListeningProgress(item.getString("fileKey"), item.optLong("positionMs"),

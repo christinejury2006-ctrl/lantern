@@ -1,5 +1,45 @@
 # OTHER ASSISTANT — REVIEW HANDOFF
 
+## 2026-12-09 product and CI pass
+
+**Canonical branch:** `arena/a383a1e2-lantern`  
+**PR:** #7, open and draft, do not merge.  
+**Lore:** untouched. Do not modify root `app/`, `main`, or Lore Firebase identity.
+
+### Product implementation added in this pass
+
+- Cloud-first import now accepts the complete active format set: PDF, EPUB, MOBI, single-file AUDIO, AUDIO_BUNDLE, COMIC_CBZ and COMIC_CBR. Retired DOCX/TXT/HTML/AZW3/KF8 remain excluded.
+- Single-file audio is validated and metadata-extracted with `AudioMetadata`. Grouped audio ZIPs are indexed without extracting their tracks; the cloud manifest stores stable ordered track names, sizes and SHA-256 values via `GroupedAudioCloud.mapping`.
+- Original and manifest must each pass remote size/hash verification before the cloud-only Room entry is committed. The temporary source stage is removed after the operation; the cloud-only book record uses a `.cloud-only-*` sentinel, not a permanent local original.
+- `CloudFirstFormatSupportTest` covers active/retired format policy and concrete audio MIME types. `CloudFirstAudioImportTest` uses a memory provider and a generated grouped-WAV ZIP to assert the manifest mapping and absence of a local original. This is fake-provider instrumentation coverage, not live Google Drive evidence.
+- Storage inventory now enumerates directories lazily with `Files.newDirectoryStream`, checking entry/depth/time budgets while iterating. IO and access failures return a visibly incomplete snapshot rather than leaving the UI loading indefinitely.
+- The expanded queue-recovery test now respects archive-wide SHA-256 integrity. Its modified-ZIP fixture must not expect a remaining track from the changed archive to be salvaged. It expects the other intact book to remain and emits player count/current item/error/warning/restore-state diagnostics on timeout.
+
+### Existing product foundations confirmed by source inspection
+
+- Work/Edition links are persisted in Room and have user-facing review/search/other-editions flows; cloud manifests carry user-confirmed work identity.
+- Grouped audiobook manifest mapping, per-track listening progress, portable queue backup and restore integration are present. They remain unaccepted until current-head tests and a real Drive round trip pass.
+- `StorageCoordinator` reservations and `BookAccess` reader leases are integrated in-process for import/cloud/restore/audio paths. Cloud payload publication/verification/deletion are serialized. This is not cross-process coordination.
+- Metadata-only cloud catalogue materialization, explicit verified restore, separate recommendation/wishlist state and genre onboarding remain present. Do not rebuild or cherry-pick these features.
+
+### Current verification
+
+- Code head for the latest pending integrated run: `967ed7881c9e845e1d4cc403700bc42b5b7b4851`.
+- Run [48389108159](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48389108159) is pending. It includes the corrected importer sources, grouped-audiobook cloud-first instrumentation test, queue recovery correction and lazy inventory scan.
+- Preceding run [48385991645](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48385991645) passed foundation JVM/build, EPUB location, PDF, MOBI, comics and API 29/API 33 audio jobs. Its expanded audiobook recovery test failed on the invalid partial-salvage expectation. Storage inventory and foundation instrumentation had not completed when that run was superseded.
+- No local Gradle build was run in this session. Do not claim the latest code compiles or that an APK is ready until run 48389108159 (or a later current-head run) produces the APK artifact.
+- Subsequent commits after code head 967 are documentation-only updates; they do not alter the tested app source.
+
+### Remaining product and external acceptance gaps
+
+- Live Google Drive: clean-install discovery, upload/restore round trip, account switching/isolation, interrupted transfer, offload/reopen and offline recovery have not been executed with a real authorized account.
+- Physical audio route disconnect has not been tested on hardware; shell-spoofing Android's protected noisy-route broadcast is not valid evidence.
+- General library notification center and push delivery are not implemented. The Media3 audiobook notification is not a substitute. No separate Crimson Firebase Messaging configuration exists in this repository; never reuse Lore's Firebase project.
+- Current-head instrumentation and APK build remain the immediate gate. Keep the one-branch rule and preserve original files on every failed upload, restore or offload.
+
+---
+
+
 This file is the obvious handoff for the shared Crimson branch. For each subsequent pass/build, append or link a dated report with exact code commit, branch head/run URLs, results, open risks and review suggestions. Do not mark a running or cancelled job as passed. Preserve unrelated dirty working files and the user's reserved build-investigation files.
 
 ## Pass: budgeted Drive snapshot downloads

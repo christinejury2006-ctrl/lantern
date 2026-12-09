@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.crimsonlibrary.app.*
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
+import org.json.JSONObject
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,6 +39,15 @@ class CloudLibraryStateTest {
             assertEquals(1, dao.allCollectionBooks().size)
             assertEquals(1, dao.allWorkEditionLinks().size)
         } finally { db.close() }
+    }
+
+    @Test fun parserRejectsMissingRequiredAndWrongTypedArrays() {
+        val missingCollections = JSONObject().put("schemaVersion", CloudLibraryState.CURRENT_VERSION)
+            .put("updatedAt", 1).toString()
+        assertThrows(IllegalArgumentException::class.java) { CloudLibraryState.fromJson(missingCollections) }
+        val wrongType = JSONObject().put("schemaVersion", CloudLibraryState.CURRENT_VERSION)
+            .put("updatedAt", 1).put("collections", "not-an-array").toString()
+        assertThrows(IllegalArgumentException::class.java) { CloudLibraryState.fromJson(wrongType) }
     }
 
     @Test fun rejectsDuplicateOrDanglingGlobalMemberships() {

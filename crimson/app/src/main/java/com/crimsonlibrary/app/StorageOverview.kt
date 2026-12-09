@@ -66,7 +66,7 @@ private fun Long.asStorageSize(): String {
 }
 
 @Composable
-fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: String?, driveStatus: String, driveAuthorized: Boolean, verifiedCloudBytes: Long, remoteObjects: List<com.crimsonlibrary.app.storage.RemoteObject>, discoveryLoading: Boolean, onConnectDrive: () -> Unit, onRefreshDrive: () -> Unit, onRestoreRemote: (com.crimsonlibrary.app.storage.RemoteObject) -> Unit, onBackupQueue: () -> Unit, onRestoreQueue: () -> Unit, queueBusy: Boolean, editionConflictCount: Int, onReviewEditions: () -> Unit, onDismiss: () -> Unit) {
+fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: String?, driveStatus: String, driveAuthorized: Boolean, verifiedCloudBytes: Long, remoteObjects: List<com.crimsonlibrary.app.storage.RemoteObject>, discoveryLoading: Boolean, onConnectDrive: () -> Unit, onRefreshDrive: () -> Unit, onRestoreRemote: (com.crimsonlibrary.app.storage.RemoteObject) -> Unit, onBackupLibraryState: () -> Unit = {}, libraryStateBusy: Boolean = false, onBackupQueue: () -> Unit, onRestoreQueue: () -> Unit, queueBusy: Boolean, editionConflictCount: Int, onReviewEditions: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Storage used on this device") },
@@ -98,6 +98,11 @@ fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: S
                         if (editionConflictCount > 0) {
                             Button(onClick = onReviewEditions, modifier = Modifier.fillMaxWidth()) { Text("Review $editionConflictCount edition differences") }
                         }
+                        Button(onClick = onBackupLibraryState, enabled = driveAuthorized && !libraryStateBusy, modifier = Modifier.fillMaxWidth()) {
+                            if (libraryStateBusy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            else Text("Back up library organization")
+                        }
+                        Text("Collections, saved recommendations, dismissals and edition links are stored separately from individual book files.", style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(8.dp))
                         Text("Listening queue backup", style = MaterialTheme.typography.titleSmall)
                         Text("Back up the queue separately from audiobooks. Restore can download missing verified audiobook sources after cloud library discovery.", style = MaterialTheme.typography.bodySmall)

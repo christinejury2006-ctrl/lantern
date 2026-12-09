@@ -17,7 +17,14 @@ internal class CloudCoverRestorer(private val context: Context, private val dao:
             val key = manifest.coverObjectKey ?: return@withLock false
             val hash = manifest.coverSha256 ?: return@withLock false
             val book = dao.getBook(manifest.bookId) ?: return@withLock false
-            if (book.coverPath != null || dao.filesForBook(manifest.bookId).none {
+            val previousCoverPath = book.coverPath
+            if (previousCoverPath != null && com.crimsonlibrary.app.existingOwnedCover(context.filesDir, previousCoverPath) != null) {
+                return@withLock false
+            }
+            if (previousCoverPath != null && !previousCoverPath.matches(Regex("covers/[0-9a-fA-F-]{36}\\.(png|jpg|webp|gif)"))) {
+                return@withLock false
+            }
+            if (dao.filesForBook(manifest.bookId).none {
                     it.sha256.equals(manifest.originalSha256, ignoreCase = true) && it.bytes == manifest.originalSizeBytes
                 }) return@withLock false
             val remote = listedCovers.filter { it.objectKey == key }.singleOrNull() ?: return@withLock false

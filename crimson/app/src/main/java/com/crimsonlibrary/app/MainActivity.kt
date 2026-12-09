@@ -500,7 +500,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val offloadBook: (ShelfItem) -> Unit = { book ->
-                    if (!offloadBusy && !cloudOpenBusy && !driveUploadBusy && !driveRestoreBusy && !queueBackupBusy && !audioClient.loading && audioClient.controller != null && !getSharedPreferences("audio-session", MODE_PRIVATE).getBoolean("queueRestoring", false) && !importing && reading?.id != book.id && getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null) != book.id) scope.launch {
+                    if (!offloadBusy && !cloudOpenBusy && !driveUploadBusy && !driveRestoreBusy && !queueBackupBusy && !audioClient.loading && audioClient.controller != null && !audioClient.queueRestoring && !importing && reading?.id != book.id && getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null) != book.id) scope.launch {
                         offloadBusy = true
                         try {
                             val originalsRoot = File(filesDir, "originals").canonicalFile
@@ -1435,7 +1435,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                     if (cloudCopies.any { it.bookId == book.id && it.verified } && hasLocalPayload) {
                                         TextButton(onClick = { pendingOffload = book; selected = null },
-                                            enabled = !offloadBusy && !cloudOpenBusy && !driveUploadBusy && !driveRestoreBusy && !queueBackupBusy && !audioClient.loading && audioClient.controller != null && !getSharedPreferences("audio-session", MODE_PRIVATE).getBoolean("queueRestoring", false) && reading?.id != book.id) { Text("Remove local copy") }
+                                            enabled = !offloadBusy && !cloudOpenBusy && !driveUploadBusy && !driveRestoreBusy && !queueBackupBusy && !audioClient.loading && audioClient.controller != null && !audioClient.queueRestoring && reading?.id != book.id) { Text("Remove local copy") }
                                     } else if (cloudCopies.any { it.bookId == book.id && it.verified } && !hasLocalPayload) {
                                         Text("Cloud-only copy", style = MaterialTheme.typography.labelSmall)
                                     }

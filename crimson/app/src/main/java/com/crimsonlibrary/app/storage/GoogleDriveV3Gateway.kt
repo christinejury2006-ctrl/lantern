@@ -221,7 +221,9 @@ class GoogleDriveV3Gateway(
         discovered
     }
 
-    override suspend fun listAudioQueues(): List<RemoteObject> = withContext(Dispatchers.IO) {
+    override suspend fun listLibraryStates(): List<RemoteObject> = emptyList()
+
+    suspend fun listAudioQueues(): List<RemoteObject> = withContext(Dispatchers.IO) {
         val folderId = ensureFolder()
         val discovered = mutableListOf<RemoteObject>()
         var pageToken: String? = null

@@ -18,7 +18,8 @@ fun CollectionsDialog(
     memberships: List<CollectionBook>,
     book: ShelfItem?,
     onDismiss: () -> Unit,
-    selectedBooks: List<ShelfItem> = emptyList()
+    selectedBooks: List<ShelfItem> = emptyList(),
+    onLibraryStateChanged: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
@@ -42,7 +43,7 @@ fun CollectionsDialog(
                 busy = true
                 scope.launch {
                     try {
-                        if (dao.createCollection(name)) { name = ""; error = null }
+                        if (dao.createCollection(name)) { name = ""; error = null; onLibraryStateChanged() }
                         else error = "Use a unique name of up to 80 characters."
                     } catch (e: Exception) { error = "Could not create collection." }
                     finally { busy = false }
@@ -60,6 +61,7 @@ fun CollectionsDialog(
                         scope.launch {
                             try {
                                 dao.setBooksInCollection(collection.id, targets.map { it.id }, checked)
+                                onLibraryStateChanged()
                             } catch (e: Exception) { error = "Could not update collection." }
                             finally { busy = false }
                         }
@@ -77,7 +79,7 @@ fun CollectionsDialog(
             text = { Text("Delete ${collection.name}? Books and their files stay in your library.") },
             confirmButton = { TextButton(onClick = {
                 pendingDelete = null; busy = true
-                scope.launch { try { dao.deleteCollection(collection.id) } catch (e: Exception) { error = "Could not delete collection." } finally { busy = false } }
+                scope.launch { try { dao.deleteCollection(collection.id); onLibraryStateChanged() } catch (e: Exception) { error = "Could not delete collection." } finally { busy = false } }
             }) { Text("Delete collection") } },
             dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } })
     }

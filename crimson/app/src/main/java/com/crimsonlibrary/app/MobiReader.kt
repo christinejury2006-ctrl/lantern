@@ -20,6 +20,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
@@ -124,7 +126,7 @@ fun MobiReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?
     val close = { if (content != null) checkpoint(currentPosition()); onBack() }
     BackHandler(onBack = close)
     Column(Modifier.fillMaxSize().background(Color(0xFFF5EBDC))) {
-        Row(Modifier.fillMaxWidth().background(Color(0xFF2B1A2A)).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth().background(Color(0xFF17121F)).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = close) { Text("← Library", color = Color(0xFFE1A0AA)) }
             Text(book.title, Modifier.weight(1f).padding(top = 14.dp), color = Color(0xFFFFE9D7), fontFamily = FontFamily.Serif, maxLines = 1)
             TextButton(onClick = { headingsOpen = true }, enabled = content != null) { Text("Contents", color = Color(0xFFE1A0AA)) }
@@ -135,22 +137,31 @@ fun MobiReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?
         when {
             error != null -> Text(error.orEmpty(), Modifier.padding(20.dp), color = Color(0xFF6A2334))
             content != null -> {
-                LazyColumn(state = list, modifier = Modifier.weight(1f).fillMaxWidth().testTag("mobi-content"), contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp)) {
-                    items(content.blocks) { block ->
-                        when (block) {
-                            is MobiBookDocument.Block.Text -> MobiParagraph(content.paragraphs[block.start], content.images, ::followLink)
-                            is MobiBookDocument.Block.TableRow -> Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("mobi-table-row")) {
-                                block.cells.forEach { cell ->
-                                    Column(Modifier.width(180.dp).border(1.dp, Color(0xFFBDA9A0)).padding(8.dp)) {
-                                        cell.forEach { index -> MobiParagraph(content.paragraphs[index], content.images, ::followLink) }
+                Box(Modifier.weight(1f).fillMaxWidth().testTag("mobi-page-frame")) {
+                    // The artwork stays behind the scrollable, accessible document; it is
+                    // decorative and does not replace or flatten the actual book content.
+                    Image(painterResource(R.drawable.reader_parchment), contentDescription = null,
+                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                    LazyColumn(state = list, modifier = Modifier.fillMaxSize().testTag("mobi-content"), contentPadding = PaddingValues(horizontal = 38.dp, vertical = 34.dp)) {
+                        items(content.blocks) { block ->
+                            when (block) {
+                                is MobiBookDocument.Block.Text -> MobiParagraph(content.paragraphs[block.start], content.images, ::followLink)
+                                is MobiBookDocument.Block.TableRow -> Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("mobi-table-row")) {
+                                    block.cells.forEach { cell ->
+                                        Column(Modifier.width(180.dp).border(1.dp, Color(0xFFBDA9A0)).padding(8.dp)) {
+                                            cell.forEach { index -> MobiParagraph(content.paragraphs[index], content.images, ::followLink) }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Text("${(currentPosition() + 1).coerceAtMost(content.paragraphs.size)} / ${content.paragraphs.size}", Modifier.padding(top = 12.dp), color = Color(0xFF753E48))
+                val progress = if (content.paragraphs.size <= 1) 0f else currentPosition().toFloat() / (content.paragraphs.size - 1)
+                LinearProgressIndicator(progress = progress.coerceIn(0f, 1f),
+                    modifier = Modifier.fillMaxWidth().height(3.dp), color = Color(0xFFC46B7E), trackColor = Color(0xFF342735))
+                Row(Modifier.fillMaxWidth().background(Color(0xFF17121F)), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Text("${(currentPosition() + 1).coerceAtMost(content.paragraphs.size)} / ${content.paragraphs.size}", Modifier.padding(top = 12.dp), color = Color(0xFFE1A0AA))
                     TextButton(onClick = {
                         val pos = currentPosition()
                         scope.launch { try { dao.addBookmark(Bookmark(UUID.randomUUID().toString(), book.id, pos, "Paragraph ${pos + 1}")); info = "Bookmark saved" }

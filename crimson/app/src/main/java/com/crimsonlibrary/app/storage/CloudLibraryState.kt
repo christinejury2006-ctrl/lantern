@@ -44,6 +44,7 @@ data class CloudLibraryState(
         val encoded = JSONObject().apply {
             put("schemaVersion", schemaVersion)
             put("updatedAt", updatedAtEpochMillis)
+            put("recommendationGenreIds", JSONArray(recommendationGenreIds))
             put("collections", JSONArray().apply { collections.forEach { put(JSONObject()
                 .put("id", it.id).put("name", it.name)) } })
             put("memberships", JSONArray().apply { memberships.forEach { put(JSONObject()

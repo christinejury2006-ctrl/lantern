@@ -127,27 +127,32 @@ class AudioPlaybackService : MediaSessionService() {
             override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) { checkpoint() }
             override fun onPlaybackStateChanged(playbackState: Int) { if (playbackState == Player.STATE_ENDED) { checkpoint(); if (sleepPrefs.getString("mode", null) == "track") clearSleep() } }
         })
+        preferences.edit().putBoolean("queueRestoring", true).apply()
         scope.launch {
-            // Restore only if no controller has populated the player while IO was in flight.
-            val snapshot = preferences.getString("queue", null)
-            val legacy = preferences.getString("activeFile", null)
-            val result = withContext(Dispatchers.IO) { restoreItems(snapshot, legacy) }
-            val adoptedSnapshot = player.mediaItemCount == 0
-            queueRecovery.restored(result.missing, adoptedSnapshot)
-            if (adoptedSnapshot && result.items.isNotEmpty()) {
-                player.setMediaItems(result.items, result.index, result.position)
-                syncQueueReadLeases()
-                player.repeatMode = result.repeatMode
-                player.shuffleModeEnabled = result.shuffle
-                player.setPlaybackSpeed(result.speed)
-                player.prepare()
-                player.pause() // explicit user action is required after process restoration
-                if (result.missingCurrent) pendingSelection = true
+            try {
+                // Restore only if no controller has populated the player while IO was in flight.
+                val snapshot = preferences.getString("queue", null)
+                val legacy = preferences.getString("activeFile", null)
+                val result = withContext(Dispatchers.IO) { restoreItems(snapshot, legacy) }
+                val adoptedSnapshot = player.mediaItemCount == 0
+                queueRecovery.restored(result.missing, adoptedSnapshot)
+                if (adoptedSnapshot && result.items.isNotEmpty()) {
+                    player.setMediaItems(result.items, result.index, result.position)
+                    syncQueueReadLeases()
+                    player.repeatMode = result.repeatMode
+                    player.shuffleModeEnabled = result.shuffle
+                    player.setPlaybackSpeed(result.speed)
+                    player.prepare()
+                    player.pause() // explicit user action is required after process restoration
+                    if (result.missingCurrent) pendingSelection = true
+                }
+                if (result.missing) preferences.edit().putString("queueWarning", if (result.missingCurrent) "The current track is unavailable. The first available track is selected and paused; choose a track or press play to continue." else "Some audiobook tracks could not be restored because their files are unavailable.").apply()
+                // Do not erase an unavailable active item by writing a replacement checkpoint.
+                if (player.mediaItemCount > 0) persistQueue()
+            } finally {
+                restoring = false
+                preferences.edit().putBoolean("queueRestoring", false).apply()
             }
-            restoring = false
-            if (result.missing) preferences.edit().putString("queueWarning", if (result.missingCurrent) "The current track is unavailable. The first available track is selected and paused; choose a track or press play to continue." else "Some audiobook tracks could not be restored because their files are unavailable.").apply()
-            // Do not erase an unavailable active item by writing a replacement checkpoint.
-            if (player.mediaItemCount > 0) persistQueue()
         }
         scope.launch { while (isActive) { delay(2_000); if (player.isPlaying) { checkpoint(); persistQueue() } } }
         scope.launch { while (isActive) {
@@ -273,6 +278,7 @@ class AudioPlaybackService : MediaSessionService() {
         }
         persistQueue()
         scope.cancel()
+        preferences.edit().putBoolean("queueRestoring", false).apply()
         audioReadLeases.values.forEach { it.close() }
         audioReadLeases.clear()
         session?.release(); session = null; player.release()

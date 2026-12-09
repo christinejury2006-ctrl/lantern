@@ -24,13 +24,10 @@ class AudioQueueRecoveryTest {
     private val inst = InstrumentationRegistry.getInstrumentation()
     private val app = inst.targetContext
     private val dao = LibraryDatabase.get(app).library()
-    private fun waitFor(test: () -> Boolean) {
+    private fun waitFor(test: () -> Boolean, diagnostic: () -> String = { "" }) {
         val end = SystemClock.uptimeMillis() + 30000
         while (SystemClock.uptimeMillis() < end) { var ok = false; inst.runOnMainSync { ok = test() }; if (ok) return; SystemClock.sleep(100) }
-        val player = client?.controller
-        fail("Queue recovery timed out: count=${player?.mediaItemCount}, current=${player?.currentMediaItem?.mediaId}, " +
-            "error=${client?.error}, warning=${app.getSharedPreferences("audio-session", 0).getString("queueWarning", null)}, " +
-            "restoring=${app.getSharedPreferences("audio-session", 0).getBoolean("queueRestoring", true)}")
+        fail("Queue recovery timed out: ${diagnostic()}")
     }
     private fun bundle(name: String) {
         val bytes = ByteArrayOutputStream()
@@ -128,8 +125,18 @@ class AudioQueueRecoveryTest {
             // entire modified bundle, not salvage a remaining track from untrusted bytes.
             // Removing the book has the same recovery shape: preserve only the other book.
             val count = 2
-            waitFor { client!!.controller?.mediaItemCount == count }
-            waitFor { client!!.error?.contains("current track is unavailable") == true }
+            waitFor({ client!!.controller?.mediaItemCount == count }) {
+                val player = client?.controller
+                "kind=$expected, count=${player?.mediaItemCount}, current=${player?.currentMediaItem?.mediaId}, " +
+                    "error=${client?.error}, warning=${app.getSharedPreferences("audio-session", 0).getString("queueWarning", null)}, " +
+                    "restoring=${app.getSharedPreferences("audio-session", 0).getBoolean("queueRestoring", true)}"
+            }
+            waitFor({ client!!.error?.contains("current track is unavailable") == true }) {
+                val player = client?.controller
+                "kind=$expected, count=${player?.mediaItemCount}, current=${player?.currentMediaItem?.mediaId}, " +
+                    "error=${client?.error}, warning=${app.getSharedPreferences("audio-session", 0).getString("queueWarning", null)}, " +
+                    "restoring=${app.getSharedPreferences("audio-session", 0).getBoolean("queueRestoring", true)}"
+            }
             inst.runOnMainSync {
                 val player = client!!.controller!!
                 val wanted = listOf("${ids[0].id}:0", "${ids[0].id}:1")

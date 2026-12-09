@@ -632,9 +632,16 @@ class MainActivity : ComponentActivity() {
                                 }
                                 try {
                                     val removed = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
-                                        dao.deleteVerifiedOriginalIfUnchanged(currentLibraryBook, expectedFile, cloudCopy, manifest, filesDir)
+                                        dao.markVerifiedOriginalCloudOnlyIfUnchanged(currentLibraryBook, expectedFile, cloudCopy, manifest, filesDir)
                                     }
                                     check(removed) { "The book or reading state changed during backup. The local original was retained; retry offload." }
+                                    if (localFile.exists() && !localFile.delete()) {
+                                        val restored = withContext(Dispatchers.IO) {
+                                            dao.updateFileRelativePath(expectedFile.id, expectedFile.relativePath) == 1
+                                        }
+                                        if (restored) error("The verified cloud backup is ready, but the local file could not be removed. The local catalogue path was restored; retry offload.")
+                                        error("The verified cloud backup is ready, but local cleanup failed. The original remains on disk and the offload journal was retained for recovery.")
+                                    }
                                 } finally {
                                     if (localFile.isFile) journal.delete()
                                 }

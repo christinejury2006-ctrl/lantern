@@ -495,9 +495,6 @@ class MainActivity : ComponentActivity() {
                     if (!offloadBusy && !cloudOpenBusy && !driveUploadBusy && !driveRestoreBusy && !importing && reading?.id != book.id && getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null) != book.id) scope.launch {
                         offloadBusy = true
                         try {
-                            require(book.format !in listOf("AUDIO", "AUDIO_BUNDLE")) {
-                                "Audiobook offload stays disabled until the background playback service holds reader leases for every queued book."
-                            }
                             val originalsRoot = File(filesDir, "originals").canonicalFile
                             val localFile = File(originalsRoot, book.relativePath).canonicalFile
                             require(localFile.parentFile == originalsRoot && localFile.isFile) { "The local original is not available to offload." }
@@ -1411,7 +1408,7 @@ class MainActivity : ComponentActivity() {
                                             Text(if (driveUploadBusy) "Backing up…" else "Back up to Drive")
                                         }
                                     }
-                                    if (cloudCopies.any { it.bookId == book.id && it.verified } && hasLocalPayload && book.format !in listOf("AUDIO", "AUDIO_BUNDLE")) {
+                                    if (cloudCopies.any { it.bookId == book.id && it.verified } && hasLocalPayload) {
                                         TextButton(onClick = { pendingOffload = book; selected = null },
                                             enabled = !offloadBusy && !cloudOpenBusy && !driveUploadBusy && !driveRestoreBusy && reading?.id != book.id) { Text("Remove local copy") }
                                     } else if (cloudCopies.any { it.bookId == book.id && it.verified } && !hasLocalPayload) {
@@ -1566,7 +1563,7 @@ class MainActivity : ComponentActivity() {
                     AlertDialog(
                         onDismissRequest = { pendingOffload = null },
                         title = { Text("Offload this book from this phone?") },
-                        text = { Text("Crimson will re-check the local checksum, stream and hash the Google Drive original, upload and independently verify the latest catalogue manifest, then remove only the local original. Your catalogue record, bookmarks and progress stay on this phone. The book will need an internet connection to open again.") },
+                        text = { Text("Crimson will re-check the local checksum, independently verify the Google Drive original and latest catalogue manifest, then remove only the local original. Your catalogue record, bookmarks, reading progress and audiobook track checkpoints stay on this phone. Every audiobook in the background queue is protected from offload while queued. The book will need an internet connection to open again.") },
                         confirmButton = { TextButton(onClick = {
                             pendingOffload = null
                             offloadBook(book)

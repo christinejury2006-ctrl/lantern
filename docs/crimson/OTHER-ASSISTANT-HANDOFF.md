@@ -162,3 +162,7 @@ See [MOBI visual reference report](investigation/mobi-visual-reference-handoff.m
 ## Feature lane: realistic integrated blossom canopy — 2026-12-02
 
 See [blossom shelf report](investigation/blossom-shelf-handoff.md) for commit `f4c05d4`, merge `da232e2`, CI state, visual review and outstanding work. The petals are currently static.
+
+## Feature lane: full canopy and falling petals — 2026-12-02
+
+See [rich blossom animation report](investigation/rich-blossom-animation-handoff.md) for `44f7e0b`, motion/reduced-motion behavior, unrun tests and review points.

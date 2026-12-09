@@ -173,13 +173,10 @@ class AudioClient(private val context: Context) {
             ids.mapIndexed { i, id ->
                 val sourceId = AudioItems.sourceId(id)
                 val file = dao.fileById(sourceId) ?: error("A queued audiobook is no longer in the library.")
-                require(file.bookId == itemBooks[i]) { "A queued track points to a different book than its media identity." }
                 val track = tracks[i]
-                require(track >= 0 && (file.format != "AUDIO" || track == 0) &&
-                    (file.format != "AUDIO_BUNDLE" || id == "$sourceId:$track") &&
-                    (file.format != "AUDIO" || id == sourceId)) {
-                    "A queued track's media ID and saved track index disagree."
-                }
+                com.crimsonlibrary.app.audiocloud.validateQueueTrackIdentity(
+                    id, itemBooks[i], file.bookId, file.format, track
+                )
                 com.crimsonlibrary.app.audiocloud.PortableQueueTrack(file.bookId, file.sha256, file.bytes, file.format, track)
             }
         }

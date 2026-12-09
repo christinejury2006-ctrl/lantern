@@ -87,6 +87,35 @@ class CloudQueueSourcesTest {
             assertEquals("The first cloud source must not be downloaded before all entries validate.", 1, downloads)
             assertNull(cachedAudioFile(app.cacheDir, bookId, hash, source.length()))
             laterSource.delete()
+
+            // Existing local paths are part of preflight too. A corrupt later local source
+            // must not be discovered after an earlier cloud-only source has been downloaded.
+            val localBookId = UUID.randomUUID().toString()
+            val originals = File(app.filesDir, "originals").apply { mkdirs() }
+            val localOriginal = File(originals, "invalid-local-$localBookId.mp3").apply { writeText("corrupt-local-bytes") }
+            val expectedLocal = File(app.cacheDir, "expected-local-$localBookId").apply { writeText("expected-local-audio") }
+            val expectedLocalHash = sha(expectedLocal)
+            dao.addCloudImportedBook(
+                Book(localBookId, "Local", "Author"),
+                BookFile(UUID.randomUUID().toString(), localBookId, "AUDIO", localOriginal.name,
+                    expectedLocal.length(), expectedLocalHash),
+                CloudCopy(localBookId, "fake", "remote-local", localBookId, "local.mp3", "audio/mpeg",
+                    expectedLocal.length(), expectedLocalHash, true, 1)
+            )
+            val corruptLocalQueue = PortableAudioQueue(
+                listOf(
+                    snapshot.tracks.single(),
+                    PortableQueueTrack(localBookId, expectedLocalHash, expectedLocal.length(), "AUDIO", 0)
+                ), 0, 10, 1f, 0, false, 1
+            )
+            try {
+                CloudQueueSources.prepare(corruptLocalQueue, dao, provider, app.filesDir, app.cacheDir) { sha(it) }
+                fail("Expected corrupt local audiobook to fail preflight")
+            } catch (_: IllegalArgumentException) { }
+            assertEquals("The first cloud source must not be downloaded before local payload verification.", 1, downloads)
+            assertNull(cachedAudioFile(app.cacheDir, bookId, hash, source.length()))
+            localOriginal.delete()
+            expectedLocal.delete()
         } finally {
             discardCloudPayload(app.cacheDir, bookId)
             source.delete(); db.close()

@@ -348,9 +348,6 @@ class MainActivity : ComponentActivity() {
                             if (cloudCopy != null) require(cloudCopy.verified && cloudCopy.providerId == GoogleDriveStorageProvider.PROVIDER_ID) {
                                 "Only a verified Google Drive copy can be used for cloud-only opening."
                             }
-                            if (book.format == "AUDIO_BUNDLE" && !localIsTrusted) {
-                                error("Cloud-only grouped audiobook playback needs a verified local restore for now.")
-                            }
                             var resolved = original
                             if (cloudCopy != null) {
                                 val token = authorizedToken?.takeIf { it.isNotBlank() }
@@ -399,6 +396,43 @@ class MainActivity : ComponentActivity() {
                                     }
                                     }
                                 }
+                                if (book.format == "AUDIO_BUNDLE") {
+                                    val proofValid = withContext(Dispatchers.IO) {
+                                        runCatching { com.crimsonlibrary.app.storage.AudioBundleProof.verify(cacheDir, book.id, book.sha256, book.bytes, resolved) }.isSuccess
+                                    }
+                                    if (!proofValid) {
+                                        require(token != null) { "Reconnect Google Drive to verify the audiobook track mapping." }
+                                        val admission = withContext(Dispatchers.IO) {
+                                            com.crimsonlibrary.app.storage.StorageMutationGate.coordinator(filesDir, cacheDir).reserve(2L * 1024 * 1024, confirmedOverBudget)
+                                        }
+                                        when (admission) {
+                                            is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Rejected -> {
+                                                if (admission.decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION) { pendingCloudOpen = book; return@launch }
+                                                error("Audiobook verification would reach the 1 GiB protection limit.")
+                                            }
+                                            is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Granted -> try {
+                                                val remote = provider.inspect(cloudCopy.objectId) ?: error("The Drive audiobook is unavailable.")
+                                                require(remote.objectType == "original" && remote.objectKey == book.id && remote.sizeBytes == book.bytes &&
+                                                    remote.sha256.equals(book.sha256, true)) { "The cloud audiobook no longer matches the catalogue." }
+                                                val manifest = com.crimsonlibrary.app.storage.GroupedAudioCloud.fetchManifest(provider, remote, cacheDir)
+                                                withContext(Dispatchers.IO) { com.crimsonlibrary.app.storage.AudioBundleProof.save(cacheDir, manifest, resolved) }
+                                            } finally { admission.reservation.close() }
+                                        }
+                                    }
+                                    val required = withContext(Dispatchers.IO) {
+                                        com.crimsonlibrary.app.audiocloud.AudioBundleArchiveIndex.build(resolved, book.sha256).tracks.sumOf { it.sizeBytes }.coerceAtLeast(1L)
+                                    }
+                                    val admission = withContext(Dispatchers.IO) {
+                                        com.crimsonlibrary.app.storage.StorageMutationGate.coordinator(filesDir, cacheDir).reserve(required, confirmedOverBudget)
+                                    }
+                                    when (admission) {
+                                        is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Rejected -> {
+                                            if (admission.decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION) { pendingCloudOpen = book; return@launch }
+                                            error("Audiobook tracks would reach the 1 GiB protection limit.")
+                                        }
+                                        is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Granted -> admission.reservation.close()
+                                    }
+                                }
                                 resolvedCloudFiles = resolvedCloudFiles + (book.id to resolved.absolutePath)
                             }
                             selected = null
@@ -414,7 +448,7 @@ class MainActivity : ComponentActivity() {
                                 resolvedCloudFiles = resolvedCloudFiles - book.id
                             } else if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) {
                                 if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                                audioClient.open(book, cloudFileAvailable = cloudCopy != null); audioExpanded = true
+                                audioClient.open(book, cloudFileAvailable = cloudCopy != null, confirmedOverPreferred = confirmedOverBudget); audioExpanded = true
                             } else {
                                 activeReadLease?.close()
                                 activeReadLease = openingLease
@@ -1415,7 +1449,7 @@ class MainActivity : ComponentActivity() {
                     AlertDialog(
                         onDismissRequest = { pendingCloudOpen = null },
                         title = { Text("Use temporary storage to open this book?") },
-                        text = { Text("Opening ${book.title} requires a verified temporary download. This exceeds the 200 MiB default device budget, but remains below the 1 GiB protection limit. Temporary reader copies may be cleared when you leave; audio cache may remain for offline playback and can be removed by Android.") },
+                        text = { Text("Opening ${book.title} needs temporary storage for a verified download or audiobook tracks. This exceeds the 200 MiB default device budget, but remains below the 1 GiB protection limit. Temporary reader copies may be cleared when you leave; audio cache may remain for offline playback and can be removed by Android.") },
                         confirmButton = { TextButton(onClick = {
                             pendingCloudOpen = null
                             openBook(book, true)

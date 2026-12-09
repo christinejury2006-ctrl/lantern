@@ -10,21 +10,32 @@ import java.io.File
 @androidx.media3.common.util.UnstableApi
 object AudioItems {
     /** Call on an IO dispatcher. Cached track files live for at least the current media session. */
-    fun create(context: Context, book: Book, record: BookFile): List<MediaItem> {
+    fun create(context: Context, book: Book, record: BookFile, confirmedOverPreferred: Boolean = false): List<MediaItem> {
         val root = File(context.filesDir, "originals").canonicalFile
         val local = File(root, record.relativePath).canonicalFile
         require(local.parentFile == root) { "Invalid audiobook path" }
-        // Cloud-only single-file audio may reuse the exact verified download after process restart.
-        // Grouped cloud playback stays blocked until its mapping and extraction lifecycle are coordinated.
-        val source = if (local.isFile) local else if (record.format == "AUDIO")
+        // Cached cloud bytes are rehashed on every session rebuild; Android may clear them.
+        val cloudSource = !local.isFile
+        val source = if (!cloudSource) local else
             com.crimsonlibrary.app.storage.cachedAudioFile(context.cacheDir, book.id, record.sha256, record.bytes)
-        else null
         require(source != null && ImportJournal.matches(source, PendingImport(record.id, "", record.format, record.bytes, record.sha256.lowercase()))) {
             "Audiobook source is unavailable or failed verification; restore it first."
         }
         val tracks = when (record.format) {
             "AUDIO" -> listOf(AudioBundle.Track(book.title, source))
-            "AUDIO_BUNDLE" -> AudioBundle.prepare(context, source, record.id)
+            "AUDIO_BUNDLE" -> {
+                if (!cloudSource) AudioBundle.prepare(context, source, record.id) else {
+                    com.crimsonlibrary.app.storage.AudioBundleProof.verify(context.cacheDir, book.id, record.sha256, record.bytes, source)
+                    val index = com.crimsonlibrary.app.audiocloud.AudioBundleArchiveIndex.build(source, record.sha256)
+                    val required = index.tracks.sumOf { it.sizeBytes }.coerceAtLeast(1L)
+                    val admission = com.crimsonlibrary.app.storage.StorageMutationGate.coordinator(context.filesDir, context.cacheDir)
+                        .reserve(required, confirmedOverPreferred)
+                    require(admission is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Granted) {
+                        "Audiobook tracks need more temporary storage. Open the book from the library to confirm, or free space."
+                    }
+                    try { AudioBundle.prepare(context, source, record.id) } finally { admission.reservation.close() }
+                }
+            }
             else -> throw IllegalArgumentException("Not an audiobook")
         }
         return tracks.mapIndexed { index, track ->

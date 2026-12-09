@@ -85,7 +85,7 @@ class AudioClient(private val context: Context) {
         val sessionPrefs = context.getSharedPreferences("audio-session", Context.MODE_PRIVATE)
         sessionPrefs.getString("queueWarning", null)?.let { error = it; sessionPrefs.edit().remove("queueWarning").apply() }
     }
-    fun open(book: ShelfItem, cloudFileAvailable: Boolean = false) {
+    fun open(book: ShelfItem, cloudFileAvailable: Boolean = false, confirmedOverPreferred: Boolean = false) {
         val request = ++openGeneration
         trackSelectionGeneration++
         scope.launch {
@@ -104,7 +104,7 @@ class AudioClient(private val context: Context) {
             val dao = LibraryDatabase.get(context).library()
             val file = withContext(Dispatchers.IO) { dao.audioForBook(book.id) }
             val local = file?.let { File(context.filesDir, "originals/${it.relativePath}") }
-            if (file == null || (local?.isFile != true && !(cloudFileAvailable && file.format == "AUDIO"))) { error = "The audiobook file is unavailable."; return@launch }
+            if (file == null || (local?.isFile != true && !(cloudFileAvailable && file.format in listOf("AUDIO", "AUDIO_BUNDLE")))) { error = "The audiobook file is unavailable."; return@launch }
             error = null
             if (p.currentMediaItem?.mediaId?.let(AudioItems::sourceId) != file.id) {
                 loading = true
@@ -112,7 +112,7 @@ class AudioClient(private val context: Context) {
                     val saved = withContext(Dispatchers.IO) { dao.listeningPosition(file.id) }
                     if (saved != null) PositionClock.next(saved.revision)
                     val itemBook = withContext(Dispatchers.IO) { dao.getBook(book.id) } ?: error("Book no longer exists")
-                    val items = withContext(Dispatchers.IO) { AudioItems.create(context, itemBook, file) }
+                    val items = withContext(Dispatchers.IO) { AudioItems.create(context, itemBook, file, confirmedOverPreferred) }
                     if (request != openGeneration) return@launch
                     p.pause(); p.setMediaItems(items); p.prepare()
                     p.seekTo((saved?.trackIndex ?: 0).coerceIn(0, items.lastIndex), saved?.positionMs ?: 0)

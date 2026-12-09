@@ -222,3 +222,7 @@ See [offload and reader safety batch](investigation/offload-reader-safety-batch-
 ## 2026-12-02 — listening queue and single-file cloud audio integration
 
 See [queue/cloud integration batch](investigation/queue-cloud-integration-batch-2026-12-02.md) for HEAD-derived code, required integration with dirty files, tests not run, and remaining grouped-audio, storage and cross-device gaps.
+
+## 2026-12-02 — grouped cloud audiobook playback
+
+See [grouped cloud audio integration](investigation/grouped-cloud-audio-integration-2026-12-02.md) for committed integration, unrun tests, and remaining storage/queue/service risks. Reconcile with ongoing dirty shared edits.

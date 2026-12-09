@@ -125,7 +125,7 @@ data class RecommendationDecision(
 ) {
     init {
         require(volumeId.isNotBlank() && workKey.isNotBlank() && title.isNotBlank())
-        require(decision in setOf("SAVED", "OWNED", "DISMISSED"))
+        require(decision in setOf("SAVED", "OWNED", "DISMISSED", "REMOVED"))
     }
 }
 

@@ -844,6 +844,7 @@ class MainActivity : ComponentActivity() {
                             var destination: File? = null
                             var ownedRestoreStage: File? = null
                             var restoredCoverFile: File? = null
+                            var restoreReservation: com.crimsonlibrary.app.storage.StorageCoordinator.Reservation? = null
                             try {
                                 com.crimsonlibrary.app.storage.StorageMutationGate.mutex.withLock {
                                 val existing = dao.getBook(remote.objectKey)
@@ -869,18 +870,35 @@ class MainActivity : ComponentActivity() {
                                             // the user's only recoverable copy and requires manual review.
                                             require(!target.exists()) { "A local file already occupies this library path; it was retained for review." }
                                             val snapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
+                                            val restoreBytes = if (existingFile.format == "AUDIO_BUNDLE") {
+                                                require(remote.sizeBytes <= Long.MAX_VALUE - 2L * 1024L * 1024L)
+                                                remote.sizeBytes + 2L * 1024L * 1024L
+                                            } else remote.sizeBytes
                                             val decision = StorageBudgetPolicy.evaluate(
                                                 snapshot.originalsBytes + snapshot.coversBytes + snapshot.recoveryBytes + snapshot.cacheBytes,
-                                                if (existingFile.format == "AUDIO_BUNDLE") {
-                                                    require(remote.sizeBytes <= Long.MAX_VALUE - 2L * 1024L * 1024L)
-                                                    remote.sizeBytes + 2L * 1024L * 1024L
-                                                } else remote.sizeBytes
+                                                restoreBytes
                                             )
                                             if (decision == StorageBudgetPolicy.Decision.BLOCK_AUTOMATIC_DOWNLOAD) {
                                                 driveStatus = "Restore blocked: this book would take local originals to 1 GiB or more."
                                             } else if (decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION && !confirmedOverBudget) {
                                                 pendingRemoteRestore = remote
                                             } else {
+                                                val admission = withContext(Dispatchers.IO) {
+                                                    com.crimsonlibrary.app.storage.StorageMutationGate.coordinator(filesDir, cacheDir)
+                                                        .reserve(restoreBytes, confirmedOverBudget)
+                                                }
+                                                when (admission) {
+                                                    is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Rejected -> {
+                                                        if (admission.decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION) {
+                                                            pendingRemoteRestore = remote
+                                                        } else {
+                                                            driveStatus = "Restore blocked because another storage operation reserved the remaining device capacity."
+                                                        }
+                                                        return@launch
+                                                    }
+                                                    is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Granted ->
+                                                        restoreReservation = admission.reservation
+                                                }
                                                 val provider = GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { authorizedToken })
                                                 val bundleManifest = if (existingFile.format == "AUDIO_BUNDLE") {
                                                     com.crimsonlibrary.app.storage.GroupedAudioCloud.fetchManifest(provider, remote, cacheDir)
@@ -957,6 +975,22 @@ class MainActivity : ComponentActivity() {
                                     } else if (decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION && !confirmedOverBudget) {
                                         pendingRemoteRestore = remote
                                     } else {
+                                        val admission = withContext(Dispatchers.IO) {
+                                            com.crimsonlibrary.app.storage.StorageMutationGate.coordinator(filesDir, cacheDir)
+                                                .reserve(restoreBytes, confirmedOverBudget)
+                                        }
+                                        when (admission) {
+                                            is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Rejected -> {
+                                                if (admission.decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION) {
+                                                    pendingRemoteRestore = remote
+                                                } else {
+                                                    driveStatus = "Restore blocked because another storage operation reserved the remaining device capacity."
+                                                }
+                                                return@launch
+                                            }
+                                            is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Granted ->
+                                                restoreReservation = admission.reservation
+                                        }
                                         require(remote.sha256?.isNotBlank() == true) { "This Drive item has no SHA-256 metadata and cannot be safely restored yet." }
                                         val originalsRoot = File(filesDir, "originals").canonicalFile
                                         originalsRoot.mkdirs()
@@ -1037,6 +1071,16 @@ class MainActivity : ComponentActivity() {
                                                 require(coverBudget == StorageBudgetPolicy.Decision.ALLOW_WITHIN_BUDGET) {
                                                     "The cover was left in Google Drive to preserve the phone storage budget."
                                                 }
+                                                val coverAdmission = withContext(Dispatchers.IO) {
+                                                    com.crimsonlibrary.app.storage.StorageMutationGate.coordinator(filesDir, cacheDir)
+                                                        .reserve(coverRemote.sizeBytes, confirmedOverPreferred = false)
+                                                }
+                                                val coverReservation = when (coverAdmission) {
+                                                    is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Granted -> coverAdmission.reservation
+                                                    is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Rejected ->
+                                                        error("The cover was left in Google Drive because another operation reserved the remaining storage budget.")
+                                                }
+                                                try {
                                                 require(coverRemote.sha256.equals(manifestCoverHash, ignoreCase = true)) {
                                                     "The cloud cover checksum does not match its manifest."
                                                 }
@@ -1057,6 +1101,7 @@ class MainActivity : ComponentActivity() {
                                                     "The restored cover failed integrity verification."
                                                 }
                                                 restoredCoverPath = "covers/" + coverFile.name
+                                                } finally { coverReservation.close() }
                                             }.onFailure {
                                                 restoredCoverFile?.delete()
                                                 restoredCoverFile = null
@@ -1125,7 +1170,10 @@ class MainActivity : ComponentActivity() {
                                 ownedRestoreStage?.delete()
                                 restoredCoverFile?.delete()
                                 driveStatus = failure.message ?: "The cloud book could not be restored."
-                            } finally { driveRestoreBusy = false }
+                            } finally {
+                                restoreReservation?.close()
+                                driveRestoreBusy = false
+                            }
                         }
                     }
                 }

@@ -10,6 +10,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import kotlinx.coroutines.*
+import com.crimsonlibrary.app.storage.BookAccess
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
@@ -25,6 +26,27 @@ class AudioPlaybackService : MediaSessionService() {
     private var restoring = true
     private var pendingSelection = false
     private val queueRecovery = QueueRecoveryGuard()
+    // Every source represented in the live queue stays leased, not just the current track.
+    // This prevents a background queue item from being offloaded before it is played.
+    private val audioReadLeases = mutableMapOf<String, com.crimsonlibrary.app.storage.StorageCoordinator.Lease>()
+    private fun syncQueueReadLeases() {
+        val requested = (0 until player.mediaItemCount).mapNotNull { index ->
+            player.getMediaItemAt(index).mediaMetadata.extras?.getString("crimsonBookId")
+        }.toSet()
+        var blocked = false
+        (requested - audioReadLeases.keys).forEach { bookId ->
+            val lease = BookAccess.read(applicationContext, bookId)
+            if (lease == null) blocked = true else audioReadLeases[bookId] = lease
+        }
+        (audioReadLeases.keys - requested).toList().forEach { bookId ->
+            audioReadLeases.remove(bookId)?.close()
+        }
+        if (blocked) {
+            player.pause()
+            preferences.edit().putString("queueWarning",
+                "A queued audiobook is being safely offloaded. Its track was paused; reopen the book after the storage operation finishes.").apply()
+        }
+    }
     private val sleepPrefs by lazy { getSharedPreferences("audio-sleep", MODE_PRIVATE) }
     private fun clearSleep() { sleepPrefs.edit().clear().apply() }
 
@@ -44,7 +66,10 @@ class AudioPlaybackService : MediaSessionService() {
                 }
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) checkpoint(); persistQueue() }
-            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { persistQueue() }
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                syncQueueReadLeases()
+                persistQueue()
+            }
             override fun onRepeatModeChanged(repeatMode: Int) { persistQueue() }
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) { persistQueue() }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -88,6 +113,7 @@ class AudioPlaybackService : MediaSessionService() {
             queueRecovery.restored(result.missing, adoptedSnapshot)
             if (adoptedSnapshot && result.items.isNotEmpty()) {
                 player.setMediaItems(result.items, result.index, result.position)
+                syncQueueReadLeases()
                 player.repeatMode = result.repeatMode
                 player.shuffleModeEnabled = result.shuffle
                 player.setPlaybackSpeed(result.speed)
@@ -203,7 +229,10 @@ class AudioPlaybackService : MediaSessionService() {
         val completed = player.playbackState == Player.STATE_ENDED
         if (id != null && !pendingSelection && player.playerError == null) runBlocking(Dispatchers.IO) { runCatching { saveSnapshot(id, position, duration, speed, completed, PositionClock.next(System.currentTimeMillis() * 1000), trackIndex) } }
         persistQueue()
-        scope.cancel(); session?.release(); session = null; player.release()
+        scope.cancel()
+        audioReadLeases.values.forEach { it.close() }
+        audioReadLeases.clear()
+        session?.release(); session = null; player.release()
         super.onDestroy()
     }
 }

@@ -154,6 +154,8 @@ class MainActivity : ComponentActivity() {
                 val allBookTitles by dao.allBookTitles().collectAsState(initial = emptyList())
                 val cloudCopies by dao.cloudCopies().collectAsState(initial = emptyList())
                 val memberships by dao.collectionMemberships().collectAsState(initial = emptyList())
+                val workEditionLinks by dao.workEditionLinks().collectAsState(initial = emptyList())
+                var editionNotice by remember { mutableStateOf<String?>(null) }
                 var query by remember { mutableStateOf("") }
                 val focusManager = LocalFocusManager.current
                 val shelfState = rememberSaveableStateHolder()
@@ -1162,7 +1164,11 @@ class MainActivity : ComponentActivity() {
                 }
                 selected?.takeIf { !showingOtherEditions }?.let { book ->
                     val editionCandidates = when (shelfView) { "Archive" -> archivedBooks.orEmpty(); "Trash" -> trashedBooks.orEmpty(); else -> books.orEmpty() }
-                    val otherEditions = remember(book, editionCandidates) { LibraryCatalogue.possibleOtherEditions(book, editionCandidates) }
+                    val workId = workEditionLinks.firstOrNull { it.bookId == book.id }?.workId
+                    val linkedIds = workEditionLinks.filter { it.workId == workId && workId != null }.map { it.bookId }.toSet()
+                    val otherEditions = remember(book, editionCandidates, linkedIds) {
+                        (editionCandidates.filter { it.id != book.id && it.id in linkedIds } + LibraryCatalogue.possibleOtherEditions(book, editionCandidates)).distinctBy { it.id }
+                    }
                     AlertDialog(onDismissRequest = { selected = null }, modifier = Modifier.testTag("book-detail-dialog"), title = { Text(book.title) },
                         text = { Column {
                             Cover(book, filesDir, Modifier.width(120.dp).height(160.dp))
@@ -1176,7 +1182,7 @@ class MainActivity : ComponentActivity() {
                                 book.language?.let { "Language: $it" }
                             )
                             if (editionDetails.isNotEmpty()) Text(editionDetails.joinToString("\n"), style = MaterialTheme.typography.bodySmall)
-                            if (otherEditions.isNotEmpty()) TextButton(onClick = { showingOtherEditions = true }, modifier = Modifier.testTag("other-editions")) {
+                            if (otherEditions.isNotEmpty()) TextButton(onClick = { editionNotice = null; showingOtherEditions = true }, modifier = Modifier.testTag("other-editions")) {
                                 Text("Possible other editions (${otherEditions.size})")
                             }
                             if (book.series.isNotBlank()) Text("Series: ${book.series}" + (book.seriesNumber?.let { " · #$it" } ?: ""))
@@ -1226,8 +1232,25 @@ class MainActivity : ComponentActivity() {
                 }
                 if (showingOtherEditions) selected?.let { book ->
                     val editionCandidates = when (shelfView) { "Archive" -> archivedBooks.orEmpty(); "Trash" -> trashedBooks.orEmpty(); else -> books.orEmpty() }
-                    OtherEditionsDialog(book, LibraryCatalogue.possibleOtherEditions(book, editionCandidates),
-                        onDismiss = { showingOtherEditions = false }, onSelect = { edition -> selected = edition; showingOtherEditions = false })
+                    val workId = workEditionLinks.firstOrNull { it.bookId == book.id }?.workId
+                    val linkedIds = workEditionLinks.filter { it.workId == workId && workId != null }.map { it.bookId }.toSet()
+                    val options = (editionCandidates.filter { it.id != book.id && it.id in linkedIds } +
+                        LibraryCatalogue.possibleOtherEditions(book, editionCandidates)).distinctBy { it.id }
+                    OtherEditionsDialog(book, options,
+                        onDismiss = { showingOtherEditions = false }, onSelect = { edition -> selected = edition; showingOtherEditions = false },
+                        linkedIds = linkedIds, notice = editionNotice,
+                        onLink = { edition -> scope.launch {
+                            editionNotice = try {
+                                if (dao.linkEditions(book.id, edition.id)) "Editions linked on this device."
+                                else "Unable to link: a book is missing or belongs to another work."
+                            } catch (_: Exception) { "Could not link editions; no existing books were changed." }
+                        } },
+                        onUnlink = { edition -> scope.launch {
+                            editionNotice = try {
+                                if (dao.unlinkEditions(book.id, edition.id)) "Edition unlinked on this device."
+                                else "Edition was already unlinked."
+                            } catch (_: Exception) { "Could not unlink edition." }
+                        } })
                 }
                 if (showStorageInventory) StorageInventoryDialog { showStorageInventory = false }
                 if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook, onDismiss = { showCollections = false; collectionBook = null; collectionBooks = emptyList() }, selectedBooks = collectionBooks)

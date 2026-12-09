@@ -24,11 +24,12 @@ class AudioTrackMigrationTest {
         } finally { seed.close() }
         // Simulate the prior schema from a current database, preserving every v15 table.
         SQLiteDatabase.openDatabase(app.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use { raw ->
+            raw.execSQL("DROP TABLE work_edition_links")
             raw.execSQL("DROP TABLE audio_track_positions")
             raw.version = 15
         }
         val migrated = Room.databaseBuilder(app, LibraryDatabase::class.java, name)
-            .addMigrations(LibraryDatabase.MIGRATION_15_16).build()
+            .addMigrations(LibraryDatabase.MIGRATION_15_16, LibraryDatabase.MIGRATION_16_17).build()
         try {
             val dao = migrated.library()
             val original = dao.listeningPosition("f")!!

@@ -106,6 +106,11 @@ data class ListeningPosition(@PrimaryKey val fileId: String, val positionMs: Lon
 data class AudioTrackPosition(val fileId: String, val trackIndex: Int, val positionMs: Long, val durationMs: Long,
     val speed: Float, val lastPlayed: Long, val completed: Boolean, val revision: Long)
 
+/** Explicit user-confirmed work identity; book records remain independent editions. */
+@Entity(tableName = "work_edition_links", indices = [Index("workId")],
+    foreignKeys = [ForeignKey(entity = Book::class, parentColumns = ["id"], childColumns = ["bookId"], onDelete = ForeignKey.CASCADE)])
+data class WorkEditionLink(@PrimaryKey val bookId: String, val workId: String)
+
 /** A user's explicit Google Books decision, retained independently of the current recommendation feed. */
 @Entity(tableName = "recommendation_decisions", indices = [Index("workKey"), Index("updatedAt")])
 data class RecommendationDecision(
@@ -284,6 +289,28 @@ abstract class LibraryDao {
     @Query("DELETE FROM recommendation_decisions WHERE volumeId = :volumeId")
     abstract suspend fun removeRecommendationDecision(volumeId: String): Int
     @Query("SELECT title FROM books") abstract fun allBookTitles(): Flow<List<String>>
+    @Query("SELECT * FROM work_edition_links") abstract fun workEditionLinks(): Flow<List<WorkEditionLink>>
+    @Query("SELECT * FROM work_edition_links WHERE bookId = :bookId LIMIT 1") abstract suspend fun workEditionLink(bookId: String): WorkEditionLink?
+    @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun insertWorkEditionLink(link: WorkEditionLink)
+    @Query("DELETE FROM work_edition_links WHERE bookId = :bookId") abstract suspend fun removeWorkEditionLink(bookId: String): Int
+    @Transaction open suspend fun linkEditions(firstId: String, secondId: String): Boolean {
+        if (firstId == secondId || getBook(firstId) == null || getBook(secondId) == null) return false
+        val first = workEditionLink(firstId)
+        val second = workEditionLink(secondId)
+        // Conflicting existing works must not be silently merged.
+        if (first != null && second != null) return first.workId == second.workId
+        val workId = first?.workId ?: second?.workId ?: UUID.randomUUID().toString()
+        if (first == null) insertWorkEditionLink(WorkEditionLink(firstId, workId))
+        if (second == null) insertWorkEditionLink(WorkEditionLink(secondId, workId))
+        return true
+    }
+    @Transaction open suspend fun unlinkEditions(firstId: String, secondId: String): Boolean {
+        if (firstId == secondId) return false
+        val first = workEditionLink(firstId) ?: return false
+        val second = workEditionLink(secondId) ?: return false
+        if (first.workId != second.workId) return false
+        return removeWorkEditionLink(secondId) == 1
+    }
     @Query("SELECT * FROM collections ORDER BY name COLLATE NOCASE") abstract fun collections(): Flow<List<LibraryCollection>>
     @Query("SELECT * FROM collection_books") abstract fun collectionMemberships(): Flow<List<CollectionBook>>
     @Query("SELECT COUNT(*) FROM collections WHERE name = :name COLLATE NOCASE") abstract suspend fun collectionNameCount(name: String): Int
@@ -335,7 +362,7 @@ abstract class LibraryDao {
     abstract suspend fun savePosition(id: String, position: Int, opened: Long, revision: Long): Int
 }
 
-@Database(entities = [Book::class, BookFile::class, Bookmark::class, EpubAnnotation::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class, AudioTrackPosition::class, CloudCopy::class, RecommendationDecision::class, com.crimsonlibrary.app.storage.CloudTransferRecord::class], version = 16, exportSchema = false)
+@Database(entities = [Book::class, BookFile::class, Bookmark::class, EpubAnnotation::class, LibraryCollection::class, CollectionBook::class, ListeningPosition::class, AudioTrackPosition::class, WorkEditionLink::class, CloudCopy::class, RecommendationDecision::class, com.crimsonlibrary.app.storage.CloudTransferRecord::class], version = 17, exportSchema = false)
 abstract class LibraryDatabase : RoomDatabase() {
     abstract fun library(): LibraryDao
     companion object {
@@ -456,13 +483,20 @@ abstract class LibraryDatabase : RoomDatabase() {
                 db.execSQL("INSERT INTO audio_track_positions (fileId, trackIndex, positionMs, durationMs, speed, lastPlayed, completed, revision) SELECT p.fileId, p.trackIndex, p.positionMs, p.durationMs, p.speed, p.lastPlayed, p.completed, p.revision FROM listening_positions p INNER JOIN book_files f ON f.id = p.fileId WHERE p.trackIndex >= 0 AND f.format IN ('AUDIO', 'AUDIO_BUNDLE')")
             }
         }
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Do not infer work relationships: all existing editions start ungrouped.
+                db.execSQL("CREATE TABLE IF NOT EXISTS `work_edition_links` (`bookId` TEXT NOT NULL, `workId` TEXT NOT NULL, PRIMARY KEY(`bookId`), FOREIGN KEY(`bookId`) REFERENCES `books`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_work_edition_links_workId` ON `work_edition_links` (`workId`)")
+            }
+        }
         fun get(context: Context): LibraryDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, "crimson-library.db")
                 .addMigrations(object : Migration(1, 2) {
                     override fun migrate(db: SupportSQLiteDatabase) {
                         db.execSQL("ALTER TABLE books ADD COLUMN positionRevision INTEGER NOT NULL DEFAULT 0")
                     }
-                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16).build().also { INSTANCE = it }
+                }, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17).build().also { INSTANCE = it }
         }
     }
 }

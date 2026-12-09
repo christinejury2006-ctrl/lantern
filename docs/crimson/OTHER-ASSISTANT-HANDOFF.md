@@ -186,3 +186,7 @@ See [single-audio Drive report](investigation/single-audio-drive-integration-han
 ## Feature lane: grouped audiobook manifest mapping — 2026-12-02
 
 See [grouped audio manifest report](investigation/grouped-audio-manifest-mapping-handoff.md) for `ceea3fc`, shared-file overlap, unrun tests, gates and required restore integration.
+
+## Feature lane: grouped audiobook Drive integration — 2026-12-02
+
+See [grouped audio Drive report](investigation/grouped-audio-drive-integration-handoff.md) for `d78f3c4`, shared-file overlap, verification gates, tests and remaining queue/per-track work.

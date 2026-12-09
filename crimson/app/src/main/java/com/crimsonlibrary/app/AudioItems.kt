@@ -41,7 +41,7 @@ object AudioItems {
         return tracks.mapIndexed { index, track ->
             val chapters = AudioChapters.read(track.file)
             val extras = Bundle().apply {
-                putString("crimsonTrackTitle", track.title); putInt("crimsonTrackIndex", index); putInt("crimsonTrackCount", tracks.size)
+                putString("crimsonBookId", book.id); putString("crimsonTrackTitle", track.title); putInt("crimsonTrackIndex", index); putInt("crimsonTrackCount", tracks.size)
                 putLongArray("crimsonChapterStarts", chapters.map { it.startMs }.toLongArray())
                 putStringArray("crimsonChapterTitles", chapters.map { it.title }.toTypedArray())
             }

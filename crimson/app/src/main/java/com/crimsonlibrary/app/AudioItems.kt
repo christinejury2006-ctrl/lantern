@@ -24,17 +24,20 @@ object AudioItems {
         val tracks = when (record.format) {
             "AUDIO" -> listOf(AudioBundle.Track(book.title, source))
             "AUDIO_BUNDLE" -> {
-                if (!cloudSource) AudioBundle.prepare(context, source, record.id) else {
+                if (cloudSource) {
                     com.crimsonlibrary.app.storage.AudioBundleProof.verify(context.cacheDir, book.id, record.sha256, record.bytes, source)
-                    val index = com.crimsonlibrary.app.audiocloud.AudioBundleArchiveIndex.build(source, record.sha256)
-                    val required = index.tracks.sumOf { it.sizeBytes }.coerceAtLeast(1L)
-                    val admission = com.crimsonlibrary.app.storage.StorageMutationGate.coordinator(context.filesDir, context.cacheDir)
-                        .reserve(required, confirmedOverPreferred)
-                    require(admission is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Granted) {
-                        "Audiobook tracks need more temporary storage. Open the book from the library to confirm, or free space."
-                    }
-                    try { AudioBundle.prepare(context, source, record.id) } finally { admission.reservation.close() }
                 }
+                // Local archives need the same extraction admission as cloud-only archives.
+                // Extraction writes every decoded track into cache, so bypassing the shared
+                // reservation here could exceed the phone's hard storage protection threshold.
+                val index = com.crimsonlibrary.app.audiocloud.AudioBundleArchiveIndex.build(source, record.sha256)
+                val required = index.tracks.sumOf { it.sizeBytes }.coerceAtLeast(1L)
+                val admission = com.crimsonlibrary.app.storage.StorageMutationGate.coordinator(context.filesDir, context.cacheDir)
+                    .reserve(required, confirmedOverPreferred)
+                require(admission is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Granted) {
+                    "Audiobook tracks need more temporary storage. Open the book from the library to confirm, or free space."
+                }
+                try { AudioBundle.prepare(context, source, record.id) } finally { admission.reservation.close() }
             }
             else -> throw IllegalArgumentException("Not an audiobook")
         }

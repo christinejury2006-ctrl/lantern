@@ -154,8 +154,16 @@ class AudioClient(private val context: Context) {
     internal suspend fun portableQueue(): com.crimsonlibrary.app.audiocloud.PortableAudioQueue {
         val p = controller ?: error("The audiobook player is still connecting.")
         require(p.mediaItemCount in 1..2000) { "The listening queue is empty." }
-        val ids = (0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId }
-        val tracks = (0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaMetadata.extras?.getInt("crimsonTrackIndex") ?: 0 }
+        val mediaItems = (0 until p.mediaItemCount).map { p.getMediaItemAt(it) }
+        val ids = mediaItems.map { it.mediaId }
+        val tracks = mediaItems.map { item ->
+            requireNotNull(item.mediaMetadata.extras) { "A queued audiobook track has no identity metadata." }
+                .getInt("crimsonTrackIndex", -1)
+        }
+        val itemBooks = mediaItems.map { item ->
+            item.mediaMetadata.extras?.getString("crimsonBookId")
+                ?: error("A queued audiobook track has no book identity.")
+        }
         val index = p.currentMediaItemIndex
         require(index in ids.indices)
         val position = p.currentPosition.coerceAtLeast(0); val speed = p.playbackParameters.speed
@@ -163,8 +171,16 @@ class AudioClient(private val context: Context) {
         val dao = LibraryDatabase.get(context).library()
         val entries = withContext(Dispatchers.IO) {
             ids.mapIndexed { i, id ->
-                val file = dao.fileById(AudioItems.sourceId(id)) ?: error("A queued audiobook is no longer in the library.")
-                com.crimsonlibrary.app.audiocloud.PortableQueueTrack(file.bookId, file.sha256, file.bytes, file.format, tracks[i])
+                val sourceId = AudioItems.sourceId(id)
+                val file = dao.fileById(sourceId) ?: error("A queued audiobook is no longer in the library.")
+                require(file.bookId == itemBooks[i]) { "A queued track points to a different book than its media identity." }
+                val track = tracks[i]
+                require(track >= 0 && (file.format != "AUDIO" || track == 0) &&
+                    (file.format != "AUDIO_BUNDLE" || id == "$sourceId:$track") &&
+                    (file.format != "AUDIO" || id == sourceId)) {
+                    "A queued track's media ID and saved track index disagree."
+                }
+                com.crimsonlibrary.app.audiocloud.PortableQueueTrack(file.bookId, file.sha256, file.bytes, file.format, track)
             }
         }
         require(controller === p && p.currentMediaItemIndex == index && ids == (0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId }) {
@@ -173,13 +189,18 @@ class AudioClient(private val context: Context) {
         return com.crimsonlibrary.app.audiocloud.PortableAudioQueue(entries, index, position, speed, repeat, shuffle, System.currentTimeMillis())
     }
 
-    internal data class QueueIdentity(val player: MediaController, val ids: List<String>, val index: Int,
-        val speed: Float, val repeat: Int, val shuffle: Boolean, val playWhenReady: Boolean, val selection: Int, val opening: Int)
+    internal data class QueueIdentity(val player: MediaController, val ids: List<String>, val books: List<String>,
+        val tracks: List<Int>, val index: Int, val speed: Float, val repeat: Int, val shuffle: Boolean,
+        val playWhenReady: Boolean, val selection: Int, val opening: Int)
 
     internal fun queueIdentity(): QueueIdentity {
         val p = controller ?: error("The audiobook player is still connecting.")
-        return QueueIdentity(p, (0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId }, p.currentMediaItemIndex,
-            p.playbackParameters.speed, p.repeatMode, p.shuffleModeEnabled, p.playWhenReady, trackSelectionGeneration, openGeneration)
+        val items = (0 until p.mediaItemCount).map { p.getMediaItemAt(it) }
+        return QueueIdentity(p, items.map { it.mediaId },
+            items.map { it.mediaMetadata.extras?.getString("crimsonBookId").orEmpty() },
+            items.map { it.mediaMetadata.extras?.getInt("crimsonTrackIndex", -1) ?: -1 },
+            p.currentMediaItemIndex, p.playbackParameters.speed, p.repeatMode, p.shuffleModeEnabled,
+            p.playWhenReady, trackSelectionGeneration, openGeneration)
     }
 
     /** A failed/missing restore never replaces the live queue; restored playback stays paused. */
@@ -238,7 +259,10 @@ class AudioClient(private val context: Context) {
                 }
             }
             require(controller === p && request == trackSelectionGeneration && opening == openGeneration &&
-                previousIndex == p.currentMediaItemIndex && previousIds == (0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId } &&
+                previousIndex == p.currentMediaItemIndex &&
+                previousIds == (0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId } &&
+                expected.books == (0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaMetadata.extras?.getString("crimsonBookId").orEmpty() } &&
+                expected.tracks == (0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaMetadata.extras?.getInt("crimsonTrackIndex", -1) ?: -1 } &&
                 p.playbackParameters.speed == expected.speed && p.repeatMode == expected.repeat &&
                 p.shuffleModeEnabled == expected.shuffle && p.playWhenReady == expected.playWhenReady) {
                 "The queue changed during restore; it was retained."

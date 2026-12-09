@@ -55,6 +55,12 @@ internal object CloudQueueSources {
             val original = File(root, file.relativePath).canonicalFile
             require(original.parentFile == root) { "Invalid audiobook path." }
             if (original.isFile) {
+                // A local file is not trusted merely because its path exists. Verify it in
+                // preflight so an invalid later local entry cannot be discovered only after
+                // earlier cloud-only queue entries have already been downloaded.
+                require(original.length() == file.bytes && checksum(original).equals(file.sha256, true)) {
+                    "A queued local audiobook failed verification; the current queue was retained."
+                }
                 Source(book.id, file.format, file.bytes, file.sha256, true, cache, null, null)
             } else {
                 val copy = dao.cloudCopy(book.id)

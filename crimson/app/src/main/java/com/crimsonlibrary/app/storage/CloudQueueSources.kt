@@ -60,7 +60,10 @@ internal object CloudQueueSources {
                     runCatching { AudioBundleProof.verify(cacheDir, book.id, file.sha256, file.bytes, payload) }.isSuccess
                 }
                 if (!valid) {
-                    val reservation = reserve(filesDir, cacheDir, 2L * 1024 * 1024)
+                    // fetchManifest stages up to 2 MiB while save stages the replacement
+                    // proof before publishing it. Both can coexist briefly, so reserve the
+                    // combined peak rather than only one manifest's maximum size.
+                    val reservation = reserve(filesDir, cacheDir, 4L * 1024 * 1024)
                     try {
                         val remote = provider.inspect(copy.objectId) ?: error("A queued audiobook is missing from Google Drive.")
                         require(remote.objectType == "original" && remote.objectKey == book.id && remote.sizeBytes == file.bytes &&

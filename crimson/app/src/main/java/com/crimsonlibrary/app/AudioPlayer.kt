@@ -180,7 +180,11 @@ class AudioClient(private val context: Context) {
                 com.crimsonlibrary.app.audiocloud.PortableQueueTrack(file.bookId, file.sha256, file.bytes, file.format, track)
             }
         }
-        require(controller === p && p.currentMediaItemIndex == index && ids == (0 until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId }) {
+        val currentItems = (0 until p.mediaItemCount).map { p.getMediaItemAt(it) }
+        require(controller === p && p.currentMediaItemIndex == index &&
+            ids == currentItems.map { it.mediaId } &&
+            itemBooks == currentItems.map { it.mediaMetadata.extras?.getString("crimsonBookId").orEmpty() } &&
+            tracks == currentItems.map { it.mediaMetadata.extras?.getInt("crimsonTrackIndex", -1) ?: -1 }) {
             "The queue changed during backup; try again."
         }
         return com.crimsonlibrary.app.audiocloud.PortableAudioQueue(entries, index, position, speed, repeat, shuffle, System.currentTimeMillis())

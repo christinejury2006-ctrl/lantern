@@ -11,6 +11,10 @@ import com.crimsonlibrary.app.storage.GoogleDriveAuthorization
 import com.crimsonlibrary.app.storage.GoogleDriveStorageProvider
 import com.crimsonlibrary.app.storage.GoogleDriveV3Gateway
 import com.crimsonlibrary.app.storage.CloudLibraryManifest
+import com.crimsonlibrary.app.storage.CloudLibraryState
+import com.crimsonlibrary.app.storage.CloudLibraryStateCodec
+import com.crimsonlibrary.app.storage.exportCloudLibraryState
+import com.crimsonlibrary.app.storage.mergeCloudLibraryState
 import com.crimsonlibrary.app.storage.CloudCatalogueMaterializer
 import com.crimsonlibrary.app.storage.CloudPayloadCache
 import com.crimsonlibrary.app.storage.cleanupInterruptedCloudPayloads
@@ -647,6 +651,21 @@ class MainActivity : ComponentActivity() {
                                     "The catalogue manifest could not be independently verified. The local original was retained."
                                 }
                             } finally { manifestFile.delete() }
+                            // Upload global state separately from per-book manifests.
+                            val libraryState = dao.exportCloudLibraryState()
+                            val libraryStateEncoded = CloudLibraryStateCodec.encode(libraryState)
+                            val libraryStateFile = File(cacheDir, "library-state-" + UUID.randomUUID() + ".json")
+                            try {
+                                libraryStateFile.writeBytes(libraryStateEncoded.bytes)
+                                val uploadedState = provider.uploadLibraryState(libraryStateFile, libraryStateEncoded.sha256)
+                                val verifiedState = provider.verifyRemote(uploadedState.objectId, libraryStateEncoded.sha256)
+                                require(verifiedState.objectType == GoogleDriveStorageProvider.LIBRARY_STATE_TYPE &&
+                                    verifiedState.objectKey == GoogleDriveStorageProvider.LIBRARY_STATE_KEY &&
+                                    verifiedState.sizeBytes == libraryStateFile.length() &&
+                                    verifiedState.sha256.equals(libraryStateEncoded.sha256, true)) {
+                                    "The global library-state backup could not be independently verified. The local original was retained."
+                                }
+                            } finally { libraryStateFile.delete() }
                             val evictionLease = com.crimsonlibrary.app.storage.BookAccess.offload(applicationContext, book.id)
                                 ?: error("This book is open or has a pending position save. The local original was retained.")
                             var localCachesCleared = true
@@ -879,6 +898,7 @@ class MainActivity : ComponentActivity() {
                                 val provider = GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { authorizedToken })
                                 val discovered = provider.listObjects()
                                 val manifests = provider.listManifests()
+                                val libraryStates = provider.listLibraryStates()
                                 val uniqueOriginals = discovered.groupBy { it.objectKey }.filterValues { it.size == 1 }.mapValues { it.value.single() }
                                 val uniqueManifests = manifests.groupBy { it.objectKey }.filterValues { it.size == 1 }.values.map { it.single() }
                                 val ambiguousCount = discovered.size - uniqueOriginals.size + manifests.size - uniqueManifests.size
@@ -907,6 +927,24 @@ class MainActivity : ComponentActivity() {
                                 val materialized = withContext(Dispatchers.IO) {
                                     CloudCatalogueMaterializer(dao).materialize(catalogueEntries)
                                 }
+                                val uniqueLibraryStates = libraryStates.filter {
+                                    it.objectKey == GoogleDriveStorageProvider.LIBRARY_STATE_KEY &&
+                                        it.objectType == GoogleDriveStorageProvider.LIBRARY_STATE_TYPE &&
+                                        it.sizeBytes in 1L..CloudLibraryState.MAX_BYTES
+                                }
+                                val restoredLibraryState = if (uniqueLibraryStates.size == 1) {
+                                    val remoteState = uniqueLibraryStates.single()
+                                    val stateFile = File(cacheDir, "discover-library-state-" + UUID.randomUUID() + ".json")
+                                    try {
+                                        val verified = provider.download(remoteState.objectId, stateFile)
+                                        com.crimsonlibrary.app.storage.validateDownloadedAuxiliary(remoteState, verified,
+                                            GoogleDriveStorageProvider.LIBRARY_STATE_TYPE)
+                                        val state = CloudLibraryStateCodec.decode(stateFile.readBytes(),
+                                            requireNotNull(remoteState.sha256))
+                                        withContext(Dispatchers.IO) { dao.mergeCloudLibraryState(state) }
+                                        true
+                                    } finally { stateFile.delete() }
+                                } else false
                                 editionConflicts = withContext(Dispatchers.IO) {
                                     com.crimsonlibrary.app.storage.CloudEditionReconciliation.find(dao, catalogueEntries)
                                 }
@@ -927,8 +965,8 @@ class MainActivity : ComponentActivity() {
                                     discovered.firstOrNull { source -> source.objectKey == item.objectKey }?.displayName != item.displayName
                                 }
                                 val entryWord = if (materialized.added == 1) "entry" else "entries"
-                                driveStatus = if (discovered.isEmpty()) "No Crimson book backups were found in this Drive folder."
-                                    else "Found ${discovered.size} cloud book(s). Read ${enriched} verified catalogue manifest(s). Added ${materialized.added} metadata-only shelf ${entryWord} and $restoredCovers cover(s); book payloads were not downloaded." +
+                                driveStatus = if (discovered.isEmpty() && !restoredLibraryState) "No Crimson book backups were found in this Drive folder."
+                                    else "Found ${discovered.size} cloud book(s). Read ${enriched} verified catalogue manifest(s). Added ${materialized.added} metadata-only shelf ${entryWord}, restored global library state: $restoredLibraryState, and $restoredCovers cover(s); book payloads were not downloaded." +
                                         if (ambiguousCount > 0) " $ambiguousCount ambiguous Drive object(s) were skipped for review." else ""
                             } catch (failure: Exception) {
                                 driveStatus = failure.message ?: "Could not discover the Google Drive library."

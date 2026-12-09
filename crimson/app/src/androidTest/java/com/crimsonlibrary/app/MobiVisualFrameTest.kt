@@ -1,7 +1,7 @@
 package com.crimsonlibrary.app
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.test.assertExists
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -47,7 +47,7 @@ class MobiVisualFrameTest {
             val book = runBlocking { dao.shelf().first().single() }
             compose.setContent { MaterialTheme { MobiReader(book, file, dao, null, { _, _ -> }, {}) } }
             compose.waitUntil(15000) { compose.onAllNodesWithTag("mobi-page-frame").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("mobi-content").assertExists()
+            compose.onNodeWithTag("mobi-content").assertIsDisplayed()
             compose.onNodeWithText("Readable sample paragraph.").assertExists()
             compose.onNodeWithText("Bookmark").assertExists()
             compose.onNodeWithText("Contents").assertExists()

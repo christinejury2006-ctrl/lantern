@@ -425,21 +425,29 @@ class MainActivity : ComponentActivity() {
                                             } finally { admission.reservation.close() }
                                         }
                                     }
+                                }
+                                if (book.format == "AUDIO_BUNDLE") {
                                     val required = withContext(Dispatchers.IO) {
-                                        com.crimsonlibrary.app.audiocloud.AudioBundleArchiveIndex.build(resolved, book.sha256).tracks.sumOf { it.sizeBytes }.coerceAtLeast(1L)
+                                        com.crimsonlibrary.app.audiocloud.AudioBundleArchiveIndex.build(resolved, book.sha256)
+                                            .tracks.sumOf { it.sizeBytes }.coerceAtLeast(1L)
                                     }
                                     val admission = withContext(Dispatchers.IO) {
-                                        com.crimsonlibrary.app.storage.StorageMutationGate.coordinator(filesDir, cacheDir).reserve(required, confirmedOverBudget)
+                                        com.crimsonlibrary.app.storage.StorageMutationGate.coordinator(filesDir, cacheDir)
+                                            .reserve(required, confirmedOverBudget)
                                     }
                                     when (admission) {
                                         is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Rejected -> {
-                                            if (admission.decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION) { pendingCloudOpen = book; return@launch }
+                                            if (admission.decision == StorageBudgetPolicy.Decision.REQUIRE_USER_CONFIRMATION) {
+                                                pendingCloudOpen = book
+                                                return@launch
+                                            }
                                             error("Audiobook tracks would reach the 1 GiB protection limit.")
                                         }
-                                        is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Granted -> admission.reservation.close()
+                                        is com.crimsonlibrary.app.storage.StorageCoordinator.Admission.Granted ->
+                                            admission.reservation.close()
                                     }
                                 }
-                                resolvedCloudFiles = resolvedCloudFiles + (book.id to resolved.absolutePath)
+                                if (cloudCopy != null) resolvedCloudFiles = resolvedCloudFiles + (book.id to resolved.absolutePath)
                             }
                             selected = null
                             latestRequested = 0L

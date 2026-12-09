@@ -500,7 +500,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val offloadBook: (ShelfItem) -> Unit = { book ->
-                    if (!offloadBusy && !cloudOpenBusy && !driveUploadBusy && !driveRestoreBusy && !importing && reading?.id != book.id && getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null) != book.id) scope.launch {
+                    if (!offloadBusy && !cloudOpenBusy && !driveUploadBusy && !driveRestoreBusy && !queueBackupBusy && !importing && reading?.id != book.id && getSharedPreferences("reader-state", MODE_PRIVATE).getString("activeBookId", null) != book.id) scope.launch {
                         offloadBusy = true
                         try {
                             val originalsRoot = File(filesDir, "originals").canonicalFile
@@ -1552,7 +1552,7 @@ class MainActivity : ComponentActivity() {
                     confirmButton = { TextButton(onClick = {
                         confirmQueueRestore = false
                         val token = driveAccessToken
-                        if (!queueBackupBusy && !token.isNullOrBlank()) scope.launch {
+                        if (!queueBackupBusy && !offloadBusy && !token.isNullOrBlank()) scope.launch {
                             queueBackupBusy = true
                             try {
                                 val expectedQueue = audioClient.queueIdentity()

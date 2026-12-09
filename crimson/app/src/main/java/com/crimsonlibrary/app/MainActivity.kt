@@ -638,12 +638,12 @@ class MainActivity : ComponentActivity() {
                                 } finally {
                                     if (localFile.isFile) journal.delete()
                                 }
-                                journal.delete()
                                 if (book.format == "AUDIO_BUNDLE") {
-                                    audioCacheCleared = withContext(Dispatchers.IO) {
+                                    audioCacheCleared = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
                                         runCatching { AudioBundle.clearCachedTracks(applicationContext, book.id) }.getOrDefault(false)
                                     }
                                 }
+                                journal.delete()
                             } finally { evictionLease.close() }
                             val latest = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
                             storageSnapshot = latest

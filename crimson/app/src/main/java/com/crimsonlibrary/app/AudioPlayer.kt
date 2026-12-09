@@ -106,7 +106,15 @@ class AudioClient(private val context: Context) {
             val local = file?.let { File(context.filesDir, "originals/${it.relativePath}") }
             if (file == null || (local?.isFile != true && !(cloudFileAvailable && file.format in listOf("AUDIO", "AUDIO_BUNDLE")))) { error = "The audiobook file is unavailable."; return@launch }
             error = null
-            if (p.currentMediaItem?.mediaId?.let(AudioItems::sourceId) != file.id) {
+            val currentItem = p.currentMediaItem
+            val currentSource = currentItem?.localConfiguration?.uri?.path?.let(::File)
+            val currentSourceAvailable = currentSource?.isFile == true
+            val currentBookId = currentItem?.mediaMetadata?.extras?.getString("crimsonBookId")
+            // A queued item can outlive a local-to-cloud offload if the service was
+            // reconnecting during that operation. Matching IDs alone must not reuse a
+            // stale file URI after the original has been removed.
+            if (currentItem?.mediaId?.let(AudioItems::sourceId) != file.id ||
+                currentBookId != book.id || !currentSourceAvailable) {
                 loading = true
                 try {
                     val saved = withContext(Dispatchers.IO) { dao.listeningPosition(file.id) }

@@ -10,10 +10,10 @@ on:
       - "gradlew"
 
 concurrency:
-  # This branch is already covered by pull_request synchronize events. Key by PR
-  # rather than the head branch so manual runs cannot cancel the PR verification.
+  # PR updates supersede stale emulator runs. Manual runs use the branch ref and
+  # therefore cannot cancel the PR verification group.
   group: crimson-integrated-ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 permissions:
   contents: read

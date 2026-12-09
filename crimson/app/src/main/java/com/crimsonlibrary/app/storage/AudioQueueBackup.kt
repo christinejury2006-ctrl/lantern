@@ -18,17 +18,10 @@ internal object AudioQueueBackup {
             withContext(Dispatchers.IO) { file.outputStream().use { it.write(bytes); it.fd.sync() } }
             val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
             val uploaded = provider.uploadAudioQueue(file, hash)
-            require(uploaded.verified && uploaded.objectType == "audio_queue" &&
-                uploaded.objectKey == "audio-queue:current" && uploaded.sizeBytes == bytes.size.toLong() &&
-                uploaded.sha256.equals(hash, true) && uploaded.objectId.isNotBlank()) {
-                "The listening queue upload did not return the expected remote identity."
-            }
-            val verified = provider.verifyRemote(uploaded.objectId, hash)
-            require(verified.verified && verified.objectId == uploaded.objectId &&
-                verified.objectType == "audio_queue" && verified.objectKey == "audio-queue:current" &&
-                verified.sizeBytes == bytes.size.toLong() && verified.sha256.equals(hash, true)) {
-                "The listening queue could not be independently verified on Drive."
-            }
+            val verifiedUpload = provider.uploadAudioQueue(file, hash)
+            validateAudioQueueUploadIdentity(verifiedUpload, bytes.size.toLong(), hash)
+            val independentlyVerified = provider.verifyRemote(verifiedUpload.objectId, hash)
+            validateAudioQueueRemoteVerification(verifiedUpload, independentlyVerified, bytes.size.toLong(), hash)
         } finally { file.delete(); reservation.close() }
     }
 
@@ -53,5 +46,24 @@ internal object AudioQueueBackup {
         val result = StorageMutationGate.coordinator(filesDir, cacheDir).reserve(bytes, confirmedOverPreferred = true)
         require(result is StorageCoordinator.Admission.Granted) { "Queue transfer would reach the 1 GiB storage protection limit." }
         result.reservation
+    }
+}
+
+
+/** Keep queue uploads out of the "verified" state unless both upload and read-back agree. */
+internal fun validateAudioQueueUploadIdentity(uploaded: RemoteObject, expectedBytes: Long, expectedHash: String) {
+    require(uploaded.verified && uploaded.objectType == "audio_queue" &&
+        uploaded.objectKey == "audio-queue:current" && uploaded.sizeBytes == expectedBytes &&
+        uploaded.sha256.equals(expectedHash, true) && uploaded.objectId.isNotBlank()) {
+        "The listening queue upload did not return the expected remote identity."
+    }
+}
+
+internal fun validateAudioQueueRemoteVerification(uploaded: RemoteObject, verified: RemoteObject,
+    expectedBytes: Long, expectedHash: String) {
+    require(verified.verified && verified.objectId == uploaded.objectId &&
+        verified.objectType == "audio_queue" && verified.objectKey == "audio-queue:current" &&
+        verified.sizeBytes == expectedBytes && verified.sha256.equals(expectedHash, true)) {
+        "The listening queue could not be independently verified on Drive."
     }
 }

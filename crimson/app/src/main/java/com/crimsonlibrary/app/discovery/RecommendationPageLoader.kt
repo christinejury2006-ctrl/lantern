@@ -26,14 +26,16 @@ internal suspend fun loadRecommendationPages(
     require(targetCount >= 0)
     require(maxPages >= 1)
 
-    var accumulated = if (replacePool) emptyList() else seed
+    // In replace mode the caller supplies a fresh seed (e.g. personalized results),
+    // never the prior pool. Keep it rather than silently discarding it.
+    var accumulated = seed
     var lastSuccessful = if (replacePool) -1 else lastSuccessfulGeneration
     var incomplete = false
     var exhausted = false
     var pagesLoaded = 0
     var ranked = rank(accumulated)
 
-    while (pagesLoaded < maxPages && ranked.size < targetCount) {
+    while (pagesLoaded < maxPages && (ranked.size < targetCount || (replacePool && pagesLoaded == 0))) {
         val generation = nextRecommendationGeneration(lastSuccessful, replacePool && pagesLoaded == 0)
         val page = recommendationPage(generation)
         val response = try {

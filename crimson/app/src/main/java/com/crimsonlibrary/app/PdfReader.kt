@@ -43,6 +43,7 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
     var count by remember(book.id) { mutableIntStateOf(0) }
     var bitmap by remember(book.id) { mutableStateOf<Bitmap?>(null) }
     var renderedPage by remember(book.id) { mutableIntStateOf(-1) }
+    var renderAttempt by remember(book.id) { mutableIntStateOf(0) }
     var error by remember(book.id) { mutableStateOf<String?>(null) }
     var message by remember(book.id) { mutableStateOf("") }
     var lastRequest by remember(book.id) { mutableLongStateOf(0L) }
@@ -85,7 +86,7 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
         val owned = bitmap
         onDispose { owned?.takeUnless { it.isRecycled }?.recycle() }
     }
-    LaunchedEffect(book.id, page) {
+    LaunchedEffect(book.id, file.absolutePath, page, renderAttempt) {
         // Drop the previous page before allocating another raster. The bitmap is a
         // derived cache entry, never the authoritative PDF, so it can be discarded.
         bitmap = null
@@ -145,7 +146,10 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
         }
         if (message.isNotBlank()) Text(message, Modifier.padding(horizontal = 12.dp).testTag("pdf-save-status"))
         when {
-            error != null -> Text(error.orEmpty(), Modifier.padding(20.dp))
+            error != null -> Column(Modifier.padding(20.dp)) {
+                Text(error.orEmpty())
+                TextButton(onClick = { renderAttempt++ }, modifier = Modifier.testTag("pdf-retry")) { Text("Retry page") }
+            }
             bitmap != null && renderedPage == page -> {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds().testTag("pdf-viewport")) {
                     val current = bitmap!!

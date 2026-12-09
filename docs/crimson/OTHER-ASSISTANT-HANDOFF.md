@@ -206,3 +206,5 @@ See [local edition linking report](investigation/local-work-edition-linking-hand
 ## Feature lane: cross-shelf edition search — 2026-12-02
 
 See [cross-shelf edition search report](investigation/cross-shelf-edition-search-handoff.md) for `b37ead0`, explicit confirmation, shared UI overlap, tests and remaining cloud work.
+
+- 2026-12-02: MOBI sizing, PDF retry and discovery replacement/retry improvements: see [multi-feature reader and discovery handoff](investigation/multi-feature-reader-discovery-handoff.md). Android/JVM/device validation remains outstanding.

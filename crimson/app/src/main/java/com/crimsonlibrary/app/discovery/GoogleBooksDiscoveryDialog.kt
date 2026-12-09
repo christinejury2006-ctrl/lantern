@@ -305,16 +305,19 @@ fun GoogleBooksDiscoveryDialog(
                     }
                 )
                 if (requestVersion != refreshVersion) return@launch
-                val ranked = pageLoad.books
+                // Keep previously cached discoveries when an offline/partial replacement
+                // fails. Never mark incomplete replacement results as a fresh complete cache.
+                val ranked = if (pageLoad.incomplete) filterPool(pageLoad.books + candidatePool) else pageLoad.books
                 candidatePool = ranked
                 books = ranked.take(VISIBLE_RECOMMENDATIONS)
-                pageGeneration = pageLoad.lastSuccessfulGeneration
-                prefs.edit()
-                    .putString(KEY_CACHE, JSONArray(ranked.map { it.toJson() }).toString())
-                    .putString(KEY_CACHE_SUBJECTS, subjects.joinToString("|"))
-                    .putLong(KEY_CACHE_UPDATED_AT, if (pageLoad.incomplete) 0L else System.currentTimeMillis())
-                    .putInt(KEY_PAGE_GENERATION, pageGeneration)
-                    .apply()
+                pageGeneration = if (pageLoad.incomplete) (if (replacePool) -1 else lastSuccessfulPage) else pageLoad.lastSuccessfulGeneration
+                val cacheEdit = prefs.edit().putInt(KEY_PAGE_GENERATION, pageGeneration)
+                if (!pageLoad.incomplete) {
+                    cacheEdit.putString(KEY_CACHE, JSONArray(ranked.map { it.toJson() }).toString())
+                        .putString(KEY_CACHE_SUBJECTS, subjects.joinToString("|"))
+                        .putLong(KEY_CACHE_UPDATED_AT, if (pageLoad.incomplete) 0L else System.currentTimeMillis())
+                }
+                cacheEdit.apply()
 
                 error = when {
                     pageLoad.incomplete ->
@@ -497,10 +500,7 @@ fun GoogleBooksDiscoveryDialog(
                         }
                         TextButton(
                             onClick = {
-                                candidatePool = emptyList()
-                                books = emptyList()
-                                pageGeneration = -1
-                                prefs.edit().putInt(KEY_PAGE_GENERATION, -1).apply()
+                                // Keep the current shelf visible until its replacement succeeds.
                                 refresh(replacePool = true)
                             },
                             enabled = !loading && subjects.isNotEmpty()

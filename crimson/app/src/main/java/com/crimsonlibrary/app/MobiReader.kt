@@ -61,14 +61,14 @@ private fun MobiImage(bytes: ByteArray) {
 }
 
 @Composable
-private fun MobiParagraph(paragraph: MobiBookDocument.Paragraph, images: Map<String, ByteArray>, onLink: (String) -> Unit) {
+private fun MobiParagraph(paragraph: MobiBookDocument.Paragraph, images: Map<String, ByteArray>, fontPercent: Int, onLink: (String) -> Unit) {
     val annotated = buildAnnotatedString {
         if (paragraph.runs.isEmpty()) append(paragraph.text.ifEmpty { " " })
         else paragraph.runs.forEach { run ->
             if (run.link != null) pushStringAnnotation("link", run.link)
             withStyle(SpanStyle(fontWeight = if (run.bold || paragraph.heading > 0) FontWeight.Bold else FontWeight.Normal,
                 fontStyle = if (run.italic) FontStyle.Italic else FontStyle.Normal,
-                fontSize = run.sizePt?.sp ?: androidx.compose.ui.unit.TextUnit.Unspecified,
+                fontSize = run.sizePt?.let { MobiTextSizing.scaled(it.toFloat(), fontPercent).sp } ?: androidx.compose.ui.unit.TextUnit.Unspecified,
                 color = if (run.link != null) Color(0xFF8F3C4B) else Color.Unspecified,
                 textDecoration = if (run.underline || run.link != null) TextDecoration.Underline else null)) { append(run.text) }
             if (run.link != null) pop()
@@ -78,8 +78,8 @@ private fun MobiParagraph(paragraph: MobiBookDocument.Paragraph, images: Map<Str
         Row(Modifier.fillMaxWidth()) {
             paragraph.listLabel?.let { Text(it, Modifier.width(30.dp), color = Color(0xFF8F3C4B), fontFamily = FontFamily.Serif) }
             ClickableText(annotated, modifier = Modifier.weight(1f), style = TextStyle(color = Color(0xFF292025), fontFamily = FontFamily.Serif,
-                fontSize = if (paragraph.heading > 0) (27 - paragraph.heading.coerceAtMost(5) * 2).sp else 18.sp,
-                lineHeight = if (paragraph.heading > 0) 31.sp else 28.sp,
+                fontSize = MobiTextSizing.scaled(if (paragraph.heading > 0) (27 - paragraph.heading.coerceAtMost(5) * 2).toFloat() else 18f, fontPercent).sp,
+                lineHeight = MobiTextSizing.scaled(if (paragraph.heading > 0) 31f else 28f, fontPercent).sp,
                 fontWeight = if (paragraph.heading > 0) FontWeight.Bold else FontWeight.Normal,
                 textAlign = when (paragraph.alignment) { "center" -> TextAlign.Center; "right", "end" -> TextAlign.End; "both" -> TextAlign.Justify; else -> TextAlign.Start })) { offset ->
                 annotated.getStringAnnotations("link", offset, offset).firstOrNull()?.let { onLink(it.item) }
@@ -99,6 +99,12 @@ fun MobiReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?
     var headingsOpen by remember { mutableStateOf(false) }
     var info by remember { mutableStateOf("") }
     val context = LocalContext.current
+    val readerPrefs = remember(context) { context.getSharedPreferences("mobi-reader", android.content.Context.MODE_PRIVATE) }
+    var fontPercent by remember(readerPrefs) { mutableIntStateOf(MobiTextSizing.clamp(readerPrefs.getInt("font-percent", 100))) }
+    fun setFontPercent(value: Int) {
+        fontPercent = MobiTextSizing.clamp(value)
+        readerPrefs.edit().putInt("font-percent", fontPercent).apply()
+    }
     val scope = rememberCoroutineScope()
     val bookmarks by dao.bookmarks(book.id).collectAsState(initial = emptyList())
     LaunchedEffect(book.id) {
@@ -145,11 +151,11 @@ fun MobiReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?
                     LazyColumn(state = list, modifier = Modifier.fillMaxSize().testTag("mobi-content"), contentPadding = PaddingValues(horizontal = 38.dp, vertical = 34.dp)) {
                         items(content.blocks) { block ->
                             when (block) {
-                                is MobiBookDocument.Block.Text -> MobiParagraph(content.paragraphs[block.start], content.images, ::followLink)
+                                is MobiBookDocument.Block.Text -> MobiParagraph(content.paragraphs[block.start], content.images, fontPercent, ::followLink)
                                 is MobiBookDocument.Block.TableRow -> Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("mobi-table-row")) {
                                     block.cells.forEach { cell ->
                                         Column(Modifier.width(180.dp).border(1.dp, Color(0xFFBDA9A0)).padding(8.dp)) {
-                                            cell.forEach { index -> MobiParagraph(content.paragraphs[index], content.images, ::followLink) }
+                                            cell.forEach { index -> MobiParagraph(content.paragraphs[index], content.images, fontPercent, ::followLink) }
                                         }
                                     }
                                 }
@@ -160,6 +166,11 @@ fun MobiReader(book: ShelfItem, file: File, dao: LibraryDao, saveStatus: String?
                 val progress = if (content.paragraphs.size <= 1) 0f else currentPosition().toFloat() / (content.paragraphs.size - 1)
                 LinearProgressIndicator(progress = progress.coerceIn(0f, 1f),
                     modifier = Modifier.fillMaxWidth().height(3.dp), color = Color(0xFFC46B7E), trackColor = Color(0xFF342735))
+                Row(Modifier.fillMaxWidth().background(Color(0xFF17121F)), horizontalArrangement = Arrangement.Center) {
+                    TextButton(onClick = { setFontPercent(fontPercent - MobiTextSizing.STEP) }, enabled = fontPercent > MobiTextSizing.MIN_PERCENT, modifier = Modifier.testTag("mobi-font-smaller")) { Text("A−") }
+                    Text("$fontPercent%", Modifier.padding(top = 12.dp).testTag("mobi-font-size"), color = Color(0xFFE1A0AA))
+                    TextButton(onClick = { setFontPercent(fontPercent + MobiTextSizing.STEP) }, enabled = fontPercent < MobiTextSizing.MAX_PERCENT, modifier = Modifier.testTag("mobi-font-larger")) { Text("A+") }
+                }
                 Row(Modifier.fillMaxWidth().background(Color(0xFF17121F)), horizontalArrangement = Arrangement.SpaceEvenly) {
                     Text("${(currentPosition() + 1).coerceAtMost(content.paragraphs.size)} / ${content.paragraphs.size}", Modifier.padding(top = 12.dp), color = Color(0xFFE1A0AA))
                     TextButton(onClick = {

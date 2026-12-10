@@ -6,7 +6,7 @@ import java.nio.channels.OverlappingFileLockException
 import java.nio.file.StandardOpenOption
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CrossProcessStorageMutexTest {
@@ -22,15 +22,15 @@ class CrossProcessStorageMutexTest {
                     StandardOpenOption.WRITE
                 )
                 try {
-                    var acquired = false
+                    var blocked = false
                     try {
                         val lock = contender.tryLock()
-                        acquired = lock != null
+                        blocked = lock == null
                         lock?.release()
                     } catch (_: OverlappingFileLockException) {
-                        acquired = false
+                        blocked = true
                     }
-                    assertNull("A second channel must not acquire the active OS lock.", if (acquired) true else null)
+                    assertTrue("A second channel must not acquire the active OS lock.", blocked)
                 } finally {
                     contender.close()
                 }

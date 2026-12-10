@@ -1,22 +1,74 @@
 package com.crimsonlibrary.app.storage
 
-import kotlinx.coroutines.sync.Mutex
 import com.crimsonlibrary.app.StorageInventory
 import java.io.File
+import java.nio.channels.FileChannel
+import java.nio.file.StandardOpenOption
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runInterruptible
 
 /**
- * Process-wide exclusion for operations whose budget check must remain valid until their
- * own file writes finish. This is intentionally conservative: participating operations
- * serialize instead of reserving parallel byte ranges. It is not yet an eviction policy,
- * an active-reader lease, or a cross-process lock.
+ * Serializes storage mutations inside this process and across Crimson processes.
+ * The OS file lock is released automatically if the process dies.
+ */
+internal class CrossProcessStorageMutex {
+    private val localMutex = Mutex()
+    @Volatile private var lockFile: File? = null
+
+    fun configure(file: File) {
+        val canonical = file.canonicalFile
+        synchronized(this) {
+            check(lockFile == null || lockFile == canonical) { "Storage lock path changed." }
+            lockFile = canonical
+        }
+    }
+
+    suspend fun <T> withLock(action: suspend () -> T): T = localMutex.withLock {
+        val file = checkNotNull(lockFile) { "Storage mutation lock has not been configured." }
+        check(file.parentFile?.exists() == true || file.parentFile?.mkdirs() == true) {
+            "Could not create the storage lock directory."
+        }
+        val channel = withContext(Dispatchers.IO) {
+            FileChannel.open(file.toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+        }
+        val osLock = try {
+            runInterruptible(Dispatchers.IO) { channel.lock() }
+        } catch (failure: Throwable) {
+            withContext(NonCancellable + Dispatchers.IO) { channel.close() }
+            throw failure
+        }
+        try {
+            action()
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) {
+                runCatching { osLock.release() }
+                channel.close()
+            }
+        }
+    }
+}
+
+/**
+ * Shared admission and mutation gate. Inventory and reservations remain process-local;
+ * the file lock makes the critical read/check/write sections mutually exclusive across
+ * processes, so each caller re-scans storage only after acquiring the OS lock.
  */
 internal object StorageMutationGate {
-    val mutex = Mutex()
+    val mutex = CrossProcessStorageMutex()
 
-    // One coordinator for this app process and storage namespace. Its inventory counts
-    // in-flight stage files too; their full reservations are conservatively counted twice.
     private var configuredRoots: Pair<String, String>? = null
     private var sharedCoordinator: StorageCoordinator? = null
+
+    fun configure(filesDir: File, cacheDir: File, noBackupFilesDir: File) = synchronized(this) {
+        val roots = filesDir.canonicalPath to cacheDir.canonicalPath
+        check(configuredRoots == null || configuredRoots == roots) { "Storage coordinator root mismatch." }
+        configuredRoots = roots
+        mutex.configure(File(noBackupFilesDir, "crimson-storage-mutation.lock"))
+    }
 
     fun coordinator(filesDir: File, cacheDir: File): StorageCoordinator = synchronized(this) {
         val roots = filesDir.canonicalPath to cacheDir.canonicalPath

@@ -13,7 +13,7 @@ import java.util.UUID
 
 class CrimsonMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
-        // Registration is a no-op until a Crimson Firebase app and user are configured.
+        // Persist the new token and retry its isolated Crimson registration when online.
         CrimsonFirebase.registerDeviceToken(this, token)
     }
 

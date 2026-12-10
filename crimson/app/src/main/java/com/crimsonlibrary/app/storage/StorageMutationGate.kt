@@ -3,11 +3,11 @@ package com.crimsonlibrary.app.storage
 import com.crimsonlibrary.app.StorageInventory
 import java.io.File
 import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
 import java.nio.file.StandardOpenOption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.runInterruptible
 
@@ -19,6 +19,8 @@ internal class CrossProcessStorageMutex {
     private val localMutex = Mutex()
     @Volatile private var lockFile: File? = null
 
+    internal data class LockHandle(val channel: FileChannel, val fileLock: FileLock)
+
     fun configure(file: File) {
         val canonical = file.canonicalFile
         synchronized(this) {
@@ -27,27 +29,52 @@ internal class CrossProcessStorageMutex {
         }
     }
 
-    suspend fun <T> withLock(action: suspend () -> T): T = localMutex.withLock {
-        val file = checkNotNull(lockFile) { "Storage mutation lock has not been configured." }
-        check(file.parentFile?.exists() == true || file.parentFile?.mkdirs() == true) {
-            "Could not create the storage lock directory."
-        }
-        val channel = withContext(Dispatchers.IO) {
-            FileChannel.open(file.toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
-        }
-        val osLock = try {
-            runInterruptible(Dispatchers.IO) { channel.lock() }
+    @PublishedApi
+    internal suspend fun acquire(): LockHandle {
+        localMutex.lock()
+        try {
+            val file = checkNotNull(lockFile) { "Storage mutation lock has not been configured." }
+            check(file.parentFile?.exists() == true || file.parentFile?.mkdirs() == true) {
+                "Could not create the storage lock directory."
+            }
+            val channel = withContext(Dispatchers.IO) {
+                FileChannel.open(file.toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+            }
+            val fileLock = try {
+                runInterruptible(Dispatchers.IO) { channel.lock() }
+            } catch (failure: Throwable) {
+                withContext(NonCancellable + Dispatchers.IO) { channel.close() }
+                throw failure
+            }
+            return LockHandle(channel, fileLock)
         } catch (failure: Throwable) {
-            withContext(NonCancellable + Dispatchers.IO) { channel.close() }
+            localMutex.unlock()
             throw failure
         }
+    }
+
+    @PublishedApi
+    internal suspend fun release(handle: LockHandle) {
         try {
-            action()
-        } finally {
             withContext(NonCancellable + Dispatchers.IO) {
-                runCatching { osLock.release() }
-                channel.close()
+                runCatching { handle.fileLock.release() }
+                handle.channel.close()
             }
+        } finally {
+            localMutex.unlock()
+        }
+    }
+
+    /**
+     * Inline to preserve the non-local returns supported by the previous Mutex.withLock
+     * call sites. Do not mark action crossinline or convert it to a suspend lambda.
+     */
+    internal suspend inline fun <T> withLock(action: () -> T): T {
+        val handle = acquire()
+        try {
+            return action()
+        } finally {
+            release(handle)
         }
     }
 }

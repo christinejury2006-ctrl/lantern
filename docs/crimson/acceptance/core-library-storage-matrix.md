@@ -4,9 +4,9 @@ Canonical implementation branch: `arena/a383a1e2-lantern` (PR #7). This document
 
 ## Latest verification
 
-Current source head at this update: `967ed7881c9e845e1d4cc403700bc42b5b7b4851`. Its integrated CI run [48389108159](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48389108159) is pending; no current-head build or instrumentation result is claimed yet.
+Current source head at this update: see PR #7. Commit `f5aa66a2fc708d2ef8639f5a643568846361089b` added a bounded, interruptible storage-inventory scan after the prior integrated run failed its UI journey. The APK artifact build passed on that commit. Integrated CI run [48579458447](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48579458447) was still running at the last check; its storage journey and foundation instrumentation must pass before this gate is accepted. The prior run [48498293774](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48498293774) passed foundation build, PDF, EPUB location, MOBI, comics, audiobook API 29/API 33 and audiobook expansion, but storage inventory failed because the dialog remained on its loading state for 45 seconds. The timeout fix is committed, not yet accepted by a passing integrated run.
 
-The preceding run [48385991645](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48385991645) reached a successful foundation JVM/build job, EPUB location, PDF, MOBI, comics, and API 29/API 33 audio journeys. Its expanded audiobook journey failed in missing-current recovery because the test expected one track to be salvaged from a modified ZIP whose whole-archive SHA-256 no longer matched. The product correctly rejects the changed archive; the test now expects only the other intact book to remain and emits recovery-state diagnostics. Storage inventory and foundation instrumentation were still running when that run was superseded. These results are useful diagnosis, not acceptance of the newer head. Live Drive, physical audio routes and real-device validation remain unperformed.
+The latest recorded APK build succeeded. Live Drive, physical audio routes, Firebase provisioning/delivery and real-device validation remain unperformed.
 
 ## Consolidation accounting
 
@@ -53,15 +53,19 @@ A manifest discovery pass must be metadata-only. It must not download the origin
 
 The product thresholds are **200 MiB preferred device-resident payloads** and **1 GiB protection threshold**. The canonical code now uses a shared in-process `StorageCoordinator` for reservations and active reader leases, exposed through `StorageMutationGate` and `BookAccess`. Import staging, cloud payload resolution, restore and audiobook queue/extraction paths reserve storage; queued and active readers hold leases so offload cannot remove a file in use. Cloud-payload publication, verification and deletion are serialized. Cloud-first import still uses a bounded temporary staging file, deletes it after verified remote publication, and does not retain a permanent original.
 
-The coordinator is process-local, not cross-process. A complete live Drive/device acceptance pass is still required to prove second-install, account switching, interrupted transfers and offline recovery. The storage inventory scan was changed to lazy directory iteration so large cache directories cannot force an unbounded `listFiles()` allocation; latest-head UI verification is pending.
+The coordinator is process-local, not cross-process. A complete live Drive/device acceptance pass is still required to prove second-install, account switching, interrupted transfers and offline recovery. The storage inventory scan uses lazy directory iteration and now has an interruptible IO execution plus an eight-second UI timeout. If measurement stalls, the dialog reports an explicit no-files-changed error. Commit `f5aa66a` contains this guard; the integrated storage journey must pass on the latest head before acceptance.
 
 ## Work / Edition model
 
 Persistent `WorkEditionLink` records, user-facing edition search/review and other-edition views are now present. Work identity is user-confirmed; separate book/edition IDs, progress and annotations remain independent, and cloud manifests preserve the selected work link. Ambiguous matches are not silently merged. Migration and current-head instrumentation acceptance remain part of the pending CI gate.
 
-## Notifications
+## Firebase and notifications
 
-General library notification-center and push-delivery flows are not yet implemented. The Android Media3 audiobook playback notification is separate and does not satisfy the requested library/sync/download/account/recommendation categories. Crimson has no separate Firebase Messaging configuration in this repository; do not reuse Lore's Firebase project. Push delivery therefore remains an external setup and implementation gap, not a claimed feature.
+The local notification centre is implemented: persistent notification history, unread count, read/clear actions and five Android channels (library, sync, downloads, account, recommendations). FCM receiver and durable token registration are present. Firebase is intentionally the existing `lore-digital-library` project with a separate Crimson Android app registration (`com.crimsonlibrary.app`) and separate `/crimsonUsers/{uid}` data root. Lore's Android app registration and `/users` documents remain untouched.
+
+Token registration now appends work during an in-flight rotation, writes the replacement before retiring the previous token, and never deletes the previous registration before Firestore confirms the new one. A separate Cloudflare Workers Free sender is implemented at `workers/crimson-notification-relay`; it verifies Firebase ID tokens, derives the recipient UID from the token, reads only Crimson devices/settings and sends data-only FCM messages. Its service account is designed to be read-only for Firestore and send-only for FCM.
+
+Operational acceptance remains blocked on authorized external provisioning: add the Crimson Android app in the existing Firebase project, supply its app-specific ignored `google-services.json`, enable Anonymous Authentication and FCM API, compare the live deployed Firestore rules before any rules deployment, create the least-privilege sender service account, deploy the Worker with secrets, and perform a real token-to-device delivery test. The sender endpoint is implemented but not deployed. Anonymous identity is per installation, so cross-device notifications require an explicit account-linking identity; do not claim cross-device delivery today.
 
 ## Recommendation acceptance
 

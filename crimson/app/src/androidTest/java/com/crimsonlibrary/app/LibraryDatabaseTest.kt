@@ -96,7 +96,7 @@ class LibraryDatabaseTest {
         }
         val root = java.io.File(testRoot, "originals").apply { mkdirs() }
         val id = java.util.UUID.randomUUID().toString()
-        val p = PendingImport(id, "Recovered", "TXT", 3, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", sourceVerified = true)
+        val p = PendingImport(id, "Recovered", "EPUB", 3, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", sourceVerified = true)
         java.io.File(root, ".$id.partial").writeText("abc")
         ImportJournal.write(root, p)
         val importer = LocalImporter(app, db.library(), java.io.File(testRoot, "originals"))
@@ -135,7 +135,7 @@ class LibraryDatabaseTest {
         val root = java.io.File(testRoot, "originals").apply { mkdirs() }
         val hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         val id = java.util.UUID.randomUUID().toString()
-        val p = PendingImport(id, "Published", "TXT", 3, hash, sourceVerified = true)
+        val p = PendingImport(id, "Published", "EPUB", 3, hash, sourceVerified = true)
         java.io.File(root, id).writeText("abc")
         ImportJournal.write(root, p)
         val missingId = java.util.UUID.randomUUID().toString()

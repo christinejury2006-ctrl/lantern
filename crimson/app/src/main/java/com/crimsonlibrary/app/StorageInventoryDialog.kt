@@ -7,7 +7,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
 @Composable
@@ -16,16 +17,34 @@ fun StorageInventoryDialog(onDismiss: () -> Unit) {
     var snapshot by remember { mutableStateOf<StorageInventory.Snapshot?>(null) }
     var error by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        try { snapshot = withContext(Dispatchers.IO) { StorageInventory.scan(context.filesDir, context.cacheDir) } }
-        catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (_: Exception) { error = true }
+        try {
+            // The scanner has its own entry/depth/time budget, but filesystem calls can
+            // themselves stall. Bound the UI wait as well and interrupt the IO worker
+            // on timeout so the dialog never spins forever.
+            val measured = withTimeoutOrNull(8_000L) {
+                runInterruptible(Dispatchers.IO) {
+                    StorageInventory.scan(
+                        context.filesDir,
+                        context.cacheDir,
+                        maxEntries = 20_000,
+                        maxDepth = 32,
+                        maxDurationMs = 2_000
+                    )
+                }
+            }
+            if (measured == null) error = true else snapshot = measured
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            error = true
+        }
     }
     fun bytes(value: Long) = String.format(Locale.getDefault(), "%.1f MiB", value / (1024.0 * 1024.0))
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Local storage snapshot") }, text = {
         Column {
             val data = snapshot
             when {
-                error -> Text("Could not inspect local storage. No files were changed.")
+                error -> Text("Could not finish measuring local storage in time. No files were changed. Close active imports or downloads and try again.")
                 data == null -> Text("Measuring app files…")
                 else -> {
                     Text("Originals and retained import stages: ${bytes(data.originals)}")

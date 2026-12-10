@@ -192,7 +192,8 @@ class LibraryJourneyTest {
                 compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of sample").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithContentDescription("Cover of sample").assertExists()
                 compose.onNodeWithText("List").performClick()
-                compose.onNodeWithText("Grid").assertExists()
+                // In list view the layout toggle is labelled "Shelf" (it switches back to the shelf grid).
+                compose.onNodeWithText("Shelf").assertExists()
                 compose.onNodeWithText("Format: All ▾").performClick()
                 compose.onNodeWithText("EPUB", useUnmergedTree = true).performClick()
                 compose.onNodeWithText("Sort: Recent ▾").performClick()
@@ -219,7 +220,7 @@ class LibraryJourneyTest {
                 compose.onNodeWithText("All", useUnmergedTree = true).performClick()
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Petal Library"))
                 compose.onNodeWithText("Petal Library").assertExists()
-                compose.onNodeWithText("Grid").performClick()
+                compose.onNodeWithText("Shelf").performClick()
                 compose.waitForIdle()
                 instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-shelf.png").close()
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag("book-card-${pdf.id}"))

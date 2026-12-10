@@ -39,6 +39,10 @@ class EpubAnnotationJourneyTest {
             )
             ActivityScenario.launch<ReadiumReaderActivity>(intent).use {
                 assertTrue("Fixture passage did not render", device.wait(Until.hasObject(By.textContains("first story opens")), 30000))
+                // The passage text can appear in the accessibility tree before the
+                // navigator/WebView is ready for selection. Wait for the reader's
+                // ready status so the long-press lands on a live selection surface.
+                assertTrue("Reader did not become ready", device.wait(Until.hasObject(By.textContains("Reading")), 30000))
                 val passage = device.findObject(By.textContains("first story opens"))
                     ?: error("Fixture passage was not found for selection")
                 val bounds = passage.visibleBounds
@@ -49,11 +53,23 @@ class EpubAnnotationJourneyTest {
                 // WebView text selection can be slow on cold emulator frames. Hold
                 // long enough to cross the platform long-press threshold, then poll
                 // Readium's selection API rather than relying on the transient action menu.
-                passage.longClick()
-                device.waitForIdle()
+                // Retry the physical press: a single press can land before WebView
+                // selection handling is ready on cold emulators and never recover.
+                var selected = false
+                var lastBounds = bounds
+                val deadline = android.os.SystemClock.uptimeMillis() + 20000
+                while (android.os.SystemClock.uptimeMillis() < deadline && !selected) {
+                    val current = device.findObject(By.textContains("first story opens"))
+                    if (current != null) {
+                        lastBounds = current.visibleBounds
+                        current.longClick()
+                        device.waitForIdle()
+                    }
+                    selected = ReadiumTestProbe.waitForSelection(inst, "", timeoutMs = 2000)
+                }
                 assertTrue(
-                    "Physical long press did not create a Readium selection within $bounds",
-                    ReadiumTestProbe.waitForSelection(inst, "", timeoutMs = 20000)
+                    "Physical long press did not create a Readium selection within $lastBounds",
+                    selected
                 )
                 val highlightButton = device.findObject(By.text("Highlight"))
                     ?: error("Highlight action is missing from the reader")

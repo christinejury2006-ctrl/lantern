@@ -35,5 +35,14 @@ class PhaseZeroIsolation(unittest.TestCase):
         self.assertIn('data.ownerUid == uid', rules)
         self.assertIn('allow read, write: if false;', rules)
 
+    def test_shared_project_rules_keep_lore_and_crimson_data_roots_separate(self):
+        rules = (ROOT / "firestore.rules").read_text()
+        self.assertIn('match /users/{userId}/{document=**}', rules)
+        self.assertIn('match /crimsonUsers/{userId}/{document=**}', rules)
+        self.assertIn('request.auth.uid == userId', rules)
+        firebase = (CRIMSON / "app/src/main/java/com/crimsonlibrary/app/notifications/CrimsonFirebase.kt").read_text()
+        self.assertIn('USER_DATA_COLLECTION = "crimsonUsers"', firebase)
+        self.assertNotIn('collection("users")', firebase)
+
 if __name__ == "__main__":
     unittest.main()

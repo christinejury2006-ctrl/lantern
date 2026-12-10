@@ -17,11 +17,14 @@ class CloudPayloadCacheTest {
     private fun hash(file: File): String = MessageDigest.getInstance("SHA-256")
         .digest(file.readBytes()).joinToString("") { "%02x".format(it) }
 
+    private fun cleanupGate(): CrossProcessStorageMutex =
+        CrossProcessStorageMutex().apply { configure(File(temp.root, "no-backup/storage.lock")) }
+
     @Test fun startupCleanupRemovesOnlyInterruptedPartialPayloads() = runBlocking {
         val directory = File(temp.root, "cloud-payloads").apply { mkdirs() }
         val partial = File(directory, "book.payload.abcd.partial").apply { writeText("incomplete") }
         val complete = File(directory, "verified.payload").apply { writeText("complete") }
-        assertEquals(1, cleanupInterruptedCloudPayloads(temp.root))
+        assertEquals(1, cleanupInterruptedCloudPayloads(temp.root, cleanupGate()))
         assertFalse(partial.exists())
         assertTrue(complete.exists())
     }

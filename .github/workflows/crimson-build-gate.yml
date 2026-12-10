@@ -1,0 +1,74 @@
+name: Crimson build artifact
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "crimson/**"
+      - ".github/workflows/crimson-build-gate.yml"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - "gradle/wrapper/**"
+      - "gradlew"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Materialize optional Crimson Firebase config
+        env:
+          CRIMSON_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.CRIMSON_GOOGLE_SERVICES_JSON_BASE64 }}
+        shell: bash
+        run: |
+          if [ -n "$CRIMSON_GOOGLE_SERVICES_JSON_BASE64" ]; then
+            printf '%s' "$CRIMSON_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > crimson/app/google-services.json
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          accept-android-sdk-licenses: true
+      - name: Install Android SDK 34
+        shell: bash
+        run: |
+          set +o pipefail
+          yes | sdkmanager --licenses
+          set -o pipefail
+          sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0'
+      - name: Run Crimson JVM tests and build both APKs
+        shell: bash
+        run: |
+          set -o pipefail
+          crimson/ci/gradle-retry.sh :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee /tmp/crimson-build-gate.log || {
+            tail -120 /tmp/crimson-build-gate.log | tail -c 6000
+            exit 1
+          }
+      - name: Verify independent Crimson application ID
+        run: |
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging crimson/app/build/outputs/apk/debug/app-debug.apk | grep "package: name='com.crimsonlibrary.app'"
+      - name: Upload installable Crimson debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: crimson-debug-apk-${{ github.sha }}
+          path: crimson/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload instrumentation APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: crimson-android-test-apk-${{ github.sha }}
+          path: crimson/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if-no-files-found: error
+          retention-days: 7

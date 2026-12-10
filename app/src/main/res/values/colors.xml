@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- The Reading Nook's daylight room. These are the only colours the system sees before
-         Compose draws: the window background and the Android 12+ splash. -->
-    <color name="lore_launch_top">#FFF7F1</color>
-    <color name="lore_launch_mid">#FBE9E7</color>
-    <color name="lore_launch_bottom">#F6E3EA</color>
-</resources>

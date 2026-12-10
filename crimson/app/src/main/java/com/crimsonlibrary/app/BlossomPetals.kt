@@ -1,0 +1,78 @@
+package com.crimsonlibrary.app
+
+import android.animation.ValueAnimator
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import kotlin.math.PI
+import kotlin.math.sin
+
+/** Pure normalized motion, independent of screen size and with no random recomposition jumps. */
+internal object BlossomPetalMotion {
+    data class Petal(val x: Float, val y: Float, val angle: Float, val size: Float, val opacity: Float)
+
+    fun positions(cycle: Float): List<Petal> = (0 until 12).map { index ->
+        val phase = (index * 0.137f + cycle * if (index % 4 == 0) 2f else 1f) % 1f
+        val breeze = sin((phase * 2.0 * PI + index * 1.7)).toFloat() * 0.045f
+        val x = ((index * 0.271f + 0.08f) % 1f) + breeze
+        val fade = minOf(phase * 8f, (1f - phase) * 8f, 1f).coerceIn(0f, 1f)
+        Petal(x, phase * 1.12f - 0.06f, index * 37f + phase * (if (index % 2 == 0) 220f else -190f),
+            7f + (index % 4) * 2f, fade * (0.32f + (index % 3) * 0.09f))
+    }
+}
+
+/** Decorative, pointer-free petals. System-disabled animations and background lifecycle stop motion. */
+@Composable
+internal fun FallingBlossomPetals(modifier: Modifier = Modifier) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var active by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && ValueAnimator.areAnimatorsEnabled()) }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, _ ->
+            active = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && ValueAnimator.areAnimatorsEnabled()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    if (!active) return
+    val petal = ImageBitmap.imageResource(id = R.drawable.crimson_falling_petal)
+    val transition = rememberInfiniteTransition(label = "falling blossoms")
+    val cycle by transition.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(24000, easing = LinearEasing), RepeatMode.Restart),
+        label = "petal drift"
+    )
+    Canvas(modifier.fillMaxSize()) {
+        BlossomPetalMotion.positions(cycle).forEach { item ->
+            val x = item.x * size.width
+            val y = item.y * size.height
+            val width = item.size.dp.toPx().toInt().coerceAtLeast(1)
+            val height = (width * petal.height / petal.width).coerceAtLeast(1)
+            rotate(item.angle, pivot = Offset(x, y)) {
+                drawImage(petal, dstOffset = IntOffset((x - width / 2f).toInt(), (y - height / 2f).toInt()),
+                    dstSize = IntSize(width, height), alpha = item.opacity)
+            }
+        }
+    }
+}

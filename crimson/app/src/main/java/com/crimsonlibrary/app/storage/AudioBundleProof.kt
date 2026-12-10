@@ -18,7 +18,11 @@ internal object AudioBundleProof {
     fun verify(cacheDir: File, bookId: String, sha256: String, size: Long, archive: File) {
         val file = path(cacheDir, bookId, sha256)
         require(file.isFile && file.length() in 1L..LIMIT) { "The audiobook track mapping is unavailable; reconnect to Drive." }
-        val manifest = CloudLibraryManifest.fromJson(file.readText(Charsets.UTF_8))
+        val manifest = try {
+            CloudLibraryManifest.fromJson(file.readText(Charsets.UTF_8))
+        } catch (e: org.json.JSONException) {
+            throw IllegalArgumentException("The cached audiobook track mapping is corrupt.", e)
+        }
         require(manifest.bookId == bookId && manifest.originalObjectKey == bookId &&
             manifest.originalSha256.equals(sha256, true) && manifest.originalSizeBytes == size &&
             manifest.format.equals("AUDIO_BUNDLE", true)) { "The audiobook track mapping does not match the catalogue." }

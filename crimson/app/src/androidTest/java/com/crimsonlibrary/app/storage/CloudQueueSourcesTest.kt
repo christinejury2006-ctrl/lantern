@@ -116,6 +116,7 @@ class CloudQueueSourcesTest {
             assertNull(cachedAudioFile(app.cacheDir, bookId, hash, source.length()))
             localOriginal.delete()
             expectedLocal.delete()
+            Unit
         } finally {
             discardCloudPayload(app.cacheDir, bookId)
             source.delete(); db.close()

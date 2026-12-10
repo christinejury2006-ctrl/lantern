@@ -25,6 +25,3 @@ material-compile.log
 material-failure.md
 material-report.txt
 material-missing.md
-
-# Firebase app configuration contains project/app identifiers; supply per app locally.
-**/google-services.json

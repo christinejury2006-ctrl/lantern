@@ -9,9 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -212,8 +209,14 @@ fun ColumnScope.LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set
                                                     style = MaterialTheme.typography.labelSmall, maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                                     color = Color(0xFFE6C9BE))
-                                                Text(if (book.id in damaged) "Missing" else "${book.progressPercent}% read",
-                                                    style = MaterialTheme.typography.labelSmall, color = rose)
+                                                val progressLabel = when {
+                                                    book.id in damaged -> "Missing"
+                                                    book.format in listOf("AUDIO", "AUDIO_BUNDLE") -> "${book.progressPercent}% listened"
+                                                    book.progressPercent >= 100 -> "Finished"
+                                                    book.status == "READING" -> "${book.progressPercent}% read"
+                                                    else -> "Unread"
+                                                }
+                                                Text(progressLabel, style = MaterialTheme.typography.labelSmall, color = rose)
                                             }
                                         }
                                         repeat(3 - shelfBooks.size) { Spacer(Modifier.weight(1f)) }

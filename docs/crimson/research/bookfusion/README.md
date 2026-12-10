@@ -1,7 +1,0 @@
-# BookFusion 2.25.1
-
-**Static APK:** [architecture](../bookfusion-2251/architecture.md), [ZIP inventory](../bookfusion-2251/inventory.md), and [handoff](../bookfusion-2251/final-teardown-handoff.md) document the inspected package and confidence limits. The presence of libraries, class names, or candidate operations does not demonstrate end-to-end behavior or server guarantees; avoid reproducing proprietary schema, implementation or protocols. No runtime exercise is claimed.
-
-**Official vendor behavior:** [feature overview](https://www.bookfusion.com/features) describes library, reading, offline and account-sync capabilities, not internal implementation. The [Windows offline guide](https://docs.bookfusion.com/docs/windows/downloading-books) distinguishes remove-from-device from deleting a library record; this is Windows documentation and not proof of Android internals. [KOReader sync guide](https://docs.bookfusion.com/docs/KOReader/koreader-sync) describes position/highlights, says bookmarks are not synced by that plugin, and warns switching devices before sync finishes may move position. It does not specify a general conflict resolution algorithm.
-
-**Crimson adaptation:** preserve the separation between catalogue identity, source file, cache and progress; verify checksum before offload, test offline and reconnect behavior and never infer remote atomicity or cross-app Drive access. These are independently designed requirements, not copied internals. Official feature claims require independent validation on Android before asserting runtime behavior.

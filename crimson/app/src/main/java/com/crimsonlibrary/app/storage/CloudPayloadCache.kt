@@ -15,14 +15,19 @@ private val cloudPayloadResolutionLock = Mutex()
  * Lock ordering must match cloud open: storage gate, then cache-resolution lock.
  */
 suspend fun cleanupInterruptedCloudPayloads(cacheRoot: File): Int =
-    StorageMutationGate.mutex.withLock {
-        cloudPayloadResolutionLock.withLock {
-            val directory = File(cacheRoot, "cloud-payloads")
-            if (!directory.isDirectory) 0 else directory.listFiles().orEmpty()
-                .filter { it.isFile && it.name.endsWith(".partial") }
-                .count { it.delete() }
-        }
+    cleanupInterruptedCloudPayloads(cacheRoot, StorageMutationGate.mutex)
+
+internal suspend fun cleanupInterruptedCloudPayloads(
+    cacheRoot: File,
+    mutationGate: CrossProcessStorageMutex
+): Int = mutationGate.withLock {
+    cloudPayloadResolutionLock.withLock {
+        val directory = File(cacheRoot, "cloud-payloads")
+        if (!directory.isDirectory) 0 else directory.listFiles().orEmpty()
+            .filter { it.isFile && it.name.endsWith(".partial") }
+            .count { it.delete() }
     }
+}
 
 /** Deletes a cached payload only after any in-flight verification/publication has finished. */
 suspend fun discardCloudPayload(cacheRoot: File, bookId: String) {

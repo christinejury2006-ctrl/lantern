@@ -102,6 +102,18 @@ export default {
       const categoryMap = settingsFields.categories?.mapValue?.fields ?? {};
       if (categoryMap[notice.category]?.booleanValue === false) return json({ delivered: 0, skipped: true });
 
+      const dataPayload = {
+        notification_id: notice.eventId,
+        recipient_uid: uid,
+        category: notice.category,
+        title: notice.title || "Crimson update",
+        body: notice.body || "",
+        target: notice.target || ""
+      };
+      if (new TextEncoder().encode(JSON.stringify(dataPayload)).byteLength > 3500) {
+        return json({ error: "Notification payload is too large" }, 400);
+      }
+
       let pageToken: string | undefined;
       let delivered = 0;
       let failed = 0;
@@ -122,14 +134,7 @@ export default {
               message: {
                 token: deviceToken,
                 android: { priority: "HIGH" },
-                data: {
-                  notification_id: notice.eventId,
-                  recipient_uid: uid,
-                  category: notice.category,
-                  title: notice.title || "Crimson update",
-                  body: notice.body || "",
-                  target: notice.target || ""
-                }
+                data: dataPayload
               }
             })
           });

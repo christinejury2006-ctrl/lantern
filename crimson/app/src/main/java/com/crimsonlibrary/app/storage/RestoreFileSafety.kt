@@ -10,11 +10,33 @@ internal fun claimRestoreDestination(target: File) {
 /** Publish verified staging bytes without removing or overwriting an existing original. */
 internal fun publishRestoredFile(staging: File, target: File) {
     require(staging.isFile) { "The verified staging file is missing." }
-    // A hard link is atomic and fails if the target exists; unlike renameTo it
-    // cannot replace a file created between the existence check and publication.
-    // Staging and originals are app-private on the same filesystem. If linking is
-    // unsupported or crosses filesystems, fail safely and retain the original.
-    java.nio.file.Files.createLink(target.toPath(), staging.toPath())
+    // Android app sandboxes and some filesystems reject hard links. Claim the
+    // destination with O_EXCL semantics before copying so an existing original
+    // can never be replaced, even when publication races another writer.
+    check(target.createNewFile()) {
+        "A local file already occupies this library path; it was retained."
+    }
+    try {
+        staging.inputStream().use { input ->
+            java.io.FileOutputStream(target).use { output ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    output.write(buffer, 0, count)
+                }
+                output.fd.sync()
+            }
+        }
+        check(target.length() == staging.length()) {
+            "The restored file copy was incomplete."
+        }
+    } catch (failure: Throwable) {
+        // Remove only the destination this call exclusively created. The verified
+        // staging source remains available for retry or manual recovery.
+        target.delete()
+        throw failure
+    }
 }
 
 

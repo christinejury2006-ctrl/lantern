@@ -3,6 +3,8 @@ package com.crimsonlibrary.app.notifications
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
@@ -20,9 +22,9 @@ class CrimsonPushRegistrationWorker(
     appContext: Context,
     params: WorkerParameters
 ) : CoroutineWorker(appContext, params) {
-    override suspend fun doWork(): Result {
-        val app = CrimsonFirebase.appOrNull(applicationContext) ?: return Result.retry()
-        return try {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val app = CrimsonFirebase.appOrNull(applicationContext) ?: return@withContext Result.retry()
+        try {
             val auth = FirebaseAuth.getInstance(app)
             val user = auth.currentUser ?: Tasks.await(auth.signInAnonymously()).user
                 ?: return Result.retry()

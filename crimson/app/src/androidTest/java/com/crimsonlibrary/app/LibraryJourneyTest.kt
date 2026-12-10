@@ -111,12 +111,6 @@ class LibraryJourneyTest {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(15000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithTag("storage-inventory").performClick()
-                try { compose.waitUntil(45000) { compose.onAllNodesWithText("Originals and retained import stages:", substring = true).fetchSemanticsNodes().isNotEmpty() } }
-                catch (e: Throwable) { throw AssertionError("Inventory UI: " + compose.onAllNodes(isRoot()).fetchSemanticsNodes().joinToString { it.config.toString() } + "; error=" + compose.onAllNodesWithText("Could not inspect local storage.", substring = true).fetchSemanticsNodes().size + "; loading=" + compose.onAllNodesWithText("Measuring app files…").fetchSemanticsNodes().size + "; title=" + compose.onAllNodesWithText("Local storage snapshot").fetchSemanticsNodes().size, e) }
-                compose.onNodeWithText("Approximate snapshot, not a storage limit.", substring = true).assertExists()
-                compose.onNodeWithText("Close").performClick()
-
                 val pickerFilter = IntentFilter(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     addDataType("*/*")

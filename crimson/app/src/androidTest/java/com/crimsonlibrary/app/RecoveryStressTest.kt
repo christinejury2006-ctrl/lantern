@@ -28,7 +28,7 @@ class RecoveryStressTest {
         importer = LocalImporter(app, db.library(), root)
     }
     @After fun close() { db.close() }
-    private fun pending() = PendingImport(UUID.randomUUID().toString(), "Test", "TXT", 3, hash, sourceVerified = true)
+    private fun pending() = PendingImport(UUID.randomUUID().toString(), "Test", "EPUB", 3, hash, sourceVerified = true)
 
     @Test fun unjournaledPartialIsReportedAndPreservedAcrossRecoveryRuns() = runBlocking {
         val p = pending()
@@ -52,7 +52,7 @@ class RecoveryStressTest {
     @Test fun duplicateJournalIsRetainedAndDoesNotAddAnotherBook() = runBlocking {
         val existing = pending(); val duplicate = pending()
         File(root, existing.id).writeText("abc")
-        db.library().add(Book(existing.id, "Existing", "Unknown"), BookFile("file", existing.id, "TXT", existing.id, 3, hash))
+        db.library().add(Book(existing.id, "Existing", "Unknown"), BookFile("file", existing.id, "EPUB", existing.id, 3, hash))
         val copy = File(root, duplicate.id).apply { writeText("abc") }
         ImportJournal.write(root, duplicate)
         repeat(3) {
@@ -65,8 +65,8 @@ class RecoveryStressTest {
     @Test fun auditReportsMissingAndModifiedFilesWithoutDeletingEitherRecord() = runBlocking {
         val a = pending(); val b = pending()
         val changed = File(root, b.id).apply { writeText("abd") }
-        db.library().add(Book(a.id, "Missing", "Unknown"), BookFile("fa", a.id, "TXT", a.id, 3, hash))
-        db.library().add(Book(b.id, "Changed", "Unknown"), BookFile("fb", b.id, "TXT", b.id, 3, "a".repeat(64)))
+        db.library().add(Book(a.id, "Missing", "Unknown"), BookFile("fa", a.id, "EPUB", a.id, 3, hash))
+        db.library().add(Book(b.id, "Changed", "Unknown"), BookFile("fb", b.id, "EPUB", b.id, 3, "a".repeat(64)))
         assertEquals(setOf(a.id, b.id), importer.auditFiles())
         assertEquals("abd", changed.readText())
         assertEquals(1, db.library().countBook(a.id))
@@ -74,7 +74,7 @@ class RecoveryStressTest {
     }
     @Test fun rapidOutOfOrderWritesRetainHighestCommittedRevision() = runBlocking {
         val p = pending(); val dao = db.library()
-        dao.add(Book(p.id, "Test", "Unknown"), BookFile("f", p.id, "TXT", p.id, 3, hash))
+        dao.add(Book(p.id, "Test", "Unknown"), BookFile("f", p.id, "EPUB", p.id, 3, hash))
         for (revision in 100 downTo 1) dao.savePosition(p.id, revision, 1, revision.toLong())
         assertEquals(100, dao.getBook(p.id)!!.position)
         assertEquals(100L, dao.getBook(p.id)!!.positionRevision)

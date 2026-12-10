@@ -24,18 +24,17 @@ class RestoreFileSafetyTest {
         try {
             publishRestoredFile(stage, original)
             fail("Must not replace an existing original")
-        } catch (_: java.nio.file.FileAlreadyExistsException) { }
+        } catch (_: IllegalStateException) { }
         assertEquals("existing original", original.readText())
         assertEquals("verified cloud content", stage.readText())
     }
 
-    @Test fun publishCreatesDestinationWithoutAnotherPayloadCopy() {
+    @Test fun publishCopiesVerifiedBytesWithoutConsumingTheStagingSource() {
         val stage = temp.newFile("stage").apply { writeText("verified cloud content") }
         val destination = File(temp.root, "restored")
         publishRestoredFile(stage, destination)
-        assertTrue(java.nio.file.Files.isSameFile(stage.toPath(), destination.toPath()))
-        assertTrue(stage.delete())
         assertEquals("verified cloud content", destination.readText())
+        assertEquals("verified cloud content", stage.readText())
     }
 
     private fun remote(

@@ -17,12 +17,15 @@ class CloudCleanupCoordinationTest {
     @get:Rule val temp = TemporaryFolder()
 
     @Test fun cleanupWaitsForAnActiveRestoreStage() = runBlocking {
+        val gate = CrossProcessStorageMutex().apply {
+            configure(File(temp.root, "no-backup/storage.lock"))
+        }
         val directory = File(temp.root, "cloud-payloads").apply { mkdirs() }
         val stage = File(directory, ".restore-active.partial")
         val started = CompletableDeferred<Unit>()
         val finish = CompletableDeferred<Unit>()
         val restore = async {
-            StorageMutationGate.mutex.withLock {
+            gate.withLock {
                 stage.writeText("in-flight restore")
                 started.complete(Unit)
                 finish.await()
@@ -31,7 +34,7 @@ class CloudCleanupCoordinationTest {
             }
         }
         started.await()
-        val cleanup = async { cleanupInterruptedCloudPayloads(temp.root) }
+        val cleanup = async { cleanupInterruptedCloudPayloads(temp.root, gate) }
         yield()
         assertFalse("Cleanup must wait for the active restore", cleanup.isCompleted)
         assertTrue(stage.exists())
@@ -41,6 +44,9 @@ class CloudCleanupCoordinationTest {
     }
 
     @Test fun cleanupWaitsForCachePublicationEvenWithoutTheStorageGate() = runBlocking {
+        val gate = CrossProcessStorageMutex().apply {
+            configure(File(temp.root, "no-backup/storage.lock"))
+        }
         val bytes = "cache payload".toByteArray()
         val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
         val started = CompletableDeferred<Unit>()

@@ -32,7 +32,7 @@ class CrimsonPushRegistrationWorker(
                 .getSharedPreferences(CrimsonFirebase.PUSH_PREFS, Context.MODE_PRIVATE)
                 .getString(CrimsonFirebase.PENDING_TOKEN, null)
                 ?.takeIf { it.isNotBlank() }
-                ?: Tasks.await(FirebaseMessaging.getInstance(app).token).takeIf { it.isNotBlank() }
+                ?: Tasks.await(FirebaseMessaging.getInstance().token).takeIf { it.isNotBlank() }
                 ?: return@withContext Result.retry()
 
             val firestore = FirebaseFirestore.getInstance(app)

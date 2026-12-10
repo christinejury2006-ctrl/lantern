@@ -49,7 +49,7 @@ class EpubAnnotationJourneyTest {
                 // WebView text selection can be slow on cold emulator frames. Hold
                 // long enough to cross the platform long-press threshold, then poll
                 // Readium's selection API rather than relying on the transient action menu.
-                passage.longClick(1500)
+                passage.longClick()
                 device.waitForIdle()
                 assertTrue(
                     "Physical long press did not create a Readium selection within $bounds",

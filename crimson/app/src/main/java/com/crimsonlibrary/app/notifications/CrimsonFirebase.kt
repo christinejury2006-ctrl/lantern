@@ -55,11 +55,23 @@ object CrimsonFirebase {
             )
     }
 
-    /** Refresh a token after process start, once Firebase has a signed-in user. */
+    /**
+     * Crimson has no Lore account dependency. A per-install anonymous Firebase identity
+     * owns this device's push registration until an explicit Crimson account-linking flow
+     * is added. Google Drive remains the user's portable library backup.
+     */
     fun refreshDeviceToken(context: Context) {
         val app = appOrNull(context) ?: return
-        val user = runCatching { FirebaseAuth.getInstance(app).currentUser }.getOrNull() ?: return
-        FirebaseMessaging.getInstance(app).token
-            .addOnSuccessListener { token -> if (user.uid.isNotBlank()) registerDeviceToken(context, token) }
+        val auth = runCatching { FirebaseAuth.getInstance(app) }.getOrNull() ?: return
+        FirebaseMessaging.getInstance(app).token.addOnSuccessListener { token ->
+            if (token.isBlank()) return@addOnSuccessListener
+            if (auth.currentUser != null) {
+                registerDeviceToken(context, token)
+            } else {
+                auth.signInAnonymously().addOnSuccessListener {
+                    registerDeviceToken(context, token)
+                }
+            }
+        }
     }
 }

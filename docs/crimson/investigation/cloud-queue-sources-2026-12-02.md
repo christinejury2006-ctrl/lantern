@@ -1,0 +1,15 @@
+# Cloud queue source preparation — 2026-12-02
+
+Based on `e1ca4ee` on `arena/a383a1e2-lantern`; the commit containing this report is the integration revision. Changes to shared dirty tracked files are HEAD-derived staged blobs; merge them with the integration assistant's files rather than replacing those working copies.
+
+## Implemented
+- `storage/CloudQueueSources.kt`: before publishing a confirmed queue restore, validate that each book's entries agree, match the existing catalogue identity and verified Drive copy, then reuse or download exact checksum-verified missing cloud sources. Grouped sources require a verified, archive-matching track manifest. Per-download and proof reservations use the shared coordinator; 1 GiB protection remains enforced and the explicit confirmation allows passing the 200 MiB preferred budget. Partially prepared verified caches are retained if later preparation fails; no original is deleted.
+- `MainActivity.kt`, `StorageOverview.kt`, `AudioPlayer.kt`: queue restore prepares missing sources, warns about downloads/cache and the storage policy, snapshots the existing live queue/settings before network work, and refuses to replace the queue if the user changes it during preparation. Final publication stays paused, and validates sources and tracks as before. The local library must already contain matching entries; cloud library discovery may be needed first.
+- `storage/CloudPayloadCache.kt`: background audio can also revalidate/reuse the legacy hashless-named cache path, matching existing cloud resolver behavior; corrupted candidates are not deleted.
+- `test/.../CloudQueueSourcesTest.kt`, `AudioCacheLookupTest.kt`, `androidTest/.../CloudQueueSourcesTest.kt`: added conflicting identity, grouped source deduplication, legacy cache and fake-provider download/reuse tests.
+
+## Evidence / limitations
+- `python3 crimson/tests/check_phase0.py`: 4 passed. Tree-sitter syntax scans passed for new files, small changed files and isolated queue UI/client blocks. This is not Kotlin compilation. Staged whitespace check before commit.
+- Java/Kotlin compiler, Android SDK, emulator and adb unavailable. The new JVM/instrumented tests and Android build have not run; actual Media3, Drive, authorization, process-death and physical-device journeys remain unverified.
+- Existing cache and extracted-track lifetime remains subject to Android eviction, and old/corrupt grouped proof files may require cache cleanup. Queue state is guarded for media IDs/index, play intent, speed, repeat, shuffle and local controller selection, but independent service/client races and publication failures still need end-to-end testing. Previously downloaded sources can occupy storage after a failed restore. Budget enforcement only covers participating writers; no cross-process/durable global reservation.
+- Audiobook offload remains blocked pending comprehensive service/queue/checkpoint leases. Non-transactional Drive same-key replacement, automatic multi-device conflict reconciliation, interrupted offloads with missing originals and full reader/visual/migration acceptance remain open. This is not full project completion.

@@ -1,9 +1,6 @@
-## sdk.dir is created automatically by Android Studio
-# sdk.dir=/Users/YOU/Library/Android/sdk
+## Android Studio normally writes sdk.dir to local.properties for you.
+# sdk.dir=/path/to/Android/Sdk
 #
-# Optional. Google Books API key for daily For You recommendations (metadata only).
-# Do not commit a real key. Restrict it to this Android app in Google Cloud Console.
-# Local: uncomment and set the next line in local.properties (gitignored).
-# Or pass -PGOOGLE_BOOKS_API_KEY=... / env GOOGLE_BOOKS_API_KEY.
-# CI: set repository secret GOOGLE_BOOKS_API_KEY (workflow already forwards it).
-# GOOGLE_BOOKS_API_KEY=
+# Crimson Firebase configuration is app-specific and intentionally not committed.
+# If provisioned, put the Crimson app's google-services.json at
+# crimson/app/google-services.json. Never copy Lore's old app configuration.

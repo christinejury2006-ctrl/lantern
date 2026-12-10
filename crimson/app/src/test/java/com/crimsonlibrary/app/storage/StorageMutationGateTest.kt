@@ -43,7 +43,8 @@ class StorageMutationGateTest {
         } catch (expected: IllegalStateException) {
             assertEquals("transfer failed", expected.message)
         }
-        assertTrue(StorageMutationGate.mutex.tryLock())
-        StorageMutationGate.mutex.unlock()
+        var reacquired = false
+        StorageMutationGate.mutex.withLock { reacquired = true }
+        assertTrue("A later participant must acquire the lock after failure.", reacquired)
     }
 }

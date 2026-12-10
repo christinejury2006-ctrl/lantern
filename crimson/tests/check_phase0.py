@@ -14,10 +14,16 @@ class PhaseZeroIsolation(unittest.TestCase):
         self.assertIn('applicationId = "com.crimsonlibrary.app"', crimson)
         self.assertIn('applicationId = "com.lantern.library"', lore)
 
-    def test_standalone_settings_and_no_firebase_credentials(self):
+    def test_standalone_settings_and_separately_provisioned_firebase_app(self):
         self.assertIn('include(":app")', (CRIMSON / "settings.gradle.kts").read_text())
+        # The Firebase SDK is part of Crimson, but its own Android app registration
+        # must be provisioned before a config file is added. Never copy Lore's JSON.
+        app_gradle = (CRIMSON / "app/build.gradle.kts").read_text()
+        self.assertIn('if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")', app_gradle)
+        self.assertIn('implementation("com.google.firebase:firebase-auth")', app_gradle)
+        self.assertIn('implementation("com.google.firebase:firebase-firestore")', app_gradle)
+        self.assertIn('implementation("com.google.firebase:firebase-messaging")', app_gradle)
         self.assertFalse(list(CRIMSON.rglob("google-services.json")))
-        self.assertNotIn('com.google.gms.google-services', (CRIMSON / "app/build.gradle.kts").read_text())
 
     def test_manifest_limits_implicit_backup_and_cleartext(self):
         app = ET.parse(CRIMSON / "app/src/main/AndroidManifest.xml").getroot().find("application")

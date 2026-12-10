@@ -24,7 +24,8 @@ fun NotificationCenterDialog(
     onDismiss: () -> Unit,
     onRead: (String) -> Unit,
     onMarkAllRead: () -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    onSettings: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -62,6 +63,7 @@ fun NotificationCenterDialog(
             Row {
                 TextButton(onClick = onMarkAllRead, enabled = items.any { !it.read }) { Text("Mark all read") }
                 TextButton(onClick = onClear, enabled = items.isNotEmpty()) { Text("Clear") }
+                TextButton(onClick = onSettings) { Text("Settings") }
             }
         }
     )

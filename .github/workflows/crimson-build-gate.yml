@@ -18,6 +18,14 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - name: Materialize optional Crimson Firebase config
+        env:
+          CRIMSON_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.CRIMSON_GOOGLE_SERVICES_JSON_BASE64 }}
+        shell: bash
+        run: |
+          if [ -n "$CRIMSON_GOOGLE_SERVICES_JSON_BASE64" ]; then
+            printf '%s' "$CRIMSON_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > crimson/app/google-services.json
+          fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

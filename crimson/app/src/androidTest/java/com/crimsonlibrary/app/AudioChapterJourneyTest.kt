@@ -46,10 +46,14 @@ class AudioChapterJourneyTest {
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag(cardTag))
                 // Ask the item itself to reveal its bounds as well. The grid matcher can
                 // find a lazy item in semantics before that item has entered the viewport.
-                compose.onNodeWithTag(cardTag).performClick()
+                compose.onNodeWithTag(cardTag).assertIsDisplayed().performClick()
                 compose.waitForIdle()
-                compose.waitUntil(20000) {
-                    compose.onAllNodesWithTag("book-detail-dialog").fetchSemanticsNodes().isNotEmpty()
+                try {
+                    compose.waitForBookAction("Listen")
+                } catch (failure: Throwable) {
+                    val visible = compose.onAllNodes(hasText("", substring = true), useUnmergedTree = true)
+                        .fetchSemanticsNodes().joinToString(" | ") { it.config.toString() }.take(8000)
+                    throw AssertionError("Audio detail did not open after a displayed card click; card=$cardTag; visible=$visible", failure)
                 }
                 try {
                     compose.waitUntil(20000) { compose.onAllNodesWithText("Chapters (2)").fetchSemanticsNodes().isNotEmpty() }

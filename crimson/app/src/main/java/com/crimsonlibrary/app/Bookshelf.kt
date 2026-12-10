@@ -173,9 +173,9 @@ fun ColumnScope.LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set
                                     Canvas(Modifier.fillMaxWidth().height(30.dp).align(Alignment.BottomCenter)) {
                                         val board = Path().apply {
                                             moveTo(0f, size.height * 0.22f)
-                                            quadraticTo(size.width * 0.5f, -size.height * 0.12f, size.width, size.height * 0.22f)
+                                            quadraticBezierTo(size.width * 0.5f, -size.height * 0.12f, size.width, size.height * 0.22f)
                                             lineTo(size.width, size.height * 0.78f)
-                                            quadraticTo(size.width * 0.5f, size.height * 1.12f, 0f, size.height * 0.78f)
+                                            quadraticBezierTo(size.width * 0.5f, size.height * 1.12f, 0f, size.height * 0.78f)
                                             close()
                                         }
                                         drawPath(board, Brush.verticalGradient(listOf(Color(0xFF9A6847), Color(0xFF573426))))

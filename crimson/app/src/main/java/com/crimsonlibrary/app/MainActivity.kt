@@ -319,8 +319,10 @@ class MainActivity : ComponentActivity() {
                 var recoveryComplete by remember { mutableStateOf(false) }
                 var damaged by remember { mutableStateOf<Set<String>>(emptySet()) }
                 LaunchedEffect(Unit) {
-                    CrimsonFirebase.refreshDeviceToken(applicationContext)
                     try {
+                        // Token refresh is opportunistic. It must never block or abort offline
+                        // library recovery, and every startup cleanup belongs inside this guard.
+                        runCatching { CrimsonFirebase.refreshDeviceToken(applicationContext) }
                         withContext(Dispatchers.IO) { cleanupInterruptedCloudPayloads(cacheDir) }
                         val issues = importer.recover() + withContext(Dispatchers.IO) {
                             com.crimsonlibrary.app.storage.OffloadJournal.recoverRetained(filesDir) { retained ->

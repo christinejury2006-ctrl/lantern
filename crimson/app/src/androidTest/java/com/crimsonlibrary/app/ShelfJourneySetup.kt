@@ -13,28 +13,27 @@ import androidx.test.platform.app.InstrumentationRegistry
 /** Complete the real first-run dialog when present; these journeys exercise the shelf, not discovery. */
 internal fun ComposeTestRule.awaitShelfAfterOnboarding() {
     try {
+        // shelf-count exists for both empty and populated libraries. shelf-grid does not.
         waitUntil(45000) {
             onAllNodesWithTag("shelf-count").fetchSemanticsNodes().isNotEmpty() ||
                 onAllNodesWithText("Library recovery failed", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
-        if (onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isEmpty()) {
+        if (onAllNodesWithTag("shelf-count").fetchSemanticsNodes().isEmpty()) {
             throw AssertionError("Library recovery surfaced an error before the shelf became interactive.")
         }
     } catch (failure: Throwable) {
-        val visible = onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().size
-        val tree = runCatching { onRoot().printToString() }.getOrDefault("Semantics tree unavailable")
+        val visible = onAllNodesWithTag("shelf-count").fetchSemanticsNodes().size
         throw AssertionError(
-            "Shelf did not become interactive after recovery; shelfGrid=$visible; genreHeading=" +
+            "Shelf did not become interactive after recovery; shelfCount=$visible; genreHeading=" +
                 onAllNodesWithText("What do you love to read?").fetchSemanticsNodes().size +
-                "; readingNook=" + onAllNodesWithTag("reading-nook-dialog").fetchSemanticsNodes().size +
-                ",
+                "; readingNook=" + onAllNodesWithTag("reading-nook-dialog").fetchSemanticsNodes().size,
             failure
         )
     }
 
     // The shelf is composed behind the full-screen discovery dialog. Do not infer that
     // discovery is absent from a single early semantics snapshot: the dialog can attach
-    // after the shelf grid, allowing tests to click a card underneath it.
+    // after the shelf is ready, allowing tests to interact only after onboarding.
     val prefs = InstrumentationRegistry.getInstrumentation().targetContext
         .getSharedPreferences("crimson_google_books_discovery", 0)
     val needsGenreOnboarding = prefs.getStringSet("genre_ids", emptySet()).isNullOrEmpty()

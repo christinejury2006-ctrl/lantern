@@ -1704,6 +1704,12 @@ class MainActivity : ComponentActivity() {
                     onClear = {
                         CrimsonNotificationStore.clear(applicationContext)
                         notificationItems = emptyList()
+                    },
+                    onSettings = {
+                        startActivity(
+                            android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                        )
                     }
                 )
                 if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook, onDismiss = { showCollections = false; collectionBook = null; collectionBooks = emptyList() }, selectedBooks = collectionBooks, onLibraryStateChanged = { backupLibraryState("library-state-auto-") })

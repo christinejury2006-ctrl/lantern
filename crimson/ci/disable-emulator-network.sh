@@ -2,12 +2,26 @@
 set -euo pipefail
 
 adb wait-for-device
+# adb root restarts adbd. Immediately after an emulator reboot the device can be
+# reported as online before adbd has finished restarting, so retry the root/shell
+# handshake instead of treating a transient offline response as a test failure.
+rooted=false
+uid=unavailable
+for attempt in {1..20}; do
+  if adb root >/dev/null 2>&1; then
+    adb wait-for-device
+    uid=$(adb shell id -u 2>/dev/null | tr -d '\r' || true)
+    if [[ "$uid" == "0" ]]; then
+      rooted=true
+      break
+    fi
+  fi
+  sleep 2
+done
+[[ "$rooted" == true ]] || { echo "::error::Could not obtain root on the test emulator after retrying adb reconnect (uid=$uid)"; exit 1; }
+
 # Google APIs emulator images expose a validated host-backed Ethernet default route.
 # Disabling Wi-Fi and mobile data alone does not make those emulators genuinely offline.
-adb root >/dev/null
-adb wait-for-device
-uid=$(adb shell id -u | tr -d '\r')
-[[ "$uid" == "0" ]] || { echo "::error::Could not obtain root on the test emulator to disable its Ethernet route (uid=$uid)"; exit 1; }
 adb shell svc wifi disable
 adb shell svc data disable
 adb shell settings put global airplane_mode_on 1

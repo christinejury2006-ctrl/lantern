@@ -71,7 +71,14 @@ internal class CloudCoverRestorer(private val context: Context, private val dao:
                 linked = true
                 // Don't delete an attached cover if cancellation arrives while the DB call returns.
                 withContext(NonCancellable) {
-                    published = dao.setCoverIfMissing(manifest.bookId, "covers/${cover.name}") == 1
+                    val newPath = "covers/${cover.name}"
+                    // A missing pointer fills only a NULL cover. A stale pointer is replaced only
+                    // if it still holds the value we read, so a concurrent change is not overwritten.
+                    published = if (previousCoverPath == null) {
+                        dao.setCoverIfMissing(manifest.bookId, newPath) == 1
+                    } else {
+                        dao.replaceCoverIfUnchanged(manifest.bookId, previousCoverPath, newPath) == 1
+                    }
                 }
                 published
             } catch (cancelled: CancellationException) {

@@ -28,6 +28,8 @@ import com.crimsonlibrary.app.storage.RemoteObject
 import com.crimsonlibrary.app.storage.StorageBudgetPolicy
 import com.crimsonlibrary.app.discovery.GoogleBooksDiscoveryDialog
 import com.crimsonlibrary.app.discovery.GenreCatalog
+import com.crimsonlibrary.app.notifications.CrimsonNotificationStore
+import com.crimsonlibrary.app.notifications.NotificationCenterDialog
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
@@ -238,6 +240,11 @@ class MainActivity : ComponentActivity() {
                 }
                 var confirmQueueRestore by remember { mutableStateOf(false) }
                 var showDiscovery by remember { mutableStateOf(getSharedPreferences("crimson_google_books_discovery", MODE_PRIVATE).getStringSet("genre_ids", emptySet()).isNullOrEmpty()) }
+                var showNotifications by remember { mutableStateOf(intent?.getBooleanExtra("openNotificationCenter", false) == true) }
+                var notificationItems by remember { mutableStateOf(CrimsonNotificationStore.all(applicationContext)) }
+                LaunchedEffect(showNotifications) {
+                    if (showNotifications) notificationItems = CrimsonNotificationStore.all(applicationContext)
+                }
                 var storageSnapshot by remember { mutableStateOf<StorageSnapshot?>(null) }
                 var storageLoading by remember { mutableStateOf(false) }
                 var storageError by remember { mutableStateOf<String?>(null) }
@@ -1486,6 +1493,13 @@ class MainActivity : ComponentActivity() {
                                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     TextButton(onClick = { showDiscovery = true }, modifier = Modifier.testTag("open-reading-nook")) { Text("Reading Nook") }
+                                    TextButton(onClick = {
+                                        notificationItems = CrimsonNotificationStore.all(applicationContext)
+                                        showNotifications = true
+                                    }, modifier = Modifier.testTag("open-notifications")) {
+                                        val unread = notificationItems.count { !it.read }
+                                        Text(if (unread == 0) "Notifications" else "Notifications ($unread)")
+                                    }
                                     TextButton(onClick = { showStorage = true }, modifier = Modifier.testTag("manage-storage")) { Text("Storage") }
                                     TextButton(onClick = { showStorageInventory = true }, modifier = Modifier.testTag("storage-inventory")) { Text("Local files") }
                                 }
@@ -1635,6 +1649,22 @@ class MainActivity : ComponentActivity() {
                         } })
                 }
                 if (showStorageInventory) StorageInventoryDialog { showStorageInventory = false }
+                if (showNotifications) NotificationCenterDialog(
+                    items = notificationItems,
+                    onDismiss = { showNotifications = false },
+                    onRead = { id ->
+                        CrimsonNotificationStore.markRead(applicationContext, id)
+                        notificationItems = CrimsonNotificationStore.all(applicationContext)
+                    },
+                    onMarkAllRead = {
+                        CrimsonNotificationStore.markAllRead(applicationContext)
+                        notificationItems = CrimsonNotificationStore.all(applicationContext)
+                    },
+                    onClear = {
+                        CrimsonNotificationStore.clear(applicationContext)
+                        notificationItems = emptyList()
+                    }
+                )
                 if (showCollections) CollectionsDialog(dao, collections, memberships, collectionBook, onDismiss = { showCollections = false; collectionBook = null; collectionBooks = emptyList() }, selectedBooks = collectionBooks, onLibraryStateChanged = { backupLibraryState("library-state-auto-") })
                 if (showDiscovery) GoogleBooksDiscoveryDialog(
                     dao = dao,

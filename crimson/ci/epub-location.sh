@@ -2,8 +2,10 @@
 set -euo pipefail
 mkdir -p crimson/epub-evidence
 adb wait-for-device
-adb shell svc wifi disable
-adb shell svc data disable
+# The emulator runner image can expose a validated cellular route even after
+# Wi-Fi/data toggles. Use the same root-level route shutdown as the other
+# genuinely-offline acceptance journeys before launching any offline test.
+bash crimson/ci/disable-emulator-network.sh
 adb install -r crimson/app/build/outputs/apk/debug/app-debug.apk
 adb install -r crimson/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 # Exercise the generated, passage-level fixture and persist an acknowledged position.

@@ -29,6 +29,7 @@ import com.crimsonlibrary.app.storage.StorageBudgetPolicy
 import com.crimsonlibrary.app.discovery.GoogleBooksDiscoveryDialog
 import com.crimsonlibrary.app.discovery.GenreCatalog
 import com.crimsonlibrary.app.notifications.CrimsonNotificationStore
+import com.crimsonlibrary.app.notifications.CrimsonFirebase
 import com.crimsonlibrary.app.notifications.NotificationCenterDialog
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.KeyboardOptions
@@ -296,6 +297,7 @@ class MainActivity : ComponentActivity() {
                 var recoveryComplete by remember { mutableStateOf(false) }
                 var damaged by remember { mutableStateOf<Set<String>>(emptySet()) }
                 LaunchedEffect(Unit) {
+                    CrimsonFirebase.refreshDeviceToken(applicationContext)
                     try {
                         withContext(Dispatchers.IO) { cleanupInterruptedCloudPayloads(cacheDir) }
                         val issues = importer.recover() + withContext(Dispatchers.IO) {

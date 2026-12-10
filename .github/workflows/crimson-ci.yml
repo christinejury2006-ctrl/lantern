@@ -591,7 +591,16 @@ jobs:
           }
       - name: Generate audio codec fixtures
         run: |
-          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          if command -v ffmpeg >/dev/null 2>&1; then
+            FFMPEG="$(command -v ffmpeg)"
+          else
+            # The hosted Ubuntu image may not expose the ffmpeg apt package in its
+            # configured repositories. The imageio-ffmpeg wheel ships a pinned,
+            # self-contained Linux binary and avoids a runner-specific apt dependency.
+            python3 -m pip install --disable-pip-version-check --quiet imageio-ffmpeg
+            FFMPEG="$(python3 -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')"
+          fi
+          test -x "$FFMPEG"
           mkdir -p /tmp/crimson-audio
           for ext in mp3 m4a m4b aac flac ogg; do
             case "$ext" in
@@ -601,7 +610,7 @@ jobs:
               flac) args='-c:a flac';;
               ogg) args='-c:a libvorbis';;
             esac
-            ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=44100' -t 8 -ac 1 $args "/tmp/crimson-audio/format.$ext"
+            "$FFMPEG" -v error -f lavfi -i 'sine=frequency=440:sample_rate=44100' -t 8 -ac 1 $args "/tmp/crimson-audio/format.$ext"
           done
           cat > /tmp/crimson-audio/chapters.txt <<'CHAPTERS'
           ;FFMETADATA1

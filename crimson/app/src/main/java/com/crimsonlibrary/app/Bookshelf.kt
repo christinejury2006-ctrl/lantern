@@ -2,6 +2,9 @@ package com.crimsonlibrary.app
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -17,9 +20,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,7 +90,7 @@ fun ColumnScope.LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("shelf-controls"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Choice("Sort", sorting, listOf("Recent", "Last opened", "Title", "Author", "Publisher", "Language", "Series", "Progress")) { sorting = it }
                 Choice("Format", filter, listOf("All", "EPUB", "PDF", "MOBI", "Comics", "AUDIO")) { filter = it }
-                TextButton(onClick = { listMode = !listMode }) { Text(if (listMode) "Grid" else "List") }
+                TextButton(onClick = { listMode = !listMode }) { Text(if (listMode) "Shelf" else "List") }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Choice("Status", readingState, listOf("All", "Unread", "Reading", "Finished")) { readingState = it }
@@ -132,31 +140,83 @@ fun ColumnScope.LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set
                 }, Modifier.padding(top = 20.dp))
             } else {
                 key(query, filter, readingState, sorting, listMode, collectionId, duplicatesOnly) {
-                    LazyVerticalGrid(columns = GridCells.Fixed(if (listMode) 1 else 2), modifier = Modifier.weight(1f).testTag("shelf-grid"),
-                        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(visible, key = { it.id }) { book ->
-                            val isSelected = book.id in selectedIds
-                            Card(onClick = {
-                                if (selectionMode) selectedIds = if (isSelected) selectedIds - book.id else selectedIds + book.id
-                                else onSelect(book)
-                            }, modifier = Modifier.fillMaxWidth().testTag("book-card-${book.id}"), shape = RoundedCornerShape(12.dp),
-                                border = if (isSelected) androidx.compose.foundation.BorderStroke(2.dp, rose) else null,
-                                colors = CardDefaults.cardColors(containerColor = Color(0xFF271E2B))) {
-                                if (selectionMode) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(checked = isSelected, onCheckedChange = { checked -> selectedIds = if (checked) selectedIds + book.id else selectedIds - book.id })
-                                    Text(if (isSelected) "Selected" else "Select book", style = MaterialTheme.typography.labelSmall)
-                                }
-                                if (listMode) {
+                    if (listMode) {
+                        LazyColumn(modifier = Modifier.weight(1f).testTag("shelf-grid"),
+                            contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(visible.size, key = { visible[it].id }) { index ->
+                                val book = visible[index]
+                                val isSelected = book.id in selectedIds
+                                Card(onClick = {
+                                    if (selectionMode) selectedIds = if (isSelected) selectedIds - book.id else selectedIds + book.id
+                                    else onSelect(book)
+                                }, modifier = Modifier.fillMaxWidth().testTag("book-card-${book.id}"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = if (isSelected) androidx.compose.foundation.BorderStroke(2.dp, rose) else null,
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF271E2B))) {
                                     Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        if (selectionMode) Checkbox(checked = isSelected,
+                                            onCheckedChange = { checked -> selectedIds = if (checked) selectedIds + book.id else selectedIds - book.id })
                                         Cover(book, filesDir, Modifier.width(65.dp).height(94.dp))
-                                        Column(Modifier.weight(1f).padding(start = 14.dp)) { BookText(book, book.id in damaged, duplicateEvidence[book.id]) }
+                                        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                                            BookText(book, book.id in damaged, duplicateEvidence[book.id])
+                                        }
                                     }
-                                } else {
-                                    Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                                        Cover(book, filesDir, Modifier.fillMaxWidth().height(180.dp))
-                                        Spacer(Modifier.height(10.dp))
-                                        BookText(book, book.id in damaged, duplicateEvidence[book.id])
+                                }
+                            }
+                        }
+                    } else {
+                        val shelves = visible.chunked(3)
+                        LazyColumn(modifier = Modifier.weight(1f).testTag("shelf-grid"),
+                            contentPadding = PaddingValues(top = 12.dp, bottom = 30.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(shelves.size, key = { shelves[it].first().id }) { shelfIndex ->
+                                val shelfBooks = shelves[shelfIndex]
+                                Box(Modifier.fillMaxWidth().height(238.dp)) {
+                                    Canvas(Modifier.fillMaxWidth().height(30.dp).align(Alignment.BottomCenter)) {
+                                        val board = Path().apply {
+                                            moveTo(0f, size.height * 0.22f)
+                                            quadraticTo(size.width * 0.5f, -size.height * 0.12f, size.width, size.height * 0.22f)
+                                            lineTo(size.width, size.height * 0.78f)
+                                            quadraticTo(size.width * 0.5f, size.height * 1.12f, 0f, size.height * 0.78f)
+                                            close()
+                                        }
+                                        drawPath(board, Brush.verticalGradient(listOf(Color(0xFF9A6847), Color(0xFF573426))))
+                                        drawLine(Color(0xFFD6A078), Offset(0f, size.height * 0.24f),
+                                            Offset(size.width, size.height * 0.24f), strokeWidth = 2.dp.toPx())
+                                        drawLine(Color(0xFF321E1A), Offset(0f, size.height * 0.82f),
+                                            Offset(size.width, size.height * 0.82f), strokeWidth = 2.dp.toPx())
+                                    }
+                                    Row(Modifier.fillMaxSize().padding(bottom = 20.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.Bottom) {
+                                        shelfBooks.forEachIndexed { bookIndex, book ->
+                                            val isSelected = book.id in selectedIds
+                                            Column(Modifier.weight(1f).fillMaxHeight()
+                                                .clickable {
+                                                    if (selectionMode) selectedIds = if (isSelected) selectedIds - book.id else selectedIds + book.id
+                                                    else onSelect(book)
+                                                }.testTag("book-card-${book.id}"),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.Bottom) {
+                                                if (selectionMode) Checkbox(checked = isSelected,
+                                                    onCheckedChange = { checked -> selectedIds = if (checked) selectedIds + book.id else selectedIds - book.id })
+                                                Cover(book, filesDir, Modifier.widthIn(max = 112.dp).fillMaxWidth().height(146.dp)
+                                                    .graphicsLayer(rotationZ = when (bookIndex % 3) { 0 -> -1.2f; 1 -> 0.8f; else -> 1.5f })
+                                                    .shadow(7.dp, RoundedCornerShape(3.dp)))
+                                                Spacer(Modifier.height(4.dp))
+                                                Text(book.title, modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp),
+                                                    style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Serif,
+                                                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                                Text(book.author, modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp),
+                                                    style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                                    color = Color(0xFFE6C9BE))
+                                                Text(if (book.id in damaged) "Missing" else "${book.progressPercent}% read",
+                                                    style = MaterialTheme.typography.labelSmall, color = rose)
+                                            }
+                                        }
+                                        repeat(3 - shelfBooks.size) { Spacer(Modifier.weight(1f)) }
                                     }
                                 }
                             }

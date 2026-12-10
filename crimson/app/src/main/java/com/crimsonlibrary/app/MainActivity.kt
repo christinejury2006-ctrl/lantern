@@ -82,6 +82,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.crimsonlibrary.app.storage.StorageMutationGate.configure(filesDir, cacheDir, noBackupFilesDir)
         notificationCenterRequested = intent?.getBooleanExtra("openNotificationCenter", false) == true
         CrimsonNotificationChannels.ensureCreated(this)
         val dao = LibraryDatabase.get(applicationContext).library()

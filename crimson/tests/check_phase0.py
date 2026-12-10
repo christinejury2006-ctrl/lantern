@@ -46,5 +46,21 @@ class PhaseZeroIsolation(unittest.TestCase):
         self.assertIn('USER_DATA_COLLECTION = "crimsonUsers"', firebase)
         self.assertNotIn('collection("users")', firebase)
 
+    def test_push_sender_isolated_from_lore_and_uses_verified_identity(self):
+        relay = (ROOT / "workers/crimson-notification-relay/src/index.ts").read_text()
+        self.assertIn('securetoken@system.gserviceaccount.com', relay)
+        self.assertIn('jwtVerify(', relay)
+        self.assertIn('/crimsonUsers/', relay)
+        self.assertNotIn('/users/', relay)
+        self.assertIn('firebase.messaging', relay)
+        self.assertIn('allowedCategories', relay)
+
+    def test_crimson_token_rotation_does_not_strand_pending_work(self):
+        firebase = (CRIMSON / "app/src/main/java/com/crimsonlibrary/app/notifications/CrimsonFirebase.kt").read_text()
+        worker = (CRIMSON / "app/src/main/java/com/crimsonlibrary/app/notifications/CrimsonPushRegistrationWorker.kt").read_text()
+        self.assertIn('ExistingWorkPolicy.APPEND_OR_REPLACE', firebase)
+        self.assertLess(worker.index('devices.document(deviceId).set('), worker.index('devices.document(previousHash).delete()'))
+        self.assertIn('REGISTERED_TOKEN_HASH', worker)
+
 if __name__ == "__main__":
     unittest.main()

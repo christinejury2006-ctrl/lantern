@@ -15,12 +15,8 @@ import java.util.UUID
 
 class CrimsonMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
-        // Keep the latest token locally until a signed-in Crimson account is available.
-        // It is deliberately not written to Lore's user documents or token registry.
-        getSharedPreferences("crimson_push", Context.MODE_PRIVATE).edit()
-            .putString("pending_fcm_token", token)
-            .putLong("token_updated_at", System.currentTimeMillis())
-            .apply()
+        // Registration is a no-op until a Crimson Firebase app and user are configured.
+        CrimsonFirebase.registerDeviceToken(this, token)
     }
 
     override fun onMessageReceived(message: RemoteMessage) {

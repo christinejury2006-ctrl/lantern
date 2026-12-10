@@ -75,100 +75,96 @@ fun ColumnScope.LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set
     val visible = if (duplicatesOnly) catalogued.filter { it.id in duplicateIds } else catalogued
 
     Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
-        // A botanical background, below real shelf content and with no semantics or
-        // pointer handling. It remains within the existing shelf bounds rather than floating
-        // over the toolbar or adding extra space above the book grid.
         Image(painter = painterResource(R.drawable.crimson_rich_blossoms), contentDescription = null,
             modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
             alignment = Alignment.TopCenter, alpha = 0.88f)
         Column(Modifier.fillMaxSize()) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("shelf-controls"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Choice("Sort", sorting, listOf("Recent", "Last opened", "Title", "Author", "Publisher", "Language", "Series", "Progress")) { sorting = it }
-        Choice("Format", filter, listOf("All", "EPUB", "PDF", "MOBI", "Comics", "AUDIO")) { filter = it }
-        TextButton(onClick = { listMode = !listMode }) { Text(if (listMode) "Grid" else "List") }
-    }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Choice("Status", readingState, listOf("All", "Unread", "Reading", "Finished")) { readingState = it }
-        TextButton(onClick = { duplicatesOnly = !duplicatesOnly }, modifier = Modifier.testTag("possible-duplicates")) {
-            Text((if (duplicatesOnly) "All books" else "Possible duplicates") + " (" + duplicateIds.size + ")")
-        }
-    }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        TextButton(onClick = { selectionMode = !selectionMode; selectedIds = emptySet() }, modifier = Modifier.testTag("shelf-select-mode")) { Text(if (selectionMode) "Done" else "Select") }
-    }
-    if (selectionMode) {
-        val selectedBooks = visible.filter { it.id in selectedIds }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(selectedBooks.size.toString() + " selected", modifier = Modifier.testTag("bulk-selected-count"), style = MaterialTheme.typography.labelSmall, color = rose)
-            when (shelfView) {
-                "Archive" -> {
-                    TextButton(onClick = { onBulkAction(selectedBooks, "COLLECTIONS"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty(), modifier = Modifier.testTag("bulk-collections")) { Text("Collections") }
-                    TextButton(onClick = { onBulkAction(selectedBooks, "RESTORE_ARCHIVE"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty()) { Text("Restore") }
-                    TextButton(onClick = { onBulkAction(selectedBooks, "TRASH"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty()) { Text("Trash") }
-                }
-                "Trash" -> TextButton(onClick = { onBulkAction(selectedBooks, "RESTORE_TRASH"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty()) { Text("Restore") }
-                else -> {
-                    TextButton(onClick = { onBulkAction(selectedBooks, "COLLECTIONS"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty(), modifier = Modifier.testTag("bulk-collections")) { Text("Collections") }
-                    TextButton(onClick = { onBulkAction(selectedBooks, "ARCHIVE"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty(), modifier = Modifier.testTag("bulk-archive")) { Text("Archive") }
-                    TextButton(onClick = { onBulkAction(selectedBooks, "TRASH"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty()) { Text("Trash") }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("shelf-controls"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Choice("Sort", sorting, listOf("Recent", "Last opened", "Title", "Author", "Publisher", "Language", "Series", "Progress")) { sorting = it }
+                Choice("Format", filter, listOf("All", "EPUB", "PDF", "MOBI", "Comics", "AUDIO")) { filter = it }
+                TextButton(onClick = { listMode = !listMode }) { Text(if (listMode) "Grid" else "List") }
+            }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Choice("Status", readingState, listOf("All", "Unread", "Reading", "Finished")) { readingState = it }
+                TextButton(onClick = { duplicatesOnly = !duplicatesOnly }, modifier = Modifier.testTag("possible-duplicates")) {
+                    Text((if (duplicatesOnly) "All books" else "Possible duplicates") + " (" + duplicateIds.size + ")")
                 }
             }
-        }
-    }
-    if (collections.isNotEmpty()) {
-        var open by remember { mutableStateOf(false) }
-        Box {
-            TextButton(onClick = { open = true }, modifier = Modifier.testTag("collection-filter")) { Text("Collection: ${selectedCollection?.name ?: "All"} ▾") }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                DropdownMenuItem(text = { Text("All collections") }, onClick = { collectionId = ""; open = false })
-                collections.forEach { collection -> DropdownMenuItem(text = { Text(collection.name) }, onClick = { collectionId = collection.id; open = false }) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { selectionMode = !selectionMode; selectedIds = emptySet() }, modifier = Modifier.testTag("shelf-select-mode")) { Text(if (selectionMode) "Done" else "Select") }
             }
-        }
-    }
-    Text(visible.size.toString() + " " + if (visible.size == 1) "book" else "books",
-        modifier = Modifier.testTag("shelf-count"), color = rose, style = MaterialTheme.typography.labelSmall)
-    if (visible.isEmpty()) {
-        Text(when {
-            books.isEmpty() -> emptyMessage
-            duplicatesOnly -> "No possible duplicate editions were found in this view."
-            else -> "No books match these filters."
-        }, Modifier.padding(top = 20.dp))
-    } else {
-        key(query, filter, readingState, sorting, listMode, collectionId, duplicatesOnly) {
-            LazyVerticalGrid(columns = GridCells.Fixed(if (listMode) 1 else 2), modifier = Modifier.weight(1f).testTag("shelf-grid"),
-                contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(visible, key = { it.id }) { book ->
-                    val isSelected = book.id in selectedIds
-                    Card(onClick = {
-                        if (selectionMode) selectedIds = if (isSelected) selectedIds - book.id else selectedIds + book.id
-                        else onSelect(book)
-                    }, modifier = Modifier.fillMaxWidth().testTag("book-card-${book.id}"), shape = RoundedCornerShape(12.dp),
-                        border = if (isSelected) androidx.compose.foundation.BorderStroke(2.dp, rose) else null,
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF271E2B))) {
-                        if (selectionMode) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = isSelected, onCheckedChange = { checked -> selectedIds = if (checked) selectedIds + book.id else selectedIds - book.id })
-                            Text(if (isSelected) "Selected" else "Select book", style = MaterialTheme.typography.labelSmall)
+            if (selectionMode) {
+                val selectedBooks = visible.filter { it.id in selectedIds }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(selectedBooks.size.toString() + " selected", modifier = Modifier.testTag("bulk-selected-count"), style = MaterialTheme.typography.labelSmall, color = rose)
+                    when (shelfView) {
+                        "Archive" -> {
+                            TextButton(onClick = { onBulkAction(selectedBooks, "COLLECTIONS"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty(), modifier = Modifier.testTag("bulk-collections")) { Text("Collections") }
+                            TextButton(onClick = { onBulkAction(selectedBooks, "RESTORE_ARCHIVE"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty()) { Text("Restore") }
+                            TextButton(onClick = { onBulkAction(selectedBooks, "TRASH"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty()) { Text("Trash") }
                         }
-                        if (listMode) {
-                            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Cover(book, filesDir, Modifier.width(65.dp).height(94.dp))
-                                Column(Modifier.weight(1f).padding(start = 14.dp)) { BookText(book, book.id in damaged, duplicateEvidence[book.id]) }
-                            }
-                        } else {
-                            Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                                Cover(book, filesDir, Modifier.fillMaxWidth().height(180.dp))
-                                Spacer(Modifier.height(10.dp))
-                                BookText(book, book.id in damaged, duplicateEvidence[book.id])
+                        "Trash" -> TextButton(onClick = { onBulkAction(selectedBooks, "RESTORE_TRASH"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty()) { Text("Restore") }
+                        else -> {
+                            TextButton(onClick = { onBulkAction(selectedBooks, "COLLECTIONS"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty(), modifier = Modifier.testTag("bulk-collections")) { Text("Collections") }
+                            TextButton(onClick = { onBulkAction(selectedBooks, "ARCHIVE"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty(), modifier = Modifier.testTag("bulk-archive")) { Text("Archive") }
+                            TextButton(onClick = { onBulkAction(selectedBooks, "TRASH"); selectedIds = emptySet(); selectionMode = false }, enabled = selectedBooks.isNotEmpty()) { Text("Trash") }
+                        }
+                    }
+                }
+            }
+            if (collections.isNotEmpty()) {
+                var open by remember { mutableStateOf(false) }
+                Box {
+                    TextButton(onClick = { open = true }, modifier = Modifier.testTag("collection-filter")) { Text("Collection: ${selectedCollection?.name ?: "All"} ▾") }
+                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                        DropdownMenuItem(text = { Text("All collections") }, onClick = { collectionId = ""; open = false })
+                        collections.forEach { collection -> DropdownMenuItem(text = { Text(collection.name) }, onClick = { collectionId = collection.id; open = false }) }
+                    }
+                }
+            }
+            Text(visible.size.toString() + " " + if (visible.size == 1) "book" else "books",
+                modifier = Modifier.testTag("shelf-count"), color = rose, style = MaterialTheme.typography.labelSmall)
+            if (visible.isEmpty()) {
+                Text(when {
+                    books.isEmpty() -> emptyMessage
+                    duplicatesOnly -> "No possible duplicate editions were found in this view."
+                    else -> "No books match these filters."
+                }, Modifier.padding(top = 20.dp))
+            } else {
+                key(query, filter, readingState, sorting, listMode, collectionId, duplicatesOnly) {
+                    LazyVerticalGrid(columns = GridCells.Fixed(if (listMode) 1 else 2), modifier = Modifier.weight(1f).testTag("shelf-grid"),
+                        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(visible, key = { it.id }) { book ->
+                            val isSelected = book.id in selectedIds
+                            Card(onClick = {
+                                if (selectionMode) selectedIds = if (isSelected) selectedIds - book.id else selectedIds + book.id
+                                else onSelect(book)
+                            }, modifier = Modifier.fillMaxWidth().testTag("book-card-${book.id}"), shape = RoundedCornerShape(12.dp),
+                                border = if (isSelected) androidx.compose.foundation.BorderStroke(2.dp, rose) else null,
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF271E2B))) {
+                                if (selectionMode) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(checked = isSelected, onCheckedChange = { checked -> selectedIds = if (checked) selectedIds + book.id else selectedIds - book.id })
+                                    Text(if (isSelected) "Selected" else "Select book", style = MaterialTheme.typography.labelSmall)
+                                }
+                                if (listMode) {
+                                    Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Cover(book, filesDir, Modifier.width(65.dp).height(94.dp))
+                                        Column(Modifier.weight(1f).padding(start = 14.dp)) { BookText(book, book.id in damaged, duplicateEvidence[book.id]) }
+                                    }
+                                } else {
+                                    Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                                        Cover(book, filesDir, Modifier.fillMaxWidth().height(180.dp))
+                                        Spacer(Modifier.height(10.dp))
+                                        BookText(book, book.id in damaged, duplicateEvidence[book.id])
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
         }
-    }
-        }
-        // No pointer or semantics handlers: drifting petals never capture taps or focus.
         FallingBlossomPetals()
     }
 }
@@ -193,8 +189,9 @@ private fun BookText(book: ShelfItem, damaged: Boolean, duplicateEvidence: Strin
 fun Cover(book: ShelfItem, filesDir: File, modifier: Modifier = Modifier) {
     val bitmap by produceState<android.graphics.Bitmap?>(null, book.coverPath) {
         value = withContext(Dispatchers.IO) {
-            book.coverPath?.takeIf { it.matches(Regex("covers/[0-9a-fA-F-]{36}\\.png")) }
-                ?.let { path -> runCatching { BitmapFactory.decodeFile(File(filesDir, path).path) }.getOrNull() }
+            book.coverPath?.takeIf { isSupportedOwnedCoverPath(it) }
+                ?.let { existingOwnedCover(filesDir, it) }
+                ?.let { file -> runCatching { BitmapFactory.decodeFile(file.path) }.getOrNull() }
         }
     }
     Box(modifier.background(Color(0xFF613D4D), RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {

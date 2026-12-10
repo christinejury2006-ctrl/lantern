@@ -18,4 +18,16 @@ class OwnedCoverPathTest {
         assertNull(existingOwnedCover(temporary.root, outside.absolutePath))
         assertNull(existingOwnedCover(temporary.root, null))
     }
+
+    @Test fun shelfAcceptsEveryFormatTheCloudCoverRestorerCanPublish() {
+        val id = "123e4567-e89b-12d3-a456-426614174000"
+        listOf("png", "jpg", "jpeg", "webp", "gif").forEach { extension ->
+            assertTrue(isSupportedOwnedCoverPath("covers/$id.$extension"))
+        }
+        assertTrue(isSupportedOwnedCoverPath("covers/$id.JPG"))
+        assertFalse(isSupportedOwnedCoverPath("covers/$id.svg"))
+        assertFalse(isSupportedOwnedCoverPath("covers/../$id.png"))
+        assertFalse(isSupportedOwnedCoverPath("covers/$id.png/extra"))
+        assertFalse(isSupportedOwnedCoverPath(null))
+    }
 }

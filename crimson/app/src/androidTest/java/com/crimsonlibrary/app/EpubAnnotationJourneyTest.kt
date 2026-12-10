@@ -46,9 +46,15 @@ class EpubAnnotationJourneyTest {
                 // UiObject2.longClick emits a real accessibility-backed long-press gesture on
                 // the matched rendered text. A same-coordinate shell swipe can be interpreted
                 // as a move sequence by WebView and fail to produce ACTION_LONG_CLICK.
-                passage.longClick()
+                // WebView text selection can be slow on cold emulator frames. Hold
+                // long enough to cross the platform long-press threshold, then poll
+                // Readium's selection API rather than relying on the transient action menu.
+                passage.longClick(1500)
                 device.waitForIdle()
-                assertTrue("Physical long press did not create a Readium selection within $bounds", ReadiumTestProbe.waitForSelection(inst, ""))
+                assertTrue(
+                    "Physical long press did not create a Readium selection within $bounds",
+                    ReadiumTestProbe.waitForSelection(inst, "", timeoutMs = 20000)
+                )
                 val highlightButton = device.findObject(By.text("Highlight"))
                     ?: error("Highlight action is missing from the reader")
                 highlightButton.click()

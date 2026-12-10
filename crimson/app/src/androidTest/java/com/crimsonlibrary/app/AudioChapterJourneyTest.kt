@@ -43,10 +43,16 @@ class AudioChapterJourneyTest {
                 compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 val cardTag = "book-card-${book.id}"
+                compose.onNodeWithTag("shelf-select-mode").assertTextEquals("Select")
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag(cardTag))
-                // Ask the item itself to reveal its bounds as well. The grid matcher can
-                // find a lazy item in semantics before that item has entered the viewport.
-                compose.onNodeWithTag(cardTag).assertIsDisplayed().performClick()
+                compose.waitForIdle()
+                // Lazy-grid semantics can expose an item before its placement has reached
+                // the viewport. Wait for actual visible bounds before interacting, matching
+                // the established passing audiobook journey.
+                compose.waitUntil(10000) {
+                    runCatching { compose.onNodeWithTag(cardTag).assertIsDisplayed(); true }.getOrDefault(false)
+                }
+                compose.onNodeWithTag(cardTag).performClick()
                 compose.waitForIdle()
                 try {
                     compose.waitForBookAction("Listen")

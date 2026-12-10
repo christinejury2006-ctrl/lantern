@@ -136,12 +136,8 @@ export default {
           if (response.ok) delivered++;
           else {
             failed++;
-            const errorText = await response.text();
-            if (errorText.includes("UNREGISTERED") || errorText.includes("registration-token-not-registered")) {
-              await fetch("https://firestore.googleapis.com/v1/" + doc.name, {
-                method: "DELETE", headers: { authorization: "Bearer " + token }
-              });
-            }
+            // The relay service account is deliberately read-only for Firestore.
+            // Client token rotation retires stale device documents under the owner's UID.
           }
         }
         pageToken = page.nextPageToken;

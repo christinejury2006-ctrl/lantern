@@ -33,7 +33,7 @@ class CrimsonPushRegistrationWorker(
                 .getString(CrimsonFirebase.PENDING_TOKEN, null)
                 ?.takeIf { it.isNotBlank() }
                 ?: Tasks.await(FirebaseMessaging.getInstance(app).token).takeIf { it.isNotBlank() }
-                ?: return Result.retry()
+                ?: return@withContext Result.retry()
 
             val firestore = FirebaseFirestore.getInstance(app)
             val deviceId = CrimsonFirebase.deviceDocumentId(token)

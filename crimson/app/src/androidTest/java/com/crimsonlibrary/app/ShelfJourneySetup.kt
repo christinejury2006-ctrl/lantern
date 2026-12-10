@@ -6,7 +6,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
@@ -15,7 +14,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 internal fun ComposeTestRule.awaitShelfAfterOnboarding() {
     try {
         waitUntil(45000) {
-            onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() ||
+            onAllNodesWithTag("shelf-count").fetchSemanticsNodes().isNotEmpty() ||
                 onAllNodesWithText("Library recovery failed", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
         if (onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isEmpty()) {
@@ -28,7 +27,7 @@ internal fun ComposeTestRule.awaitShelfAfterOnboarding() {
             "Shelf did not become interactive after recovery; shelfGrid=$visible; genreHeading=" +
                 onAllNodesWithText("What do you love to read?").fetchSemanticsNodes().size +
                 "; readingNook=" + onAllNodesWithTag("reading-nook-dialog").fetchSemanticsNodes().size +
-                "; semanticsTree=$tree",
+                ",
             failure
         )
     }

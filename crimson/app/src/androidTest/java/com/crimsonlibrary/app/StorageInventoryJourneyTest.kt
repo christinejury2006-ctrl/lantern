@@ -26,9 +26,10 @@ class StorageInventoryJourneyTest {
         fixture.writeBytes(ByteArray(4096) { (it % 251).toByte() })
         try {
             ActivityScenario.launch(MainActivity::class.java).use {
-                compose.waitUntil(15_000) {
-                    compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty()
-                }
+                // Recovery audits and retained-stage reconciliation run before the shelf
+                // becomes interactive. Use the shared onboarding-aware readiness helper
+                // instead of a 15-second optimistic wait that flakes on cold emulators.
+                compose.awaitShelfAfterOnboarding()
                 compose.onNodeWithTag("storage-inventory").performClick()
                 compose.waitUntil(12_000) {
                     compose.onAllNodesWithText("Originals and retained import stages:", substring = true)

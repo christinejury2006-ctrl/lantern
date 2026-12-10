@@ -1,6 +1,10 @@
 pluginManagement {
     repositories {
         google()
+        // The Android/Kotlin plugin graphs also resolve artifacts hosted on Maven Central.
+        // Use the same Google-hosted mirror here as dependencyResolutionManagement to
+        // reduce transient Central throttling during clean CI setup.
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
         mavenCentral()
         gradlePluginPortal()
     }

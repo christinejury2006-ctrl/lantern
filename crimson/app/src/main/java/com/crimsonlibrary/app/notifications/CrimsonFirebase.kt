@@ -10,7 +10,6 @@ import androidx.work.WorkManager
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.SetOptions
 import com.google.firebase.messaging.FirebaseMessaging
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -26,7 +25,7 @@ object CrimsonFirebase {
     private const val PUSH_WORK = "crimson-push-registration"
 
     fun appOrNull(context: Context): FirebaseApp? =
-        runCatching { FirebaseApp.getApps(context).firstOrNull() }.getOrNull()
+        runCatching { FirebaseApp.getInstance() }.getOrNull()
 
     fun authOrNull(context: Context): FirebaseAuth? =
         appOrNull(context)?.let { app -> runCatching { FirebaseAuth.getInstance(app) }.getOrNull() }

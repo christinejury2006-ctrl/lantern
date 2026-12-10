@@ -7,6 +7,17 @@ import java.nio.file.Files
 object StorageInventory {
     data class Snapshot(val originals: Long, val covers: Long, val otherFiles: Long, val cache: Long, val incomplete: Boolean)
 
+    /** Budget checks fail closed when a bounded scan is partial. */
+    fun managedPayloadBytes(snapshot: Snapshot): Long {
+        if (snapshot.incomplete) return Long.MAX_VALUE
+        var total = 0L
+        for (size in longArrayOf(snapshot.originals, snapshot.covers, snapshot.cache)) {
+            if (size < 0L || Long.MAX_VALUE - total < size) return Long.MAX_VALUE
+            total += size
+        }
+        return total
+    }
+
     /**
      * A diagnostic scan must never monopolize the IO dispatcher on a device with a huge cache.
      * Return a clearly marked partial snapshot when either bound is reached.

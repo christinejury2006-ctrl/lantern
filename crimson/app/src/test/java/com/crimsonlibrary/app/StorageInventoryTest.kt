@@ -19,6 +19,7 @@ class StorageInventoryTest {
             val result = StorageInventory.scan(files, cache)
             assertEquals(15, result.originals); assertEquals(4, result.covers)
             assertEquals(5, result.otherFiles); assertEquals(6, result.cache); assertFalse(result.incomplete)
+            assertEquals(25L, StorageInventory.managedPayloadBytes(result))
             assertTrue(files.resolve("originals/.partial").isFile)
         } finally { root.deleteRecursively() }
     }
@@ -28,6 +29,7 @@ class StorageInventoryTest {
             val files = root.resolve("files").apply { mkdirs() }; val cache = root.resolve("cache").apply { mkdirs() }
             files.resolve("originals").mkdirs(); files.resolve("originals/book").writeText("book")
             assertTrue(StorageInventory.scan(files, cache, maxEntries = 1).incomplete)
+            assertEquals(Long.MAX_VALUE, StorageInventory.managedPayloadBytes(StorageInventory.scan(files, cache, maxEntries = 1)))
         } finally { root.deleteRecursively() }
     }
     @Test fun stopsAtTimeBudgetAndMarksSnapshotIncomplete() {

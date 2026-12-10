@@ -675,12 +675,8 @@ class LocalImporter(private val context: Context, private val dao: LibraryDao) {
     }
 
     /** Counts every resident original, cover and cache payload, including interrupted partial files. */
-    private fun currentDevicePayloadBytes(): Long = sequenceOf(root, File(context.filesDir, "covers"), context.cacheDir)
-        .flatMap { directory -> directory.walkTopDown().asSequence() }
-        .filter { it.isFile }
-        .fold(0L) { total, file ->
-            if (Long.MAX_VALUE - total < file.length()) Long.MAX_VALUE else total + file.length()
-        }
+    private fun currentDevicePayloadBytes(): Long =
+        StorageInventory.managedPayloadBytes(StorageInventory.scan(context.filesDir, context.cacheDir))
 
     suspend fun assessBudget(uri: Uri, alreadySelectedBytes: Long = 0L): ImportBudgetAssessment = withContext(Dispatchers.IO) {
         ImportLock.mutex.withLock {

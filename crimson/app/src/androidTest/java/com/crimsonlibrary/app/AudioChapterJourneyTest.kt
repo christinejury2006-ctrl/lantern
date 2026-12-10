@@ -37,6 +37,10 @@ class AudioChapterJourneyTest {
         assertEquals("Chapter metadata must survive import byte-for-byte", chapters, AudioChapters.read(storedOriginal))
         try {
             assertTrue(source.delete())
+            // Clear any prior test's player state so the mini-player cannot cover the shelf.
+            app.stopService(android.content.Intent(app, AudioPlaybackService::class.java))
+            app.getSharedPreferences("audio-session", 0).edit().clear().commit()
+            app.getSharedPreferences("audio-sleep", 0).edit().clear().commit()
             ActivityScenario.launch(MainActivity::class.java).use {
                 // The shelf is composed behind first-run Google Books onboarding. Complete
                 // that real flow before interacting with the audiobook card.
@@ -49,10 +53,13 @@ class AudioChapterJourneyTest {
                 // Lazy-grid semantics can expose an item before its placement has reached
                 // the viewport. Wait for actual visible bounds before interacting, matching
                 // the established passing audiobook journey.
-                compose.waitUntil(10000) {
-                    runCatching { compose.onNodeWithTag(cardTag).assertIsDisplayed(); true }.getOrDefault(false)
+                try {
+                    compose.onNodeWithTag(cardTag).assertIsDisplayed().performClick()
+                } catch (failure: Throwable) {
+                    val visible = compose.onAllNodes(hasText("", substring = true), useUnmergedTree = true)
+                        .fetchSemanticsNodes().joinToString(" | ") { it.config.toString() }.take(8000)
+                    throw AssertionError("Audiobook shelf card was not visible after clearing prior playback state; card=$cardTag; visible=$visible", failure)
                 }
-                compose.onNodeWithTag(cardTag).performClick()
                 compose.waitForIdle()
                 try {
                     compose.waitForBookAction("Listen")
@@ -84,7 +91,7 @@ class AudioChapterJourneyTest {
         } finally {
             app.stopService(android.content.Intent(app,AudioPlaybackService::class.java))
             LibraryDatabase.get(app).openHelper.writableDatabase.execSQL("DELETE FROM books WHERE id = ?",arrayOf(book.id))
-            File(app.filesDir,"originals/${file.relativePath}").delete(); app.getSharedPreferences("audio-session",0).edit().clear().commit(); source.delete()
+            File(app.filesDir,"originals/${file.relativePath}").delete(); app.getSharedPreferences("audio-session",0).edit().clear().commit(); app.getSharedPreferences("audio-sleep",0).edit().clear().commit(); source.delete()
         }
     }
 }

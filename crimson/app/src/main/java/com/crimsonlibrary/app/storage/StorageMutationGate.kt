@@ -1,6 +1,7 @@
 package com.crimsonlibrary.app.storage
 
 import kotlinx.coroutines.sync.Mutex
+import com.crimsonlibrary.app.StorageInventory
 import java.io.File
 
 /**
@@ -21,13 +22,7 @@ internal object StorageMutationGate {
         val roots = filesDir.canonicalPath to cacheDir.canonicalPath
         check(configuredRoots == null || configuredRoots == roots) { "Storage coordinator root mismatch." }
         sharedCoordinator ?: StorageCoordinator {
-            sequenceOf(File(filesDir, "originals"), File(filesDir, "covers"), cacheDir)
-                .flatMap { it.walkTopDown().asSequence() }
-                .filter { it.isFile }
-                .fold(0L) { total, file ->
-                    val size = file.length()
-                    if (Long.MAX_VALUE - total < size) Long.MAX_VALUE else total + size
-                }
+            StorageInventory.managedPayloadBytes(StorageInventory.scan(filesDir, cacheDir))
         }.also { configuredRoots = roots; sharedCoordinator = it }
     }
 }

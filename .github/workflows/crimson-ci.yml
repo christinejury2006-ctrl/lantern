@@ -589,16 +589,20 @@ jobs:
             tail -120 /tmp/gradle.log | tail -c 3500 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Gradle: /'
             exit 1
           }
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Generate audio codec fixtures
         run: |
           if command -v ffmpeg >/dev/null 2>&1; then
             FFMPEG="$(command -v ffmpeg)"
           else
             # The hosted Ubuntu image may not expose the ffmpeg apt package in its
-            # configured repositories. The imageio-ffmpeg wheel ships a pinned,
-            # self-contained Linux binary and avoids a runner-specific apt dependency.
-            python3 -m pip install --disable-pip-version-check --quiet imageio-ffmpeg
-            FFMPEG="$(python3 -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')"
+            # configured repositories. A temporary venv avoids PEP 668 restrictions;
+            # the wheel ships a self-contained Linux binary.
+            python -m venv /tmp/crimson-ffmpeg-env
+            /tmp/crimson-ffmpeg-env/bin/pip install --disable-pip-version-check --quiet imageio-ffmpeg
+            FFMPEG="$(/tmp/crimson-ffmpeg-env/bin/python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')"
           fi
           test -x "$FFMPEG"
           mkdir -p /tmp/crimson-audio

@@ -4,9 +4,11 @@ Canonical implementation branch: `arena/a383a1e2-lantern` (PR #7). This document
 
 ## Latest verification
 
-Current source head at this update: see PR #7. Commit `f5aa66a2fc708d2ef8639f5a643568846361089b` added a bounded, interruptible storage-inventory scan after the prior integrated run failed its UI journey. The APK artifact build passed on that commit. Integrated CI run [48579458447](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48579458447) was still running at the last check; its storage journey and foundation instrumentation must pass before this gate is accepted. The prior run [48498293774](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48498293774) passed foundation build, PDF, EPUB location, MOBI, comics, audiobook API 29/API 33 and audiobook expansion, but storage inventory failed because the dialog remained on its loading state for 45 seconds. The timeout fix is committed, not yet accepted by a passing integrated run.
+Current source head: `d41c6db01197afda6787028be93990a65d956a32`. The integrated CI for this head is run [48590516054](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48590516054) and is in progress. The preceding run had eight successful jobs; foundation instrumentation and storage inventory were cancelled at the 30-minute limit. The storage job was invoking the entire long `LibraryJourneyTest` merely to exercise the inventory dialog. The current head separates that dialog into `StorageInventoryJourneyTest` and removes the inventory wait from the unrelated import/catalogue journey. This is a test-harness correction, not a passed test. Current-head foundation instrumentation and all emulator jobs must finish green.
 
-The latest recorded APK build succeeded. Live Drive, physical audio routes, Firebase provisioning/delivery and real-device validation remain unperformed.
+The current head also adds a global library-state codec round-trip/integrity test covering collections, memberships, recommendation decisions, genre preferences and Work/Edition links, and reports rejected Drive manifests instead of silently omitting them. The APK artifact and relay typecheck are separate checks; neither substitutes for the integrated emulator suite.
+
+Live Drive, physical audio-route, Firebase provisioning/delivery and real-device validation remain unperformed.
 
 ## Consolidation accounting
 
@@ -47,13 +49,13 @@ The EPUB pending-write harness now checks app liveness under the app UID. The au
 | Audiobook backup/restore | Manifest schema now carries grouped-audiobook archive identity, ordered track entry names/sizes/SHA-256, and listening progress. `GroupedAudioCloud` maps and validates the archive against that manifest; the player persists per-track progress and a portable queue snapshot. Cloud-first import now accepts `AUDIO` and `AUDIO_BUNDLE`; grouped ZIP imports are indexed without extracting tracks and commit a cloud-only shelf row only after original and manifest verification. | A new grouped-audiobook cloud-first instrumentation test checks the remote manifest mapping and absence of a local original. It is not yet run on the current head. Live Drive backup/restore and second-install round trips remain unverified. |
 | Account/device isolation | Provider and authorization foundations exist. | Verify second installation, account switching/isolation, offload/reopen and offline recovery with a real authorized Drive account. |
 
-A manifest discovery pass must be metadata-only. It must not download the original merely to show a shelf entry.
+A manifest discovery pass must be metadata-only. It must not download the original merely to show a shelf entry. Invalid, unverifiable or unmatched manifests are counted and surfaced in the discovery status; they are not silently discarded.
 
 ## Storage enforcement
 
 The product thresholds are **200 MiB preferred device-resident payloads** and **1 GiB protection threshold**. The canonical code now uses a shared in-process `StorageCoordinator` for reservations and active reader leases, exposed through `StorageMutationGate` and `BookAccess`. Import staging, cloud payload resolution, restore and audiobook queue/extraction paths reserve storage; queued and active readers hold leases so offload cannot remove a file in use. Cloud-payload publication, verification and deletion are serialized. Cloud-first import still uses a bounded temporary staging file, deletes it after verified remote publication, and does not retain a permanent original.
 
-The coordinator is process-local, not cross-process. A complete live Drive/device acceptance pass is still required to prove second-install, account switching, interrupted transfers and offline recovery. The storage inventory scan uses lazy directory iteration and now has an interruptible IO execution plus an eight-second UI timeout. If measurement stalls, the dialog reports an explicit no-files-changed error. Commit `f5aa66a` contains this guard; the integrated storage journey must pass on the latest head before acceptance.
+The shared `StorageCoordinator` reservations and reader leases are process-local. `StorageMutationGate` adds a cross-process OS file lock around critical storage mutation sections, but it does not make outstanding reservations durable or visible to a second process. Treat that as a narrower guarantee, not a globally durable quota ledger. A complete live Drive/device acceptance pass is still required to prove second-install, account switching, interrupted transfers and offline recovery. The storage inventory scan uses lazy directory iteration and now has interruptible IO execution plus an eight-second UI timeout. If measurement stalls, the dialog reports an explicit no-files-changed error. The current head gives inventory its own short emulator test; this still needs a passing latest-head run.
 
 ## Work / Edition model
 

@@ -1,7 +1,6 @@
 package com.crimsonlibrary.app
 
 import android.content.Context
-import android.content.ContextWrapper
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -25,9 +24,8 @@ class RecoveryStressTest {
         val app = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(app, LibraryDatabase::class.java).build()
         val base = File(app.cacheDir, "stress-${UUID.randomUUID()}").apply { mkdirs() }
-        val wrapped = object : ContextWrapper(app) { override fun getFilesDir() = base }
         root = File(base, "originals").apply { mkdirs() }
-        importer = LocalImporter(wrapped, db.library())
+        importer = LocalImporter(app, db.library(), root)
     }
     @After fun close() { db.close() }
     private fun pending() = PendingImport(UUID.randomUUID().toString(), "Test", "TXT", 3, hash, sourceVerified = true)

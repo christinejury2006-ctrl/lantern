@@ -33,7 +33,7 @@ class CloudPayloadCacheTest {
         val directory = File(temp.root, "cloud-payloads").apply { mkdirs() }
         val partial = File(directory, "book.payload.transfer.partial").apply { writeText("incomplete") }
         val complete = File(directory, "book.payload").apply { writeText("verified") }
-        assertEquals(1, cleanupInterruptedCloudPayloads(temp.root))
+        assertEquals(1, cleanupInterruptedCloudPayloads(temp.root, cleanupGate()))
         assertFalse(partial.exists())
         assertTrue(complete.isFile)
         assertEquals("verified", complete.readText())
@@ -173,7 +173,7 @@ class CloudPayloadCacheTest {
         val newRestore = File(directory, ".restore-123.partial").apply { writeText("partial new restore") }
         val existingRestore = File(directory, ".restore-existing-456.partial").apply { writeText("partial existing restore") }
         val verified = File(directory, "book.payload").apply { writeText("verified payload") }
-        assertEquals(2, cleanupInterruptedCloudPayloads(temp.root))
+        assertEquals(2, cleanupInterruptedCloudPayloads(temp.root, cleanupGate()))
         assertFalse(newRestore.exists())
         assertFalse(existingRestore.exists())
         assertEquals("verified payload", verified.readText())

@@ -985,6 +985,7 @@ class MainActivity : ComponentActivity() {
                                 val uniqueOriginals = discovered.groupBy { it.objectKey }.filterValues { it.size == 1 }.mapValues { it.value.single() }
                                 val uniqueManifests = manifests.groupBy { it.objectKey }.filterValues { it.size == 1 }.values.map { it.single() }
                                 val ambiguousCount = discovered.size - uniqueOriginals.size + manifests.size - uniqueManifests.size
+                                var rejectedManifestCount = 0
                                 val manifestByBook = uniqueManifests.mapNotNull { remoteManifest ->
                                     try {
                                         require(remoteManifest.sizeBytes in 1L..(2L * 1024L * 1024L)) {
@@ -1002,7 +1003,7 @@ class MainActivity : ComponentActivity() {
                                             parsed.validateFor(original)
                                             parsed.bookId to parsed
                                         } finally { temp.delete() }
-                                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { null }
+                                    } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { rejectedManifestCount++; null }
                                 }.toMap()
                                 val catalogueEntries = manifestByBook.values.mapNotNull { manifest ->
                                     uniqueOriginals[manifest.originalObjectKey]?.let { it to manifest }
@@ -1064,7 +1065,8 @@ class MainActivity : ComponentActivity() {
                                 val entryWord = if (materialized.added == 1) "entry" else "entries"
                                 driveStatus = if (discovered.isEmpty() && !restoredLibraryState) "No Crimson book backups were found in this Drive folder."
                                     else "Found ${discovered.size} cloud book(s). Read ${enriched} verified catalogue manifest(s). Added ${materialized.added} metadata-only shelf ${entryWord}, restored global library state: $restoredLibraryState, and $restoredCovers cover(s); book payloads were not downloaded." +
-                                        if (ambiguousCount > 0) " $ambiguousCount ambiguous Drive object(s) were skipped for review." else ""
+                                        (if (ambiguousCount > 0) " $ambiguousCount ambiguous Drive object(s) were skipped for review." else "") +
+                                        (if (rejectedManifestCount > 0) " $rejectedManifestCount catalogue manifest(s) failed verification and were skipped; local files were left untouched." else "")
                             } catch (failure: Exception) {
                                 driveStatus = failure.message ?: "Could not discover the Google Drive library."
                             } finally { driveDiscoveryBusy = false }

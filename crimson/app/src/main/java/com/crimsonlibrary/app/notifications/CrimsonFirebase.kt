@@ -22,6 +22,8 @@ object CrimsonFirebase {
     const val USER_DATA_COLLECTION = "crimsonUsers"
     internal const val PUSH_PREFS = "crimson_push"
     internal const val PENDING_TOKEN = "pending_fcm_token"
+    internal const val REGISTERED_UID = "registered_fcm_uid"
+    internal const val REGISTERED_TOKEN_HASH = "registered_fcm_token_hash"
     private const val PUSH_WORK = "crimson-push-registration"
 
     fun appOrNull(context: Context): FirebaseApp? =
@@ -54,7 +56,7 @@ object CrimsonFirebase {
      */
     fun refreshDeviceToken(context: Context) {
         val app = appOrNull(context) ?: return
-        runCatching { FirebaseMessaging.getInstance().token }
+        runCatching { FirebaseMessaging.getInstance(app).token }
             .onSuccess { task ->
                 task.addOnSuccessListener { token ->
                     if (token.isNotBlank()) registerDeviceToken(context, token)
@@ -71,9 +73,11 @@ object CrimsonFirebase {
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         runCatching {
+            // APPEND_OR_REPLACE prevents a token rotation arriving during an active upload
+            // from being stranded behind a KEEP request that the running worker cannot see.
             WorkManager.getInstance(context).enqueueUniqueWork(
                 PUSH_WORK,
-                ExistingWorkPolicy.KEEP,
+                ExistingWorkPolicy.APPEND_OR_REPLACE,
                 request
             )
         }

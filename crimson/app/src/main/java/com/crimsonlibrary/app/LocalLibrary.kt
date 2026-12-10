@@ -664,6 +664,10 @@ data class ImportBudgetAssessment(val decision: StorageBudgetPolicy.Decision, va
 
 /** Copies only selected documents, never moves/deletes provider originals. No network or cloud code. */
 class LocalImporter(private val context: Context, private val dao: LibraryDao) {
+    init {
+        com.crimsonlibrary.app.storage.StorageMutationGate.configure(context.filesDir, context.cacheDir, context.noBackupFilesDir)
+    }
+
     private val root = File(context.filesDir, "originals")
     private fun sourceSize(uri: Uri): Long? = context.contentResolver.query(
         uri, arrayOf(OpenableColumns.SIZE), null, null, null

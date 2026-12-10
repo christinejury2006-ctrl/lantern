@@ -27,7 +27,7 @@ class CrimsonPushRegistrationWorker(
         try {
             val auth = FirebaseAuth.getInstance(app)
             val user = auth.currentUser ?: Tasks.await(auth.signInAnonymously()).user
-                ?: return Result.retry()
+                ?: return@withContext Result.retry()
             val token = applicationContext
                 .getSharedPreferences(CrimsonFirebase.PUSH_PREFS, Context.MODE_PRIVATE)
                 .getString(CrimsonFirebase.PENDING_TOKEN, null)

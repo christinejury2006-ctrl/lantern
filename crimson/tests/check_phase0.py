@@ -32,6 +32,8 @@ class PhaseZeroIsolation(unittest.TestCase):
 
     def test_rules_require_owner_and_deny_other_paths(self):
         rules = (CRIMSON / "firebase/firestore.rules").read_text()
+        self.assertIn('match /crimsonUsers/{uid}/{document=**}', rules)
+        self.assertNotIn('match /users/{uid}/{document=**}', rules)
         self.assertIn('data.ownerUid == uid', rules)
         self.assertIn('allow read, write: if false;', rules)
 

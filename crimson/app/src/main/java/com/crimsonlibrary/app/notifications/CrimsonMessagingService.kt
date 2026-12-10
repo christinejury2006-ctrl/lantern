@@ -1,12 +1,10 @@
 package com.crimsonlibrary.app.notifications
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.crimsonlibrary.app.MainActivity
@@ -29,7 +27,7 @@ class CrimsonMessagingService : FirebaseMessagingService() {
         CrimsonNotificationStore.add(this, item)
 
         val manager = getSystemService(NotificationManager::class.java)
-        ensureChannels(manager)
+        CrimsonNotificationChannels.ensureCreated(this)
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("openNotificationCenter", true)
@@ -49,13 +47,4 @@ class CrimsonMessagingService : FirebaseMessagingService() {
         manager.notify(id.hashCode(), notification)
     }
 
-    private fun ensureChannels(manager: NotificationManager) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        CrimsonNotificationCategory.entries.forEach { category ->
-            manager.createNotificationChannel(
-                NotificationChannel(category.channelId, category.label, NotificationManager.IMPORTANCE_DEFAULT)
-                    .apply { description = "Crimson ${category.label.lowercase()} updates" }
-            )
-        }
-    }
 }

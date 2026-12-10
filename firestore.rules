@@ -2,7 +2,7 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // All per-user library data must live under users/{uid}/...
+    // Lore data remains under /users/{uid}; Crimson uses its own /crimsonUsers/{uid} root.
     // A signed-in user can only read and write their own documents.
     match /users/{userId}/{document=**} {
       allow read, write: if request.auth != null && request.auth.uid == userId;

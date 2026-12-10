@@ -29,6 +29,8 @@ import com.crimsonlibrary.app.storage.StorageBudgetPolicy
 import com.crimsonlibrary.app.discovery.GoogleBooksDiscoveryDialog
 import com.crimsonlibrary.app.discovery.GenreCatalog
 import com.crimsonlibrary.app.notifications.CrimsonNotificationStore
+import com.crimsonlibrary.app.notifications.CrimsonNotificationCategory
+import com.crimsonlibrary.app.notifications.CrimsonNotificationChannels
 import com.crimsonlibrary.app.notifications.CrimsonFirebase
 import com.crimsonlibrary.app.notifications.NotificationCenterDialog
 import androidx.compose.foundation.Image
@@ -47,6 +49,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.graphics.Color
@@ -68,8 +72,18 @@ private val checkpointScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 @androidx.media3.common.util.UnstableApi
 class MainActivity : ComponentActivity() {
+    private var notificationCenterRequested by mutableStateOf(false)
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        notificationCenterRequested = intent.getBooleanExtra("openNotificationCenter", false)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        notificationCenterRequested = intent?.getBooleanExtra("openNotificationCenter", false) == true
+        CrimsonNotificationChannels.ensureCreated(this)
         val dao = LibraryDatabase.get(applicationContext).library()
         val importer = LocalImporter(applicationContext, dao)
         setContent {
@@ -97,6 +111,8 @@ class MainActivity : ComponentActivity() {
                             .onSuccess { token ->
                                 driveAccessToken = token
                                 driveStatus = "Drive permission granted for this session. Verified backups are ready."
+                                CrimsonNotificationStore.record(applicationContext, CrimsonNotificationCategory.ACCOUNT,
+                                    "Google Drive connected", "Crimson can now discover and verify your cloud library.")
                             }
                             .onFailure { error -> driveStatus = "Google Drive authorization failed: " + (error.message ?: "unknown error") }
                     } else {
@@ -226,6 +242,8 @@ class MainActivity : ComponentActivity() {
                                 "Global library-state backup verification failed."
                             }
                             driveStatus = "Library organization backed up and independently verified in Google Drive."
+                            CrimsonNotificationStore.record(applicationContext, CrimsonNotificationCategory.SYNC,
+                                "Library organization backed up", "Your collections and library organization were verified in Google Drive.")
                         } catch (failure: Exception) {
                             if (failure is kotlinx.coroutines.CancellationException) throw failure
                             driveStatus = "Could not back up library organization: " + (failure.message ?: "unknown error")
@@ -241,7 +259,10 @@ class MainActivity : ComponentActivity() {
                 }
                 var confirmQueueRestore by remember { mutableStateOf(false) }
                 var showDiscovery by remember { mutableStateOf(getSharedPreferences("crimson_google_books_discovery", MODE_PRIVATE).getStringSet("genre_ids", emptySet()).isNullOrEmpty()) }
-                var showNotifications by remember { mutableStateOf(intent?.getBooleanExtra("openNotificationCenter", false) == true) }
+                var showNotifications by remember { mutableStateOf(notificationCenterRequested) }
+                LaunchedEffect(notificationCenterRequested) {
+                    if (notificationCenterRequested) showNotifications = true
+                }
                 var notificationItems by remember { mutableStateOf(CrimsonNotificationStore.all(applicationContext)) }
                 LaunchedEffect(showNotifications) {
                     if (showNotifications) notificationItems = CrimsonNotificationStore.all(applicationContext)
@@ -373,6 +394,10 @@ class MainActivity : ComponentActivity() {
                                     break
                                 }
                                 results += result
+                                if (result.startsWith("Imported:")) CrimsonNotificationStore.record(
+                                    applicationContext, CrimsonNotificationCategory.LIBRARY, "Book added to your library",
+                                    result.removePrefix("Imported:").trim()
+                                )
                             }
                             damaged = importer.auditFiles()
                             if (pendingImportUris.isEmpty()) message = results.joinToString("\n")
@@ -411,6 +436,10 @@ class MainActivity : ComponentActivity() {
                                     break
                                 }
                                 results += result
+                                if (result.startsWith("Imported to Google Drive (cloud-only):")) CrimsonNotificationStore.record(
+                                    applicationContext, CrimsonNotificationCategory.SYNC, "Cloud-only import complete",
+                                    result.removePrefix("Imported to Google Drive (cloud-only):").trim()
+                                )
                                 if (result.startsWith("Import blocked:") || result.startsWith("Cloud-first import failed")) break
                             }
                             damaged = importer.auditFiles()
@@ -929,6 +958,8 @@ class MainActivity : ComponentActivity() {
                                     sizeBytes = remote.sizeBytes, sha256 = checksum, verified = remote.verified
                                 ))
                                 driveStatus = "Verified book and catalogue manifest backed up to Google Drive: " + book.title + ". Local original retained."
+                                CrimsonNotificationStore.record(applicationContext, CrimsonNotificationCategory.SYNC,
+                                    "Book backup verified", book.title + " is safely stored in Google Drive. The local original was retained.")
                             } catch (failure: Exception) {
                                 driveStatus = failure.message ?: "Google Drive upload failed. Local original retained."
                             } finally { driveUploadBusy = false }
@@ -1144,6 +1175,8 @@ class MainActivity : ComponentActivity() {
                                                     verified = true, updatedAt = downloaded.createdAtEpochMillis ?: System.currentTimeMillis()
                                                 ))
                                                 driveStatus = "Restored the verified local original for existing cloud catalogue entry: " + existing.title
+                                                CrimsonNotificationStore.record(applicationContext, CrimsonNotificationCategory.DOWNLOADS,
+                                                    "Book restored", existing.title + " was verified and restored to this device.")
                                             }
                                         }
                                     }
@@ -1498,9 +1531,14 @@ class MainActivity : ComponentActivity() {
                                     TextButton(onClick = {
                                         notificationItems = CrimsonNotificationStore.all(applicationContext)
                                         showNotifications = true
-                                    }, modifier = Modifier.testTag("open-notifications")) {
+                                        notificationCenterRequested = true
+                                        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                                            androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                    }, modifier = Modifier.semantics { contentDescription = "Notifications" }.testTag("open-notifications")) {
                                         val unread = notificationItems.count { !it.read }
-                                        Text(if (unread == 0) "Notifications" else "Notifications ($unread)")
+                                        Text(if (unread == 0) "🔔" else "🔔 $unread")
                                     }
                                     TextButton(onClick = { showStorage = true }, modifier = Modifier.testTag("manage-storage")) { Text("Storage") }
                                     TextButton(onClick = { showStorageInventory = true }, modifier = Modifier.testTag("storage-inventory")) { Text("Local files") }
@@ -1653,7 +1691,7 @@ class MainActivity : ComponentActivity() {
                 if (showStorageInventory) StorageInventoryDialog { showStorageInventory = false }
                 if (showNotifications) NotificationCenterDialog(
                     items = notificationItems,
-                    onDismiss = { showNotifications = false },
+                    onDismiss = { showNotifications = false; notificationCenterRequested = false },
                     onRead = { id ->
                         CrimsonNotificationStore.markRead(applicationContext, id)
                         notificationItems = CrimsonNotificationStore.all(applicationContext)

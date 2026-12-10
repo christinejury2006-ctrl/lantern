@@ -8,7 +8,7 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/configuration/access)
         && get(/databases/$(database)/documents/configuration/access).data.ownerUid == uid;
     }
-    match /users/{uid}/{document=**} {
+    match /crimsonUsers/{uid}/{document=**} {
       allow read, write: if isOwner(uid);
     }
     match /{document=**} { allow read, write: if false; }

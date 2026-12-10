@@ -3,6 +3,7 @@ package com.crimsonlibrary.app.notifications
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 
 enum class CrimsonNotificationCategory(val wireName: String, val channelId: String, val label: String) {
     LIBRARY("library", "crimson_library", "Library"),
@@ -49,6 +50,18 @@ object CrimsonNotificationStore {
                 ).takeIf { it.id.isNotBlank() && it.title.isNotBlank() }
             }.sortedByDescending { it.createdAtEpochMillis }
         }.getOrDefault(emptyList())
+    }
+
+    fun record(context: Context, category: CrimsonNotificationCategory, title: String, body: String) {
+        if (title.isBlank() || body.isBlank()) return
+        add(context, CrimsonNotification(
+            id = UUID.randomUUID().toString(),
+            category = category.wireName,
+            title = title,
+            body = body,
+            createdAtEpochMillis = System.currentTimeMillis(),
+            read = false
+        ))
     }
 
     @Synchronized

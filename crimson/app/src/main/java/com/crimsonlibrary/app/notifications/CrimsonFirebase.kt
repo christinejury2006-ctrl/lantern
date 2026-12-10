@@ -56,7 +56,7 @@ object CrimsonFirebase {
      */
     fun refreshDeviceToken(context: Context) {
         val app = appOrNull(context) ?: return
-        runCatching { FirebaseMessaging.getInstance(app).token }
+        runCatching { FirebaseMessaging.getInstance().token }
             .onSuccess { task ->
                 task.addOnSuccessListener { token ->
                     if (token.isNotBlank()) registerDeviceToken(context, token)

@@ -74,7 +74,7 @@ class CloudCleanupCoordinationTest {
         }
         val download = async { cache.resolve("book", "remote", hash) }
         started.await()
-        val cleanup = async { cleanupInterruptedCloudPayloads(temp.root) }
+        val cleanup = async { cleanupInterruptedCloudPayloads(temp.root, gate) }
         yield()
         assertFalse("Cleanup must wait for cache publication", cleanup.isCompleted)
         finish.complete(Unit)

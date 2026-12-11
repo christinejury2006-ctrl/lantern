@@ -221,6 +221,22 @@ class LibraryJourneyTest {
                 }
                 choose("Format: All ▾", "EPUB")
                 choose("Sort: Recent ▾", "Title")
+                // The controls relabel themselves once a choice applies; confirm that
+                // happened before relying on the filtered, sorted shelf.
+                fun expectControl(label: String) {
+                    try {
+                        compose.waitUntil(10000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+                    } catch (e: Throwable) {
+                        val active = listOf("Format: All ▾", "Format: EPUB ▾", "Format: PDF ▾", "Format: MOBI ▾",
+                            "Format: Comics ▾", "Format: AUDIO ▾", "Sort: Recent ▾", "Sort: Title ▾",
+                            "Sort: Author ▾", "Sort: Progress ▾")
+                            .filter { compose.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
+                            .joinToString(",")
+                        throw AssertionError("Shelf chooser did not apply '$label'; active=$active", e)
+                    }
+                }
+                expectControl("Format: EPUB ▾")
+                expectControl("Sort: Title ▾")
                 // Both cards need not be composed simultaneously in a lazy list. Compare
                 // their scroll positions and viewport offsets after bringing each into view.
                 fun assertOrder(first: String, second: String) {
@@ -231,8 +247,16 @@ class LibraryJourneyTest {
                         try {
                             compose.waitUntil(10000) { compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
                         } catch (e: Throwable) {
-                            val tree = compose.onRoot(useUnmergedTree = true).printToString().take(6000)
-                            throw AssertionError("Shelf never showed '$title'; tree=$tree", e)
+                            // GitHub caps annotations near 4k, so report the active shelf
+                            // filters and the grid subtree rather than the whole window.
+                            val active = listOf("Format: All ▾", "Format: EPUB ▾", "Format: PDF ▾", "Format: MOBI ▾",
+                                "Format: Comics ▾", "Format: AUDIO ▾", "Sort: Recent ▾", "Sort: Title ▾",
+                                "Sort: Author ▾", "Sort: Progress ▾")
+                                .filter { compose.onAllNodesWithText(it).fetchSemanticsNodes().isNotEmpty() }
+                                .joinToString(",")
+                            val grid = runCatching { compose.onNodeWithTag("shelf-grid").printToString().take(1800) }
+                                .getOrDefault("<no shelf grid>")
+                            throw AssertionError("Shelf never showed '$title'; active=$active grid=$grid", e)
                         }
                         val scroll = compose.onNodeWithTag("shelf-grid").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value()
                         return scroll to compose.onNodeWithText(title).fetchSemanticsNode().boundsInRoot.top

@@ -6,6 +6,7 @@ on:
     paths:
       - "crimson/**"
       - ".github/workflows/crimson-build-gate.yml"
+      - ".github/workflows/crimson-signed-release.yml"
       - "build.gradle.kts"
       - "settings.gradle.kts"
       - "gradle.properties"
@@ -47,6 +48,8 @@ jobs:
           yes | sdkmanager --licenses
           set -o pipefail
           sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0'
+      - name: Check release-signing policy without production secrets
+        run: python3 -m unittest discover -s crimson/tests -p 'check_release_signing.py' -v
       - name: Run Crimson JVM tests and build both APKs
         shell: bash
         run: |

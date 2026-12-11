@@ -1888,12 +1888,33 @@ class MainActivity : ComponentActivity() {
                                         val cloud = token?.let { authorized ->
                                             GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { authorized })
                                         }
-                                        val result = LibraryPurge.purge(this@MainActivity, dao, book, filesDir, cacheDir) { copy ->
-                                            val active = cloud ?: throw LibraryPurge.PurgeException(
-                                                "Reconnect Google Drive to remove this book's cloud backup. Nothing was deleted."
-                                            )
-                                            active.delete(copy.objectId)
-                                        }
+                                        val result = LibraryPurge.purge(
+                                            this@MainActivity, dao, book, filesDir, cacheDir,
+                                            deleteRemote = { copy ->
+                                                val active = cloud ?: throw LibraryPurge.PurgeException(
+                                                    "Reconnect Google Drive to remove this book's cloud backup. Nothing was deleted."
+                                                )
+                                                active.delete(copy.objectId)
+                                            },
+                                            deleteAuxiliary = { purgedBookId ->
+                                                // A backed-up book also owns `manifest:<bookId>` and
+                                                // `cover:<bookId>` objects. Leaving them behind keeps its
+                                                // metadata and artwork in the account and makes every later
+                                                // discovery report a rejected catalogue manifest. Device-wide
+                                                // objects (library state, listening queue) are left alone.
+                                                // Only do this for books known to be in Drive (`copies`), so a
+                                                // purely local delete never needs the network.
+                                                val active = cloud
+                                                if (active != null && copies.isNotEmpty()) {
+                                                    val manifest = active.listManifests()
+                                                        .firstOrNull { it.objectKey == "manifest:$purgedBookId" }
+                                                    if (manifest != null) active.delete(manifest.objectId)
+                                                    val cover = active.listCovers()
+                                                        .firstOrNull { it.objectKey == "cover:$purgedBookId" }
+                                                    if (cover != null) active.delete(cover.objectId)
+                                                }
+                                            }
+                                        )
                                         message = if (result.leftoverFiles == 0) {
                                             "Book deleted permanently."
                                         } else {

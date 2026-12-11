@@ -18,6 +18,11 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
 
+/**
+ * Permanent deletion must be fail-safe: remote payloads and the per-book catalogue manifest
+ * and the book's metadata objects (manifest, cover) are removed before anything local, and any
+ * remote failure aborts with the library intact.
+ */
 @RunWith(AndroidJUnit4::class)
 class LibraryPurgeTest {
     private lateinit var app: Context
@@ -62,18 +67,27 @@ class LibraryPurgeTest {
 
     private suspend fun trashedItem(id: String) = db.library().trashShelf().first().single { it.id == id }
 
-    @Test fun purgeRemovesRowOwnedFilesAndCloudBackupFirst() = runBlocking {
+    private suspend fun seedCloudCopy(seeded: Seeded, objectId: String) = db.library().saveCloudCopy(
+        CloudCopy(seeded.id, "drive", objectId, "originals/${seeded.id}.epub", "book.epub",
+            "application/epub+zip", seeded.original.length(), sha256(seeded.original), verified = true)
+    )
+
+    @Test fun purgeRemovesCloudPayloadManifestRowAndOwnedFilesInOrder() = runBlocking {
         val seeded = seed("TRASHED")
         val dao = db.library()
-        dao.saveCloudCopy(
-            CloudCopy(seeded.id, "drive", "object-1", "originals/$seeded.id.epub", "book.epub",
-                "application/epub+zip", seeded.original.length(), sha256(seeded.original), verified = true)
+        seedCloudCopy(seeded, "object-1")
+        val order = mutableListOf<String>()
+        val result = LibraryPurge.purge(
+            app, dao, trashedItem(seeded.id), app.filesDir, app.cacheDir,
+            deleteRemote = { order += "payload:${it.objectId}" },
+            deleteAuxiliary = { bookId ->
+                assertEquals("The auxiliary cleanup must target this book", seeded.id, bookId)
+                order += "manifest+cover"
+            }
         )
-        val deleted = mutableListOf<String>()
-        val result = LibraryPurge.purge(app, dao, trashedItem(seeded.id), app.filesDir, app.cacheDir) { deleted += it.objectId }
 
-        // The cloud backup is removed before anything local, then the row and owned files.
-        assertEquals(listOf("object-1"), deleted)
+        // Cloud payload first, then the catalogue manifest, then local removal.
+        assertEquals(listOf("payload:object-1", "manifest+cover"), order)
         assertEquals(2, result.removedFiles)
         assertEquals(0, result.leftoverFiles)
         assertFalse("Original must be removed", seeded.original.exists())
@@ -81,6 +95,60 @@ class LibraryPurgeTest {
         assertEquals(0, dao.countBook(seeded.id))
         assertNull(dao.libraryStateOf(seeded.id))
         assertTrue(dao.filesForBook(seeded.id).isEmpty())
+    }
+
+    @Test fun failedCloudDeleteLeavesEverythingIntact() = runBlocking {
+        val seeded = seed("TRASHED")
+        val dao = db.library()
+        seedCloudCopy(seeded, "object-2")
+        var auxiliaryAttempted = false
+        val failure = runCatching {
+            LibraryPurge.purge(
+                app, dao, trashedItem(seeded.id), app.filesDir, app.cacheDir,
+                deleteRemote = { throw IllegalStateException("network down") },
+                deleteAuxiliary = { auxiliaryAttempted = true }
+            )
+        }.exceptionOrNull()
+
+        assertTrue("Expected a purge refusal, got $failure", failure is LibraryPurge.PurgeException)
+        assertFalse("Metadata objects must not be touched when the payload delete failed", auxiliaryAttempted)
+        assertTrue("Local original must survive a failed cloud delete", seeded.original.exists())
+        assertTrue("Owned cover must survive a failed cloud delete", seeded.cover.exists())
+        assertEquals(1, dao.countBook(seeded.id))
+    }
+
+    @Test fun failedMetadataDeleteLeavesEverythingIntact() = runBlocking {
+        val seeded = seed("TRASHED")
+        val dao = db.library()
+        seedCloudCopy(seeded, "object-3")
+        val failure = runCatching {
+            LibraryPurge.purge(
+                app, dao, trashedItem(seeded.id), app.filesDir, app.cacheDir,
+                deleteRemote = { },
+                deleteAuxiliary = { throw IllegalStateException("metadata delete failed") }
+            )
+        }.exceptionOrNull()
+
+        assertTrue("Expected a purge refusal, got $failure", failure is LibraryPurge.PurgeException)
+        assertTrue(seeded.original.exists())
+        assertTrue(seeded.cover.exists())
+        assertEquals(1, dao.countBook(seeded.id))
+    }
+
+    @Test fun purgeOfALocalOnlyBookNeverTouchesTheCloud() = runBlocking {
+        val seeded = seed("TRASHED")
+        val dao = db.library()
+        var remoteTouched = false
+        val result = LibraryPurge.purge(
+            app, dao, trashedItem(seeded.id), app.filesDir, app.cacheDir,
+            deleteRemote = { remoteTouched = true },
+            deleteAuxiliary = { remoteTouched = true }
+        )
+
+        assertFalse("A book with no cloud copy must not call the provider", remoteTouched)
+        assertEquals(2, result.removedFiles)
+        assertEquals(0, dao.countBook(seeded.id))
+        assertFalse(seeded.original.exists())
     }
 
     @Test fun purgeRefusesBooksThatAreNotInTrash() = runBlocking {
@@ -94,25 +162,6 @@ class LibraryPurgeTest {
         assertTrue("Expected a purge refusal, got $failure", failure is LibraryPurge.PurgeException)
         assertTrue(seeded.original.exists())
         assertTrue(seeded.cover.exists())
-        assertEquals(1, dao.countBook(seeded.id))
-    }
-
-    @Test fun failedCloudDeleteLeavesEverythingIntact() = runBlocking {
-        val seeded = seed("TRASHED")
-        val dao = db.library()
-        dao.saveCloudCopy(
-            CloudCopy(seeded.id, "drive", "object-2", "originals/$seeded.id.epub", "book.epub",
-                "application/epub+zip", seeded.original.length(), sha256(seeded.original), verified = true)
-        )
-        val failure = runCatching {
-            LibraryPurge.purge(app, dao, trashedItem(seeded.id), app.filesDir, app.cacheDir) {
-                throw IllegalStateException("network down")
-            }
-        }.exceptionOrNull()
-
-        assertTrue("Expected a purge refusal, got $failure", failure is LibraryPurge.PurgeException)
-        assertTrue("Local original must survive a failed cloud delete", seeded.original.exists())
-        assertTrue("Owned cover must survive a failed cloud delete", seeded.cover.exists())
         assertEquals(1, dao.countBook(seeded.id))
     }
 

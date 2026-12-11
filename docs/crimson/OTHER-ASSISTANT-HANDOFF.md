@@ -13,6 +13,17 @@
 - **PDF pinch zoom and persisted view state.** Multi-touch pinch on the page viewport (single finger still pans the scroll containers), 100–400% bounds, per-book remembered zoom and scroll offsets restored only on the page they were saved on, and a `Reset zoom` control.
 - **Storage inventory dialog could measure forever.** `withTimeoutOrNull` wrapping `runInterruptible`/`withContext` cannot fire until the worker returns; the scan now runs as a sibling coroutine awaited with a timeout and cancelled, and `StorageInventory.scan` abandons work when its thread is interrupted. This was the cause of the `storage-inventory` job failure at head `4ef865d`.
 
+### Second pass (same day): permanent-delete ordering review and the two-root diagnostic
+
+- **Ordering reviewed against the provider contract.** `LibraryPurge` now deletes, in order: each `cloud_copies` payload → the book's own `manifest:<bookId>` and `cover:<bookId>` objects → the catalogue row → app-owned files. Two real gaps were found and closed:
+  - the per-book catalogue manifest was never deleted anywhere in the app, so a permanently deleted book left a manifest that made every later discovery report "catalogue manifest(s) failed verification and were skipped";
+  - the uploaded per-book cover has a deterministic `cover:<bookId>` key and could be located and deleted the same way.
+  - `materialize()` only creates books from manifest-backed entries and `mergeCloudLibraryState` only updates books that still exist, so no surviving remote object can resurrect a purged book. `audio-queue:current` and `crimson-library-state.json` are device-wide and are intentionally untouched.
+  - The local tail (`removeLocalCopy`) now runs under `NonCancellable`, so a cancelled screen cannot leave a book whose remote backup is already gone. Gateway `delete()` treats 404 as success, so an interrupted purge is retry-safe.
+- **Why CI reported two Compose roots.** `StorageInventoryJourneyTest`'s failure diagnostic called `compose.onRoot()`. A Compose `AlertDialog` renders in its own window, so the test environment exposes two roots — the activity (0,24)-(320,640) and the dialog (0,0)-(298,188) — and `onRoot()` throws "Expected exactly 1 node but found 2 nodes that satisfy: (isRoot)", replacing the real failure. The diagnostic now dumps every root, which also proves the dialog had opened (contradicting the earlier "tap never landed" theory).
+- **Dialog can no longer sit on "Measuring app files…".** `StorageInventoryDialog` posts a watchdog with `Handler.postDelayed` (a looper post cannot be starved by a suspended worker the way `withTimeoutOrNull` around it can) and catches `Throwable`, so any failure resolves to the timeout message instead of measuring forever. `withTimeoutOrNull` around the worker was removed rather than re-tuned.
+- **Journey tolerance.** The storage journey retries once by closing and reopening the dialog before failing, and tolerates one slow scan worker.
+
 ### Tests added or hardened
 
 - `LibraryPurgeTest` (instrumented): cloud-first ordering, provider failure leaves every artefact intact, refusal for non-trashed books, refusal while a reader lease is held.
@@ -25,6 +36,7 @@
 - Integrated CI [48700795574](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48700795574) at head `ccb0856`: **10/10 jobs success**. Build artifact run [48700795599](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48700795599): success. PR #18 rollup: 11/11 SUCCESS, `MERGEABLE`.
 - Earlier red runs this pass, for the record: [48697893711](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48697893711) (`foundation-instrumentation`: EPUB checkpoint/illustration timeouts; `storage-inventory`: dialog timeout) and [48699487706](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48699487706) (`storage-inventory` repeated the timeout, which exposed the real timeout-cancellation defect).
 - No local Gradle build was run in this session; the compile evidence is the CI jobs and APK artifact above.
+- The second pass (permanent-delete metadata ordering, all-root diagnostics, watchdog in the inventory dialog) is verified by the next integrated run on this branch; see the run linked from PR #18. Live Drive deletion remains unverified — do not cite this pass as evidence for it.
 
 ### Remaining gaps (unchanged, external or explicitly unproven)
 

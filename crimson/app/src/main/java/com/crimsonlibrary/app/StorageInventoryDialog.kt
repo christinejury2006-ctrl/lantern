@@ -1,48 +1,50 @@
 package com.crimsonlibrary.app
 
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 @Composable
 fun StorageInventoryDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val handler = remember { Handler(Looper.getMainLooper()) }
     var snapshot by remember { mutableStateOf<StorageInventory.Snapshot?>(null) }
     var error by remember { mutableStateOf(false) }
+    // Guards against a worker that never returns: the dialog must always leave the
+    // "measuring" state, and a plain looper post cannot be starved by a suspended
+    // coroutine the way withTimeoutOrNull around the worker can.
+    var resolved by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        // The scanner has its own entry/depth/time budget, but a filesystem call can
-        // still stall. The worker therefore runs as a sibling coroutine and is awaited
-        // with a timeout: withTimeoutOrNull around runInterruptible/withContext cannot
-        // fire until the worker returns, which left this dialog measuring forever.
-        val work = scope.async(Dispatchers.IO) {
-            StorageInventory.scan(
-                context.filesDir,
-                context.cacheDir,
-                maxEntries = 20_000,
-                maxDepth = 32,
-                maxDurationMs = 2_000
-            )
-        }
+        val watchdog = Runnable { if (!resolved) error = true }
+        handler.postDelayed(watchdog, 9_000L)
         try {
-            val measured = withTimeoutOrNull(8_000L) { work.await() }
-            if (measured == null) {
-                work.cancel()
-                error = true
-            } else snapshot = measured
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            work.cancel()
+            snapshot = withContext(Dispatchers.IO) {
+                StorageInventory.scan(
+                    context.filesDir,
+                    context.cacheDir,
+                    maxEntries = 20_000,
+                    maxDepth = 32,
+                    maxDurationMs = 2_000
+                )
+            }
+        } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            work.cancel()
+        } catch (_: Throwable) {
+            // Failures of any kind (including OOM/StackOverflow inside a filesystem walk)
+            // resolve the dialog instead of leaving it measuring forever.
             error = true
+        } finally {
+            resolved = true
+            handler.removeCallbacks(watchdog)
         }
     }
     fun bytes(value: Long) = String.format(Locale.getDefault(), "%.1f MiB", value / (1024.0 * 1024.0))

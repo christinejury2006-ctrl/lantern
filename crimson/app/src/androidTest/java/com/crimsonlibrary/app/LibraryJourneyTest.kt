@@ -121,7 +121,7 @@ class LibraryJourneyTest {
                     true
                 )
                 try {
-                    compose.onNodeWithText("Import books").performClick()
+                    compose.onNodeWithText("Import books").performScrollTo().performClick()
                     compose.waitUntil(15000) {
                         compose.onAllNodesWithText("Could not import", substring = true).fetchSemanticsNodes().isNotEmpty()
                     }
@@ -135,12 +135,12 @@ class LibraryJourneyTest {
                     true
                 )
                 try {
-                    compose.onNodeWithText("Retry: select files").performClick()
+                    compose.onNodeWithText("Retry: select files").performScrollTo().performClick()
                     compose.waitUntil(15000) {
                         compose.onAllNodesWithText("Already in your library:", substring = true).fetchSemanticsNodes().isNotEmpty()
                     }
                     assertEquals(1, retryMonitor.hits)
-                    compose.onNodeWithText("Dismiss").performClick()
+                    compose.onNodeWithText("Dismiss").performScrollTo().performClick()
                 } finally { instrumentation.removeMonitor(retryMonitor) }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Blossom Stories"))
                 compose.onNodeWithText("Blossom Stories").performScrollTo().performClick()

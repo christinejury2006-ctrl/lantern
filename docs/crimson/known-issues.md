@@ -63,6 +63,15 @@ Last updated: 2026-12-10. This is a working register, not an acceptance declarat
 - Do not reintroduce any of these formats unless the user explicitly changes the product scope.
 
 
+### Release licensing and notices
+- The shipped APK carries four notice-bearing entries only: `assets/licenses/UNRAR-LICENSE.txt`, two Readium CSS font licences and OkHttp's public-suffix `NOTICE`. No packaged attribution text was found for Media3/ExoPlayer2, PDFium, AndroidX or Kotlin; Readium's own BSD-3-Clause text is not shipped. Details and the legal-review checklist are in `release-licensing.md`.
+- `crimson/third-party-notices/` (70 files) and `crimson/READIUM-LICENSE.txt` are repository documentation only: they are not wired into `sourceSets`/assets, so they do not reach the APK. There is no in-app licences screen, and `packaging.resources.excludes` strips `META-INF/AL2.0` and `META-INF/LGPL2.1`.
+- Inventory vs shipped notices: the runtime graph resolves 240 components, of which 6 have parent-only POM licences (Guava, protobuf-javalite, slf4j-api, animal-sniffer-annotations, failureaccess, listenablefuture), and `com.android.tools:desugar_jdk_libs` (GPL-2.0 with classpath exception) is not resolved by the audit at all. Junrar's UnRar licence restricts use to build a RAR-compatible archiver; CBR support needs legal sign-off.
+- Nothing here is legally cleared and no Play/distribution-channel validation was done.
+
+### Live Google Drive round trip
+- Prepared but not executed: `live-drive-test-plan.md` defines a disposable-account, disposable-book test with explicit no-touch rules for the owner's Drive. It requires owner approval before any deletion step and has not been run.
+
 ### Comic reader: implementation added, acceptance still incomplete
 - A dedicated CBZ/CBR image-page reader now exists. CBZ imports use bounded ZIP indexing and on-demand page extraction; CBR imports use Junrar read-only extraction. Pages are naturally sorted, decoded one at a time to a bounded raster, and reading position/bookmarks use the shared catalogue.
 - A CBZ offline import, cover, page navigation, bookmark and resume journey is included in the integrated CI workflow. Do not call it accepted until that CI run passes.

@@ -61,20 +61,48 @@ redistributed inside the app, and its licence (GPL-2.0 **with** the classpath ex
 different obligations from everything else here. This is a real gap in the audit's coverage, not
 an absence of the dependency.
 
-## 3. Notices actually shipped
+## 3. Notices actually shipped (from the real APK)
 
-Established from source and CI:
+Source: `crimson-apk-notice-audit` report published by `foundation-build` in run
+`48788756642` (head `926ad95`). The APK is 57,590,383 bytes with 1,951 zip entries.
 
-- There is **no in-app open-source licences screen**. Nothing in
-  `crimson/app/src/main/java/com/crimsonlibrary/app` renders licence text, so BSD-3, MIT, UnRar
-  and Apache NOTICE obligations have no guaranteed in-app carrier.
-- `packaging.resources.excludes` strips `META-INF/AL2.0` and `META-INF/LGPL2.1` from the APK, so
-  those two licence marker files definitely do **not** ship even if dependencies provide them.
-- The packaged-notice audit (`crimson-apk-notice-audit` artifact, `APK notice audit` notices in
-  the `foundation-build` job of the current run) records which notice-bearing entries remain and
-  which tracked components have no packaged attribution. **Read that job's notices for the
-  current head**; the tool reports rather than fails, and `--require` is available for a future
-  release gate.
+Only **four** notice-bearing entries exist in the whole APK:
+
+| Entry | What it covers |
+| --- | --- |
+| `assets/licenses/UNRAR-LICENSE.txt` | Junrar / UnRar — the only notice the app itself ships from `crimson/app/src/main/assets/licenses/` |
+| `assets/readium/readium-css/fonts/LICENSE-AccessibleDfa` | Bundled Readium CSS font |
+| `assets/readium/readium-css/fonts/LICENSE-IaWriterDuospace.md` | Bundled Readium CSS font |
+| `okhttp3/internal/publicsuffix/NOTICE` | OkHttp public-suffix data |
+
+Attribution keywords found inside packaged text (11 small text entries were scanned):
+`junrar` → the UnRar licence asset; `readium` → `assets/readium/readium-css/ReadMe.md` (the CSS
+readme, **not** the toolkit's BSD-3-Clause licence); `firebase` → `res/raw/firebase_common_keep.xml`
+(a keep rule, not a notice).
+
+**No packaged attribution was found for:** `media3-exoplayer` (Media3 1.3.1 and ExoPlayer2
+2.19.1), `pdfium`, `androidx`, `kotlin`.
+
+Related facts established from source:
+
+- There is **no in-app open-source licences screen**; nothing in
+  `crimson/app/src/main/java/com/crimsonlibrary/app` renders licence text, so the UnRar asset is
+  shipped but never shown or exported to the user.
+- `packaging.resources.excludes` strips `META-INF/AL2.0` and `META-INF/LGPL2.1`, so those markers
+  do not ship even where a dependency provides them.
+- The repository has a 70-file notice collection in `crimson/third-party-notices/` (including
+  `readium-css-bsd-3.txt`, `guava-apache-2.txt`, `nanohttpd-bsd-3.txt`) plus
+  `crimson/READIUM-LICENSE.txt`, but **none of it is wired into `sourceSets` or assets** — it is
+  documentation only and does not reach the APK.
+- Wildcard component matching in the audit is deliberately loose (`media3` matches
+  `androidx.media3`), so "missing" means "no text mention anywhere in the packaged small text
+  entries", not "the class is absent". Entry-name classification covers licence/notice names in
+  any directory, including extension-less `META-INF/LICENSE` files.
+
+Conclusion: the APK currently satisfies the UnRar licence-text obligation and the two font
+licence obligations, and arguably nothing else. BSD-3-Clause (Readium toolkit), Apache-2.0 NOTICE
+propagation (Media3, ExoPlayer2, Kotlin, AndroidX), MIT (jsoup, checker-qual) and the PDFium
+native licence are **not** evidenced as shipped.
 
 ## 4. What a human must still do (legal review)
 
@@ -97,8 +125,11 @@ Established from source and CI:
 ## 5. Not verified by this pass
 
 - No APK was opened outside CI (no JDK/Android SDK in the working environment, and the CI
-  artefact blob host is unreachable from it). The notice findings therefore come from the CI
-  step, not from a local unzip.
+  artefact blob host is unreachable from it). The notice findings come from the CI step, which
+  audits the real 57.6 MB artefact and publishes the JSON as an annotation plus an artefact.
+- The audit reads entry names and small text entries only. It does not read `classes.dex`, so it
+  cannot prove which code contributed an entry, and it cannot see notices embedded inside
+  compiled resources or native libraries.
 - POM declarations are not proof of what is embedded; nothing here was checked against binary
   contents beyond the packaged-notice keyword scan.
 - No Play Console / distribution-channel validation was performed.

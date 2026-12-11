@@ -103,7 +103,7 @@ class SplashVerificationTest {
         assertNotNull(icon)
         // Render the drawable returned by the device PackageManager, including
         // its adaptive mask. This is not a screenshot of a particular launcher.
-        val bitmap = Bitmap.createBitmap(432, 432, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
         icon.setBounds(0, 0, bitmap.width, bitmap.height)
         icon.draw(Canvas(bitmap))
         File(evidenceDir(), "launcher-device-render.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }

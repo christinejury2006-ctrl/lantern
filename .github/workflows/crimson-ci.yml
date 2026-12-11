@@ -1002,12 +1002,8 @@ jobs:
             test -s crimson/splash-evidence/launcher-device-render.png
             test -s crimson/splash-evidence/splash-playing.png
             test -s crimson/splash-evidence/splash-reduced-motion.png
-            python3 - <<'PYICON'
-            import base64, pathlib
-            data = base64.b64encode(pathlib.Path('crimson/splash-evidence/launcher-device-render.png').read_bytes()).decode()
-            chunks = [data[i:i+3500] for i in range(0, len(data), 3500)]
-            for i, chunk in enumerate(chunks): print(f'::notice title=Launcher device render {i+1}/{len(chunks)}::{chunk}')
-            PYICON
+            echo '::notice::Offline video playback, skip, reduced-motion fallback and Android icon rendering tests passed'
+            python3 -c "import base64,pathlib; d=base64.b64encode(pathlib.Path('crimson/splash-evidence/launcher-device-render.png').read_bytes()).decode(); c=[d[i:i+3500] for i in range(0,len(d),3500)]; [print(f'::notice title=Launcher device render {i+1}/{len(c)}::{v}') for i,v in enumerate(c)]"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

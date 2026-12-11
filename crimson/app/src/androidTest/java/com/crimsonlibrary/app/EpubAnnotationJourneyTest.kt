@@ -113,7 +113,14 @@ class EpubAnnotationJourneyTest {
                     device.wait(Until.hasObject(By.textContains("Highlight saved")), 10000)
                 )
             }
-            assertEquals("Highlight must be stored against the exact EPUB file", 1, dao.epubAnnotations(fileId).size)
+            // The save is asynchronous; wait for the row to land before asserting.
+            var stored = dao.epubAnnotations(fileId)
+            val saveDeadline = android.os.SystemClock.uptimeMillis() + 10000
+            while (stored.isEmpty() && android.os.SystemClock.uptimeMillis() < saveDeadline) {
+                kotlinx.coroutines.delay(200)
+                stored = dao.epubAnnotations(fileId)
+            }
+            assertEquals("Highlight must be stored against the exact EPUB file", 1, stored.size)
             ActivityScenario.launch<ReadiumReaderActivity>(intent).use {
                 assertTrue("Reopened EPUB did not render", device.wait(Until.hasObject(By.textContains("first story opens")), 30000))
                 val highlightsButton = device.findObject(By.text("Highlights"))

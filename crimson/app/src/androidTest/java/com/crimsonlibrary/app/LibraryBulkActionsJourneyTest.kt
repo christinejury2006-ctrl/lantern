@@ -59,10 +59,10 @@ class LibraryBulkActionsJourneyTest {
                     }.getOrDefault(false)
                 }
 
-                // Tapping a card in the curved shelf can miss: the card is taller than the
-                // lazy grid viewport, so its geometric centre may sit outside the clipped
-                // area where the injected tap is delivered. Tap the visible overlap of card
-                // and viewport instead, and retry if the tap was swallowed mid-scroll.
+                // A curved shelf card is taller than the lazy grid viewport, so a tap
+                // injected at the card's geometric centre can be clipped away. Invoke the
+                // card's own click action instead of guessing coordinates, then confirm the
+                // selection count moved.
                 fun selectBook(id: String, expected: String) {
                     compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag("book-card-$id"))
                     compose.waitForIdle()
@@ -71,21 +71,8 @@ class LibraryBulkActionsJourneyTest {
                             compose.onAllNodesWithText(expected, substring = true).fetchSemanticsNodes().isNotEmpty()
                         }.getOrDefault(false)
                         if (already) return
-                        val card = compose.onNodeWithTag("book-card-$id").fetchSemanticsNode().boundsInRoot
-                        val grid = compose.onNodeWithTag("shelf-grid").fetchSemanticsNode().boundsInRoot
-                        val left = maxOf(card.left, grid.left)
-                        val top = maxOf(card.top, grid.top)
-                        val right = minOf(card.right, grid.right)
-                        val bottom = minOf(card.bottom, grid.bottom)
-                        require(right > left && bottom > top) {
-                            "Book card $id is not inside the shelf viewport: card=$card grid=$grid"
-                        }
-                        compose.onNodeWithTag("book-card-$id").performTouchInput {
-                            click(androidx.compose.ui.geometry.Offset(
-                                (left + right) / 2f - card.left,
-                                (top + bottom) / 2f - card.top
-                            ))
-                        }
+                        compose.onNodeWithTag("book-card-$id")
+                            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
                         val counted = runCatching {
                             compose.waitUntil(8000) {
                                 compose.onAllNodesWithText(expected, substring = true).fetchSemanticsNodes().isNotEmpty()

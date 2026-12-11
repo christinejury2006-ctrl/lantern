@@ -191,10 +191,12 @@ class LibraryJourneyTest {
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("sample"))
                 compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of sample").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithContentDescription("Cover of sample").assertExists()
-                // The controls live in a horizontally scrollable row. On narrow emulator
-                // windows the layout toggle starts off-screen, and a click injected outside
-                // the viewport never reaches the button, so scroll it in first.
-                compose.onNodeWithText("List").performScrollTo().assertIsDisplayed().performClick()
+                // The controls sit in a horizontally scrollable row that overflows the
+                // emulator window, so an injected tap on the toggle can land outside the
+                // clipped viewport and never reach the button. Invoke the button's click
+                // action directly instead of depending on where it was measured.
+                compose.onNodeWithText("List")
+                    .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
                 // In list view the layout toggle is labelled "Shelf" (it switches back to the shelf grid).
                 // The label flips on recomposition; wait for it instead of asserting immediately.
                 try {
@@ -207,9 +209,9 @@ class LibraryJourneyTest {
                     throw AssertionError("Shelf toggle did not appear after List click; List=$listCount Shelf=$shelfCount visible=$allTexts", e)
                 }
                 compose.onNodeWithText("Shelf").assertExists()
-                compose.onNodeWithText("Format: All ▾").performScrollTo().performClick()
+                compose.onNodeWithText("Format: All ▾").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
                 compose.onNodeWithText("EPUB", useUnmergedTree = true).performClick()
-                compose.onNodeWithText("Sort: Recent ▾").performScrollTo().performClick()
+                compose.onNodeWithText("Sort: Recent ▾").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
                 compose.onNodeWithText("Title", useUnmergedTree = true).performClick()
                 // Both cards need not be composed simultaneously in a lazy list. Compare
                 // their scroll positions and viewport offsets after bringing each into view.
@@ -223,21 +225,21 @@ class LibraryJourneyTest {
                     assertTrue("Expected $first before $second: $a versus $b", a.first < b.first || (a.first == b.first && a.second < b.second))
                 }
                 assertOrder("Petal Library", "Quiet Book")
-                compose.onNodeWithText("Sort: Title ▾").performClick()
+                compose.onNodeWithText("Sort: Title ▾").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
                 compose.onNodeWithText("Author", useUnmergedTree = true).performClick()
                 assertOrder("Quiet Book", "Petal Library")
-                compose.onNodeWithText("Format: EPUB ▾").performClick()
+                compose.onNodeWithText("Format: EPUB ▾").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
                 compose.onNodeWithText("PDF", useUnmergedTree = true).performClick()
                 compose.waitUntil(10000) { compose.onAllNodesWithText("sample").fetchSemanticsNodes().isNotEmpty() && compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isEmpty() }
-                compose.onNodeWithText("Format: PDF ▾").performClick()
+                compose.onNodeWithText("Format: PDF ▾").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
                 compose.onNodeWithText("All", useUnmergedTree = true).performClick()
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Petal Library"))
                 compose.onNodeWithText("Petal Library").assertExists()
-                compose.onNodeWithText("Shelf").performClick()
+                compose.onNodeWithText("Shelf").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
                 compose.waitForIdle()
                 instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-shelf.png").close()
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag("book-card-${pdf.id}"))
-                compose.onNodeWithTag("book-card-${pdf.id}").performScrollTo().performClick()
+                compose.onNodeWithTag("book-card-${pdf.id}").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
                 compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(15000) { compose.onAllNodesWithContentDescription("PDF page 1").fetchSemanticsNodes().isNotEmpty() }

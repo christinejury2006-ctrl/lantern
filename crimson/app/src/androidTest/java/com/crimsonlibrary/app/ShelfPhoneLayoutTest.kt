@@ -68,7 +68,7 @@ class ShelfPhoneLayoutTest {
         val grid = compose.onNodeWithTag("shelf-grid").getUnclippedBoundsInRoot()
         assertTrue("Controls must not overlap the count row", controls.bottom <= count.top + 1.dp)
         assertTrue("The count row must not overlap the book grid", count.bottom <= grid.top + 1.dp)
-        assertTrue("The control panel must be a full-width surface", controls.width > 300.dp)
+        assertTrue("The control panel must be a full-width surface", (controls.right - controls.left) > 300.dp)
 
         compose.onNodeWithTag("book-card-book-1").assertIsDisplayed()
         assertTrue(UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
@@ -105,14 +105,18 @@ class ShelfPhoneLayoutTest {
         val skip = compose.onNodeWithTag("skip-splash").getUnclippedBoundsInRoot()
         val root = compose.onNodeWithTag("crimson-splash").getUnclippedBoundsInRoot()
 
-        val ratio = videoBounds.width.value / videoBounds.height.value
+        val videoWidth = videoBounds.right - videoBounds.left
+        val videoHeight = videoBounds.bottom - videoBounds.top
+        val rootWidth = root.right - root.left
+        val rootHeight = root.bottom - root.top
+        val ratio = videoWidth.value / videoHeight.value
         assertTrue("Splash frame ratio $ratio must remain 720/1260", kotlin.math.abs(ratio - (720f / 1260f)) < 0.01f)
-        assertTrue("The skip control must stay a small corner affordance", skip.width <= 120.dp)
+        assertTrue("The skip control must stay a small corner affordance", (skip.right - skip.left) <= 120.dp)
         assertTrue("The skip control must stay in the top eighth of the screen",
-            skip.top - root.top <= root.height * 0.125f)
+            skip.top - root.top <= rootHeight * 0.125f)
         assertTrue("The skip control must not extend over the artwork's lower half",
-            skip.bottom < root.top + root.height * 0.5f)
-        assertTrue(videoBounds.width <= root.width + 1.dp)
-        assertTrue(videoBounds.height <= root.height + 1.dp)
+            skip.bottom < root.top + rootHeight * 0.5f)
+        assertTrue(videoWidth <= rootWidth + 1.dp)
+        assertTrue(videoHeight <= rootHeight + 1.dp)
     }
 }

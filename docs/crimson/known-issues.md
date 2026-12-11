@@ -69,6 +69,11 @@ Last updated: 2026-12-10. This is a working register, not an acceptance declarat
 - Inventory vs shipped notices: the runtime graph resolves 240 components. All six parent-only POM unknowns are now resolved from the parent POMs themselves (Guava family → Apache-2.0, protobuf-javalite → BSD-3-Clause, slf4j-api → MIT, animal-sniffer-annotations → MIT). `com.android.tools:desugar_jdk_libs` (GPL-2.0 with classpath exception) is still missing from the resolution-based inventory and is tracked by hand; redistributing a desugared APK needs legal sign-off. Junrar's UnRar licence restricts use to build a RAR-compatible archiver; CBR support needs sign-off. PDFium's wrapper has no reachable repository, and Firebase/Play AARs carry `third_party_licenses.*` that never reach the APK — both are open review items.
 - Nothing here is legally cleared and no Play/distribution-channel validation was done.
 
+### Emulator-load test fragility
+- `HeavyEpubJourneyTest` (2000×3000 illustration, 120-item spine) intermittently misses its 60s probe deadline inside the broad `foundation-instrumentation` suite while passing in its dedicated `epub-location` job in the same commit (run `48810730429`: broad suite failed, epub-location passed). It now states that it runs in the dedicated job, following the same arrangement as the audio and MOBI restart suites, instead of raising the deadline until it passes under any load. The deadline itself is unchanged.
+- `EpubReliabilityTest` failed twice and passed three times across runs `48802144638`, `48807112283`, `48804907146`, `48808958376` and `48810730429` with no EPUB code change between them. Its UI waits are 15–30s on a shared emulator; the failure is environmental rather than a demonstrated regression, and it needs either a dedicated emulator or hardware before it can be called stable.
+- These are reportable test-environment limits, not licence or product defects; no assertion or timeout was relaxed to get green.
+
 ### Live Google Drive round trip
 - Prepared but not executed: `live-drive-test-plan.md` defines a disposable-account, disposable-book test with explicit no-touch rules for the owner's Drive. It requires owner approval before any deletion step and has not been run.
 

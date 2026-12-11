@@ -12,6 +12,11 @@ It never modifies the APK and needs no Android SDK or network access.
 Exit status is 0 for "ran successfully", even when nothing is found, so a missing notice
 cannot silently be mistaken for a failing build. Pass --require to turn a missing
 per-component attribution into exit status 2 for release gating.
+
+`::notice::` output is opt-in (--ci). Without it the tool prints a human summary only, so
+unit tests that exercise this module cannot inject annotations into a CI job log. A real
+application APK is also sanity-checked (size and classes.dex) so a stub zip is reported as a
+tool failure instead of being audited as if it were the shipped app.
 """
 from __future__ import annotations
 
@@ -106,15 +111,16 @@ def audit(apk: Path) -> dict[str, object]:
     }
 
 
-def emit(report: dict[str, object], json_out: Path | None) -> None:
+def emit(report: dict[str, object], json_out: Path | None, ci: bool) -> None:
     payload = (json.dumps(report, indent=2) + "\n").encode()
     if json_out is not None:
         json_out.parent.mkdir(parents=True, exist_ok=True)
         json_out.write_bytes(payload)
-    encoded = base64.b64encode(gzip.compress(payload)).decode()
-    chunks = [encoded[i:i + 3500] for i in range(0, len(encoded), 3500)] or [""]
-    for index, chunk in enumerate(chunks, start=1):
-        print(f"::notice title=APK notice audit {index}/{len(chunks)}::{chunk}")
+    if ci:
+        encoded = base64.b64encode(gzip.compress(payload)).decode()
+        chunks = [encoded[i:i + 3500] for i in range(0, len(encoded), 3500)] or [""]
+        for index, chunk in enumerate(chunks, start=1):
+            print(f"::notice title=APK notice audit {index}/{len(chunks)}::{chunk}")
     print(f"APK {report['apk']} ({report['apkBytes']} bytes, {report['entries']} entries)")
     print(f"notice-bearing entries: {report['noticeEntryCount']}")
     for name in report["noticeEntries"][:40]:
@@ -131,17 +137,33 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--json", default="crimson/app/build/reports/apk-notice-audit.json")
     parser.add_argument("--require", action="store_true",
                         help="fail (exit 2) when a tracked component has no packaged attribution")
+    parser.add_argument("--ci", action="store_true",
+                        help="also emit gzip+base64 ::notice:: chunks for CI annotations")
+    parser.add_argument("--min-bytes", type=int, default=1_000_000,
+                        help="reject anything smaller as not a real APK; 0 disables the sanity check")
     args = parser.parse_args(argv)
     apk = Path(args.apk)
     try:
+        if args.min_bytes:
+            if not apk.is_file():
+                raise FileNotFoundError(f"APK not found: {apk}")
+            size = apk.stat().st_size
+            if size < args.min_bytes:
+                raise ValueError(f"{apk} is only {size} bytes; that is not an application APK")
+            with zipfile.ZipFile(apk) as zf:
+                if "classes.dex" not in zf.namelist():
+                    raise ValueError(f"{apk} has no classes.dex; that is not an application APK")
         report = audit(apk)
-    except (FileNotFoundError, zipfile.BadZipFile) as failure:
-        print(f"::error::APK notice audit could not run: {failure}")
+    except (FileNotFoundError, zipfile.BadZipFile, ValueError) as failure:
+        # Only the CI path emits annotations; a unit test must not annotate a job log.
+        message = f"APK notice audit could not run: {failure}"
+        print(f"::error::{message}" if args.ci else message, file=sys.stderr)
         return 1
-    emit(report, Path(args.json) if args.json else None)
+    emit(report, Path(args.json) if args.json else None, args.ci)
     if args.require and report["componentsWithoutPackagedAttribution"]:
-        print("::error::Packaged attribution is missing for: "
-              + ", ".join(report["componentsWithoutPackagedAttribution"]))
+        message = ("Packaged attribution is missing for: "
+                   + ", ".join(report["componentsWithoutPackagedAttribution"]))
+        print(f"::error::{message}" if args.ci else message, file=sys.stderr)
         return 2
     return 0
 

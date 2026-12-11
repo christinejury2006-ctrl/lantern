@@ -56,9 +56,20 @@ class ApkNoticeAudit(unittest.TestCase):
 
     def test_require_flag_gates_on_missing_attribution(self):
         self.build({"META-INF/AL2.0": "Apache License 2.0"})
-        code = self.module.main(["--apk", str(self.apk), "--json", str(self.tmp / "report.json"), "--require"])
+        code = self.module.main(["--apk", str(self.apk), "--json", str(self.tmp / "report.json"),
+                                 "--require", "--min-bytes", "0"])
         self.assertEqual(code, 2)
         self.assertTrue((self.tmp / "report.json").is_file())
+
+    def test_stub_zip_is_rejected_instead_of_audited(self):
+        # A 144-byte fixture must never be reported as the shipped application.
+        self.build({"META-INF/AL2.0": "Apache License 2.0"})
+        self.assertEqual(self.module.main(["--apk", str(self.apk), "--json", ""]), 1)
+
+    def test_ci_notice_chunks_are_opt_in(self):
+        self.build({"META-INF/AL2.0": "Apache License 2.0"})
+        self.assertEqual(self.module.main(["--apk", str(self.apk), "--json", "", "--min-bytes", "0", "--ci"]), 0)
+        self.assertEqual(self.module.main(["--apk", str(self.apk), "--json", ""]), 1)
 
 
 if __name__ == "__main__":

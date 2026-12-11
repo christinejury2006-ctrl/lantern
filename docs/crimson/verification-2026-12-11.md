@@ -13,13 +13,25 @@ comes from the GitHub Actions emulator jobs on `arena/d23de769-lantern`.
 | `foundation-build`, `build` | `:app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest`, `package: name='com.crimsonlibrary.app'` | pass |
 | `splash-offline` | API 29 emulator, network disabled, animations on: real `VideoView` playback + skip + reduced-motion still | `OK (2 tests)` / `OK (1 test)` |
 | `shelf-layout` | API 29 emulator at `wm size 1080x2400`: controls/count/grid geometry, populated and empty shelf, splash frame ratio | `OK (3 tests)` |
-| `foundation-instrumentation` | 152 tests, 18 skipped by device capability | pass |
+| `foundation-instrumentation` | 152 tests, 18 skipped by device capability | pass on run 48886359704; intermittent on others, see below |
 | `storage-inventory`, `pdf`, `comics`, `mobi`, `epub-location`, `audio-api29`, `audio-api33`, `audio-expansion` | the pre-existing journeys | pass |
 
-Two unrelated flakes were observed earlier on this branch and did not reproduce:
-`EpubIdentityRotationTest.changedOriginalMustNotApplyOrReplaceSavedLocator` and
-`LibraryJourneyTest.importsBooksEditsSearchesAndRestoresCovers` ("EPUB cover not visible after
-relaunch"). They are unchanged code paths; the rerun of the same commit was green.
+`foundation-instrumentation` is the flakiest job in this repository. On this branch it failed four
+times with four different, unrelated symptoms, while every other job passed:
+
+- `EpubIdentityRotationTest.changedOriginalMustNotApplyOrReplaceSavedLocator`
+  ("Original position was not acknowledged"),
+- `LibraryJourneyTest.importsBooksEditsSearchesAndRestoresCovers`
+  ("EPUB cover not visible after relaunch"),
+- `AudioQueueTest.competingAudioFocusPausesAndResumesOnlyAfterTransientLoss`
+  ("Audio focus test timed out"),
+- and once at the step level with exit code 224 and **no** failing test annotation at all.
+
+The same commit passed the whole suite on run 48886359704. The one failure that did reproduce and
+was a real regression is fixed: `CollectionsJourneyTest` stalled because a tap issued while the
+previous dialog window was closing is swallowed. `ShelfJourneySetup.openBookDetail` now retries the
+tap and falls back to the semantics `OnClick` action, and reports whether the handler or the touch
+delivery failed.
 
 ## Splash
 

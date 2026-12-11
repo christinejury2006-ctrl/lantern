@@ -138,7 +138,7 @@ internal fun ComposeTestRule.shelfDiagnostics(): String = runCatching {
                 .getOrNull()?.joinToString(" ")
         }
         .filter { it.isNotBlank() }.take(40).joinToString(" | ")
-    "tags[$tags] dialogs=$dialogs collections=$collectionsOpen texts[$texts] log[$crimsonLogTail()]".take(3500)
+    "tags[$tags] dialogs=$dialogs collections=$collectionsOpen texts[$texts] log[${crimsonLogTail()}]".take(3500)
 }.getOrElse { "<diagnostics unavailable: ${it.javaClass.simpleName}: ${it.message}>" }
 
 /** Wait for the selected book detail dialog to finish entering the semantics tree. */

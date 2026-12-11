@@ -84,6 +84,24 @@ internal fun ComposeTestRule.dismissRetainedImportNoticeIfPresent() {
     waitForIdle()
 }
 
+/**
+ * Open a book card's detail dialog.
+ *
+ * A tap issued while the previous dialog window is still animating out is swallowed by that
+ * window, so the first tap on a freshly closed dialog can do nothing. Journeys that open a card
+ * right after dismissing a dialog use this instead of a single blind tap.
+ */
+internal fun ComposeTestRule.openBookDetail(id: String) {
+    repeat(3) { attempt ->
+        runCatching { onNodeWithTag("book-card-$id").performScrollTo().performClick() }
+        val opened = runCatching {
+            waitUntil(4000) { onAllNodesWithTag("book-detail-dialog").fetchSemanticsNodes().isNotEmpty() }
+        }.isSuccess
+        if (opened) return
+    }
+    throw AssertionError("Book detail did not open for $id after 3 taps; ${shelfDiagnostics()}")
+}
+
 /** Compact description of what the shelf area is showing when a journey step times out. */
 internal fun ComposeTestRule.shelfDiagnostics(): String = runCatching {
     val tags = listOf(

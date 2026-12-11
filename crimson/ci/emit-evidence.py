@@ -4,12 +4,13 @@
 The emulator jobs upload their screenshots as workflow artifacts, but artifacts can
 only be downloaded through a short-lived blob URL that some clients cannot reach. This
 script makes the same evidence readable directly from the check-run annotations, at a
-size that fits the annotation limits: each screenshot is downscaled and re-encoded as
-JPEG before chunking, and the first notice of each image records the bytes it came from
-so the downscaling never becomes the only evidence.
+size that fits the annotation limits (a step only keeps a handful of notices, and each
+notice body is capped): each screenshot is downscaled and re-encoded as JPEG before
+chunking, and the first notice of each image records the bytes it came from so the
+downscaling never becomes the only evidence. Pass one image per step.
 
 Usage:
-    python3 crimson/ci/emit-evidence.py crimson/shelf-evidence/*.png
+    python3 crimson/ci/emit-evidence.py crimson/shelf-evidence/shelf-phone-populated.png
 
 Optional Pillow is used for the downscale. Without it the script still emits the image,
 just larger; without valid images at all it exits 0 so evidence plumbing can never fail
@@ -24,8 +25,8 @@ import io
 import pathlib
 import sys
 
-CHUNK = 3500
-MAX_WIDTH = 360
+CHUNK = 3000
+MAX_WIDTH = 200
 
 
 def encode(path: pathlib.Path) -> bytes:
@@ -41,7 +42,7 @@ def encode(path: pathlib.Path) -> bytes:
                 height = round(image.height * MAX_WIDTH / image.width)
                 image = image.resize((MAX_WIDTH, height), Image.LANCZOS)
             buffer = io.BytesIO()
-            image.save(buffer, "JPEG", quality=68, optimize=True)
+            image.save(buffer, "JPEG", quality=42, optimize=True)
             return buffer.getvalue()
     except Exception:
         return raw

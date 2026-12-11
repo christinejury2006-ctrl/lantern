@@ -1074,7 +1074,13 @@ jobs:
         shell: bash
         run: |
           pip install --quiet pillow || true
-          python3 crimson/ci/emit-evidence.py crimson/splash-evidence/splash-playing.png crimson/splash-evidence/splash-reduced-motion.png || true
+          python3 crimson/ci/emit-evidence.py --max-width 300 --quality 48 crimson/splash-evidence/splash-playing.png || true
+      - name: Publish reduced-motion splash evidence as annotations
+        if: always()
+        shell: bash
+        run: |
+          pip install --quiet pillow || true
+          python3 crimson/ci/emit-evidence.py --max-width 200 --quality 42 crimson/splash-evidence/splash-reduced-motion.png || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -1137,7 +1143,13 @@ jobs:
         shell: bash
         run: |
           pip install --quiet pillow || true
-          python3 crimson/ci/emit-evidence.py crimson/shelf-evidence/shelf-phone-populated.png crimson/shelf-evidence/shelf-phone-empty.png || true
+          python3 crimson/ci/emit-evidence.py --max-width 440 --quality 55 crimson/shelf-evidence/shelf-phone-populated.png || true
+      - name: Publish empty shelf evidence as annotations
+        if: always()
+        shell: bash
+        run: |
+          pip install --quiet pillow || true
+          python3 crimson/ci/emit-evidence.py --max-width 220 --quality 45 crimson/shelf-evidence/shelf-phone-empty.png || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

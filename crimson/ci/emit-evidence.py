@@ -27,9 +27,10 @@ import sys
 
 CHUNK = 3000
 MAX_WIDTH = 200
+QUALITY = 42
 
 
-def encode(path: pathlib.Path) -> bytes:
+def encode(path: pathlib.Path, max_width: int = MAX_WIDTH, quality: int = QUALITY) -> bytes:
     raw = path.read_bytes()
     try:
         from PIL import Image  # type: ignore
@@ -48,8 +49,8 @@ def encode(path: pathlib.Path) -> bytes:
         return raw
 
 
-def emit(path: pathlib.Path) -> None:
-    payload = encode(path)
+def emit(path: pathlib.Path, max_width: int = MAX_WIDTH, quality: int = QUALITY) -> None:
+    payload = encode(path, max_width, quality)
     original = path.stat().st_size
     kind = "original" if len(payload) == original else "jpeg"
     encoded = base64.b64encode(gzip.compress(payload, 9)).decode()
@@ -63,13 +64,21 @@ def emit(path: pathlib.Path) -> None:
 
 
 def main(argv: list[str]) -> int:
-    paths = [pathlib.Path(arg) for arg in argv[1:]]
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("images", nargs="+", help="screenshot PNGs to publish")
+    parser.add_argument("--max-width", type=int, default=MAX_WIDTH,
+                        help="downscaled width in pixels (default 200; a step keeps about ten notices)")
+    parser.add_argument("--quality", type=int, default=QUALITY, help="JPEG quality (default 42)")
+    options = parser.parse_args(argv[1:])
+    paths = [pathlib.Path(item) for item in options.images]
     for path in paths:
         if not path.is_file() or path.stat().st_size == 0:
             print(f"::warning title=Evidence missing::No readable screenshot at {path}")
     for path in paths:
         if path.is_file() and path.stat().st_size:
-            emit(path)
+            emit(path, options.max_width, options.quality)
     return 0
 
 

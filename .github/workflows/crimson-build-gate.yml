@@ -79,8 +79,8 @@ jobs:
             CRIMSON_KEY_ALIAS=ephemeral-ci-release \
             CRIMSON_KEY_PASSWORD="$password" \
               crimson/ci/gradle-retry.sh :app:assembleRelease \
-                -PcrimsonVersionCode=2 -PcrimsonVersionName=ci-signing-check; then
-            echo '::error title=Ephemeral release signing::Gradle could not build the signed release APK.'
+                -PcrimsonVersionCode=1 -PcrimsonVersionName=ci-upgrade-baseline; then
+            echo '::error title=Ephemeral release signing::Gradle could not build the signed baseline APK.'
             exit 1
           fi
           release_apk=crimson/app/build/outputs/apk/release/app-release.apk
@@ -88,11 +88,22 @@ jobs:
             echo '::error title=Ephemeral release signing::Gradle did not create the expected signed APK path.'
             exit 1
           fi
+          cp "$release_apk" "$RUNNER_TEMP/crimson-upgrade-baseline.apk"
+          if ! CRIMSON_KEYSTORE_PATH="$keystore" \
+            CRIMSON_KEYSTORE_PASSWORD="$password" \
+            CRIMSON_KEY_ALIAS=ephemeral-ci-release \
+            CRIMSON_KEY_PASSWORD="$password" \
+              crimson/ci/gradle-retry.sh :app:assembleRelease \
+                -PcrimsonVersionCode=2 -PcrimsonVersionName=ci-signing-check; then
+            echo '::error title=Ephemeral release signing::Gradle could not build the signed candidate APK.'
+            exit 1
+          fi
           if ! CRIMSON_SIGNING_CERT_SHA256="$certificate_sha256" \
             crimson/ci/verify-signed-apk.sh "$release_apk"; then
             echo '::error title=Ephemeral release signing::The signed APK identity or certificate check failed.'
             exit 1
           fi
+          echo "CRIMSON_SIGNING_CERT_SHA256=$certificate_sha256" >> "$GITHUB_ENV"
       - name: Run Crimson JVM tests and build both APKs
         shell: bash
         run: |
@@ -118,3 +129,16 @@ jobs:
           path: crimson/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           if-no-files-found: error
           retention-days: 7
+      - name: Verify the same-certificate APK performs an in-place upgrade
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 29
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: crimson/ci/verify-upgrade-path.sh "$RUNNER_TEMP/crimson-upgrade-baseline.apk" "crimson/app/build/outputs/apk/release/app-release.apk"
+      - name: Remove ephemeral signed APKs
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/crimson-upgrade-baseline.apk" \
+            crimson/app/build/outputs/apk/release/app-release.apk

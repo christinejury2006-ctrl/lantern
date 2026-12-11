@@ -3,9 +3,18 @@
 set -euo pipefail
 set +x
 
+fail() {
+  local message=$1
+  local status=${2:-1}
+  echo "$message" >&2
+  if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+    echo "::error title=Signed APK verification::$message"
+  fi
+  exit "$status"
+}
+
 if [ "$#" -ne 1 ]; then
-  echo "Usage: CRIMSON_SIGNING_CERT_SHA256=<digest> $0 <signed.apk>" >&2
-  exit 2
+  fail "Usage: CRIMSON_SIGNING_CERT_SHA256=<digest> $0 <signed.apk>" 2
 fi
 
 apk=$1
@@ -13,12 +22,10 @@ expected_application_id=${CRIMSON_EXPECTED_APPLICATION_ID:-com.crimsonlibrary.ap
 expected_certificate=${CRIMSON_SIGNING_CERT_SHA256:-}
 
 if [ ! -f "$apk" ]; then
-  echo "Signed APK does not exist." >&2
-  exit 2
+  fail "Signed APK does not exist." 2
 fi
 if [ -z "$expected_certificate" ]; then
-  echo "CRIMSON_SIGNING_CERT_SHA256 is required." >&2
-  exit 2
+  fail "CRIMSON_SIGNING_CERT_SHA256 is required." 2
 fi
 
 find_build_tool() {
@@ -53,40 +60,41 @@ apksigner=$(find_build_tool apksigner "${APKSIGNER_BIN:-}")
 aapt=$(find_build_tool aapt "${AAPT_BIN:-}")
 expected_certificate=$(normalize_digest "$expected_certificate")
 if ! [[ "$expected_certificate" =~ ^[0-9a-f]{64}$ ]]; then
-  echo "The pinned signing certificate digest must contain exactly 64 hexadecimal characters." >&2
-  exit 2
+  fail "The pinned signing certificate digest must contain exactly 64 hexadecimal characters." 2
 fi
 
 # Signature verification output and certificate details remain captured; only a generic
 # success result reaches logs. The digest is public information, but avoiding log output
 # prevents accidental handling mistakes alongside the signing secrets.
-"$apksigner" verify --verbose "$apk" >/dev/null
-certificate_report=$("$apksigner" verify --print-certs "$apk")
+if ! "$apksigner" verify --verbose "$apk" >/dev/null; then
+  fail "Android apksigner rejected the APK signature."
+fi
+if ! certificate_report=$("$apksigner" verify --print-certs "$apk"); then
+  fail "Android apksigner could not read the signing certificate."
+fi
 actual_certificate=$(printf '%s\n' "$certificate_report" |
-  sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p' | head -1)
+  sed -nE 's/^[[:space:]]*Signer #[0-9]+ certificate SHA-256 digest:[[:space:]]*([0-9A-Fa-f:]+)[[:space:]]*$/\1/p' | head -1)
 unset certificate_report
 actual_certificate=$(normalize_digest "$actual_certificate")
 if ! [[ "$actual_certificate" =~ ^[0-9a-f]{64}$ ]]; then
-  echo "The APK did not expose one parseable SHA-256 signing certificate digest." >&2
-  exit 1
+  fail "The APK did not expose one parseable SHA-256 signing certificate digest."
 fi
 if [ "$actual_certificate" != "$expected_certificate" ]; then
-  echo "The APK signing certificate does not match Crimson's pinned certificate." >&2
-  exit 1
+  fail "The APK signing certificate does not match Crimson's pinned certificate."
 fi
 unset actual_certificate expected_certificate
 
-badging=$("$aapt" dump badging "$apk")
+if ! badging=$("$aapt" dump badging "$apk"); then
+  fail "Android aapt could not inspect the signed APK."
+fi
 actual_application_id=$(printf '%s\n' "$badging" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)
 if [ "$actual_application_id" != "$expected_application_id" ]; then
-  echo "The APK application ID is not the immutable Crimson application ID." >&2
-  exit 1
+  fail "The APK application ID is not the immutable Crimson application ID."
 fi
 version_code=$(printf '%s\n' "$badging" | sed -n "s/^package: .* versionCode='\([0-9][0-9]*\)'.*/\1/p" | head -1)
 unset badging
 if ! [[ "$version_code" =~ ^[0-9]+$ ]]; then
-  echo "The APK has no parseable positive version code." >&2
-  exit 1
+  fail "The APK has no parseable positive version code."
 fi
 
 echo "Verified signed Crimson APK: application ID, version code, signature schemes, and pinned certificate are valid."

@@ -1,6 +1,7 @@
 # Crimson release licensing — inventory, shipped notices, and legal review
 
-Status: **release blocker, not cleared.** This document records what an automated pass can
+Status: **not cleared — attribution is now implemented and verified, legal review is
+outstanding.** This document records what an automated pass can
 establish and what a human (ideally counsel) still has to decide. Nothing here is legal advice
 or a statement that obligations are satisfied.
 
@@ -61,48 +62,56 @@ redistributed inside the app, and its licence (GPL-2.0 **with** the classpath ex
 different obligations from everything else here. This is a real gap in the audit's coverage, not
 an absence of the dependency.
 
-## 3. Notices actually shipped (from the real APK)
+## 3. Notices actually shipped
 
-Source: `crimson-apk-notice-audit` report published by `foundation-build` in run
-`48788756642` (head `926ad95`). The APK is 57,590,383 bytes with 1,951 zip entries.
+The app now ships a licence bundle it did not ship before: `assets/licenses/` contains
+`NOTICES.txt` plus ten licence texts, the in-app **Licences and notices** screen
+(shelf → *Licences*) renders each one, and the build fails if any of them stops shipping.
 
-Only **four** notice-bearing entries exist in the whole APK:
+What the bundle contains:
 
-| Entry | What it covers |
+| File | Covers |
 | --- | --- |
-| `assets/licenses/UNRAR-LICENSE.txt` | Junrar / UnRar — the only notice the app itself ships from `crimson/app/src/main/assets/licenses/` |
-| `assets/readium/readium-css/fonts/LICENSE-AccessibleDfa` | Bundled Readium CSS font |
-| `assets/readium/readium-css/fonts/LICENSE-IaWriterDuospace.md` | Bundled Readium CSS font |
-| `okhttp3/internal/publicsuffix/NOTICE` | OkHttp public-suffix data |
+| `NOTICES.txt` | Index: every component, its licence, the obligation and the open review items |
+| `apache-2.0.txt` | Media3 1.3.1, ExoPlayer2 2.19.1, AndroidX, Kotlin, coroutines, Guava, gson, OkHttp, Okio, Coil, Timber, gRPC, perfmark, javax.inject |
+| `joda-time-NOTICE.txt` | Joda-Time 2.12.7's Apache-2.0 §4(d) notice, copied verbatim because Android packaging drops files that sit at a jar root |
+| `bsd-3-clause-readium.txt` | Readium shared/streamer/navigator 3.0.0 |
+| `bsd-3-clause-pdfium.txt` | Chromium/PDFium native library |
+| `bsd-3-clause-protobuf.txt` | protobuf-javalite 3.25.1 |
+| `mit-jsoup.txt`, `mit-checker-qual.txt`, `mit-slf4j.txt` | The three MIT licences |
+| `gpl-2.0-with-classpath-exception-desugar.txt` | desugar_jdk_libs 2.0.4 |
+| `UNRAR-LICENSE.txt` | junrar 8.1.2 (pre-existing) |
 
-Attribution keywords found inside packaged text (11 small text entries were scanned):
-`junrar` → the UnRar licence asset; `readium` → `assets/readium/readium-css/ReadMe.md` (the CSS
-readme, **not** the toolkit's BSD-3-Clause licence); `firebase` → `res/raw/firebase_common_keep.xml`
-(a keep rule, not a notice).
+Previously shipped by libraries themselves and unchanged: two Readium CSS font licences
+and OkHttp's public-suffix `NOTICE`.
 
-**No packaged attribution was found for:** `media3-exoplayer` (Media3 1.3.1 and ExoPlayer2
-2.19.1), `pdfium`, `androidx`, `kotlin`.
+How each claim is enforced, rather than asserted:
 
-Related facts established from source:
+| Guarantee | Mechanism |
+| --- | --- |
+| The catalogue and the files are the same set | `LicenseBundleTest` (JVM) and `crimson/ci/license-bundle.py`, which also rejects uncatalogued files |
+| Each shipped text is still the upstream text | `license-bundle.py` compares against the archived primary copy (byte-identical, or whitespace-normalised for reflowed text) and re-checks the archive's recorded sha256 |
+| Every tracked component is attributed | `license-bundle.py` scans `NOTICES.txt` for 15 component families |
+| The files are really in the APK | `apk-notice-audit.py --bundle-dir … --require` compares `assets/licenses/` against the APK file by file and fails on a missing or uncatalogued file |
+| A user can actually read them | `LicensesScreenTest` (API 29 emulator) opens the screen, asserts every catalogued document is listed, renders the index and the Apache-2.0 text, checks the accessible description of a row, and closes the dialog |
 
-- There is **no in-app open-source licences screen**; nothing in
-  `crimson/app/src/main/java/com/crimsonlibrary/app` renders licence text, so the UnRar asset is
-  shipped but never shown or exported to the user.
-- `packaging.resources.excludes` strips `META-INF/AL2.0` and `META-INF/LGPL2.1`, so those markers
-  do not ship even where a dependency provides them.
-- The repository has a 70-file notice collection in `crimson/third-party-notices/` (including
-  `readium-css-bsd-3.txt`, `guava-apache-2.txt`, `nanohttpd-bsd-3.txt`) plus
-  `crimson/READIUM-LICENSE.txt`, but **none of it is wired into `sourceSets` or assets** — it is
-  documentation only and does not reach the APK.
-- Wildcard component matching in the audit is deliberately loose (`media3` matches
-  `androidx.media3`), so "missing" means "no text mention anywhere in the packaged small text
-  entries", not "the class is absent". Entry-name classification covers licence/notice names in
-  any directory, including extension-less `META-INF/LICENSE` files.
+`packaging.resources.excludes` still strips `META-INF/AL2.0` and `META-INF/LGPL2.1`, and
+`crimson/third-party-notices/` is still repository documentation rather than packaged
+asset — the shipped copy is `assets/licenses/`.
 
-Conclusion: the APK currently satisfies the UnRar licence-text obligation and the two font
-licence obligations, and arguably nothing else. BSD-3-Clause (Readium toolkit), Apache-2.0 NOTICE
-propagation (Media3, ExoPlayer2, Kotlin, AndroidX), MIT (jsoup, checker-qual) and the PDFium
-native licence are **not** evidenced as shipped.
+## 4. What a human must still do (legal review)
+
+1. Read `NOTICES.txt` as a user would see it and decide whether the attributions are
+   sufficient for the intended channel, including whether an in-app screen satisfies the
+   "accompanying materials" wording of BSD-3/Apache-2.0 or whether a NOTICE file must
+   also be exposed on the store listing.
+2. Decide on the PDFium wrapper provenance (U1 in `license-provenance.md`): the declared
+   Apache-2.0 cannot be traced because the coordinate has no reachable repository.
+3. Decide on redistributing a desugared APK under GPL-2.0 + classpath exception (U2).
+4. Confirm the UnRar restriction against CBR support (U4).
+5. Confirm the Google terms for Firebase/GMS/Play (U3) and whether the Firebase
+   `third_party_licenses.txt` bundles that their AARs carry must be shipped (U7).
+6. Sign off the bundle, with date and reviewer, in this file.
 
 ## 4. What a human must still do (legal review)
 

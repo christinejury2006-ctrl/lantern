@@ -116,6 +116,17 @@
     "retrieved": "2026-12-11"
   },
   {
+    "file": "joda-time-NOTICE.txt",
+    "component": "Joda-Time 2.12.7 (Apache-2.0 section 4(d) NOTICE)",
+    "repo": "https://github.com/JodaOrg/joda-time",
+    "path": "NOTICE.txt",
+    "ref": "v2.12.7",
+    "url": "https://github.com/JodaOrg/joda-time/blob/v2.12.7/NOTICE.txt",
+    "sha256": "9a84172635a8bb2ef10aa795b104ed7a44bdc8577b7d9d292c2eca48f034bd94",
+    "bytes": 312,
+    "retrieved": "2026-12-11"
+  },
+  {
     "file": "mit-animal-sniffer-annotations.txt",
     "component": "animal-sniffer-annotations 1.23",
     "repo": "https://github.com/mojohaus/animal-sniffer",

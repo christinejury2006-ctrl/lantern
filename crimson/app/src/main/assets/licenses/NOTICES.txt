@@ -41,6 +41,16 @@ META-INF/NOTICE file in the built APK, so no third-party NOTICE text is propagat
 them. This is recorded, not assumed: crimson/ci/apk-notice-audit.py reports it per build.
 
 
+1a. JODA-TIME NOTICE — assets/licenses/joda-time-NOTICE.txt
+------------------------------------------------------------
+Source: https://github.com/JodaOrg/joda-time/blob/v2.12.7/NOTICE.txt
+
+Joda-Time 2.12.7 is Apache-2.0 and its jar carries a NOTICE file, which Apache-2.0
+section 4(d) requires a redistributor to reproduce. Android's packaging drops files that
+sit at an AAR/JAR root, so the notice does not reach the APK on its own; it is copied
+here verbatim. This is the only dependency NOTICE file found to apply to this build.
+
+
 2. BSD 3-CLAUSE — READIUM — assets/licenses/bsd-3-clause-readium.txt
 --------------------------------------------------------------------
 Source text: https://github.com/readium/kotlin-toolkit/blob/3.0.0/LICENSE

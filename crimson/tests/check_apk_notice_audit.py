@@ -68,6 +68,26 @@ class ApkNoticeAudit(unittest.TestCase):
         self.build({"META-INF/AL2.0": "Apache License 2.0"})
         self.assertEqual(self.module.main(["--apk", str(self.apk), "--json", ""]), 1)
 
+    def test_licence_bundle_files_are_checked_by_name(self):
+        # Component keywords are satisfied by the index alone, so a dropped text needs its
+        # own check: simulate a packaging rule that removes one file from the APK.
+        bundle = self.tmp / "bundle"
+        bundle.mkdir()
+        index = "readium media3 exoplayer junrar unrar pdfium firebase androidx kotlin guava protobuf slf4j desugar checker-qual jsoup"
+        (bundle / "NOTICES.txt").write_text(index)
+        (bundle / "mit-jsoup.txt").write_text("MIT License")
+        self.build({"assets/licenses/NOTICES.txt": index})
+        partial = self.module.audit(self.apk, bundle)
+        self.assertEqual(["mit-jsoup.txt"], partial["licenceBundle"]["missing"])
+        self.assertEqual(2, self.module.main(["--apk", str(self.apk), "--json", "", "--min-bytes", "0",
+                                             "--bundle-dir", str(bundle), "--require"]))
+        # With both files packaged the same audit passes.
+        self.build({"assets/licenses/NOTICES.txt": index, "assets/licenses/mit-jsoup.txt": "MIT License"})
+        complete = self.module.audit(self.apk, bundle)
+        self.assertEqual([], complete["licenceBundle"]["missing"])
+        self.assertEqual(0, self.module.main(["--apk", str(self.apk), "--json", "", "--min-bytes", "0",
+                                             "--bundle-dir", str(bundle), "--require"]))
+
     def test_ci_notice_chunks_are_opt_in(self):
         self.build({"META-INF/AL2.0": "Apache License 2.0"})
         # Capture stdout: a ::notice:: printed by a self-check would be captured by the CI

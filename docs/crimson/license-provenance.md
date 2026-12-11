@@ -60,13 +60,25 @@ Archived evidence in this repository:
 What remains unproven here: that the *contents of the shipped classes* match these
 declarations. No decompilation or binary attribution analysis was performed.
 
-## 3. Apache-2.0 §4(d) and NOTICE files
+## 3. Apache-2.0 §4(d) and NOTICE files — established from the artefacts
 
-Apache-2.0 only requires propagating a NOTICE file if the distributed work includes one.
-The APK audit checks what is packaged; the `auditEmbeddedNotices` Gradle task records
-which resolved artefacts carry licence/notice entries at all. Until that CI output is
-read for this revision, the claim "no dependency NOTICE file applies" is **pending**, not
-established.
+`auditEmbeddedNotices` (Gradle, run in CI) opens every resolved artefact and records the
+licence/notice files it carries: **209 artefacts, 42 with licence or notice content**
+(annotation `Embedded notices` on the `foundation-build` job; full JSON in the
+`crimson-runtime-license-inventory` artefact). What matters for §4(d):
+
+| Artefact | Carries | Reaches the APK? |
+| --- | --- | --- |
+| `joda-time-2.12.7.jar` | `META-INF/LICENSE.txt`, **`META-INF/NOTICE.txt`** | **No** — Android packaging drops jar-root/META-INF notice files, so the notice was copied verbatim to `assets/licenses/joda-time-NOTICE.txt` and now ships |
+| `jsoup-1.17.2.jar` | `META-INF/LICENSE` | No, but the same MIT text ships as `mit-jsoup.txt` |
+| `slf4j-api-2.0.17.jar` | `META-INF/LICENSE.txt` | No, same MIT text ships as `mit-slf4j.txt` |
+| `checker-qual-3.37.0.jar` | `META-INF/LICENSE.txt` | No, same MIT text ships as `mit-checker-qual.txt` |
+| `okhttp-4.12.0.jar` | `okhttp3/internal/publicsuffix/NOTICE` | **Yes** (public-suffix data notice) |
+| Firebase AARs (20), Play Core/Integrity AARs | `third_party_licenses.txt` / `.json` | **No** — see U7 |
+| Media3, ExoPlayer2, Readium, protobuf, Guava, gson, Coil, Kotlin | no NOTICE file inside the artefact | n/a |
+
+Conclusion: exactly one dependency NOTICE file (Joda-Time) imposes a §4(d) obligation on
+this build, and it is now shipped. The claim is backed by the artefact scan, not assumed.
 
 ## 4. Unresolved questions (legal review required)
 
@@ -86,14 +98,23 @@ established.
 - **U4 — UnRar and CBR.** The licence forbids using the code to develop a RAR-compatible
   archiver. Crimson only extracts, and the required statement is in `NOTICES.txt`, but a
   human must confirm that a CBR reader is inside the permitted use.
-- **U5 — Apache NOTICE propagation.** Pending the `auditEmbeddedNotices` output for this
-  revision (see §3).
+- **U5 — Apache NOTICE propagation.** Resolved for the OSS dependencies: only Joda-Time
+  ships a NOTICE, and it is included (see §3). Still open for the Firebase and Play
+  artefacts (U7).
+- **U7 — Firebase/Play third-party licence bundles.** Twenty Firebase AARs and the two
+  Play AARs carry `third_party_licenses.txt`/`.json` that Android packaging does not put
+  in the APK. Their terms may require shipping them. Extracting them automatically is the
+  obvious follow-up: a Gradle task could copy every embedded `third_party_licenses.*`
+  into `assets/licenses/` and the bundle checker would then cover them unchanged. Not done
+  in this pass because it needs a reviewed decision about which Google texts may be
+  redistributed verbatim.
 - **U6 — distribution channel.** No Play Console or other channel was validated; the
   bundle has never been reviewed as it will appear to an end user on a store page.
 
 ## 5. Honest status
 
-Verified with primary sources: Readium (BSD-3), Media3 and ExoPlayer2 (Apache-2.0),
+Verified with primary sources: Joda-Time's §4(d) notice (fetched from the tag and
+shipped), Readium (BSD-3), Media3 and ExoPlayer2 (Apache-2.0),
 protobuf-javalite (BSD-3), Guava family (Apache-2.0), SLF4J (MIT), checker-qual (MIT),
 jsoup (MIT), animal-sniffer-annotations (MIT), desugar_jdk_libs (GPL-2.0 + CPE), and the
 UnRar text. Shipped and mechanically checked: nine licence texts plus a notices index,

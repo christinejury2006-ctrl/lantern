@@ -37,6 +37,7 @@ SHIPPED_SOURCES = {
     "mit-checker-qual.txt": "mit-checker-qual.txt",
     "mit-jsoup.txt": "mit-jsoup.txt",
     "mit-slf4j.txt": "mit-slf4j.txt",
+    "joda-time-NOTICE.txt": "joda-time-NOTICE.txt",
 }
 
 # The UnRar text ships without the upstream ASCII-art banner, so it is compared by the

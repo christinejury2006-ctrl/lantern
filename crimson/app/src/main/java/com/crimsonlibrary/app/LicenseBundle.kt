@@ -41,6 +41,12 @@ object LicenseBundle {
                 "Timber 5.0.1, Joda-Time 2.12.7, gRPC 1.62.2, javax.inject 1"
         ),
         LicenseDocument(
+            "joda-time-NOTICE.txt",
+            "Joda-Time NOTICE",
+            "Apache-2.0 §4(d) notice",
+            "Joda-Time 2.12.7, which ships this notice inside its jar"
+        ),
+        LicenseDocument(
             "bsd-3-clause-readium.txt",
             "Readium toolkit",
             "BSD-3-Clause",

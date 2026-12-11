@@ -34,6 +34,10 @@ NOTICE_NAME = re.compile(
     r"(license|licence|notice|copying|copyright|attribution|third[-_ ]?party|al2\.0|lgpl2\.1)",
     re.IGNORECASE,
 )
+# Licence-family file names (apache-2.0.txt, bsd-3-clause-x.txt, mit-y.txt, gpl-2.0...) are
+# licence texts even though they contain none of the words above.
+LICENCE_FAMILY = re.compile(r"^(apache|bsd|mit|gpl|isc|mpl|zlib)[-_]", re.IGNORECASE)
+BUNDLE_ROOT = "assets/licenses/"
 # Small text entries worth scanning for component attributions.
 TEXT_ENTRY = re.compile(r"\.(txt|md|html|htm|json|xml|properties)$", re.IGNORECASE)
 TEXT_ROOTS = ("META-INF/", "assets/", "res/raw/")
@@ -59,7 +63,34 @@ COMPONENTS = {
 
 
 def classify(names: list[str]) -> list[str]:
-    return sorted({name for name in names if NOTICE_NAME.search(name.split("/")[-1] or name)})
+    found = set()
+    for name in names:
+        base = name.split("/")[-1] or name
+        if base.endswith((".class", ".kotlin_module", ".dex")):
+            continue
+        if NOTICE_NAME.search(base) or LICENCE_FAMILY.match(base):
+            found.add(name)
+    return sorted(found)
+
+
+def bundle_report(names: list[str], bundle_dir: Path | None) -> dict[str, object] | None:
+    """Compare the licence files that should ship with the ones the APK contains.
+
+    Component keywords can all be satisfied by one index file, so the files themselves are
+    checked by name: a text that was renamed, dropped by a packaging rule or never added to
+    assets must fail the audit instead of quietly disappearing from the in-app screen.
+    """
+    if bundle_dir is None:
+        return None
+    expected = sorted(p.name for p in bundle_dir.iterdir() if p.is_file()) if bundle_dir.is_dir() else []
+    shipped = sorted({name[len(BUNDLE_ROOT):] for name in names
+                      if name.startswith(BUNDLE_ROOT) and not name.endswith("/")})
+    return {
+        "expected": expected,
+        "shipped": shipped,
+        "missing": [name for name in expected if name not in shipped],
+        "unexpected": [name for name in shipped if name not in expected],
+    }
 
 
 def scan_text(zf: zipfile.ZipFile, names: list[str], notice_names: list[str]) -> tuple[dict[str, list[str]], list[str]]:
@@ -91,7 +122,7 @@ def scan_text(zf: zipfile.ZipFile, names: list[str], notice_names: list[str]) ->
     return mentions, scanned
 
 
-def audit(apk: Path) -> dict[str, object]:
+def audit(apk: Path, bundle_dir: Path | None = None) -> dict[str, object]:
     if not apk.is_file():
         raise FileNotFoundError(f"APK not found: {apk}")
     with zipfile.ZipFile(apk) as zf:
@@ -101,6 +132,7 @@ def audit(apk: Path) -> dict[str, object]:
         # they appear in a packaged file, never from the dependency graph.
         mentions, scanned = scan_text(zf, names, notice_names)
     missing = [component for component in COMPONENTS if component not in mentions]
+    bundle = bundle_report(names, bundle_dir)
     return {
         "apk": apk.name,
         "apkBytes": apk.stat().st_size,
@@ -110,6 +142,7 @@ def audit(apk: Path) -> dict[str, object]:
         "scannedTextEntries": scanned,
         "attributionMentions": mentions,
         "componentsWithoutPackagedAttribution": missing,
+        "licenceBundle": bundle,
         "method": (
             "zip entry-name classification plus keyword scan of small text entries under "
             "META-INF/, assets/ and res/raw/; an in-app licenses screen is out of scope"
@@ -135,6 +168,13 @@ def emit(report: dict[str, object], json_out: Path | None, ci: bool) -> None:
         print(f"  ATTRIBUTION {component} mentioned in {entry}")
     if report["componentsWithoutPackagedAttribution"]:
         print("  MISSING packaged attribution for: " + ", ".join(report["componentsWithoutPackagedAttribution"]))
+    bundle = report.get("licenceBundle")
+    if bundle:
+        print(f"  licence bundle: {len(bundle['shipped'])}/{len(bundle['expected'])} expected file(s) packaged")
+        for name in bundle["missing"]:
+            print(f"  MISSING packaged licence file: {name}")
+        for name in bundle["unexpected"]:
+            print(f"  UNCATALOGUED packaged licence file: {name}")
 
 
 def main(argv: list[str]) -> int:
@@ -145,6 +185,8 @@ def main(argv: list[str]) -> int:
                         help="fail (exit 2) when a tracked component has no packaged attribution")
     parser.add_argument("--ci", action="store_true",
                         help="also emit gzip+base64 ::notice:: chunks for CI annotations")
+    parser.add_argument("--bundle-dir", default="",
+                        help="compare assets/ licenses/ against this directory, file by file")
     parser.add_argument("--min-bytes", type=int, default=1_000_000,
                         help="reject anything smaller as not a real APK; 0 disables the sanity check")
     args = parser.parse_args(argv)
@@ -159,17 +201,25 @@ def main(argv: list[str]) -> int:
             with zipfile.ZipFile(apk) as zf:
                 if "classes.dex" not in zf.namelist():
                     raise ValueError(f"{apk} has no classes.dex; that is not an application APK")
-        report = audit(apk)
+        report = audit(apk, Path(args.bundle_dir) if args.bundle_dir else None)
     except (FileNotFoundError, zipfile.BadZipFile, ValueError) as failure:
         # Only the CI path emits annotations; a unit test must not annotate a job log.
         message = f"APK notice audit could not run: {failure}"
         print(f"::error::{message}" if args.ci else message, file=sys.stderr)
         return 1
     emit(report, Path(args.json) if args.json else None, args.ci)
-    if args.require and report["componentsWithoutPackagedAttribution"]:
-        message = ("Packaged attribution is missing for: "
-                   + ", ".join(report["componentsWithoutPackagedAttribution"]))
-        print(f"::error::{message}" if args.ci else message, file=sys.stderr)
+    problems = []
+    if report["componentsWithoutPackagedAttribution"]:
+        problems.append("Packaged attribution is missing for: "
+                        + ", ".join(report["componentsWithoutPackagedAttribution"]))
+    bundle = report.get("licenceBundle") or {}
+    if bundle.get("missing"):
+        problems.append("Licence files missing from the APK: " + ", ".join(bundle["missing"]))
+    if bundle.get("unexpected"):
+        problems.append("Licence files packaged but not catalogued: " + ", ".join(bundle["unexpected"]))
+    if args.require and problems:
+        for problem in problems:
+            print(f"::error::{problem}" if args.ci else problem, file=sys.stderr)
         return 2
     return 0
 

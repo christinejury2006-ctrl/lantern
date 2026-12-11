@@ -132,6 +132,7 @@ jobs:
           if ! python3 crimson/ci/apk-notice-audit.py \
                --apk crimson/app/build/outputs/apk/debug/app-debug.apk \
                --json crimson/app/build/reports/apk-notice-audit.json \
+               --bundle-dir crimson/app/src/main/assets/licenses \
                --require --ci | tee /tmp/crimson-apk-notice.log; then
             message=$(tail -40 /tmp/crimson-apk-notice.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g')
             echo "::error::$message"

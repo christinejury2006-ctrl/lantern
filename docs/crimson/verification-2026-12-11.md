@@ -33,6 +33,17 @@ previous dialog window was closing is swallowed. `ShelfJourneySetup.openBookDeta
 tap and falls back to the semantics `OnClick` action, and reports whether the handler or the touch
 delivery failed.
 
+## Device captures
+
+Downscaled copies of the emulator screenshots published as check-run annotations, kept here so they
+are readable without the queue:
+
+- `evidence/splash-device-skip-visible-2026-12-11.jpg` — the splash after the skip control has faded
+  in, on a 16:9 window (the frame reserves a top band so the control is never behind the video).
+- `evidence/shelf-device-populated-2026-12-11.jpg` — the shelf on a 1080x2400 window, one row of
+  three books on their own navy cards over the untinted blossom art.
+- `evidence/shelf-device-empty-2026-12-11.jpg` — the empty shelf on the same window.
+
 ## Splash
 
 - Playback is real, not a still: `SplashVerificationTest` asserts the `VideoView` position advances

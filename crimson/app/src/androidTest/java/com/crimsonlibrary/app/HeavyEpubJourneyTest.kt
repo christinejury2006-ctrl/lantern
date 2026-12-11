@@ -131,7 +131,10 @@ class HeavyEpubJourneyTest {
                     "Long first chapter and large embedded image did not finish loading",
                     ReadiumTestProbe.waitForScript(
                         instrumentation,
-                        """(() => document.body.innerText.includes('HEAVY CHAPTER 1') && (() => { const i=document.querySelector('img[alt="Large illustration"]'); return !!i && i.complete && i.naturalWidth === 2000 && i.naturalHeight === 3000; })())()"""
+                        """(() => document.body.innerText.includes('HEAVY CHAPTER 1') && (() => { const i=document.querySelector('img[alt="Large illustration"]'); return !!i && i.complete && i.naturalWidth === 2000 && i.naturalHeight === 3000; })())()""",
+                        // A 2000x3000 illustration plus 120 spine items can exceed the
+                        // default 30s probe deadline on a cold CI emulator.
+                        timeoutMs = 60000
                     )
                 )
 

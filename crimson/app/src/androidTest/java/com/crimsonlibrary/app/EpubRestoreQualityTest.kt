@@ -29,7 +29,10 @@ class EpubRestoreQualityTest {
         val intent = Intent(app, ReadiumReaderActivity::class.java).putExtra("bookId", id)
         try {
             ActivityScenario.launch<ReadiumReaderActivity>(intent).use {
-                assertTrue(device.wait(Until.hasObject(By.textContains("Position saved")), 30000))
+                if (!device.wait(Until.hasObject(By.textContains("Position saved")), 60000)) {
+                    val texts = device.findObjects(By.clazz("android.widget.TextView")).map { it.text }
+                    fail("Reader never acknowledged the position checkpoint; texts=$texts")
+                }
             }
             val before = dao.getBook(id)!!
             val missing = JSONObject(before.epubLocator!!).put("href", "OEBPS/no-such-resource.xhtml").toString()

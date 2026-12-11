@@ -37,10 +37,19 @@ class StorageInventoryJourneyTest {
                 // the content wait below times out waiting for text that never appears.
                 compose.onNodeWithTag("storage-inventory").performScrollTo().assertIsDisplayed()
                 compose.onNodeWithTag("storage-inventory").performClick()
-                // Confirm the dialog itself opened before waiting for its measured
-                // content. The scanner has an 8s UI timeout plus composition overhead;
-                // 12s was too tight on cold emulators. Use 20s.
-                compose.waitUntil(20000) {
+                // Confirm the dialog itself opened. The header row scrolls horizontally and
+                // a tap can be swallowed while the shelf is still settling on a cold
+                // emulator, so retry the tap once before treating it as a product failure.
+                val opened = runCatching {
+                    compose.waitUntil(10000) {
+                        compose.onAllNodesWithText("Local storage snapshot").fetchSemanticsNodes().isNotEmpty()
+                    }
+                }.isSuccess
+                if (!opened) {
+                    compose.onNodeWithTag("storage-inventory").performScrollTo().performClick()
+                }
+                // The scanner has an 8s UI timeout plus composition overhead.
+                compose.waitUntil(30000) {
                     compose.onAllNodesWithText("Local storage snapshot").fetchSemanticsNodes().isNotEmpty()
                 }
                 compose.waitUntil(20000) {

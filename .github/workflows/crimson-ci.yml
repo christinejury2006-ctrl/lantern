@@ -217,6 +217,10 @@ jobs:
             # A green connected run does not prove a given class was collected and executed
             # (the broad suite also skips some classes by design), so run the licence screen
             # test by name and require its exact result.
+            # connectedDebugAndroidTest uninstalls both APKs when it finishes, so reinstall
+            # before running a class by name.
+            adb install -r crimson/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r crimson/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell am force-stop com.crimsonlibrary.app
             adb shell am instrument -w -r -e class com.crimsonlibrary.app.LicensesScreenTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/crimson-licenses.log 2>&1 || true
             grep -q 'OK (2 tests)' /tmp/crimson-licenses.log || { tail -60 /tmp/crimson-licenses.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Licence screen evidence: /'; exit 1; }

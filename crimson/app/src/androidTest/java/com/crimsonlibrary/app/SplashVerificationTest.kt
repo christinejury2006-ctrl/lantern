@@ -68,7 +68,7 @@ class SplashVerificationTest {
                 }
                 position.get() >= 300
             }
-        } catch (failure: AssertionError) {
+        } catch (failure: Exception) {
             throw AssertionError("Playback never advanced: $videoState", failure)
         }
         assertNoInternetNetwork(compose.activity)

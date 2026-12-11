@@ -74,14 +74,25 @@ jobs:
             -keystore "$keystore" \
             -storepass:env CI_STORE_PASSWORD \
             -alias ephemeral-ci-release 2>/dev/null | sha256sum | cut -d' ' -f1)
-          CRIMSON_KEYSTORE_PATH="$keystore" \
-          CRIMSON_KEYSTORE_PASSWORD="$password" \
-          CRIMSON_KEY_ALIAS=ephemeral-ci-release \
-          CRIMSON_KEY_PASSWORD="$password" \
-            crimson/ci/gradle-retry.sh :app:assembleRelease \
-              -PcrimsonVersionCode=2 -PcrimsonVersionName=ci-signing-check
-          CRIMSON_SIGNING_CERT_SHA256="$certificate_sha256" \
-            crimson/ci/verify-signed-apk.sh crimson/app/build/outputs/apk/release/app-release.apk
+          if ! CRIMSON_KEYSTORE_PATH="$keystore" \
+            CRIMSON_KEYSTORE_PASSWORD="$password" \
+            CRIMSON_KEY_ALIAS=ephemeral-ci-release \
+            CRIMSON_KEY_PASSWORD="$password" \
+              crimson/ci/gradle-retry.sh :app:assembleRelease \
+                -PcrimsonVersionCode=2 -PcrimsonVersionName=ci-signing-check; then
+            echo '::error title=Ephemeral release signing::Gradle could not build the signed release APK.'
+            exit 1
+          fi
+          release_apk=crimson/app/build/outputs/apk/release/app-release.apk
+          if [ ! -f "$release_apk" ]; then
+            echo '::error title=Ephemeral release signing::Gradle did not create the expected signed APK path.'
+            exit 1
+          fi
+          if ! CRIMSON_SIGNING_CERT_SHA256="$certificate_sha256" \
+            crimson/ci/verify-signed-apk.sh "$release_apk"; then
+            echo '::error title=Ephemeral release signing::The signed APK identity or certificate check failed.'
+            exit 1
+          fi
       - name: Run Crimson JVM tests and build both APKs
         shell: bash
         run: |

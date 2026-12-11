@@ -52,11 +52,20 @@ class StorageInventoryJourneyTest {
                 compose.waitUntil(30000) {
                     compose.onAllNodesWithText("Local storage snapshot").fetchSemanticsNodes().isNotEmpty()
                 }
-                compose.waitUntil(20000) {
-                    compose.onAllNodesWithText("Originals and retained import stages:", substring = true)
-                        .fetchSemanticsNodes().isNotEmpty() ||
-                        compose.onAllNodesWithText("Could not finish measuring local storage in time.", substring = true)
-                            .fetchSemanticsNodes().isNotEmpty()
+                val measured = runCatching {
+                    compose.waitUntil(30000) {
+                        compose.onAllNodesWithText("Originals and retained import stages:", substring = true)
+                            .fetchSemanticsNodes().isNotEmpty() ||
+                            compose.onAllNodesWithText("Could not finish measuring local storage in time.", substring = true)
+                                .fetchSemanticsNodes().isNotEmpty()
+                    }
+                }
+                if (measured.isFailure) {
+                    // Surface what the dialog actually shows instead of only a timeout.
+                    throw AssertionError(
+                        "Inventory dialog never resolved: " +
+                            compose.onRoot(useUnmergedTree = true).printToString(maxDepth = 20)
+                    )
                 }
                 compose.onNodeWithText("Originals and retained import stages:", substring = true).assertExists()
                 compose.onNodeWithText("Approximate snapshot, not a storage limit.", substring = true).assertExists()

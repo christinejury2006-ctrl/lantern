@@ -38,7 +38,8 @@ object StorageInventory {
         fun budgetExpired() = System.nanoTime() - startedAt >= budgetNanos
 
         fun visit(file: File, category: Int, depth: Int) {
-            if (remaining <= 0 || depth > maxDepth || budgetExpired()) {
+            // Abandon work promptly when the caller stops waiting for this scan.
+            if (Thread.currentThread().isInterrupted || remaining <= 0 || depth > maxDepth || budgetExpired()) {
                 incomplete = true
                 return
             }

@@ -7,35 +7,41 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
 @Composable
 fun StorageInventoryDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var snapshot by remember { mutableStateOf<StorageInventory.Snapshot?>(null) }
     var error by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
+        // The scanner has its own entry/depth/time budget, but a filesystem call can
+        // still stall. The worker therefore runs as a sibling coroutine and is awaited
+        // with a timeout: withTimeoutOrNull around runInterruptible/withContext cannot
+        // fire until the worker returns, which left this dialog measuring forever.
+        val work = scope.async(Dispatchers.IO) {
+            StorageInventory.scan(
+                context.filesDir,
+                context.cacheDir,
+                maxEntries = 20_000,
+                maxDepth = 32,
+                maxDurationMs = 2_000
+            )
+        }
         try {
-            // The scanner has its own entry/depth/time budget, but filesystem calls can
-            // themselves stall. Bound the UI wait as well and interrupt the IO worker
-            // on timeout so the dialog never spins forever.
-            val measured = withTimeoutOrNull(8_000L) {
-                runInterruptible(Dispatchers.IO) {
-                    StorageInventory.scan(
-                        context.filesDir,
-                        context.cacheDir,
-                        maxEntries = 20_000,
-                        maxDepth = 32,
-                        maxDurationMs = 2_000
-                    )
-                }
-            }
-            if (measured == null) error = true else snapshot = measured
+            val measured = withTimeoutOrNull(8_000L) { work.await() }
+            if (measured == null) {
+                work.cancel()
+                error = true
+            } else snapshot = measured
         } catch (e: kotlinx.coroutines.CancellationException) {
+            work.cancel()
             throw e
         } catch (_: Exception) {
+            work.cancel()
             error = true
         }
     }

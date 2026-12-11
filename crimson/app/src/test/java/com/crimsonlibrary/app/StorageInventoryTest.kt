@@ -43,6 +43,26 @@ class StorageInventoryTest {
             assertTrue("A time-bounded scan must disclose partial totals", result.incomplete)
         } finally { root.deleteRecursively() }
     }
+    @Test fun abandonsWorkWhenTheCallingThreadIsInterrupted() {
+        val root = Files.createTempDirectory("inventory-interrupt").toFile()
+        try {
+            val files = root.resolve("files").apply { mkdirs() }
+            val cache = root.resolve("cache").apply { mkdirs() }
+            val originals = files.resolve("originals").apply { mkdirs() }
+            repeat(200) { index -> originals.resolve("book-$index").writeText("payload-$index") }
+            var result: StorageInventory.Snapshot? = null
+            val worker = Thread {
+                // The dialog cancels its worker when the UI gives up waiting.
+                Thread.currentThread().interrupt()
+                result = StorageInventory.scan(files, cache, maxEntries = 10_000, maxDurationMs = 1_000)
+            }
+            worker.start(); worker.join(5_000)
+            assertFalse("An interrupted scan must stop promptly", worker.isAlive)
+            val snapshot = result
+            assertNotNull("Interrupted scan must still return a snapshot", snapshot)
+            assertTrue("An abandoned scan must not present complete totals", snapshot!!.incomplete)
+        } finally { root.deleteRecursively() }
+    }
     @Test fun neverFollowsSymbolicLinks() {
         val root = Files.createTempDirectory("inventory-link").toFile()
         try {

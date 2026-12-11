@@ -12,6 +12,15 @@ import androidx.test.platform.app.InstrumentationRegistry
 
 /** Complete the real first-run dialog when present; these journeys exercise the shelf, not discovery. */
 internal fun ComposeTestRule.awaitShelfAfterOnboarding() {
+    // These journeys exercise the shelf, not the decorative launch animation.
+    waitUntil(45000) {
+        onAllNodesWithTag("skip-splash").fetchSemanticsNodes().isNotEmpty() ||
+            onAllNodesWithTag("shelf-count").fetchSemanticsNodes().isNotEmpty() ||
+            onAllNodesWithText("Library recovery failed", substring = true).fetchSemanticsNodes().isNotEmpty()
+    }
+    if (onAllNodesWithTag("skip-splash").fetchSemanticsNodes().isNotEmpty()) {
+        onNodeWithTag("skip-splash").performClick()
+    }
     try {
         // shelf-count exists for both empty and populated libraries. shelf-grid does not.
         waitUntil(45000) {

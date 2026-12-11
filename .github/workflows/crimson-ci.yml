@@ -1075,3 +1075,60 @@ jobs:
           name: crimson-splash-device-evidence
           path: crimson/splash-evidence/
           if-no-files-found: warn
+
+  shelf-layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          accept-android-sdk-licenses: true
+      - name: Install SDK and compile APKs
+        shell: bash
+        run: |
+          set +o pipefail
+          yes | sdkmanager --licenses
+          set -o pipefail
+          sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0'
+          crimson/ci/gradle-retry.sh :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify the phone-sized shelf and the splash frame on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          arch: x86_64
+          target: google_apis
+          disable-animations: false
+          script: |
+            adb wait-for-device
+            # 20:9 phone geometry: the aspect that produced the pink letterbox bars.
+            adb shell wm size 1080x2400
+            adb shell settings put global animator_duration_scale 1
+            adb shell settings put global transition_animation_scale 1
+            adb shell settings put global window_animation_scale 1
+            bash crimson/ci/disable-emulator-network.sh
+            adb install -r crimson/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r crimson/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb shell am instrument -w -r -e class 'com.crimsonlibrary.app.ShelfPhoneLayoutTest' com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/shelf-layout.log
+            grep -q 'OK (3 tests)' /tmp/shelf-layout.log || { tail -100 /tmp/shelf-layout.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Shelf layout: /'; exit 1; }
+            mkdir -p crimson/shelf-evidence
+            adb pull /sdcard/Android/data/com.crimsonlibrary.app/files/shelf-evidence/. crimson/shelf-evidence/ || true
+            for shot in shelf-phone-populated.png shelf-phone-empty.png; do test -s "crimson/shelf-evidence/$shot" || { echo "::error::Missing $shot"; exit 1; }; done
+            echo '::notice::Phone-sized shelf layout and splash framing passed on a 1080x2400 emulator'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crimson-shelf-device-evidence
+          path: crimson/shelf-evidence/
+          if-no-files-found: warn

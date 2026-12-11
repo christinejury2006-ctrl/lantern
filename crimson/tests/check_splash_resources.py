@@ -34,6 +34,30 @@ class SplashResources(unittest.TestCase):
         self.assertEqual(still[:4], b"RIFF")
         self.assertEqual(still[8:12], b"WEBP")
 
+    def test_splash_uses_an_edge_matched_surround_instead_of_flat_pink_bars(self):
+        splash = (RES.parent / "java/com/crimsonlibrary/app/CrimsonSplash.kt").read_text()
+        self.assertIn("crimson_splash_backdrop", splash)
+        # The approved 720x1260 frame is never cropped or stretched.
+        self.assertIn("CRIMSON_SPLASH_ASPECT", splash)
+        self.assertNotIn("0xFFE5C6C7", splash)
+        backdrop = (RES / "drawable-nodpi/crimson_splash_backdrop.webp").read_bytes()
+        self.assertEqual(backdrop[:4], b"RIFF")
+        self.assertEqual(backdrop[8:12], b"WEBP")
+        strings = (RES / "values/strings.xml").read_text()
+        self.assertIn('name="splash_skip"', strings)
+
+    def test_falling_leaf_asset_is_packaged(self):
+        leaf = (RES / "drawable-nodpi/crimson_falling_leaf.png").read_bytes()
+        self.assertEqual(leaf[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(struct.unpack(">II", leaf[16:24]), (96, 96))
+        petals = (RES.parent / "java/com/crimsonlibrary/app/BlossomPetals.kt").read_text()
+        self.assertIn("crimson_falling_leaf", petals)
+        self.assertIn("crimson_falling_petal", petals)
+        shelf = (RES.parent / "java/com/crimsonlibrary/app/Bookshelf.kt").read_text()
+        self.assertIn("FallingBlossomLeaves()", shelf)
+        self.assertIn("shelf-empty-state", shelf)
+        self.assertIn("CrimsonPalette.PANEL", shelf)
+
 
 if __name__ == "__main__":
     unittest.main()

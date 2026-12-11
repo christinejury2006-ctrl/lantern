@@ -6,6 +6,26 @@ plugins {
 // Firebase config is supplied only after the Crimson Android app is registered in the
 // shared Firebase project. Keep local/CI builds usable before that provisioning step.
 if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
+// Optional: reuse the keystore that signed the copy already installed on the phone, so a new
+// build can be installed with "adb install -r" without uninstalling (which would delete the
+// library because allowBackup=false). Never committed; no values means the normal debug key.
+val installedStore = ((project.findProperty("crimsonStoreFile") as String?)
+    ?: System.getenv("CRIMSON_KEYSTORE_FILE"))?.let { file(it) }?.takeIf { it.exists() }
+val installedStorePassword = (project.findProperty("crimsonStorePassword") as String?)
+    ?: System.getenv("CRIMSON_KEYSTORE_PASSWORD")
+val installedKeyAlias = (project.findProperty("crimsonKeyAlias") as String?)
+    ?: System.getenv("CRIMSON_KEY_ALIAS")
+val installedKeyPassword = (project.findProperty("crimsonKeyPassword") as String?)
+    ?: System.getenv("CRIMSON_KEY_PASSWORD")
+val reuseInstalledSigning = installedStore != null && !installedStorePassword.isNullOrEmpty() &&
+    !installedKeyAlias.isNullOrEmpty() && !installedKeyPassword.isNullOrEmpty()
+
+val googleBooksApiKey = (
+    (project.findProperty("crimsonGoogleBooksApiKey") as String?)
+        ?: System.getenv("CRIMSON_GOOGLE_BOOKS_API_KEY")
+        ?: ""
+    ).filter { it.isLetterOrDigit() || it == '-' || it == '_' }
+
 android {
     namespace = "com.crimsonlibrary.app"
     compileSdk = 34
@@ -16,10 +36,27 @@ android {
         versionCode = 1
         versionName = "0.1.0-phase1-dev"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Optional project API key for Google Books discovery. Empty keeps anonymous
+        // requests working; supplying a key removes the shared per-IP quota that caused
+        // intermittent HTTP 429 waves in Reading Nook. Never committed.
+        buildConfigField("String", "GOOGLE_BOOKS_API_KEY", "\"$googleBooksApiKey\"")
     }
     compileOptions { isCoreLibraryDesugaringEnabled = true; sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
+    if (reuseInstalledSigning) {
+        signingConfigs {
+            create("installed") {
+                storeFile = installedStore
+                storePassword = installedStorePassword
+                keyAlias = installedKeyAlias
+                keyPassword = installedKeyPassword
+            }
+        }
+        buildTypes {
+            getByName("debug") { signingConfig = signingConfigs.getByName("installed") }
+        }
+    }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.10" }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }

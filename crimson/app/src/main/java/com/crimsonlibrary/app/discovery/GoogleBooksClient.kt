@@ -35,28 +35,57 @@ data class GoogleBook(
     val recommendationExplanation: String? = null
 )
 
-class GoogleBooksException(message: String, cause: Throwable? = null) : IOException(message, cause)
+class GoogleBooksException(
+    message: String,
+    cause: Throwable? = null,
+    /** HTTP status when a response was received, otherwise null. */
+    val status: Int? = null,
+    /** 429 and 5xx are worth retrying; 4xx client errors are not. */
+    val retryable: Boolean = false,
+    /** Server-provided Retry-After in milliseconds, when present. */
+    val retryAfterMillis: Long? = null
+) : IOException(message, cause) {
+    /** Short, user-facing explanation of why discovery was incomplete. */
+    val userFacingNote: String
+        get() = when {
+            status == 429 -> "Google Books is rate-limiting searches right now."
+            status != null && status in 500..599 -> "Google Books returned a temporary server error."
+            status == 401 || status == 403 ->
+                "Google Books rejected the request; the Books OAuth scope is not available to this build."
+            else -> message
+        }
+}
 
 /**
  * Empty responses alone mean exhaustion. If a query failed and all successful queries were
  * empty, the missing response could have contained results: preserve the offline fallback.
  */
-internal data class QueryWaveResult(val books: List<GoogleBook>, val complete: Boolean)
+internal data class QueryWaveResult(
+    val books: List<GoogleBook>,
+    val complete: Boolean,
+    /** Number of query failures in this page. */
+    val failedQueries: Int = 0,
+    /** Short explanation of the first failure, safe to show in the Reading Nook. */
+    val failureNote: String? = null
+)
 
 internal suspend fun searchQueryWaves(
     queries: List<String>,
-    waveDelayMillis: Long = 280,
+    waveDelayMillis: Long = 350,
     fetch: suspend (String) -> List<GoogleBook>
 ): List<GoogleBook> = searchQueryWavesDetailed(queries, waveDelayMillis, fetch).books
 
 internal suspend fun searchQueryWavesDetailed(
     queries: List<String>,
-    waveDelayMillis: Long = 280,
+    waveDelayMillis: Long = 350,
     fetch: suspend (String) -> List<GoogleBook>
 ): QueryWaveResult {
     val results = mutableListOf<List<GoogleBook>>()
     val failures = mutableListOf<Throwable>()
-    queries.chunked(3).forEachIndexed { wave, group ->
+    // Two concurrent queries per wave instead of three: the anonymous Google Books quota
+    // (no API key configured) rate-limits bursts, and a 429 wave used to be reported as
+    // "some searches failed" even though the connection was fine.
+    queries.chunked(2).forEachIndexed { wave, group ->
         if (wave > 0 && waveDelayMillis > 0) delay(waveDelayMillis)
         val batch = coroutineScope {
             group.map { query ->
@@ -75,27 +104,51 @@ internal suspend fun searchQueryWavesDetailed(
             result.onSuccess { results.add(it) }.onFailure { failures.add(it) }
         }
     }
-    if (failures.isNotEmpty() && results.all { it.isEmpty() }) {
-        throw GoogleBooksException("Could not load Google Books results. Check your connection and try again.", failures.first())
+    val failureNote = failures.firstOrNull()?.let { failure ->
+        (failure as? GoogleBooksException)?.userFacingNote ?: "A Google Books search could not be completed."
     }
-    return QueryWaveResult(DiscoveryEligibility.interleave(results), failures.isEmpty())
+    if (failures.isNotEmpty() && results.all { it.isEmpty() }) {
+        throw GoogleBooksException("Could not load Google Books results. Check your connection and try again.",
+            failures.first(), (failures.first() as? GoogleBooksException)?.status,
+            (failures.first() as? GoogleBooksException)?.retryable ?: true)
+    }
+    return QueryWaveResult(DiscoveryEligibility.interleave(results), failures.isEmpty(), failures.size, failureNote)
 }
 
-internal fun googleBooksPersonalizedRecommendationsUrl(locale: String): String =
+internal fun googleBooksPersonalizedRecommendationsUrl(locale: String, apiKey: String = ""): String =
     "https://www.googleapis.com/books/v1/volumes/recommended?locale=" +
-        URLEncoder.encode(locale, Charsets.UTF_8.name())
+        URLEncoder.encode(locale, Charsets.UTF_8.name()) +
+        apiKeyParameter(apiKey)
 
-internal fun googleBooksRecommendationRatingUrl(volumeId: String, rating: String, locale: String): String =
+internal fun googleBooksRecommendationRatingUrl(volumeId: String, rating: String, locale: String, apiKey: String = ""): String =
     "https://www.googleapis.com/books/v1/volumes/recommended/rate?rating=" +
         URLEncoder.encode(rating, Charsets.UTF_8.name()) +
         "&volumeId=" + URLEncoder.encode(volumeId, Charsets.UTF_8.name()) +
-        "&locale=" + URLEncoder.encode(locale, Charsets.UTF_8.name())
+        "&locale=" + URLEncoder.encode(locale, Charsets.UTF_8.name()) +
+        apiKeyParameter(apiKey)
+
+/** Anonymous quota is per IP; an optional project key attributes traffic to Crimson's project. */
+internal fun apiKeyParameter(apiKey: String): String =
+    if (apiKey.isBlank()) "" else "&key=" + URLEncoder.encode(apiKey, Charsets.UTF_8.name())
 
 /** Public metadata discovery. It does not require Drive authorization or upload private reading data. */
 class GoogleBooksClient(
     private val connectTimeoutMillis: Int = 8_000,
-    private val readTimeoutMillis: Int = 12_000
+    private val readTimeoutMillis: Int = 12_000,
+    /**
+     * Optional Google Books API key. Empty means anonymous requests, which share a per-IP
+     * quota and are the most common cause of HTTP 429 waves on a mobile network. Supply it
+     * with -PcrimsonGoogleBooksApiKey=... or CRIMSON_GOOGLE_BOOKS_API_KEY; it is never stored
+     * in the repository.
+     */
+    private val apiKey: String = defaultGoogleBooksApiKey(),
+    /** 429/5xx retries. Three attempts with backoff avoids showing a transient failure. */
+    private val maxAttempts: Int = 3
 ) {
+    companion object {
+        fun defaultGoogleBooksApiKey(): String =
+            runCatching { com.crimsonlibrary.app.BuildConfig.GOOGLE_BOOKS_API_KEY }.getOrDefault("")
+    }
     suspend fun searchSubjects(
         subjects: List<String>,
         maxResultsPerSubject: Int = 20,
@@ -167,7 +220,7 @@ class GoogleBooksClient(
         require(accessToken.isNotBlank())
         require(volumeId.isNotBlank())
         require(rating == "HAVE_IT" || rating == "NOT_INTERESTED")
-        val url = URL(googleBooksRecommendationRatingUrl(volumeId, rating, locale))
+        val url = URL(googleBooksRecommendationRatingUrl(volumeId, rating, locale, apiKey))
         val connection = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = connectTimeoutMillis
@@ -217,16 +270,41 @@ class GoogleBooksClient(
         bearerToken: String? = null,
         locale: String = "en_US"
     ): List<GoogleBook> {
+        var attempt = 0
+        while (true) {
+            attempt++
+            try {
+                return requestVolumesOnce(query, maxResults, language, startIndex, orderBy, endpoint, bearerToken, locale)
+            } catch (failure: GoogleBooksException) {
+                if (!failure.retryable || attempt >= maxAttempts) throw failure
+                val backoff = failure.retryAfterMillis?.coerceIn(250L, 3_000L)
+                    ?: (350L * (1L shl (attempt - 1)) + (attempt * 97L))
+                Thread.sleep(backoff)
+            }
+        }
+    }
+
+    private fun requestVolumesOnce(
+        query: String,
+        maxResults: Int,
+        language: String,
+        startIndex: Int,
+        orderBy: String,
+        endpoint: String,
+        bearerToken: String?,
+        locale: String
+    ): List<GoogleBook> {
         val parameters = if (endpoint == "volumes/recommended") {
-            "locale=" + encode(locale)
+            "locale=" + encode(locale) + apiKeyParameter(apiKey)
         } else {
             query + "&maxResults=" + maxResults +
                 "&startIndex=" + startIndex.coerceAtLeast(0) +
                 "&orderBy=" + encode(orderBy) +
-                "&printType=books&langRestrict=" + encode(language)
+                "&printType=books&langRestrict=" + encode(language) +
+                apiKeyParameter(apiKey)
         }
         val url = URL(
-            if (endpoint == "volumes/recommended") googleBooksPersonalizedRecommendationsUrl(locale)
+            if (endpoint == "volumes/recommended") googleBooksPersonalizedRecommendationsUrl(locale, apiKey)
             else "https://www.googleapis.com/books/v1/" + endpoint + "?" + parameters
         )
         val connection = (url.openConnection() as HttpURLConnection).apply {
@@ -241,7 +319,19 @@ class GoogleBooksClient(
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            if (status !in 200..299) throw GoogleBooksException("Google Books request failed (HTTP " + status + ").")
+            if (status !in 200..299) {
+                // Keep the first bytes of Google's error body: it names the real cause
+                // (quota exceeded, API not enabled, invalid key) instead of "some searches
+                // failed" with no explanation.
+                val detail = body.take(240).replace(Regex("\\s+"), " ").trim()
+                val retryAfter = connection.getHeaderField("Retry-After")?.let { retryAfterMillis(it) }
+                throw GoogleBooksException(
+                    "Google Books request failed (HTTP " + status + ")." + (if (detail.isBlank()) "" else " " + detail),
+                    null, status,
+                    retryable = status == 429 || status in 500..599,
+                    retryAfterMillis = retryAfter
+                )
+            }
             val items = JSONObject(body).optJSONArray("items") ?: return emptyList()
             buildList {
                 for (index in 0 until items.length()) {
@@ -301,11 +391,15 @@ class GoogleBooksClient(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            throw GoogleBooksException("Could not load Google Books results. Check your connection and try again.", error)
+            throw GoogleBooksException("Could not load Google Books results. Check your connection and try again.",
+                error, retryable = error is IOException)
         } finally {
             connection.disconnect()
         }
     }
+
+    /** Parses an HTTP Retry-After value given in seconds (the only form Google uses). */
+    private fun retryAfterMillis(value: String): Long? = value.toLongOrNull()?.coerceIn(0L, 5L)?.times(1000L)
 
     private fun https(value: String): String =
         if (value.startsWith("http://")) "https://" + value.removePrefix("http://") else value

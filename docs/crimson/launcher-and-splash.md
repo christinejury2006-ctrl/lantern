@@ -2,6 +2,15 @@
 
 The launcher icon uses the supplied blossom-tree picture, without changing its colors. The adaptive foreground extends the picture's edge colors into a softly blurred surround so the full tree stays within the launcher safe area. Density-specific square icons are also supplied. Launcher masks and sizing vary by device.
 
-The bundled `raw/crimson_splash.mp4` is the most recent Drive file named **Crimson splash - flowers only.mp4**, used directly so the painting, integrated lettering and blossom motion remain intact. The bundled still is a frame from that same video. No Drive access or network is required at launch. Playback is muted, pauses in the background, can be skipped with the button or Back, and falls back to the library on playback error or timeout. When Android animations are disabled, the completed still is shown briefly instead of video. Notification-center launches bypass the splash.
+The bundled `raw/crimson_splash.mp4` is the most recent Drive file named **Crimson splash - flowers only.mp4** (720 x 1260, 8.000 s, 389,530 bytes, sha256 `5fe52c5a…fc448`), used byte-for-byte so the painting, integrated lettering and blossom motion remain intact. The bundled still is the finished frame of that same video. No Drive access or network is required at launch.
 
-Verification: `python3 -m unittest discover -s crimson/tests -p 'check_*.py' -v` passes the structural/resource checks. The new instrumentation test checks the splash description and Continue action. An Android build and emulator/device verification are still required for the actual launcher masks, playback, lifecycle behavior and offline launch; this environment has no Java or Android SDK. The application ID and storage/network code were not changed.
+Presentation (2026-12-11):
+
+- The frame is centred at its exact 720:1260 aspect ratio. It is never cropped or stretched.
+- The space above and below is filled with a heavily blurred, darkened copy of the same approved frame (`crimson_splash_backdrop.webp`) instead of a flat pink colour. The painting's colours continue to the screen edge and there are no letterbox bars.
+- The skip affordance is a small, dim `Skip` pill in the surround at the top-right that fades in after 1.5 s. Back also skips. The former full-width `Continue to library` button over the artwork is gone.
+- Playback is muted, pauses in the background, and falls back to the library on playback error, completion or an 11 s watchdog that is paused while backgrounded.
+- When Android animations are disabled, the completed still (with lettering) is shown for 1.4 s and no video surface is created.
+- Notification-center launches bypass the splash.
+
+Verification: `python3 -m unittest discover -s crimson/tests -p 'check_*.py' -v` passes the structural/resource checks (video identity, surround asset, skip string, leaf asset). Instrumentation in CI covers offline playback, skip, reduced motion and the frame's aspect ratio; the phone-sized shelf is captured in `crimson/shelf-evidence`. See [`visual-parity-2026-12-11.md`](visual-parity-2026-12-11.md) for the comparison against the approved video and the outstanding device checks (real launch timing and a physical-phone screenshot).

@@ -5,21 +5,33 @@ import android.net.Uri
 import android.view.View
 import android.widget.VideoView
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -27,14 +39,33 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 
-/** Plays the supplied artwork locally, without changing the painting or its lettering. */
+/** The approved splash artwork is 720 x 1260. */
+internal const val CRIMSON_SPLASH_WIDTH = 720f
+internal const val CRIMSON_SPLASH_HEIGHT = 1260f
+internal const val CRIMSON_SPLASH_ASPECT = CRIMSON_SPLASH_WIDTH / CRIMSON_SPLASH_HEIGHT
+
+/**
+ * Plays the approved Drive file "Crimson splash - flowers only.mp4" exactly as rendered:
+ * full un-cropped frame, original aspect ratio, integrated lettering and petal motion.
+ *
+ * The flat pink letterbox bars are gone. The space above and below the frame is filled with a
+ * heavily blurred, darkened copy of the same approved frame, so the painting's own colours
+ * continue to the screen edges instead of a second background colour. The skip control fades
+ * in inside that surround rather than sitting on the artwork.
+ *
+ * Reduced motion shows the completed frame (with its lettering) for a moment and continues.
+ */
 @Composable
 internal fun CrimsonSplash(onFinished: () -> Unit) {
     val context = LocalContext.current
@@ -44,16 +75,27 @@ internal fun CrimsonSplash(onFinished: () -> Unit) {
     // Keep the view outside Compose state: changing an effect key while the
     // AndroidView is created can dispose the observer and stop a preparing player.
     val video = remember { arrayOfNulls<VideoView>(1) }
+    var skipVisible by remember { mutableStateOf(!animated) }
+    val skipOpacity by animateFloatAsState(
+        targetValue = if (skipVisible) 0.86f else 0f,
+        animationSpec = tween(durationMillis = 650),
+        label = "skip visibility"
+    )
 
     BackHandler { finish() }
 
-    // Never trap the user if a device cannot prepare or finish the video. Pause the
-    // watchdog while backgrounded, just as we pause playback. Reduced motion uses
-    // the complete still rather than playing the animation.
+    // The approval is 8 s long. Never trap the user if a device cannot prepare or finish
+    // the video: the watchdog pauses while backgrounded, exactly like playback.
     LaunchedEffect(lifecycle, animated) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            delay(if (animated) 12_000L else 1_200L)
+            delay(if (animated) 11_000L else 1_400L)
             finish()
+        }
+    }
+    LaunchedEffect(animated) {
+        if (animated) {
+            delay(1_500L)
+            skipVisible = true
         }
     }
     DisposableEffect(lifecycle) {
@@ -72,34 +114,76 @@ internal fun CrimsonSplash(onFinished: () -> Unit) {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Color(0xFFE5C6C7)).testTag("crimson-splash")) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(CrimsonPalette.BACKGROUND)).testTag("crimson-splash")) {
+        // Soft surround made from the approved frame itself: no flat colour bars.
         Image(
-            painter = painterResource(R.drawable.crimson_splash_still),
-            contentDescription = stringResource(R.string.splash_description),
-            contentScale = ContentScale.Fit,
+            painter = painterResource(R.drawable.crimson_splash_backdrop),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )
-        if (animated) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { viewContext ->
-                    VideoView(viewContext).apply {
-                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                        setOnPreparedListener { player ->
-                            player.setVolume(0f, 0f)
-                            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) start()
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    listOf(Color(0x660E101D), Color(0x2E0E101D), Color(0x990E101D))
+                )
+            )
+        )
+
+        val frameWidth = minOf(maxWidth, maxHeight * CRIMSON_SPLASH_ASPECT)
+        val frameHeight = frameWidth / CRIMSON_SPLASH_ASPECT
+        Box(Modifier.align(Alignment.Center).size(frameWidth, frameHeight)) {
+            Image(
+                painter = painterResource(R.drawable.crimson_splash_still),
+                contentDescription = stringResource(R.string.splash_description),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize()
+            )
+            if (animated) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize().testTag("crimson-splash-video"),
+                    factory = { viewContext ->
+                        VideoView(viewContext).apply {
+                            // The view is measured to the artwork's exact aspect ratio, so the
+                            // decoder fills it without stretching or letterboxing inside it.
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                            setOnPreparedListener { player ->
+                                player.setVolume(0f, 0f)
+                                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) start()
+                            }
+                            setOnCompletionListener { finish() }
+                            setOnErrorListener { _, _, _ -> finish(); true }
+                            setVideoURI(Uri.parse("android.resource://${context.packageName}/${R.raw.crimson_splash}"))
+                            video[0] = this
                         }
-                        setOnCompletionListener { finish() }
-                        setOnErrorListener { _, _, _ -> finish(); true }
-                        setVideoURI(Uri.parse("android.resource://${context.packageName}/${R.raw.crimson_splash}"))
-                        video[0] = this
                     }
-                }
+                )
+            }
+        }
+
+        // Unobtrusive skip: small, dim, in the surround when there is one, and never on the
+        // painting on phones where the frame fills the width.
+        val skipLabel = stringResource(R.string.splash_skip)
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 6.dp, end = 12.dp)
+                .alpha(skipOpacity)
+                .sizeIn(minWidth = 64.dp, minHeight = 44.dp)
+                .clip(CircleShape)
+                .background(Color(0x520E101D))
+                .clickable(onClick = finish)
+                .testTag("skip-splash")
+                .semantics { contentDescription = skipLabel },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                skipLabel,
+                color = Color(CrimsonPalette.ON_SURFACE).copy(alpha = 0.92f),
+                fontFamily = FontFamily.Serif,
+                fontSize = 13.sp
             )
         }
-        Button(
-            onClick = { finish() },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).testTag("skip-splash")
-        ) { Text(stringResource(R.string.splash_continue)) }
     }
 }

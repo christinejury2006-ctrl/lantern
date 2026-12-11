@@ -4,7 +4,11 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -15,6 +19,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import java.util.UUID
 
@@ -201,7 +206,7 @@ class LibraryPurgeTest {
         assertFalse(seeded.cover.exists())
     }
 
-    @Test fun payloadFailureReportsThatNothingWasRemoved() = runBlocking {
+    @Test fun payloadFailureOnlyClaimsTheDeviceIsUnchanged() = runBlocking {
         val seeded = seed("TRASHED")
         val dao = db.library()
         seedCloudCopy(seeded, "object-5")
@@ -215,10 +220,122 @@ class LibraryPurgeTest {
 
         val refusal = failure as? LibraryPurge.PurgeException
         assertTrue("Expected a purge refusal, got $failure", refusal != null)
-        assertFalse("No remote object was deleted, so nothing was removed", refusal!!.remoteCleanupStarted)
-        assertTrue(refusal.message!!.contains("Nothing was removed"))
+        assertFalse("No remote deletion was confirmed", refusal!!.remoteCleanupStarted)
+        // A DELETE whose response never arrived may still have been applied, so the message
+        // must scope its certainty to the device and invite a safe retry.
+        assertTrue(refusal.message!!.contains("could not be confirmed deleted"))
+        assertTrue(refusal.message!!.contains("Nothing on this device was removed"))
+        assertTrue(refusal.message!!.contains("counts as deleted"))
         assertEquals(1, dao.countBook(seeded.id))
         assertTrue(seeded.original.exists())
+        assertTrue(seeded.cover.exists())
+    }
+
+    /**
+     * The ambiguous case: the provider applied the DELETE but the response was lost. The local
+     * library must stay untouched and a retry must treat the already-deleted object as done.
+     */
+    @Test fun deleteAppliedButResponseLostIsRetryable() = runBlocking {
+        val seeded = seed("TRASHED")
+        val dao = db.library()
+        seedCloudCopy(seeded, "object-7")
+        var payloadAttempts = 0
+        val failure = runCatching {
+            LibraryPurge.purge(
+                app, dao, trashedItem(seeded.id), app.filesDir, app.cacheDir,
+                deleteRemote = {
+                    payloadAttempts++
+                    // The request reached Drive; the response never came back.
+                    throw IOException("connection reset after request")
+                }
+            )
+        }.exceptionOrNull()
+
+        val refusal = failure as? LibraryPurge.PurgeException
+        assertTrue("Expected a purge refusal, got $failure", refusal != null)
+        assertFalse(refusal!!.remoteCleanupStarted)
+        assertEquals(1, payloadAttempts)
+        assertEquals(1, dao.countBook(seeded.id))
+        assertEquals("TRASHED", dao.libraryStateOf(seeded.id))
+        assertEquals(1, dao.cloudCopiesForBook(seeded.id).size)
+        assertTrue(seeded.original.exists())
+        assertTrue(seeded.cover.exists())
+
+        // The object may already be gone; the retry tolerates that and finishes the purge.
+        val second = LibraryPurge.purge(
+            app, dao, trashedItem(seeded.id), app.filesDir, app.cacheDir,
+            deleteRemote = { },
+            deleteAuxiliary = { }
+        )
+        assertEquals(0, second.leftoverFiles)
+        assertEquals(0, dao.countBook(seeded.id))
+        assertTrue(dao.cloudCopiesForBook(seeded.id).isEmpty())
+        assertFalse(seeded.original.exists())
+        assertFalse(seeded.cover.exists())
+    }
+
+    @Test fun cancellationDuringPayloadDeletePropagatesAndLeavesTheBookIntact() = runBlocking {
+        val seeded = seed("TRASHED")
+        val dao = db.library()
+        seedCloudCopy(seeded, "object-8")
+        val started = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val job = launch(Dispatchers.IO) {
+            LibraryPurge.purge(
+                app, dao, trashedItem(seeded.id), app.filesDir, app.cacheDir,
+                deleteRemote = { started.complete(Unit); gate.await() }
+            )
+        }
+        started.await()
+        job.cancelAndJoin()
+
+        assertTrue("Cancellation must propagate, not become a purge failure", job.isCancelled)
+        assertEquals(1, dao.countBook(seeded.id))
+        assertEquals("TRASHED", dao.libraryStateOf(seeded.id))
+        assertEquals(1, dao.cloudCopiesForBook(seeded.id).size)
+        assertTrue(seeded.original.exists())
+        assertTrue(seeded.cover.exists())
+
+        // The cancelled attempt released its exclusive lease, so a retry can still run.
+        val second = LibraryPurge.purge(
+            app, dao, trashedItem(seeded.id), app.filesDir, app.cacheDir,
+            deleteRemote = { },
+            deleteAuxiliary = { }
+        )
+        assertEquals(0, second.leftoverFiles)
+        assertEquals(0, dao.countBook(seeded.id))
+    }
+
+    @Test fun cancellationDuringMetadataDeletePropagatesAndLeavesTheBookIntact() = runBlocking {
+        val seeded = seed("TRASHED")
+        val dao = db.library()
+        seedCloudCopy(seeded, "object-9")
+        val started = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val job = launch(Dispatchers.IO) {
+            LibraryPurge.purge(
+                app, dao, trashedItem(seeded.id), app.filesDir, app.cacheDir,
+                deleteRemote = { },
+                deleteAuxiliary = { started.complete(Unit); gate.await() }
+            )
+        }
+        started.await()
+        job.cancelAndJoin()
+
+        assertTrue("Cancellation must propagate, not become a purge failure", job.isCancelled)
+        assertEquals(1, dao.countBook(seeded.id))
+        assertEquals(1, dao.cloudCopiesForBook(seeded.id).size)
+        assertTrue(seeded.original.exists())
+        assertTrue(seeded.cover.exists())
+
+        val second = LibraryPurge.purge(
+            app, dao, trashedItem(seeded.id), app.filesDir, app.cacheDir,
+            deleteRemote = { },
+            deleteAuxiliary = { }
+        )
+        assertEquals(0, second.leftoverFiles)
+        assertEquals(0, dao.countBook(seeded.id))
+        assertFalse(seeded.original.exists())
     }
 
     @Test fun purgeRefusesBooksThatAreNotInTrash() = runBlocking {

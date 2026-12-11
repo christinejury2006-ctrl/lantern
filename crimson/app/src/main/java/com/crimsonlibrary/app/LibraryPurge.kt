@@ -3,6 +3,7 @@ package com.crimsonlibrary.app
 import android.content.Context
 import com.crimsonlibrary.app.storage.BookAccess
 import com.crimsonlibrary.app.storage.discardCloudPayload
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -29,9 +30,14 @@ import java.io.File
  */
 object LibraryPurge {
     /**
-     * Raised when a purge stops. [remoteCleanupStarted] is true when at least one remote
-     * object was already deleted, so the message must not claim that nothing was removed
-     * and the caller can tell the user that retrying finishes the job.
+     * Raised when a purge stops.
+     *
+     * [remoteCleanupStarted] is true only when at least one remote deletion was *confirmed*.
+     * It is false when nothing remote was confirmed deleted — which includes the ambiguous
+     * case where a DELETE request may have reached the provider but its response was lost.
+     * Callers must therefore never render a false "nothing was removed" claim against the
+     * account; the messages already say what is certain (the device is unchanged) and that
+     * retrying is safe, because a copy that is already gone counts as deleted.
      */
     class PurgeException(message: String, val remoteCleanupStarted: Boolean = false) : Exception(message)
 
@@ -58,11 +64,17 @@ object LibraryPurge {
             for (copy in cloudCopies) {
                 try {
                     deleteRemote(copy)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (failure: PurgeException) {
                     throw failure
                 } catch (failure: Exception) {
+                    // A DELETE whose response never arrived may still have been applied, so the
+                    // only certain claim is about this device. Retrying is safe either way.
                     throw PurgeException(
-                        "The Google Drive backup could not be deleted (${failure.message ?: "provider error"}). Nothing was removed."
+                        "The Google Drive copy could not be confirmed deleted " +
+                            "(${failure.message ?: "provider error"}). Nothing on this device was removed; " +
+                            "delete again to retry — a copy that is already gone counts as deleted."
                     )
                 }
             }
@@ -71,6 +83,8 @@ object LibraryPurge {
             if (cloudCopies.isNotEmpty()) {
                 try {
                     deleteAuxiliary(book.id)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (failure: PurgeException) {
                     throw failure
                 } catch (failure: Exception) {
@@ -86,7 +100,7 @@ object LibraryPurge {
             }
             return try {
                 withContext(NonCancellable) { removeLocalCopy(context, dao, book, filesDir, cacheDir) }
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
                 if (cloudCopies.isEmpty()) throw failure

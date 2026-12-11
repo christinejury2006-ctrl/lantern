@@ -2,6 +2,7 @@ package com.crimsonlibrary.app
 
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -12,6 +13,15 @@ import androidx.test.platform.app.InstrumentationRegistry
 
 /** Complete the real first-run dialog when present; these journeys exercise the shelf, not discovery. */
 internal fun ComposeTestRule.awaitShelfAfterOnboarding() {
+    // These journeys exercise the shelf, not the decorative launch animation.
+    waitUntil(45000) {
+        onAllNodesWithTag("skip-splash").fetchSemanticsNodes().isNotEmpty() ||
+            onAllNodesWithTag("shelf-count").fetchSemanticsNodes().isNotEmpty() ||
+            onAllNodesWithText("Library recovery failed", substring = true).fetchSemanticsNodes().isNotEmpty()
+    }
+    if (onAllNodesWithTag("skip-splash").fetchSemanticsNodes().isNotEmpty()) {
+        onNodeWithTag("skip-splash").performClick()
+    }
     try {
         // shelf-count exists for both empty and populated libraries. shelf-grid does not.
         waitUntil(45000) {
@@ -23,10 +33,16 @@ internal fun ComposeTestRule.awaitShelfAfterOnboarding() {
         }
     } catch (failure: Throwable) {
         val visible = onAllNodesWithTag("shelf-count").fetchSemanticsNodes().size
+        val splash = onAllNodesWithTag("crimson-splash").fetchSemanticsNodes().size
+        val checking = onAllNodesWithText("Checking library and retained imports", substring = true).fetchSemanticsNodes().size
+        val tree = runCatching {
+            onAllNodes(hasText("", substring = true), useUnmergedTree = true)
+                .fetchSemanticsNodes().joinToString(" | ") { it.config.toString() }.take(3500)
+        }.getOrElse { "unavailable: ${it.javaClass.simpleName}" }
         throw AssertionError(
-            "Shelf did not become interactive after recovery; shelfCount=$visible; genreHeading=" +
+            "Shelf did not become interactive after recovery; shelfCount=$visible; splash=$splash; checking=$checking; genreHeading=" +
                 onAllNodesWithText("What do you love to read?").fetchSemanticsNodes().size +
-                "; readingNook=" + onAllNodesWithTag("reading-nook-dialog").fetchSemanticsNodes().size,
+                "; readingNook=" + onAllNodesWithTag("reading-nook-dialog").fetchSemanticsNodes().size + "; semantics=$tree",
             failure
         )
     }

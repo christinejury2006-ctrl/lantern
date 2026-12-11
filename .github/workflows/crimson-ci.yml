@@ -224,6 +224,10 @@ jobs:
             adb shell dumpsys package com.crimsonlibrary.app > /tmp/crimson-package-dump.log
             adb shell am start -W -n com.crimsonlibrary.app/.MainActivity > /tmp/crimson-reboot-start.log
             adb shell pidof com.crimsonlibrary.app || { { echo 'Package path before reboot:'; cat /tmp/crimson-package-before.log; echo 'Package path after reboot:'; cat /tmp/crimson-package-after.log; echo 'User unlocked:'; cat /tmp/crimson-user-unlocked.log; echo 'Resolve activity:'; cat /tmp/crimson-activity-resolve.log; echo 'Boot completed:'; cat /tmp/crimson-boot-completed.log; echo 'Boot animation:'; cat /tmp/crimson-boot-animation.log; echo 'Package state:'; grep -E 'MainActivity|versionCode=|userId=|installed=|enabled=' /tmp/crimson-package-dump.log | head -20; cat /tmp/crimson-reboot-start.log; adb logcat -d -s AndroidRuntime:E ActivityManager:I | grep -E -A 18 'FATAL EXCEPTION|com.crimsonlibrary|Unable to|Error type' | tail -50; } | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Empty-library reboot smoke failed: /'; exit 1; }
+            # Run isolated cover journeys on the same emulator after the broad suite.
+            # Its earlier fixtures/screenshots have already been verified and captured.
+            bash crimson/ci/disable-emulator-network.sh
+            for run in 1 2 3; do adb shell pm clear com.crimsonlibrary.app >/dev/null; adb shell am instrument -w -r -e class com.crimsonlibrary.app.LibraryJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/edited-cover-$run.log 2>&1 || true; grep -q 'OK (1 test)' /tmp/edited-cover-$run.log || { tail -100 /tmp/edited-cover-$run.log | tail -c 11000 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Edited-cover journey: /'; exit 1; }; echo "::notice::Offline edited-cover journey iteration $run passed"; done
       - name: Verify instrumentation results are nonempty and passing
         run: |
           python3 - <<'PYTEST'
@@ -948,4 +952,65 @@ jobs:
           path: |
             crimson/pending-write-evidence/
             crimson/epub-evidence/
+          if-no-files-found: warn
+
+  splash-offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          accept-android-sdk-licenses: true
+      - name: Install SDK and compile APKs
+        shell: bash
+        run: |
+          set +o pipefail
+          yes | sdkmanager --licenses
+          set -o pipefail
+          sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0'
+          crimson/ci/gradle-retry.sh :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify splash and launcher rendering offline
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          arch: x86_64
+          target: google_apis
+          disable-animations: false
+          script: |
+            adb wait-for-device
+            bash crimson/ci/disable-emulator-network.sh
+            adb install -r crimson/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r crimson/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            adb logcat -c
+            adb shell settings put global animator_duration_scale 1
+            adb shell am instrument -w -r -e splashVerification true -e class 'com.crimsonlibrary.app.SplashVerificationTest#offlineVideoPlaysAndSkipExits,com.crimsonlibrary.app.SplashVerificationTest#systemRendersLauncherIcon' com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/splash-animated.log
+            grep -q 'OK (2 tests)' /tmp/splash-animated.log || { adb logcat -d -t 2000 | grep -iE 'MediaPlayer|VideoView|MediaCodec|OMX|NuPlayer' | tail -40 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Media log: /' || true; tail -100 /tmp/splash-animated.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Animated splash instrumentation: /'; exit 1; }
+            adb shell settings put global animator_duration_scale 0
+            adb shell am force-stop com.crimsonlibrary.app
+            adb shell am instrument -w -r -e splashVerification true -e class 'com.crimsonlibrary.app.SplashVerificationTest#offlineReducedMotionShowsStillAndContinues' com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/splash-reduced.log
+            grep -q 'OK (1 test)' /tmp/splash-reduced.log || { tail -100 /tmp/splash-reduced.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Reduced-motion splash instrumentation: /'; exit 1; }
+            mkdir -p crimson/splash-evidence
+            adb pull /sdcard/Android/data/com.crimsonlibrary.app/files/splash-evidence/. crimson/splash-evidence/
+            test -s crimson/splash-evidence/launcher-device-render.png
+            test -s crimson/splash-evidence/splash-playing.png
+            test -s crimson/splash-evidence/splash-reduced-motion.png
+            echo '::notice::Offline video playback, skip, reduced-motion fallback and Android icon rendering tests passed'
+            python3 -c "import base64,pathlib; d=base64.b64encode(pathlib.Path('crimson/splash-evidence/launcher-device-render.png').read_bytes()).decode(); c=[d[i:i+3500] for i in range(0,len(d),3500)]; [print(f'::notice title=Launcher device render {i+1}/{len(c)}::{v}') for i,v in enumerate(c)]"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crimson-splash-device-evidence
+          path: crimson/splash-evidence/
           if-no-files-found: warn

@@ -48,9 +48,11 @@ Archived evidence in this repository:
    catalogue and `assets/licenses` are the same set, that each shipped text still matches
    its archived upstream copy, that the archive still matches its recorded sha256, and
    that every tracked component is attributed in `NOTICES.txt`.
-2. `crimson/ci/apk-notice-audit.py --require` proves, against the built APK, that the
-   bundle is really packaged and that each tracked component has packaged attribution
-   evidence; it fails the build if one is missing.
+2. `crimson/ci/apk-notice-audit.py --bundle-dir … --require` proves, against the built
+   APK, that every catalogued licence file is really packaged (file by file, not just by
+   keyword) and that each tracked component has packaged attribution evidence; it fails
+   the build on a missing or uncatalogued file. At head `c54068f` it reported 11/11 files
+   packaged in a 57,629,594-byte APK with 1,961 entries and no gaps.
 3. `LicensesScreenTest` (instrumentation, API 29 emulator) proves the bundle is reachable
    and readable on a device: every catalogued document is listed, the index and the
    Apache-2.0 text render, rows carry accessible descriptions, and the screen closes.

@@ -85,6 +85,11 @@ What the bundle contains:
 Previously shipped by libraries themselves and unchanged: two Readium CSS font licences
 and OkHttp's public-suffix `NOTICE`.
 
+Verified against the built APK at head `c54068f` (run `48802144638`, `foundation-build`
+job): 57,629,594 bytes, 1,961 entries, 14 notice-bearing entries, and the bundle check
+reported `11/11` expected files packaged with no missing and no uncatalogued file. The
+audit runs with `--require`, so this build would have failed rather than shipped a gap.
+
 How each claim is enforced, rather than asserted:
 
 | Guarantee | Mechanism |

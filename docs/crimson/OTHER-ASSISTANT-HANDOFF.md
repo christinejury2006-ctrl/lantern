@@ -1,5 +1,64 @@
 # OTHER ASSISTANT — REVIEW HANDOFF
 
+## 2026-12-10 product and CI pass
+
+**Canonical branch:** `arena/1dae5f3b-lantern` (branched from `2f6ab27`, the PR #16 merge).
+**PR:** #18, open and mergeable, awaiting the user's merge approval. Nothing was merged in this pass.
+**Lore:** untouched. Do not modify root `app/`, `main`, or Lore Firebase identity.
+
+### Product work in this pass
+
+- **Permanent delete.** `LibraryPurge` plus `StorageCoordinator.acquireRemoval`/`BookAccess.purge`. Ordering is fail-safe: cloud backup deleted first through the provider (any provider failure or missing Drive authorization aborts with nothing removed), then the catalogue row (cascading to `book_files`, `cloud_copies`, `bookmarks`, `epub_annotations`, collection links), then only app-owned artefacts — the private `originals/` file, an app-owned cover no other book references, the cached cloud payload and cached audio-bundle tracks. Refused for books not in Trash and while the book is open or a checkpoint write holds a read lease. Exposed as `Delete permanently` in the Trash sheet; the old copy claiming deletion was unavailable is gone.
+- **Collection rename.** `LibraryDao.renameCollection` is a `@Transaction` validating via `CatalogueRules.collectionName`, rejecting duplicates and treating an unchanged name as success; memberships, files and reading data are untouched.
+- **PDF pinch zoom and persisted view state.** Multi-touch pinch on the page viewport (single finger still pans the scroll containers), 100–400% bounds, per-book remembered zoom and scroll offsets restored only on the page they were saved on, and a `Reset zoom` control.
+- **Storage inventory dialog could measure forever.** `withTimeoutOrNull` wrapping `runInterruptible`/`withContext` cannot fire until the worker returns; the scan now runs as a sibling coroutine awaited with a timeout and cancelled, and `StorageInventory.scan` abandons work when its thread is interrupted. This was the cause of the `storage-inventory` job failure at head `4ef865d`.
+
+### Second pass (same day): permanent-delete ordering review and the two-root diagnostic
+
+- **Ordering reviewed against the provider contract.** `LibraryPurge` now deletes, in order: each `cloud_copies` payload → the book's own `manifest:<bookId>` and `cover:<bookId>` objects → the catalogue row → app-owned files. Two real gaps were found and closed:
+  - the per-book catalogue manifest was never deleted anywhere in the app, so a permanently deleted book left a manifest that made every later discovery report "catalogue manifest(s) failed verification and were skipped";
+  - the uploaded per-book cover has a deterministic `cover:<bookId>` key and could be located and deleted the same way.
+  - `materialize()` only creates books from manifest-backed entries and `mergeCloudLibraryState` only updates books that still exist, so no surviving remote object can resurrect a purged book. `audio-queue:current` and `crimson-library-state.json` are device-wide and are intentionally untouched.
+  - The local tail (`removeLocalCopy`) now runs under `NonCancellable`, so a cancelled screen cannot leave a book whose remote backup is already gone. Gateway `delete()` treats 404 as success, so an interrupted purge is retry-safe.
+- **Why CI reported two Compose roots.** `StorageInventoryJourneyTest`'s failure diagnostic called `compose.onRoot()`. A Compose `AlertDialog` renders in its own window, so the test environment exposes two roots — the activity (0,24)-(320,640) and the dialog (0,0)-(298,188) — and `onRoot()` throws "Expected exactly 1 node but found 2 nodes that satisfy: (isRoot)", replacing the real failure. The diagnostic now dumps every root, which also proves the dialog had opened (contradicting the earlier "tap never landed" theory).
+- **Dialog can no longer sit on "Measuring app files…".** `StorageInventoryDialog` posts a watchdog with `Handler.postDelayed` (a looper post cannot be starved by a suspended worker the way `withTimeoutOrNull` around it can) and catches `Throwable`, so any failure resolves to the timeout message instead of measuring forever. `withTimeoutOrNull` around the worker was removed rather than re-tuned.
+- **Journey tolerance.** The storage journey retries once by closing and reopening the dialog before failing, and tolerates one slow scan worker.
+
+### Third pass: merge with main (splash + launcher artwork), partial-failure review
+
+- **Merged `origin/main` (`22de0765`, PR #17).** One conflict, in `HeavyEpubJourneyTest`: main's `heavyChapterReady` + `heavyChapterDiagnostics` structure was kept and my 60s probe deadline was folded into it. `MainActivity` auto-merged so the splash gate wraps the whole app shell while the purge dialog code is unchanged. `ShelfJourneySetup.awaitShelfAfterOnboarding()` now dismisses `skip-splash`, which the storage-inventory journey relies on. Repo self-checks are 9 (main added splash/launcher checks), all passing.
+- **Partial remote deletion reviewed.** With one Drive object deleted and a later deletion failing, locally nothing changes (row `TRASHED`, `cloud_copies`, original, cover, cache, bookmarks, links all intact) and only the account is mixed (file gone, metadata present). The old message wrongly said "Nothing was removed"; `PurgeException` now carries `remoteCleanupStarted` and the message states that the Drive file was deleted, that the book is still in Trash and that deleting again finishes. Retry is safe and tested end to end. Note `CloudCopy` is keyed by `bookId`, so a book has at most one payload object.
+
+### Fourth pass: wording and uncertain-outcome review of the purge failure paths
+
+- **Message accuracy audited.** Only the payload-step message was wrong: it claimed "Nothing was removed", which is false when a DELETE reached Drive and its response was lost. Both remote steps now scope their certainty — the payload step says the deletion could not be *confirmed*, that nothing on this device was removed and that "a copy that is already gone counts as deleted"; the post-payload messages still say the Drive file was deleted because those deletions were confirmed. `remoteCleanupStarted` is documented as "a remote deletion was confirmed", not "cleanup was attempted".
+- **Cancellation defect found and fixed.** `CancellationException` extends `Exception` on the JVM, so the two remote `catch (Exception)` blocks were converting cancellation into a `PurgeException`. That masked structured cancellation (a `withTimeout` or a dying screen would be reported as a Drive failure). Both blocks now rethrow cancellation first; tests cancel mid-payload and mid-metadata and assert `job.isCancelled`, an untouched local library, a released lease and a retry that completes.
+- Idempotency of the retry re-verified by inspection: payload, manifest and cover deletions all go through `GoogleDriveStorageProvider.delete` → `GoogleDriveV3Gateway.delete`, which treats 404 as success.
+
+### Tests added or hardened
+
+- `LibraryPurgeTest` (instrumented): cloud-first ordering, provider failure leaves every artefact intact, refusal for non-trashed books, refusal while a reader lease is held.
+- `StorageInventoryTest.abandonsWorkWhenTheCallingThreadIsInterrupted` (JVM).
+- `ReadiumTestProbe.waitForScript` takes a caller deadline; the heavy EPUB journey uses 60s for its 2000x3000 illustration. `EpubRestoreQualityTest` waits up to 60s for the first checkpoint and reports visible text on failure. `StorageInventoryJourneyTest` retries a swallowed header tap once and dumps the dialog tree if it never resolves.
+
+### Verification
+
+- `python3 -m unittest discover -s crimson/tests -p 'check_*.py'` → 7 OK before each push.
+- Integrated CI [48700795574](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48700795574) at head `ccb0856`: **10/10 jobs success**. Build artifact run [48700795599](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48700795599): success. PR #18 rollup: 11/11 SUCCESS, `MERGEABLE`.
+- Earlier red runs this pass, for the record: [48697893711](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48697893711) (`foundation-instrumentation`: EPUB checkpoint/illustration timeouts; `storage-inventory`: dialog timeout) and [48699487706](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48699487706) (`storage-inventory` repeated the timeout, which exposed the real timeout-cancellation defect).
+- No local Gradle build was run in this session; the compile evidence is the CI jobs and APK artifact above.
+- The second pass (permanent-delete metadata ordering, all-root diagnostics, watchdog in the inventory dialog) is verified by the next integrated run on this branch; see the run linked from PR #18. Live Drive deletion remains unverified — do not cite this pass as evidence for it.
+
+### Remaining gaps (unchanged, external or explicitly unproven)
+
+- Live Google Drive round trip (clean-install discovery, upload/restore, account switching, interrupted transfer, offload/reopen) is still unexecuted against a real authorized account; permanent delete's `deleteRemote` is therefore covered only by fake-provider failures.
+- Physical wired/Bluetooth audio routes, telephony and Android 13 denied-permission notification behaviour remain untested on hardware.
+- Readium/Media3 license provenance and NOTICE review remain a release blocker.
+- Not implemented: notification centre, collection reorder/sync, PDF spread modes, series fractional numbering, CBR fixtures, comic spread/RTL/webtoon modes, bulk permanent delete/undo.
+
+---
+
+
 ## 2026-12-09 product and CI pass
 
 **Canonical branch:** `arena/a383a1e2-lantern`

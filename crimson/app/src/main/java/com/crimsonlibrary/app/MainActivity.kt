@@ -220,6 +220,7 @@ class MainActivity : ComponentActivity() {
                 var collectionBooks by remember { mutableStateOf<List<ShelfItem>>(emptyList()) }
                 var showCollections by remember { mutableStateOf(false) }
                 var showStorageInventory by remember { mutableStateOf(false) }
+                var showLicenses by remember { mutableStateOf(false) }
                 var showStorage by remember { mutableStateOf(false) }
                 var editionConflicts by remember { mutableStateOf<List<com.crimsonlibrary.app.storage.EditionConflict>>(emptyList()) }
                 var reviewingCloudEdition by remember { mutableStateOf(false) }
@@ -1562,6 +1563,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                     TextButton(onClick = { showStorage = true }, modifier = Modifier.testTag("manage-storage")) { Text("Storage") }
                                     TextButton(onClick = { showStorageInventory = true }, modifier = Modifier.testTag("storage-inventory")) { Text("Local files") }
+                                    TextButton(onClick = { showLicenses = true }, modifier = Modifier.testTag("open-licenses").semantics { contentDescription = "Licences and notices" }) { Text("Licences") }
                                 }
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1661,6 +1663,8 @@ class MainActivity : ComponentActivity() {
                                     TextButton(onClick = { lifecycleConfirmation = book to "TRASH"; selected = null }) { Text("Move to Trash") }
                                 } else {
                                     TextButton(onClick = { lifecycleConfirmation = book to "RESTORE_TRASH"; selected = null }) { Text("Restore") }
+                                    TextButton(onClick = { lifecycleConfirmation = book to "PURGE"; selected = null },
+                                        modifier = Modifier.testTag("book-delete-permanently")) { Text("Delete permanently") }
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.End) {
@@ -1711,6 +1715,7 @@ class MainActivity : ComponentActivity() {
                         } })
                 }
                 if (showStorageInventory) StorageInventoryDialog { showStorageInventory = false }
+                if (showLicenses) LicensesDialog { showLicenses = false }
                 if (showNotifications) NotificationCenterDialog(
                     items = notificationItems,
                     onDismiss = { showNotifications = false; notificationCenterRequested = false },
@@ -1863,19 +1868,77 @@ class MainActivity : ComponentActivity() {
                 }
                 lifecycleConfirmation?.let { (book, action) ->
                     val movingToTrash = action == "TRASH"
-                    val heading = when (action) { "ARCHIVE" -> "Archive this book?"; "TRASH" -> "Move this book to Trash?"; else -> "Restore this book?" }
+                    val heading = when (action) {
+                        "ARCHIVE" -> "Archive this book?"
+                        "TRASH" -> "Move this book to Trash?"
+                        "PURGE" -> "Delete this book permanently?"
+                        else -> "Restore this book?"
+                    }
                     AlertDialog(
                         onDismissRequest = { lifecycleConfirmation = null },
                         title = { Text(heading) },
                         text = { Text(when (action) {
                             "ARCHIVE" -> "The book will leave your main shelf. Its file, reading progress, bookmarks and collection links will be retained. You can restore it later."
-                            "TRASH" -> "The book will leave your shelf and move to Trash. Its private file and reading data will remain untouched. Permanent deletion is not available yet."
+                            "TRASH" -> "The book will leave your shelf and move to Trash. Its private file and reading data will remain untouched. You can restore it, or delete it permanently from Trash."
+                            "PURGE" -> "The book, its private file, cached payloads, cover, reading progress, bookmarks and collection links will be removed from this device. Any Google Drive backup is deleted first. This cannot be undone."
                             "RESTORE_ARCHIVE" -> "The book will return to your main shelf with its existing reading data."
                             else -> "The book will be restored to its previous shelf. Its private file and reading data have been retained."
                         }) },
                         confirmButton = { TextButton(onClick = {
                             lifecycleConfirmation = null
-                            scope.launch {
+                            if (action == "PURGE") {
+                                scope.launch {
+                                    message = "Deleting…"
+                                    try {
+                                        val copies = withContext(Dispatchers.IO) { dao.cloudCopiesForBook(book.id) }
+                                        val token = driveAccessToken?.takeIf { it.isNotBlank() }
+                                        if (copies.isNotEmpty() && token == null) {
+                                            message = "Reconnect Google Drive to remove this book's cloud backup. Nothing was deleted."
+                                            return@launch
+                                        }
+                                        val cloud = token?.let { authorized ->
+                                            GoogleDriveStorageProvider(GoogleDriveV3Gateway(applicationContext) { authorized })
+                                        }
+                                        val result = LibraryPurge.purge(
+                                            this@MainActivity, dao, book, filesDir, cacheDir,
+                                            deleteRemote = { copy ->
+                                                val active = cloud ?: throw LibraryPurge.PurgeException(
+                                                    "Reconnect Google Drive to remove this book's cloud backup. Nothing was deleted."
+                                                )
+                                                active.delete(copy.objectId)
+                                            },
+                                            deleteAuxiliary = { purgedBookId ->
+                                                // A backed-up book also owns `manifest:<bookId>` and
+                                                // `cover:<bookId>` objects. Leaving them behind keeps its
+                                                // metadata and artwork in the account and makes every later
+                                                // discovery report a rejected catalogue manifest. Device-wide
+                                                // objects (library state, listening queue) are left alone.
+                                                // LibraryPurge only calls this for books with a cloud copy,
+                                                // so a purely local delete never needs the network.
+                                                val active = cloud
+                                                if (active != null) {
+                                                    val manifest = active.listManifests()
+                                                        .firstOrNull { it.objectKey == "manifest:$purgedBookId" }
+                                                    if (manifest != null) active.delete(manifest.objectId)
+                                                    val cover = active.listCovers()
+                                                        .firstOrNull { it.objectKey == "cover:$purgedBookId" }
+                                                    if (cover != null) active.delete(cover.objectId)
+                                                }
+                                            }
+                                        )
+                                        message = if (result.leftoverFiles == 0) {
+                                            "Book deleted permanently."
+                                        } else {
+                                            "Book deleted, but ${result.leftoverFiles} file(s) could not be removed from this device."
+                                        }
+                                        storageSnapshot = inspectCrimsonStorage(filesDir, cacheDir, getDatabasePath("crimson-library.db"))
+                                    } catch (failure: LibraryPurge.PurgeException) {
+                                        message = failure.message ?: "The book could not be deleted."
+                                    } catch (failure: Exception) {
+                                        message = "The book could not be deleted: ${failure.message ?: "storage error"}"
+                                    }
+                                }
+                            } else scope.launch {
                                 val changed = when (action) {
                                     "ARCHIVE" -> dao.archiveBook(book.id)
                                     "TRASH" -> dao.moveBookToTrash(book.id)
@@ -1888,7 +1951,12 @@ class MainActivity : ComponentActivity() {
                                     else -> "Book restored."
                                 } else "The book could not be updated. Refresh and try again."
                             }
-                        }) { Text(if (movingToTrash) "Move to Trash" else if (action.startsWith("RESTORE")) "Restore" else "Archive") } },
+                        }) { Text(
+                            if (action == "PURGE") "Delete permanently"
+                            else if (movingToTrash) "Move to Trash"
+                            else if (action.startsWith("RESTORE")) "Restore"
+                            else "Archive"
+                        ) } },
                         dismissButton = { TextButton(onClick = { lifecycleConfirmation = null }) { Text("Cancel") } }
                     )
                 }

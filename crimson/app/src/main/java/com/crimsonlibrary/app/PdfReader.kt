@@ -19,6 +19,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +36,12 @@ import java.util.UUID
 
 // Independent of the composable lifecycle: a requested checkpoint may finish after leaving the reader.
 private val pdfSaveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+// Magnification bounds. The page raster is bounded, so beyond this a page would
+// only get softer without revealing more detail.
+private const val PdfMinZoom = 1f
+private const val PdfMaxZoom = 4f
+private const val PdfZoomPrefs = "pdf-view"
 
 @Composable
 fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) {
@@ -54,10 +63,43 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
     var outline by remember(book.id, file.absolutePath) { mutableStateOf<List<PdfOutlineEntry>>(emptyList()) }
     var pageInput by remember(book.id) { mutableStateOf("") }
     var markBusy by remember(book.id) { mutableStateOf(false) }
-    var zoom by remember(book.id) { mutableFloatStateOf(1f) }
+    val viewPrefs = remember(context) {
+        context.applicationContext.getSharedPreferences(PdfZoomPrefs, android.content.Context.MODE_PRIVATE)
+    }
+    val initialPage = remember(book.id) { book.position.coerceAtLeast(0) }
+    // Zoom and pan are view state the reader owns: remember them per book so reopening
+    // a page returns to the magnification the reader left it at.
+    var zoom by remember(book.id) {
+        mutableFloatStateOf(viewPrefs.getFloat("zoom:${book.id}", PdfMinZoom).coerceIn(PdfMinZoom, PdfMaxZoom))
+    }
     val horizontal = rememberScrollState()
     val vertical = rememberScrollState()
-    LaunchedEffect(book.id, page) { horizontal.scrollTo(0); vertical.scrollTo(0) }
+    var panRestored by remember(book.id) { mutableStateOf(false) }
+    LaunchedEffect(book.id, page) {
+        if (!panRestored) {
+            panRestored = true
+            // Only the page the pan was saved on can be restored to that offset.
+            if (page == initialPage && viewPrefs.getInt("pan-page:${book.id}", -1) == page) {
+                horizontal.scrollTo(viewPrefs.getInt("pan-x:${book.id}", 0))
+                vertical.scrollTo(viewPrefs.getInt("pan-y:${book.id}", 0))
+                return@LaunchedEffect
+            }
+        }
+        horizontal.scrollTo(0)
+        vertical.scrollTo(0)
+    }
+    // Written on dispose; reading the scroll/zoom state here (not during composition)
+    // avoids recomposing the page on every scroll pixel.
+    DisposableEffect(book.id) {
+        onDispose {
+            viewPrefs.edit()
+                .putFloat("zoom:${book.id}", zoom)
+                .putInt("pan-x:${book.id}", horizontal.value)
+                .putInt("pan-y:${book.id}", vertical.value)
+                .putInt("pan-page:${book.id}", page)
+                .apply()
+        }
+    }
     LaunchedEffect(book.id, file.absolutePath) {
         outlineLoading = true
         outline = withContext(Dispatchers.IO) {
@@ -153,7 +195,27 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
                 TextButton(onClick = { renderAttempt++ }, modifier = Modifier.testTag("pdf-retry")) { Text("Retry page") }
             }
             bitmap != null && renderedPage == page -> {
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds().testTag("pdf-viewport")) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds().testTag("pdf-viewport")
+                    .pointerInput(book.id) {
+                        // Pinch to magnify. Only multi-touch is consumed so that a single
+                        // finger still drags the page inside the scroll containers.
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            var previousSpread = 0f
+                            do {
+                                val event = awaitPointerEvent()
+                                if (event.changes.size >= 2) {
+                                    val spread = (event.changes[0].position - event.changes[1].position).getDistance()
+                                    if (previousSpread > 0f && spread > 0f) {
+                                        zoom = (zoom * (spread / previousSpread)).coerceIn(PdfMinZoom, PdfMaxZoom)
+                                    }
+                                    previousSpread = spread
+                                    event.changes.forEach { it.consume() }
+                                }
+                            } while (event.changes.any { it.pressed })
+                        }
+                    }
+                ) {
                     val current = bitmap!!
                     val viewportWidth = maxWidth
                     val viewportHeight = maxHeight
@@ -167,9 +229,10 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { zoom = (zoom - 0.5f).coerceAtLeast(1f) }, enabled = zoom > 1f) { Text("Zoom −") }
+                    TextButton(onClick = { zoom = (zoom - 0.5f).coerceAtLeast(PdfMinZoom) }, enabled = zoom > PdfMinZoom) { Text("Zoom −") }
                     Text("${(zoom * 100).toInt()}%", modifier = Modifier.testTag("pdf-zoom"))
-                    TextButton(onClick = { zoom = (zoom + 0.5f).coerceAtMost(3f) }, enabled = zoom < 3f) { Text("Zoom +") }
+                    TextButton(onClick = { zoom = (zoom + 0.5f).coerceAtMost(PdfMaxZoom) }, enabled = zoom < PdfMaxZoom) { Text("Zoom +") }
+                    if (zoom > PdfMinZoom) TextButton(onClick = { zoom = PdfMinZoom }, modifier = Modifier.testTag("pdf-zoom-reset")) { Text("Reset zoom") }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     TextButton(onClick = { page-- }, enabled = page > 0) { Text("Previous") }

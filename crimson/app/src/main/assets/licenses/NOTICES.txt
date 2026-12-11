@@ -1,0 +1,171 @@
+CRIMSON — THIRD-PARTY LICENCES AND NOTICES
+==========================================
+
+This file is shipped inside the app at assets/licenses/NOTICES.txt and is shown in
+Crimson's in-app "Licences and notices" screen together with each licence text it
+indexes. Every text below is an unmodified copy of the file published by the project
+named for it; the copy that ships was checked byte-for-byte against that published file
+by `crimson/ci/license-bundle.py` before release.
+
+Nothing in this file is a legal opinion. Items marked REVIEW are known open questions
+recorded in docs/crimson/license-provenance.md and need a human decision before release.
+
+
+1. APACHE LICENSE 2.0 — assets/licenses/apache-2.0.txt
+------------------------------------------------------
+Source text: https://github.com/androidx/media/blob/1.3.1/LICENSE
+
+Applies to these components resolved on Crimson's runtime classpath:
+
+  - androidx.media3 1.3.1 (media3-common, media3-container, media3-database,
+    media3-datasource, media3-decoder, media3-exoplayer, media3-extractor,
+    media3-session)
+  - com.google.android.exoplayer 2.19.1 (exoplayer-common, exoplayer-container,
+    exoplayer-core, exoplayer-database, exoplayer-datasource, exoplayer-decoder,
+    exoplayer-extractor, exoplayer-ui, extension-media2, extension-mediasession,
+    extension-workmanager) — resolved through the Readium navigator
+  - AndroidX (Compose, Activity, Lifecycle, Room 2.6.1, WorkManager 2.9.0,
+    Media, Core, Palette and their transitive modules)
+  - Kotlin 1.9.24 stdlib and kotlinx-coroutines 1.8.1
+  - Guava 32.1.3-android, failureaccess 1.0.1, listenablefuture 9999.0-empty
+  - gson 2.10.1, OkHttp 4.12.0, Okio 3.8.0, Coil 2.6.0, Timber 5.0.1,
+    Joda-Time 2.12.7, gRPC 1.62.2, perfmark 0.26.0, javax.inject 1
+
+Obligations: keep this text with the distribution, state the changes you made if you
+modified the work, retain all copyright, patent, trademark and attribution notices from
+the source form, and reproduce any NOTICE file that a component ships (Apache-2.0 §4).
+Crimson ships no modifications to these libraries.
+
+REVIEW: none of the resolved Apache-2.0 artefacts was found to contain a
+META-INF/NOTICE file in the built APK, so no third-party NOTICE text is propagated from
+them. This is recorded, not assumed: crimson/ci/apk-notice-audit.py reports it per build.
+
+
+1a. JODA-TIME NOTICE — assets/licenses/joda-time-NOTICE.txt
+------------------------------------------------------------
+Source: https://github.com/JodaOrg/joda-time/blob/v2.12.7/NOTICE.txt
+
+Joda-Time 2.12.7 is Apache-2.0 and its jar carries a NOTICE file, which Apache-2.0
+section 4(d) requires a redistributor to reproduce. Android's packaging drops files that
+sit at an AAR/JAR root, so the notice does not reach the APK on its own; it is copied
+here verbatim. This is the only dependency NOTICE file found to apply to this build.
+
+
+2. BSD 3-CLAUSE — READIUM — assets/licenses/bsd-3-clause-readium.txt
+--------------------------------------------------------------------
+Source text: https://github.com/readium/kotlin-toolkit/blob/3.0.0/LICENSE
+Copyright (c) 2017, Readium. All rights reserved.
+
+Applies to: org.readium.kotlin-toolkit 3.0.0 — readium-shared, readium-streamer,
+readium-navigator (EPUB engine, locators, annotations bridge).
+
+Obligations: redistribute the copyright notice, the three conditions and the warranty
+disclaimer in the documentation or other materials accompanying the binary distribution.
+This file and this notice satisfy that obligation for Crimson's distribution.
+
+
+3. BSD 3-CLAUSE — PDFIUM — assets/licenses/bsd-3-clause-pdfium.txt
+------------------------------------------------------------------
+Source text: https://github.com/chromium/chromium/blob/main/LICENSE
+Copyright 2015 The Chromium Authors. All rights reserved.
+
+Applies to: the native PDF renderer (libpdfium.so) redistributed inside
+io.github.oothp:pdfium-android 1.9.5-beta01, which Crimson uses for PDF rendering.
+
+REVIEW: the wrapper artefact declares Apache-2.0 in its POM, but its published source
+repository could not be located at the coordinate's implied GitHub location, so the
+wrapper's own notices and its bundled Chromium third-party notices were not verified.
+The native library is Chromium code under the BSD-3-Clause text above; a full Chromium
+third-party notice bundle may also be required. Do not treat this entry as complete.
+
+
+4. BSD 3-CLAUSE — PROTOCOL BUFFERS — assets/licenses/bsd-3-clause-protobuf.txt
+-----------------------------------------------------------------------------
+Source text: https://github.com/protocolbuffers/protobuf/blob/v25.1/LICENSE
+Copyright 2008 Google Inc. All rights reserved.
+
+Applies to: protobuf-javalite 3.25.1 (Firestore/gRPC transport).
+
+Obligations: retain the copyright notice, conditions and disclaimer in binary
+distributions; do not use Google's or the project's names to endorse derived products.
+
+
+5. GNU GPL VERSION 2 WITH CLASSPATH EXCEPTION — assets/licenses/gpl-2.0-with-classpath-exception-desugar.txt
+-----------------------------------------------------------------------------------------------------------
+Source text: https://github.com/google/desugar_jdk_libs/blob/master/LICENSE
+
+Applies to: com.android.tools:desugar_jdk_libs 2.0.4, redistributed inside Crimson by
+core library desugaring (`coreLibraryDesugaring`).
+
+Obligations: this is copyleft with the classpath exception. The exception permits
+linking the library into an independent module without that module becoming GPL, but
+the library itself, and any modification of it, stays GPL-2.0. Crimson does not modify
+it. Nobody on the project has confirmed that redistributing a desugared APK under these
+terms is acceptable for the intended distribution channel.
+
+REVIEW: legal sign-off required. This component is not covered by the routine
+`debugRuntimeClasspath` inventory (desugaring is applied after resolution), so it is
+tracked by hand here and in docs/crimson/license-provenance.md.
+
+
+6. MIT — assets/licenses/mit-jsoup.txt, assets/licenses/mit-checker-qual.txt, assets/licenses/mit-slf4j.txt
+--------------------------------------------------------------------------------------------------------
+Sources: https://github.com/jhy/jsoup/blob/jsoup-1.17.2/LICENSE
+         https://github.com/typetools/checker-framework/blob/checker-framework-3.37.0/checker-qual/LICENSE.txt
+         https://github.com/qos-ch/slf4j/blob/v_2.0.17/LICENSE.txt
+
+Applies to: jsoup 1.17.2 (MIT, Copyright (c) 2009-2023 Jonathan Hedley),
+checker-qual 3.37.0 (MIT, Copyright 2004-present by the Checker Framework developers),
+slf4j-api 2.0.17 (MIT, Copyright (c) 2004-2022 QOS.ch Sarl).
+
+Obligations: include the copyright notice and permission notice in all copies or
+substantial portions. The three texts above are those notices.
+
+
+7. UNRAR LICENSE — assets/licenses/UNRAR-LICENSE.txt
+----------------------------------------------------
+Source: UnRAR licence, Copyright Alexander Roshal; text as published with the UnRAR
+sources and reproduced in https://github.com/junrar/junrar/blob/v8.1.2/LICENSE
+
+Applies to: com.github.junrar:junrar 8.1.2, used read-only for CBR (RAR) comic
+archives.
+
+Obligations: the licence permits use in any software to handle RAR archives free of
+charge, forbids using the code to re-create the RAR compression algorithm, and requires
+that documentation and source comments state that the code may not be used to develop a
+RAR-compatible archiver. Crimson only extracts; it never compresses RAR.
+
+REVIEW: legal sign-off required on whether a CBR reader satisfies the "may not be used
+to develop a RAR-compatible archiver" restriction, and on where the required statement
+must appear in documentation.
+
+
+8. GOOGLE TERMS, NOT OPEN-SOURCE LICENCES — no text file applies
+---------------------------------------------------------------
+  - Firebase (firebase-firestore, firebase-common, firebase-installations, ...) and
+    Google Play services / Google Mobile Services, including the reCAPTCHA artefacts,
+    are distributed under the Android Software Development Kit License.
+  - com.google.android.play:core-common and com.google.android.play:integrity are
+    distributed under the Play Core SDK / Play Integrity API terms of service.
+
+These are contractual terms rather than OSS licences, so no licence text is shipped for
+them. REVIEW: someone must confirm that the terms permit Crimson's distribution channel
+and that the app's data handling matches the Firebase/Play statements it publishes.
+
+
+9. FONT AND BINARY NOTICES SHIPPED BY LIBRARIES
+-----------------------------------------------
+These are packaged by the libraries themselves and are not duplicated here:
+
+  - assets/readium/readium-css/fonts/LICENSE-AccessibleDfa
+  - assets/readium/readium-css/fonts/LICENSE-IaWriterDuospace.md
+  - okhttp3/internal/publicsuffix/NOTICE (OkHttp public-suffix data)
+
+
+10. WHAT THIS BUNDLE DOES NOT COVER
+-----------------------------------
+  - Components whose POMs declare a licence only on a parent that the inventory could
+    not attribute are listed as REVIEW in docs/crimson/license-provenance.md. They are
+    believed to be Apache-2.0 or MIT and are covered above by family, but the individual
+    declarations were not read for: animal-sniffer-annotations 1.23.
+  - No judicial or counsel review of this bundle has taken place.

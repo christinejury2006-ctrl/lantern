@@ -16,6 +16,10 @@ internal object BookAccess {
         StorageMutationGate.coordinator(context.filesDir, context.cacheDir).acquireEviction(
             key(bookId), StorageCoordinator.EvictionEvidence(verifiedRecoverableCopy = true, hasUnsyncedChanges = false, pinned = false)
         )
+
+    /** Exclusive lease for permanent deletion; refuses while the book is open or saving. */
+    fun purge(context: Context, bookId: String): StorageCoordinator.Lease? =
+        StorageMutationGate.coordinator(context.filesDir, context.cacheDir).acquireRemoval(key(bookId))
 }
 
 /** For work that may outlive its UI coroutine while a blocking decoder is running. */

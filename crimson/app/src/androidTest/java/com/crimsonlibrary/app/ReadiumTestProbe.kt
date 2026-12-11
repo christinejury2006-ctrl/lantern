@@ -39,8 +39,8 @@ object ReadiumTestProbe {
         return waitForScript(instrumentation, script)
     }
 
-    fun waitForScript(instrumentation: Instrumentation, script: String): Boolean {
-        val deadline = SystemClock.uptimeMillis() + 30000
+    fun waitForScript(instrumentation: Instrumentation, script: String, timeoutMs: Long = 30000): Boolean {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
         do {
             var activity: ReadiumReaderActivity? = null
             instrumentation.runOnMainSync {

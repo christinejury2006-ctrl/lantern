@@ -26,6 +26,8 @@ fun CollectionsDialog(
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<LibraryCollection?>(null) }
+    var pendingRename by remember { mutableStateOf<LibraryCollection?>(null) }
+    var renameText by remember { mutableStateOf("") }
     val targets = selectedBooks.ifEmpty { listOfNotNull(book) }
     val title = when {
         selectedBooks.isNotEmpty() -> "Collections · ${selectedBooks.size} books"
@@ -70,10 +72,33 @@ fun CollectionsDialog(
                         Text(collection.name)
                         if (targets.isEmpty()) Text("${memberships.count { it.collectionId == collection.id }} books", style = MaterialTheme.typography.bodySmall)
                     }
-                    if (targets.isEmpty()) TextButton(onClick = { pendingDelete = collection }, enabled = !busy) { Text("Delete") }
+                    if (targets.isEmpty()) {
+                        TextButton(onClick = { pendingRename = collection; renameText = collection.name; error = null }, enabled = !busy) { Text("Rename") }
+                        TextButton(onClick = { pendingDelete = collection }, enabled = !busy) { Text("Delete") }
+                    }
                 }
             }
         } }, confirmButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Done") } })
+    pendingRename?.let { collection ->
+        AlertDialog(onDismissRequest = { pendingRename = null }, title = { Text("Rename collection") },
+            text = { Column {
+                OutlinedTextField(renameText, { renameText = it; error = null }, label = { Text("Collection name") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth().testTag("collection-rename"))
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            } },
+            confirmButton = { TextButton(enabled = !busy && renameText.isNotBlank(), onClick = {
+                busy = true
+                scope.launch {
+                    try {
+                        if (dao.renameCollection(collection.id, renameText)) {
+                            pendingRename = null; renameText = ""; error = null; onLibraryStateChanged()
+                        } else error = "Use a unique name of up to 80 characters."
+                    } catch (e: Exception) { error = "Could not rename collection." }
+                    finally { busy = false }
+                }
+            }, modifier = Modifier.testTag("collection-rename-confirm")) { Text("Rename") } },
+            dismissButton = { TextButton(onClick = { pendingRename = null }) { Text("Cancel") } })
+    }
     pendingDelete?.let { collection ->
         AlertDialog(onDismissRequest = { pendingDelete = null }, title = { Text("Delete collection?") },
             text = { Text("Delete ${collection.name}? Books and their files stay in your library.") },

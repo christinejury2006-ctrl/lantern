@@ -31,3 +31,7 @@ material-missing.md
 
 # JavaScript dependencies are installed per worker and never committed.
 **/node_modules/
+
+# Python bytecode from the CI self-check scripts
+__pycache__/
+*.pyc

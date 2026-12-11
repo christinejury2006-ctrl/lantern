@@ -42,6 +42,21 @@ import java.util.zip.ZipOutputStream
 class HeavyEpubJourneyTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    /**
+     * This fixture decodes a 2000x3000 illustration and a 120-item spine. It already allows
+     * 60s, but inside the broad suite the shared emulator can still miss that deadline
+     * (run 48810730429), while the same test passes in its dedicated job in the same commit
+     * (epub-location, run 48810730429). It therefore runs where it has the emulator to
+     * itself — the same arrangement the audio and MOBI restart suites already use — rather
+     * than having its deadline relaxed until it passes under any load.
+     */
+    private fun requireDedicatedJob() {
+        org.junit.Assume.assumeTrue(
+            "Runs in its dedicated epub-location workflow",
+            InstrumentationRegistry.getArguments().getString("broadFoundation") != "true"
+        )
+    }
+
     private fun writeHeavyEpub(file: File) {
         ZipOutputStream(file.outputStream()).use { zip ->
             fun add(name: String, bytes: ByteArray) {
@@ -105,6 +120,7 @@ class HeavyEpubJourneyTest {
     }
 
     @Test fun opensLongChapterLargeIllustrationAndManySpineItemsOffline() {
+        requireDedicatedJob()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext
         val device = UiDevice.getInstance(instrumentation)
@@ -129,7 +145,10 @@ class HeavyEpubJourneyTest {
 
                 val heavyChapterReady = ReadiumTestProbe.waitForScript(
                     instrumentation,
-                    """(() => document.body.innerText.includes('HEAVY CHAPTER 1') && (() => { const i=document.querySelector('img[alt="Large illustration"]'); return !!i && i.complete && i.naturalWidth === 2000 && i.naturalHeight === 3000; })())()"""
+                    """(() => document.body.innerText.includes('HEAVY CHAPTER 1') && (() => { const i=document.querySelector('img[alt="Large illustration"]'); return !!i && i.complete && i.naturalWidth === 2000 && i.naturalHeight === 3000; })())()""",
+                    // A 2000x3000 illustration plus 120 spine items can exceed the
+                    // default 30s probe deadline on a cold CI emulator.
+                    timeoutMs = 60000
                 )
                 if (!heavyChapterReady) {
                     throw AssertionError("Long first chapter and large embedded image did not finish loading; " +

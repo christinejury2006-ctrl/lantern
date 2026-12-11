@@ -214,6 +214,9 @@ jobs:
             bash crimson/ci/disable-emulator-network.sh
             crimson/ci/gradle-retry.sh :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.retainFixtureForRestart=true -Pandroid.testInstrumentationRunnerArguments.broadFoundation=true > /tmp/crimson-android.log 2>&1 || { mkdir -p crimson/screenshots; adb pull /sdcard/assignment07-shelf.png crimson/screenshots/assignment07-shelf.png || true; adb pull /sdcard/assignment07-detail.png crimson/screenshots/assignment07-detail.png || true; adb pull /sdcard/assignment08-reader.png crimson/screenshots/assignment08-reader.png || true; python3 -c 'import glob,xml.etree.ElementTree as E; files=glob.glob("crimson/app/build/outputs/androidTest-results/connected/**/TEST-*.xml",recursive=True); failures=[x.text or "" for f in files for x in E.parse(f).getroot().iter("failure")]; print("::error::"+("\n".join(failures))[:12000].replace("%","%25").replace("\n","%0A"))'; tail -80 /tmp/crimson-android.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::/'; exit 1; }
             echo '::notice::Connected Android instrumentation tests completed successfully'
+            # A green connected run does not prove a given class was collected and executed.
+            # Require the licence screen's own evidence.
+            python3 crimson/ci/require-instrumented-test.py --class com.crimsonlibrary.app.LicensesScreenTest --min-tests 2 --ci
             # Independently seed, force-stop and verify a blocked position write.
             bash crimson/ci/epub-pending-write.sh
             mkdir -p crimson/screenshots

@@ -57,11 +57,19 @@ class SplashVerificationTest {
         }
         compose.onNodeWithTag("skip-splash").assertIsDisplayed()
         val position = AtomicInteger()
-        compose.waitUntil(7_000) {
-            compose.runOnIdle {
-                position.set(videos(compose.activity.window.decorView).firstOrNull()?.currentPosition ?: 0)
+        var videoState = "not observed"
+        try {
+            compose.waitUntil(7_000) {
+                compose.runOnIdle {
+                    val found = videos(compose.activity.window.decorView)
+                    val video = found.firstOrNull()
+                    position.set(video?.currentPosition ?: 0)
+                    videoState = "views=${found.size}, position=${video?.currentPosition}, duration=${video?.duration}, playing=${video?.isPlaying}"
+                }
+                position.get() >= 300
             }
-            position.get() >= 300
+        } catch (failure: AssertionError) {
+            throw AssertionError("Playback never advanced: $videoState", failure)
         }
         assertNoInternetNetwork(compose.activity)
         assertTrue("Splash video did not advance", position.get() >= 300)

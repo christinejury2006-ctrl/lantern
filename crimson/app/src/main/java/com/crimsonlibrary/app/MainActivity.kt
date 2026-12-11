@@ -2094,12 +2094,13 @@ private fun UnsupportedFormatReader(book: ShelfItem, onBack: () -> Unit) {
 @Composable
 private fun ActionFlow(
     modifier: Modifier = Modifier,
-    content: @Composable androidx.compose.foundation.layout.FlowRowScope.() -> Unit
+    content: @Composable () -> Unit
 ) {
+    // FlowRowScope stays internal to this helper so callers do not have to opt in to the
+    // experimental layout API themselves.
     FlowRow(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-        content = content
-    )
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) { content() }
 }

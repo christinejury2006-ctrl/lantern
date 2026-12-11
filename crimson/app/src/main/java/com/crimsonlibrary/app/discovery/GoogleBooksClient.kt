@@ -52,7 +52,7 @@ class GoogleBooksException(
             status != null && status in 500..599 -> "Google Books returned a temporary server error."
             status == 401 || status == 403 ->
                 "Google Books rejected the request; the Books OAuth scope is not available to this build."
-            else -> message
+            else -> message ?: "A Google Books search could not be completed."
         }
 }
 

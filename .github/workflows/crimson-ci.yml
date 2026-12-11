@@ -1069,8 +1069,12 @@ jobs:
             test -s crimson/splash-evidence/splash-reduced-motion.png
             echo '::notice::Offline video playback, skip, reduced-motion fallback and Android icon rendering tests passed'
             python3 -c "import base64,pathlib; d=base64.b64encode(pathlib.Path('crimson/splash-evidence/launcher-device-render.png').read_bytes()).decode(); c=[d[i:i+3500] for i in range(0,len(d),3500)]; [print(f'::notice title=Launcher device render {i+1}/{len(c)}::{v}') for i,v in enumerate(c)]"
-            pip install --quiet pillow || true
-            python3 crimson/ci/emit-evidence.py crimson/splash-evidence/splash-playing.png || true
+      - name: Publish splash playback evidence as annotations
+        if: always()
+        shell: bash
+        run: |
+          pip install --quiet pillow || true
+          python3 crimson/ci/emit-evidence.py crimson/splash-evidence/splash-playing.png crimson/splash-evidence/splash-reduced-motion.png || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -1128,8 +1132,12 @@ jobs:
             adb pull /sdcard/Android/data/com.crimsonlibrary.app/files/shelf-evidence/. crimson/shelf-evidence/ || true
             for shot in shelf-phone-populated.png shelf-phone-empty.png; do test -s "crimson/shelf-evidence/$shot" || { echo "::error::Missing $shot"; exit 1; }; done
             echo '::notice::Phone-sized shelf layout and splash framing passed on a 1080x2400 emulator'
-            pip install --quiet pillow || true
-            python3 crimson/ci/emit-evidence.py crimson/shelf-evidence/shelf-phone-populated.png || true
+      - name: Publish shelf layout evidence as annotations
+        if: always()
+        shell: bash
+        run: |
+          pip install --quiet pillow || true
+          python3 crimson/ci/emit-evidence.py crimson/shelf-evidence/shelf-phone-populated.png crimson/shelf-evidence/shelf-phone-empty.png || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

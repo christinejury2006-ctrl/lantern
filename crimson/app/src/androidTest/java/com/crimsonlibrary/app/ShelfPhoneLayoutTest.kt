@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -43,6 +46,22 @@ class ShelfPhoneLayoutTest {
         sha256 = "a".repeat(64)
     )
 
+    /**
+     * Capture the composed shelf window itself.
+     *
+     * UiDevice screen capture returned a black frame on this emulator image when the test window
+     * had not taken the display focus, so the evidence is rendered from the view hierarchy.
+     */
+    private fun captureTo(name: String) {
+        val file = evidence(name)
+        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+        java.io.FileOutputStream(file).use { out ->
+            check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)) { "Could not encode $name" }
+        }
+        bitmap.recycle()
+        check(file.length() > 0L) { "Empty evidence file $name" }
+    }
+
     private fun evidence(name: String): File {
         val dir = File(checkNotNull(compose.activity.getExternalFilesDir(null)), "shelf-evidence").apply { mkdirs() }
         return File(dir, name)
@@ -71,8 +90,7 @@ class ShelfPhoneLayoutTest {
         assertTrue("The control panel must be a full-width surface", (controls.right - controls.left) > 300.dp)
 
         compose.onNodeWithTag("book-card-book-1").assertIsDisplayed()
-        assertTrue(UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-            .takeScreenshot(evidence("shelf-phone-populated.png")))
+        captureTo("shelf-phone-populated.png")
     }
 
     @Test fun phoneEmptyShelfUsesAReadableCard() {
@@ -90,8 +108,7 @@ class ShelfPhoneLayoutTest {
         val empty = compose.onNodeWithTag("shelf-empty-state").getUnclippedBoundsInRoot()
         val panel = compose.onNodeWithTag("shelf-controls").getUnclippedBoundsInRoot()
         assertTrue("The empty state must sit below the controls", empty.top >= panel.bottom)
-        assertTrue(UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-            .takeScreenshot(evidence("shelf-phone-empty.png")))
+        captureTo("shelf-phone-empty.png")
     }
 
     /** The splash must keep the approved 720x1260 frame un-cropped and un-stretched. */

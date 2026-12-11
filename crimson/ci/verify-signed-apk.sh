@@ -69,11 +69,11 @@ fi
 if ! "$apksigner" verify --verbose "$apk" >/dev/null; then
   fail "Android apksigner rejected the APK signature."
 fi
-if ! certificate_report=$("$apksigner" verify --print-certs "$apk"); then
+if ! certificate_report=$("$apksigner" verify --print-certs "$apk" 2>&1); then
   fail "Android apksigner could not read the signing certificate."
 fi
 actual_certificate=$(printf '%s\n' "$certificate_report" |
-  sed -nE 's/^[[:space:]]*Signer #[0-9]+ certificate SHA-256 digest:[[:space:]]*([0-9A-Fa-f:]+)[[:space:]]*$/\1/p' | head -1)
+  sed -nE 's/.*[Cc]ertificate SHA-256 digest:[[:space:]]*([0-9A-Fa-f:]+).*/\1/p' | head -1)
 unset certificate_report
 actual_certificate=$(normalize_digest "$actual_certificate")
 if ! [[ "$actual_certificate" =~ ^[0-9a-f]{64}$ ]]; then

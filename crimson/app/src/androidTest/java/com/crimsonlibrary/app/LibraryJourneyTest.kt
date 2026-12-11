@@ -191,14 +191,25 @@ class LibraryJourneyTest {
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("sample"))
                 compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of sample").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithContentDescription("Cover of sample").assertExists()
-                compose.onNodeWithText("List").performClick()
+                // The controls live in a horizontally scrollable row. On narrow emulator
+                // windows the layout toggle starts off-screen, and a click injected outside
+                // the viewport never reaches the button, so scroll it in first.
+                compose.onNodeWithText("List").performScrollTo().assertIsDisplayed().performClick()
                 // In list view the layout toggle is labelled "Shelf" (it switches back to the shelf grid).
                 // The label flips on recomposition; wait for it instead of asserting immediately.
-                compose.waitUntil(10000) { compose.onAllNodesWithText("Shelf").fetchSemanticsNodes().isNotEmpty() }
+                try {
+                    compose.waitUntil(10000) { compose.onAllNodesWithText("Shelf").fetchSemanticsNodes().isNotEmpty() }
+                } catch (e: Throwable) {
+                    val listCount = compose.onAllNodesWithText("List").fetchSemanticsNodes().size
+                    val shelfCount = compose.onAllNodesWithText("Shelf").fetchSemanticsNodes().size
+                    val allTexts = compose.onAllNodes(hasText("", substring = true), useUnmergedTree = true)
+                        .fetchSemanticsNodes().joinToString(" | ") { it.config.toString() }.take(8000)
+                    throw AssertionError("Shelf toggle did not appear after List click; List=$listCount Shelf=$shelfCount visible=$allTexts", e)
+                }
                 compose.onNodeWithText("Shelf").assertExists()
-                compose.onNodeWithText("Format: All ▾").performClick()
+                compose.onNodeWithText("Format: All ▾").performScrollTo().performClick()
                 compose.onNodeWithText("EPUB", useUnmergedTree = true).performClick()
-                compose.onNodeWithText("Sort: Recent ▾").performClick()
+                compose.onNodeWithText("Sort: Recent ▾").performScrollTo().performClick()
                 compose.onNodeWithText("Title", useUnmergedTree = true).performClick()
                 // Both cards need not be composed simultaneously in a lazy list. Compare
                 // their scroll positions and viewport offsets after bringing each into view.

@@ -44,9 +44,8 @@ class LibraryBulkActionsJourneyTest {
                     compose.onAllNodesWithText("Bulk Shelf Book 1").fetchSemanticsNodes().isNotEmpty()
                 }
                 compose.waitForIdle()
-                // The selection toggle is in a plain (non-scrollable) row above the
-                // lazy grid and is always visible; performScrollTo() would throw
-                // "no parent layout with Scroll action". Just verify readiness.
+                // The selection toggle lives in a plain (non-scrollable) row, so it is
+                // already visible; scrollTo would throw "no parent layout with Scroll action".
                 compose.onNodeWithTag("shelf-select-mode").assertIsDisplayed()
                 compose.onNodeWithTag("shelf-select-mode").assertTextEquals("Select")
                 compose.onNodeWithTag("shelf-select-mode").performClick()
@@ -59,12 +58,49 @@ class LibraryBulkActionsJourneyTest {
                         true
                     }.getOrDefault(false)
                 }
-                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag("book-card-${ids[0]}"))
-                compose.onNodeWithTag("book-card-${ids[0]}").performScrollTo().performClick()
-                compose.waitUntil(10000) { compose.onAllNodesWithText("1 selected", substring = true).fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag("book-card-${ids[1]}"))
-                compose.onNodeWithTag("book-card-${ids[1]}").performScrollTo().performClick()
-                compose.waitUntil(10000) { compose.onAllNodesWithText("2 selected", substring = true).fetchSemanticsNodes().isNotEmpty() }
+
+                // Tapping a card in the curved shelf can miss: the card is taller than the
+                // lazy grid viewport, so its geometric centre may sit outside the clipped
+                // area where the injected tap is delivered. Tap the visible overlap of card
+                // and viewport instead, and retry if the tap was swallowed mid-scroll.
+                fun selectBook(id: String, expected: String) {
+                    compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag("book-card-$id"))
+                    compose.waitForIdle()
+                    repeat(3) { attempt ->
+                        val already = runCatching {
+                            compose.onAllNodesWithText(expected, substring = true).fetchSemanticsNodes().isNotEmpty()
+                        }.getOrDefault(false)
+                        if (already) return
+                        val card = compose.onNodeWithTag("book-card-$id").fetchSemanticsNode().boundsInRoot
+                        val grid = compose.onNodeWithTag("shelf-grid").fetchSemanticsNode().boundsInRoot
+                        val left = maxOf(card.left, grid.left)
+                        val top = maxOf(card.top, grid.top)
+                        val right = minOf(card.right, grid.right)
+                        val bottom = minOf(card.bottom, grid.bottom)
+                        require(right > left && bottom > top) {
+                            "Book card $id is not inside the shelf viewport: card=$card grid=$grid"
+                        }
+                        compose.onNodeWithTag("book-card-$id").performTouchInput {
+                            click(androidx.compose.ui.geometry.Offset(
+                                (left + right) / 2f - card.left,
+                                (top + bottom) / 2f - card.top
+                            ))
+                        }
+                        val counted = runCatching {
+                            compose.waitUntil(8000) {
+                                compose.onAllNodesWithText(expected, substring = true).fetchSemanticsNodes().isNotEmpty()
+                            }
+                        }.isSuccess
+                        if (counted) return
+                        if (attempt == 2) {
+                            val texts = compose.onAllNodes(hasText("", substring = true), useUnmergedTree = true)
+                                .fetchSemanticsNodes().joinToString(" | ") { it.config.toString() }.take(4000)
+                            throw AssertionError("Selection never showed '$expected' after tapping $id; visible=$texts")
+                        }
+                    }
+                }
+                selectBook(ids[0], "1 selected")
+                selectBook(ids[1], "2 selected")
                 compose.onNodeWithTag("bulk-selected-count").assertTextEquals("2 selected")
                 compose.onNodeWithTag("bulk-archive").performClick()
                 compose.waitUntil(10000) {

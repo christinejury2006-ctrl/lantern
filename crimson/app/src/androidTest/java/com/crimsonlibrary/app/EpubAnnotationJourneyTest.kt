@@ -43,30 +43,68 @@ class EpubAnnotationJourneyTest {
                     ?: error("Fixture passage was not found for selection")
                 val bounds = passage.visibleBounds
                 assertTrue("Fixture passage has no visible text bounds: $bounds", bounds.width() > 0 && bounds.height() > 0)
-                // UiObject2.longClick emits a real accessibility-backed long-press gesture on
-                // the matched rendered text. A same-coordinate shell swipe can be interpreted
-                // as a move sequence by WebView and fail to produce ACTION_LONG_CLICK.
-                // WebView text selection can be slow on cold emulator frames. Hold
-                // long enough to cross the platform long-press threshold, then poll
-                // Readium's selection API rather than relying on the transient action menu.
-                // Retry the physical press: a single press can land before WebView
-                // selection handling is ready on cold emulators and never recover.
-                var selected = false
-                var lastBounds = bounds
-                val deadline = android.os.SystemClock.uptimeMillis() + 20000
-                while (android.os.SystemClock.uptimeMillis() < deadline && !selected) {
-                    val current = device.findObject(By.textContains("first story opens"))
-                    if (current != null) {
-                        lastBounds = current.visibleBounds
-                        current.longClick()
-                        device.waitForIdle()
-                    }
-                    selected = ReadiumTestProbe.waitForSelection(inst, "", timeoutMs = 2000)
+                // A long press must land on rendered text: WebView selects the word under the
+                // finger and creates no selection over padding, margins or the gap between
+                // wrapped lines. An accessibility node's bounds cover the whole span, so its
+                // geometric centre can miss the text. Probe several points inside the bounds
+                // instead of trusting the node centre.
+                fun pressAt(pressX: Int, pressY: Int, holdMs: Long) {
+                    val down = android.os.SystemClock.uptimeMillis()
+                    val pointer = arrayOf(android.view.MotionEvent.PointerProperties().apply {
+                        id = 0
+                        toolType = android.view.MotionEvent.TOOL_TYPE_FINGER
+                    })
+                    val coords = arrayOf(android.view.MotionEvent.PointerCoords().apply {
+                        x = pressX.toFloat()
+                        y = pressY.toFloat()
+                        pressure = 1f
+                        size = 1f
+                    })
+                    fun event(action: Int, at: Long) = android.view.MotionEvent.obtain(
+                        down, at, action, 1, pointer, coords, 0, 0, 1f, 1f, 0, 0,
+                        android.view.InputDevice.SOURCE_TOUCHSCREEN, 0
+                    )
+                    inst.sendPointerSync(event(android.view.MotionEvent.ACTION_DOWN, down))
+                    android.os.SystemClock.sleep(holdMs)
+                    inst.sendPointerSync(event(android.view.MotionEvent.ACTION_UP, android.os.SystemClock.uptimeMillis()))
+                    device.waitForIdle()
                 }
-                assertTrue(
-                    "Physical long press did not create a Readium selection within $lastBounds",
-                    selected
-                )
+                fun longPressAt(pressX: Int, pressY: Int) {
+                    // A cold WebView commonly spends the first touch giving itself focus,
+                    // so tap once before the press that is meant to select text.
+                    pressAt(pressX, pressY, holdMs = 40)
+                    android.os.SystemClock.sleep(200)
+                    pressAt(pressX, pressY, holdMs = 1200)
+                }
+                var selected = false
+                var lastAttempt = "none"
+                val deadline = android.os.SystemClock.uptimeMillis() + 75000
+                // Probe a grid of points across the passage: the first and last line
+                // bands plus the centre, at three horizontal positions.
+                val lineYs = listOf(bounds.top + 10, bounds.centerY(), bounds.bottom - 10)
+                val xs = listOf(bounds.left + bounds.width() / 6, bounds.centerX(), bounds.right - bounds.width() / 6)
+                val attempts = buildList<Pair<Int, Int>> {
+                    lineYs.forEach { y -> xs.forEach { x -> add(x to y) } }
+                }
+                for ((x, y) in attempts) {
+                    if (android.os.SystemClock.uptimeMillis() > deadline) break
+                    longPressAt(x, y)
+                    lastAttempt = "($x,$y)"
+                    selected = ReadiumTestProbe.waitForSelection(inst, "", timeoutMs = 1500)
+                    if (selected) break
+                }
+                if (!selected) {
+                    // Distinguish "WebView never created a DOM selection" from "Readium
+                    // did not surface the selection it created".
+                    val domSelection = ReadiumTestProbe.waitForScript(
+                        inst, "String(String(window.getSelection().toString()).length > 0)"
+                    )
+                    val texts = device.findObjects(By.clazz("android.widget.TextView")).mapNotNull { it.text }
+                    throw AssertionError(
+                        "Physical long press did not create a Readium selection within $bounds; " +
+                            "lastAttempt=$lastAttempt domSelection=$domSelection texts=$texts"
+                    )
+                }
                 val highlightButton = device.findObject(By.text("Highlight"))
                     ?: error("Highlight action is missing from the reader")
                 highlightButton.click()

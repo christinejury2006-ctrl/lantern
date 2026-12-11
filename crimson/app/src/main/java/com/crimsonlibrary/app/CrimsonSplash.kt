@@ -122,10 +122,16 @@ internal fun CrimsonSplash(onFinished: () -> Unit) {
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )
+        // A gentle edge vignette only: darkening the whole surround would put a visible
+        // step back at the frame boundary.
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    listOf(Color(0x660E101D), Color(0x2E0E101D), Color(0x990E101D))
+                    0.00f to Color(0x380E101D),
+                    0.10f to Color(0x0F0E101D),
+                    0.50f to Color(0x000E101D),
+                    0.90f to Color(0x140E101D),
+                    1.00f to Color(0x5C0E101D)
                 )
             )
         )

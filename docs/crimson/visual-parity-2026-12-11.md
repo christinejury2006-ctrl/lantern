@@ -32,10 +32,13 @@ Frame analysis of the approved video (decoded locally with PyAV):
 ## What changed
 
 - **No bars.** The frame is centred at its exact 720 : 1260 aspect (never cropped, never
-  stretched) and the space above and below is filled with a heavily blurred, darkened copy of the
-  same approved frame (`crimson_splash_backdrop.webp`, 60 × 105, 634 bytes). The painting's own
-  colours continue to the screen edge, so there is no second background colour. The flat
-  `#E5C6C7` fill is gone.
+  stretched) and the space above and below is filled with a surround built from the same approved
+  frame (`crimson_splash_backdrop.webp`, 108 × 240): a vertical gradient whose top stop is the
+  frame's own top-edge colour (235, 209, 201) and whose bottom stop is its bottom-edge colour
+  (82, 62, 49), with a translucently blurred copy of the frame over it for painterly texture.
+  Because the surround starts on the exact edge colour, the seam is not visible; the flat
+  `#E5C6C7` fill is gone. A light vignette only at the outermost edge keeps status-bar icons
+  legible.
 - **Unobtrusive skip.** A 64 × 44 dp `Skip` pill, 86 % opacity, Serif 13 sp, top-right inside
   the surround, fading in after 1.5 s. It is no longer a full-width pink button over the art.
   Back still skips, and an 11 s watchdog (paused in the background) still guarantees exit.

@@ -60,9 +60,10 @@ internal const val CRIMSON_SPLASH_ASPECT = CRIMSON_SPLASH_WIDTH / CRIMSON_SPLASH
  * full un-cropped frame, original aspect ratio, integrated lettering and petal motion.
  *
  * The flat pink letterbox bars are gone. The space above and below the frame is filled with a
- * heavily blurred, darkened copy of the same approved frame, so the painting's own colours
- * continue to the screen edges instead of a second background colour. The skip control fades
- * in inside that surround rather than sitting on the artwork.
+ * surround built from the frame itself: a gradient from the frame's own top-edge colour to its
+ * bottom-edge colour under a translucent blurred copy, so the painting's colours continue to the
+ * screen edges and the seam is invisible. The skip control fades in inside that surround rather
+ * than sitting on the artwork.
  *
  * Reduced motion shows the completed frame (with its lettering) for a moment and continues.
  */

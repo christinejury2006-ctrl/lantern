@@ -1075,6 +1075,12 @@ jobs:
         run: |
           pip install --quiet pillow || true
           python3 crimson/ci/emit-evidence.py --max-width 300 --quality 48 crimson/splash-evidence/splash-playing.png || true
+      - name: Publish settled splash evidence as annotations
+        if: always()
+        shell: bash
+        run: |
+          pip install --quiet pillow || true
+          python3 crimson/ci/emit-evidence.py --max-width 300 --quality 50 crimson/splash-evidence/splash-skip-visible.png || true
       - name: Publish reduced-motion splash evidence as annotations
         if: always()
         shell: bash

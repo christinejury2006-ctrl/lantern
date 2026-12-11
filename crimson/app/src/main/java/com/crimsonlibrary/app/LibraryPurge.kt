@@ -28,7 +28,12 @@ import java.io.File
  * backup has already been deleted.
  */
 object LibraryPurge {
-    class PurgeException(message: String) : Exception(message)
+    /**
+     * Raised when a purge stops. [remoteCleanupStarted] is true when at least one remote
+     * object was already deleted, so the message must not claim that nothing was removed
+     * and the caller can tell the user that retrying finishes the job.
+     */
+    class PurgeException(message: String, val remoteCleanupStarted: Boolean = false) : Exception(message)
 
     data class Result(val removedFiles: Int, val leftoverFiles: Int)
 
@@ -48,6 +53,8 @@ object LibraryPurge {
             ?: throw PurgeException("This book is open or a position save is still running. Close it and try again.")
         try {
             val cloudCopies = dao.cloudCopiesForBook(book.id)
+            // A book has at most one recorded copy (CloudCopy is keyed by bookId); iterate
+            // defensively and note that each provider deletion is idempotent.
             for (copy in cloudCopies) {
                 try {
                     deleteRemote(copy)
@@ -67,12 +74,28 @@ object LibraryPurge {
                 } catch (failure: PurgeException) {
                     throw failure
                 } catch (failure: Exception) {
+                    // The payload is already gone at this point; saying "nothing was removed"
+                    // here would be false.
                     throw PurgeException(
-                        "The Google Drive catalogue entry or cover could not be deleted (${failure.message ?: "provider error"}). Nothing was removed."
+                        "The Google Drive book file was deleted, but its catalogue entry or cover was not " +
+                            "(${failure.message ?: "provider error"}). The book is still in Trash and everything on " +
+                            "this device is intact; delete it again to finish cleaning up Drive.",
+                        remoteCleanupStarted = true
                     )
                 }
             }
-            return withContext(NonCancellable) { removeLocalCopy(context, dao, book, filesDir, cacheDir) }
+            return try {
+                withContext(NonCancellable) { removeLocalCopy(context, dao, book, filesDir, cacheDir) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (cloudCopies.isEmpty()) throw failure
+                throw PurgeException(
+                    "The Drive copy is already deleted, but the book could not be removed from this device " +
+                        "(${failure.message ?: "storage error"}). It is still in Trash; delete it again to finish.",
+                    remoteCleanupStarted = true
+                )
+            }
         } finally {
             lease.close()
         }

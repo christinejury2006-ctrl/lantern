@@ -151,6 +151,76 @@ class LibraryPurgeTest {
         assertFalse(seeded.original.exists())
     }
 
+    /**
+     * The payload is deleted first, so a later metadata failure leaves a mixed account:
+     * the Drive file is gone while the manifest/cover and every local artefact remain.
+     * The user must be told that retrying finishes the job, and the retry must complete.
+     */
+    @Test fun payloadDeletedThenMetadataFailureIsRetryable() = runBlocking {
+        val seeded = seed("TRASHED")
+        val dao = db.library()
+        seedCloudCopy(seeded, "object-4")
+        val attempts = mutableListOf<String>()
+        val first = runCatching {
+            LibraryPurge.purge(
+                app, dao, trashedItem(seeded.id), app.filesDir, app.cacheDir,
+                deleteRemote = { attempts += "payload" },
+                deleteAuxiliary = { attempts += "metadata"; throw IllegalStateException("manifest locked") }
+            )
+        }.exceptionOrNull()
+
+        val refusal = first as? LibraryPurge.PurgeException
+        assertTrue("Expected a purge refusal, got $first", refusal != null)
+        assertTrue("A partially completed remote cleanup must be reported as such", refusal!!.remoteCleanupStarted)
+        assertTrue(
+            "The message must not claim that nothing was removed: ${refusal.message}",
+            refusal.message!!.contains("still in Trash") && refusal.message!!.contains("delete it again")
+        )
+        // Everything local is still there, including the copy record the retry needs.
+        assertEquals(1, dao.countBook(seeded.id))
+        assertEquals("TRASHED", dao.libraryStateOf(seeded.id))
+        assertEquals(1, dao.cloudCopiesForBook(seeded.id).size)
+        assertTrue(seeded.original.exists())
+        assertTrue(seeded.cover.exists())
+
+        // Retrying re-runs the idempotent payload delete and finishes the purge.
+        val second = LibraryPurge.purge(
+            app, dao, trashedItem(seeded.id), app.filesDir, app.cacheDir,
+            deleteRemote = { attempts += "payload-again" },
+            deleteAuxiliary = { attempts += "metadata-again" }
+        )
+        assertEquals(
+            listOf("payload", "metadata", "payload-again", "metadata-again"),
+            attempts
+        )
+        assertEquals(0, second.leftoverFiles)
+        assertEquals(0, dao.countBook(seeded.id))
+        assertNull(dao.libraryStateOf(seeded.id))
+        assertTrue(dao.cloudCopiesForBook(seeded.id).isEmpty())
+        assertFalse(seeded.original.exists())
+        assertFalse(seeded.cover.exists())
+    }
+
+    @Test fun payloadFailureReportsThatNothingWasRemoved() = runBlocking {
+        val seeded = seed("TRASHED")
+        val dao = db.library()
+        seedCloudCopy(seeded, "object-5")
+        val failure = runCatching {
+            LibraryPurge.purge(
+                app, dao, trashedItem(seeded.id), app.filesDir, app.cacheDir,
+                deleteRemote = { throw IllegalStateException("offline") },
+                deleteAuxiliary = { throw AssertionError("metadata must not be attempted") }
+            )
+        }.exceptionOrNull()
+
+        val refusal = failure as? LibraryPurge.PurgeException
+        assertTrue("Expected a purge refusal, got $failure", refusal != null)
+        assertFalse("No remote object was deleted, so nothing was removed", refusal!!.remoteCleanupStarted)
+        assertTrue(refusal.message!!.contains("Nothing was removed"))
+        assertEquals(1, dao.countBook(seeded.id))
+        assertTrue(seeded.original.exists())
+    }
+
     @Test fun purgeRefusesBooksThatAreNotInTrash() = runBlocking {
         val seeded = seed("ACTIVE")
         val dao = db.library()

@@ -24,6 +24,11 @@
 - **Dialog can no longer sit on "Measuring app files…".** `StorageInventoryDialog` posts a watchdog with `Handler.postDelayed` (a looper post cannot be starved by a suspended worker the way `withTimeoutOrNull` around it can) and catches `Throwable`, so any failure resolves to the timeout message instead of measuring forever. `withTimeoutOrNull` around the worker was removed rather than re-tuned.
 - **Journey tolerance.** The storage journey retries once by closing and reopening the dialog before failing, and tolerates one slow scan worker.
 
+### Third pass: merge with main (splash + launcher artwork), partial-failure review
+
+- **Merged `origin/main` (`22de0765`, PR #17).** One conflict, in `HeavyEpubJourneyTest`: main's `heavyChapterReady` + `heavyChapterDiagnostics` structure was kept and my 60s probe deadline was folded into it. `MainActivity` auto-merged so the splash gate wraps the whole app shell while the purge dialog code is unchanged. `ShelfJourneySetup.awaitShelfAfterOnboarding()` now dismisses `skip-splash`, which the storage-inventory journey relies on. Repo self-checks are 9 (main added splash/launcher checks), all passing.
+- **Partial remote deletion reviewed.** With one Drive object deleted and a later deletion failing, locally nothing changes (row `TRASHED`, `cloud_copies`, original, cover, cache, bookmarks, links all intact) and only the account is mixed (file gone, metadata present). The old message wrongly said "Nothing was removed"; `PurgeException` now carries `remoteCleanupStarted` and the message states that the Drive file was deleted, that the book is still in Trash and that deleting again finishes. Retry is safe and tested end to end. Note `CloudCopy` is keyed by `bookId`, so a book has at most one payload object.
+
 ### Tests added or hardened
 
 - `LibraryPurgeTest` (instrumented): cloud-first ordering, provider failure leaves every artefact intact, refusal for non-trashed books, refusal while a reader lease is held.

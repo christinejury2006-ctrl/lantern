@@ -12,8 +12,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateTopPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -137,34 +141,44 @@ internal fun CrimsonSplash(onFinished: () -> Unit) {
             )
         )
 
-        val frameWidth = minOf(maxWidth, maxHeight * CRIMSON_SPLASH_ASPECT)
+        // The artwork is an AndroidView, and child views draw above Compose content, so a skip
+        // control placed over the frame would be hidden behind the video. On a tall phone the
+        // frame already leaves a top band wide enough for the control; on a 16:9 window it does
+        // not, so the frame gives up just enough height to keep the control off the painting.
+        val statusBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val skipReserve = statusBarInset + 58.dp
+        val topBand = (maxHeight - maxWidth / CRIMSON_SPLASH_ASPECT) / 2
+        val reserve = if (topBand >= skipReserve) 0.dp else skipReserve
+        val frameWidth = minOf(maxWidth, (maxHeight - reserve) * CRIMSON_SPLASH_ASPECT)
         val frameHeight = frameWidth / CRIMSON_SPLASH_ASPECT
-        Box(Modifier.align(Alignment.Center).size(frameWidth, frameHeight)) {
-            Image(
-                painter = painterResource(R.drawable.crimson_splash_still),
-                contentDescription = stringResource(R.string.splash_description),
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize()
-            )
-            if (animated) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize().testTag("crimson-splash-video"),
-                    factory = { viewContext ->
-                        VideoView(viewContext).apply {
-                            // The view is measured to the artwork's exact aspect ratio, so the
-                            // decoder fills it without stretching or letterboxing inside it.
-                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                            setOnPreparedListener { player ->
-                                player.setVolume(0f, 0f)
-                                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) start()
-                            }
-                            setOnCompletionListener { finish() }
-                            setOnErrorListener { _, _, _ -> finish(); true }
-                            setVideoURI(Uri.parse("android.resource://${context.packageName}/${R.raw.crimson_splash}"))
-                            video[0] = this
-                        }
-                    }
+        Box(Modifier.fillMaxSize().padding(top = reserve), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(frameWidth, frameHeight)) {
+                Image(
+                    painter = painterResource(R.drawable.crimson_splash_still),
+                    contentDescription = stringResource(R.string.splash_description),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
                 )
+                if (animated) {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize().testTag("crimson-splash-video"),
+                        factory = { viewContext ->
+                            VideoView(viewContext).apply {
+                                // The view is measured to the artwork's exact aspect ratio, so the
+                                // decoder fills it without stretching or letterboxing inside it.
+                                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                                setOnPreparedListener { player ->
+                                    player.setVolume(0f, 0f)
+                                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) start()
+                                }
+                                setOnCompletionListener { finish() }
+                                setOnErrorListener { _, _, _ -> finish(); true }
+                                setVideoURI(Uri.parse("android.resource://${context.packageName}/${R.raw.crimson_splash}"))
+                                video[0] = this
+                            }
+                        }
+                    )
+                }
             }
         }
 

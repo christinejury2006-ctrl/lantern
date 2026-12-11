@@ -7,6 +7,7 @@ The bundled `raw/crimson_splash.mp4` is the most recent Drive file named **Crims
 Presentation (2026-12-11):
 
 - The frame is centred at its exact 720:1260 aspect ratio. It is never cropped or stretched.
+- The skip control lives in the top band, never on the painting. Because the artwork is an `AndroidView` (which draws above Compose content), a control placed over the frame would be hidden behind the video; on a window whose top band is shorter than the control, the frame gives up exactly enough height to keep the control clear, and on tall phones the framing is unchanged.
 - The space above and below is filled with a surround derived from the same approved frame (`crimson_splash_backdrop.webp`): a gradient from the frame's exact top-edge colour to its bottom-edge colour, overlaid with a translucent blurred copy of the frame. The painting's colours continue to the screen edge, the seam is invisible and there are no letterbox bars.
 - The skip affordance is a small, dim `Skip` pill in the surround at the top-right that fades in after 1.5 s. Back also skips. The former full-width `Continue to library` button over the artwork is gone.
 - Playback is muted, pauses in the background, and falls back to the library on playback error, completion or an 11 s watchdog that is paused while backgrounded.

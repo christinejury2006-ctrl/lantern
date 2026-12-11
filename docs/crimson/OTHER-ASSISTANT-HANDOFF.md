@@ -1,5 +1,41 @@
 # OTHER ASSISTANT — REVIEW HANDOFF
 
+## 2026-12-10 product and CI pass
+
+**Canonical branch:** `arena/1dae5f3b-lantern` (branched from `2f6ab27`, the PR #16 merge).
+**PR:** #18, open and mergeable, awaiting the user's merge approval. Nothing was merged in this pass.
+**Lore:** untouched. Do not modify root `app/`, `main`, or Lore Firebase identity.
+
+### Product work in this pass
+
+- **Permanent delete.** `LibraryPurge` plus `StorageCoordinator.acquireRemoval`/`BookAccess.purge`. Ordering is fail-safe: cloud backup deleted first through the provider (any provider failure or missing Drive authorization aborts with nothing removed), then the catalogue row (cascading to `book_files`, `cloud_copies`, `bookmarks`, `epub_annotations`, collection links), then only app-owned artefacts — the private `originals/` file, an app-owned cover no other book references, the cached cloud payload and cached audio-bundle tracks. Refused for books not in Trash and while the book is open or a checkpoint write holds a read lease. Exposed as `Delete permanently` in the Trash sheet; the old copy claiming deletion was unavailable is gone.
+- **Collection rename.** `LibraryDao.renameCollection` is a `@Transaction` validating via `CatalogueRules.collectionName`, rejecting duplicates and treating an unchanged name as success; memberships, files and reading data are untouched.
+- **PDF pinch zoom and persisted view state.** Multi-touch pinch on the page viewport (single finger still pans the scroll containers), 100–400% bounds, per-book remembered zoom and scroll offsets restored only on the page they were saved on, and a `Reset zoom` control.
+- **Storage inventory dialog could measure forever.** `withTimeoutOrNull` wrapping `runInterruptible`/`withContext` cannot fire until the worker returns; the scan now runs as a sibling coroutine awaited with a timeout and cancelled, and `StorageInventory.scan` abandons work when its thread is interrupted. This was the cause of the `storage-inventory` job failure at head `4ef865d`.
+
+### Tests added or hardened
+
+- `LibraryPurgeTest` (instrumented): cloud-first ordering, provider failure leaves every artefact intact, refusal for non-trashed books, refusal while a reader lease is held.
+- `StorageInventoryTest.abandonsWorkWhenTheCallingThreadIsInterrupted` (JVM).
+- `ReadiumTestProbe.waitForScript` takes a caller deadline; the heavy EPUB journey uses 60s for its 2000x3000 illustration. `EpubRestoreQualityTest` waits up to 60s for the first checkpoint and reports visible text on failure. `StorageInventoryJourneyTest` retries a swallowed header tap once and dumps the dialog tree if it never resolves.
+
+### Verification
+
+- `python3 -m unittest discover -s crimson/tests -p 'check_*.py'` → 7 OK before each push.
+- Integrated CI [48700795574](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48700795574) at head `ccb0856`: **10/10 jobs success**. Build artifact run [48700795599](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48700795599): success. PR #18 rollup: 11/11 SUCCESS, `MERGEABLE`.
+- Earlier red runs this pass, for the record: [48697893711](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48697893711) (`foundation-instrumentation`: EPUB checkpoint/illustration timeouts; `storage-inventory`: dialog timeout) and [48699487706](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48699487706) (`storage-inventory` repeated the timeout, which exposed the real timeout-cancellation defect).
+- No local Gradle build was run in this session; the compile evidence is the CI jobs and APK artifact above.
+
+### Remaining gaps (unchanged, external or explicitly unproven)
+
+- Live Google Drive round trip (clean-install discovery, upload/restore, account switching, interrupted transfer, offload/reopen) is still unexecuted against a real authorized account; permanent delete's `deleteRemote` is therefore covered only by fake-provider failures.
+- Physical wired/Bluetooth audio routes, telephony and Android 13 denied-permission notification behaviour remain untested on hardware.
+- Readium/Media3 license provenance and NOTICE review remain a release blocker.
+- Not implemented: notification centre, collection reorder/sync, PDF spread modes, series fractional numbering, CBR fixtures, comic spread/RTL/webtoon modes, bulk permanent delete/undo.
+
+---
+
+
 ## 2026-12-09 product and CI pass
 
 **Canonical branch:** `arena/a383a1e2-lantern`

@@ -8,10 +8,12 @@ Last updated: 2026-12-10. This is a working register, not an acceptance declarat
 - One audio force-stop restoration check failed on displayed time in 08I run 47387276783; later runs passed. Media-item transition and error paths were guarded against overwriting saved position, but the exact cause and sustained reliability need further investigation.
 - Emulator reboot smoke intermittently resolved to the launcher or reported Error type 3 in earlier runs; app versus emulator versus harness cause is not established.
 
-## Recently implemented, pending CI evidence
+## Recently implemented and verified in CI
 
 - **Permanent delete.** A trashed book can be deleted permanently from its Trash sheet. The cloud backup is removed first through the provider (a provider failure aborts and leaves every local artefact intact), then the catalogue row (cascading to files, bookmarks, annotations and collection links), then only app-owned files: the private `originals/` file, an app-owned cover that no other book references, the cached cloud payload and cached audio-bundle tracks. Deletion is refused while the book is open or a position save is in flight, and for books that are not in Trash. Covered by `LibraryPurgeTest` (ordering, provider failure, open-book refusal, non-trashed refusal). Not yet covered: bulk permanent delete, undo, and remote deletion against a live Drive account.
-- **Collection rename** and **PDF pinch zoom with persisted zoom/pan** as described below; both await the same integrated CI run.
+- **Collection rename** and **PDF pinch zoom with persisted zoom/pan** as described below.
+- **Storage inventory dialog cannot hang.** The scanner now runs as a sibling coroutine that the dialog awaits with a timeout and cancels, because a timeout wrapping `runInterruptible`/`withContext` cannot fire until the worker returns; the scanner also abandons work as soon as its thread is interrupted. Covered by a JVM interruption test and the storage-inventory journey.
+- Verified by integrated run [48700795574](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48700795574) at head `ccb0856` (10/10 jobs) plus build artifact run [48700795599](https://github.com/christinejury2006-ctrl/lantern/actions/runs/48700795599).
 
 ## Known limitations
 

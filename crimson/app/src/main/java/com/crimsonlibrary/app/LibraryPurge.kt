@@ -47,7 +47,8 @@ object LibraryPurge {
         val lease = BookAccess.purge(context, book.id)
             ?: throw PurgeException("This book is open or a position save is still running. Close it and try again.")
         try {
-            for (copy in dao.cloudCopiesForBook(book.id)) {
+            val cloudCopies = dao.cloudCopiesForBook(book.id)
+            for (copy in cloudCopies) {
                 try {
                     deleteRemote(copy)
                 } catch (failure: PurgeException) {
@@ -58,14 +59,18 @@ object LibraryPurge {
                     )
                 }
             }
-            try {
-                deleteAuxiliary(book.id)
-            } catch (failure: PurgeException) {
-                throw failure
-            } catch (failure: Exception) {
-                throw PurgeException(
-                    "The Google Drive catalogue entry or cover could not be deleted (${failure.message ?: "provider error"}). Nothing was removed."
-                )
+            // Only a book with a recorded cloud copy owns remote metadata objects, so a purely
+            // local delete must never need the network or the provider.
+            if (cloudCopies.isNotEmpty()) {
+                try {
+                    deleteAuxiliary(book.id)
+                } catch (failure: PurgeException) {
+                    throw failure
+                } catch (failure: Exception) {
+                    throw PurgeException(
+                        "The Google Drive catalogue entry or cover could not be deleted (${failure.message ?: "provider error"}). Nothing was removed."
+                    )
+                }
             }
             return withContext(NonCancellable) { removeLocalCopy(context, dao, book, filesDir, cacheDir) }
         } finally {

@@ -1902,10 +1902,10 @@ class MainActivity : ComponentActivity() {
                                                 // metadata and artwork in the account and makes every later
                                                 // discovery report a rejected catalogue manifest. Device-wide
                                                 // objects (library state, listening queue) are left alone.
-                                                // Only do this for books known to be in Drive (`copies`), so a
-                                                // purely local delete never needs the network.
+                                                // LibraryPurge only calls this for books with a cloud copy,
+                                                // so a purely local delete never needs the network.
                                                 val active = cloud
-                                                if (active != null && copies.isNotEmpty()) {
+                                                if (active != null) {
                                                     val manifest = active.listManifests()
                                                         .firstOrNull { it.objectKey == "manifest:$purgedBookId" }
                                                     if (manifest != null) active.delete(manifest.objectId)

@@ -13,10 +13,24 @@ import java.io.File
  */
 class LicenseBundleTest {
 
-    private val root: File = listOf("src/main/assets/licenses", "app/src/main/assets/licenses")
-        .map(::File)
-        .firstOrNull { it.isDirectory }
-        ?: error("assets/licenses not found from ${File(".").absolutePath}")
+    /**
+     * Unit-test working directories differ between AGP versions and CI layouts, so the
+     * project root is found by walking up until the packaged index is visible. Locating
+     * it this way narrows nothing: every assertion below still fails if a text is
+     * missing, empty, or missing from the catalogue.
+     */
+    private val root: File = locateAssets()
+
+    private fun locateAssets(): File {
+        var directory: File? = File("").absoluteFile
+        while (directory != null) {
+            listOf(File(directory, "src/main/assets/licenses"), File(directory, "app/src/main/assets/licenses"))
+                .firstOrNull { File(it, "NOTICES.txt").isFile }
+                ?.let { return it }
+            directory = directory.parentFile
+        }
+        error("assets/licenses not found above ${File("").absolutePath}")
+    }
 
     @Test
     fun everyCataloguedDocumentShipsAsANonEmptyText() {
@@ -39,7 +53,7 @@ class LicenseBundleTest {
     @Test
     fun catalogueEntriesAreUnambiguous() {
         val assets = LicenseBundle.documents.map { it.asset }
-        assertEquals("duplicate asset in catalogue", assets.size, assets.toSet().size)
+        assertEquals("duplicate asset in catalogue", assets.size.toLong(), assets.toSet().size.toLong())
         LicenseBundle.documents.forEach { document ->
             assertTrue("blank title for ${document.asset}", document.title.isNotBlank())
             assertTrue("blank licence for ${document.asset}", document.licence.isNotBlank())

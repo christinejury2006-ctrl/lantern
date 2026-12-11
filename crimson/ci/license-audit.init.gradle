@@ -54,23 +54,34 @@ gradle.projectsEvaluated {
             files.each { file ->
                 def entries = []
                 try {
-                    def open = { File archive, String prefix ->
-                        def zip = new java.util.zip.ZipFile(archive)
+                    if (file.name.endsWith('.aar')) {
+                        // An AAR is a zip whose classes.jar may itself carry META-INF/LICENCE;
+                        // read the nested jar from memory so no temporary file is needed.
+                        def zip = new java.util.zip.ZipFile(file)
                         try {
                             zip.entries().each { entry ->
-                                if (!entry.directory && pattern.matcher(entry.name).find()) entries << (prefix + entry.name)
-                                if (!entry.directory && entry.name == 'classes.jar' && file.name.endsWith('.aar')) {
-                                    // Nested jar: read through a temp copy so the outer stream stays valid.
-                                    def tmp = File.createTempFile('crimson-aar-', '.jar')
+                                if (!entry.directory && pattern.matcher(entry.name).find()) entries << entry.name
+                                if (!entry.directory && entry.name == 'classes.jar') {
+                                    def bytes = zip.getInputStream(entry).bytes
+                                    def nested = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(bytes))
                                     try {
-                                        tmp.withOutputStream { out -> out << zip.getInputStream(entry) }
-                                        open(tmp, 'classes.jar!/')
-                                    } finally { tmp.delete() }
+                                        def child = nested.nextEntry
+                                        while (child != null) {
+                                            if (!child.directory && pattern.matcher(child.name).find()) entries << ('classes.jar!/' + child.name)
+                                            child = nested.nextEntry
+                                        }
+                                    } finally { nested.close() }
                                 }
                             }
                         } finally { zip.close() }
+                    } else {
+                        def zip = new java.util.zip.ZipFile(file)
+                        try {
+                            zip.entries().each { entry ->
+                                if (!entry.directory && pattern.matcher(entry.name).find()) entries << entry.name
+                            }
+                        } finally { zip.close() }
                     }
-                    open(file, file.name.endsWith('.aar') ? '' : '')
                 } catch (Exception e) {
                     entries << ('UNREADABLE: ' + e.message)
                 }

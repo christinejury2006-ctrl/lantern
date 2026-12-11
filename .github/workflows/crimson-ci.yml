@@ -116,7 +116,20 @@ jobs:
         run: |
           set -o pipefail
           if ! crimson/ci/gradle-retry.sh :app:testDebugUnitTest 2>&1 | tee /tmp/crimson-jvm.log; then
-            message=$(tail -80 /tmp/crimson-jvm.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g')
+            # A log tail is frequently just compile warnings; report the failing tests and
+            # their first stack frames so the annotation names the actual defect.
+            python3 - <<'PYJUNIT' || true
+            import glob, xml.etree.ElementTree as E
+            lines = []
+            for path in glob.glob('crimson/app/build/test-results/testDebugUnitTest/TEST-*.xml'):
+                for case in E.parse(path).getroot().iter('testcase'):
+                    for failure in list(case.iter('failure')) + list(case.iter('error')):
+                        detail = (failure.text or failure.get('message') or '').strip().splitlines()
+                        lines.append('FAILED ' + case.get('classname', '?') + '.' + case.get('name', '?')
+                                     + ': ' + (detail[0] if detail else 'no detail'))
+            print('::error::' + (('\n'.join(lines))[:12000].replace('%', '%25').replace('\n', '%0A') or 'JVM tests failed without XML results'))
+            PYJUNIT
+            message=$(tail -40 /tmp/crimson-jvm.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g')
             echo "::error::$message"
             exit 1
           fi

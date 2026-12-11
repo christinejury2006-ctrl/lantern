@@ -19,7 +19,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - name: Materialize optional Crimson Firebase config
@@ -134,7 +134,8 @@ jobs:
         with:
           api-level: 29
           arch: x86_64
-          target: google_apis
+          target: default
+          emulator-boot-timeout: 900
           disable-animations: true
           script: crimson/ci/verify-upgrade-path.sh "$RUNNER_TEMP/crimson-upgrade-baseline.apk" "crimson/app/build/outputs/apk/release/app-release.apk"
       - name: Remove ephemeral signed APKs

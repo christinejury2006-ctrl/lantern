@@ -1,5 +1,7 @@
 """Checks for the APK notice audit tool, on a synthetic zip rather than a real APK."""
+import contextlib
 import importlib.util
+import io
 import pathlib
 import unittest
 import zipfile
@@ -68,8 +70,15 @@ class ApkNoticeAudit(unittest.TestCase):
 
     def test_ci_notice_chunks_are_opt_in(self):
         self.build({"META-INF/AL2.0": "Apache License 2.0"})
-        self.assertEqual(self.module.main(["--apk", str(self.apk), "--json", "", "--min-bytes", "0", "--ci"]), 0)
-        self.assertEqual(self.module.main(["--apk", str(self.apk), "--json", ""]), 1)
+        # Capture stdout: a ::notice:: printed by a self-check would be captured by the CI
+        # job as if the real audit step had produced it, which once hid a stub-APK report.
+        captured = io.StringIO()
+        with contextlib.redirect_stdout(captured):
+            self.assertEqual(
+                self.module.main(["--apk", str(self.apk), "--json", "", "--min-bytes", "0", "--ci"]), 0)
+        self.assertIn("::notice title=APK notice audit 1/1::", captured.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(self.module.main(["--apk", str(self.apk), "--json", ""]), 1)
 
 
 if __name__ == "__main__":

@@ -45,7 +45,8 @@ class LicenseBundleTest {
 
     @Test
     fun catalogueAndPackagedAssetsAreTheSameSet() {
-        val shipped = (root.listFiles() ?: emptyArray()).filter { it.isFile }.map { it.name }.toSet()
+        val files: Array<File> = root.listFiles() ?: emptyArray()
+        val shipped: Set<String> = files.filter { it.isFile }.map { it.name }.toSet()
         assertEquals(emptyList<String>(), LicenseBundle.missingFrom(shipped))
         assertEquals(emptyList<String>(), LicenseBundle.uncatalogued(shipped))
     }
@@ -74,7 +75,11 @@ class LicenseBundleTest {
 
     @Test
     fun gapsAreReportedInBothDirections() {
-        assertEquals(listOf("apache-2.0.txt"), LicenseBundle.missingFrom(setOf(LicenseBundle.INDEX)).take(1))
+        val missing = LicenseBundle.missingFrom(setOf(LicenseBundle.INDEX))
+        assertEquals("only the index was shipped, so every text must be missing",
+            (LicenseBundle.documents.size - 1).toLong(), missing.size.toLong())
+        assertTrue("apache-2.0.txt must be reported missing", "apache-2.0.txt" in missing)
+        assertTrue("the shipped index must not be reported missing", LicenseBundle.INDEX !in missing)
         assertEquals(listOf("stray.txt"), LicenseBundle.uncatalogued(setOf("stray.txt")))
     }
 }

@@ -150,7 +150,23 @@ class LibraryJourneyTest {
                 compose.onNodeWithTag("edit-author").performTextReplacement("Zeta Author")
                 compose.onNodeWithText("Save").performClick()
                 compose.waitUntil(10000) { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() }
-                compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of Petal Library").fetchSemanticsNodes().isNotEmpty() }
+                try {
+                    compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of Petal Library").fetchSemanticsNodes().isNotEmpty() }
+                } catch (failure: Throwable) {
+                    val saved = runBlocking { dao.shelf().first().firstOrNull { it.id == epub.id } }
+                    val coverFile = existingOwnedCover(app.filesDir, saved?.coverPath)
+                    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    if (coverFile != null) android.graphics.BitmapFactory.decodeFile(coverFile.path, bounds)
+                    val cards = compose.onAllNodesWithTag("book-card-${epub.id}", useUnmergedTree = true).fetchSemanticsNodes().size
+                    val card = runCatching { compose.onNodeWithTag("book-card-${epub.id}", useUnmergedTree = true).printToString().take(2200) }
+                        .getOrDefault("<card not composed>")
+                    val unmergedCovers = compose.onAllNodesWithContentDescription("Cover of Petal Library", useUnmergedTree = true).fetchSemanticsNodes().size
+                    val editDialog = compose.onAllNodesWithText("Edit book details").fetchSemanticsNodes().size
+                    throw AssertionError("Edited cover not observed; savedTitle=${saved?.title}; savedCover=${saved?.coverPath}; " +
+                        "supported=${isSupportedOwnedCoverPath(saved?.coverPath)}; fileExists=${coverFile != null}; " +
+                        "imageBounds=${bounds.outWidth}x${bounds.outHeight}; cards=$cards; unmergedCovers=$unmergedCovers; " +
+                        "editDialog=$editDialog; card=$card", failure)
+                }
                 compose.waitForIdle()
                 instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-shelf.png").close()
                 compose.onNodeWithTag("shelf-search").performTextInput("Blossom Stories")

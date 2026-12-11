@@ -1,1 +1,5 @@
-<resources><string name="app_name">Crimson</string></resources>
+<resources>
+    <string name="app_name">Crimson</string>
+    <string name="splash_continue">Continue to library</string>
+    <string name="splash_description">Crimson, beneath a blossoming tree</string>
+</resources>

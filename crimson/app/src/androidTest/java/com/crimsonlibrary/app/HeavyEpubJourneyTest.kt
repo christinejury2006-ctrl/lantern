@@ -127,13 +127,14 @@ class HeavyEpubJourneyTest {
                 compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
 
-                assertTrue(
-                    "Long first chapter and large embedded image did not finish loading",
-                    ReadiumTestProbe.waitForScript(
-                        instrumentation,
-                        """(() => document.body.innerText.includes('HEAVY CHAPTER 1') && (() => { const i=document.querySelector('img[alt="Large illustration"]'); return !!i && i.complete && i.naturalWidth === 2000 && i.naturalHeight === 3000; })())()"""
-                    )
+                val heavyChapterReady = ReadiumTestProbe.waitForScript(
+                    instrumentation,
+                    """(() => document.body.innerText.includes('HEAVY CHAPTER 1') && (() => { const i=document.querySelector('img[alt="Large illustration"]'); return !!i && i.complete && i.naturalWidth === 2000 && i.naturalHeight === 3000; })())()"""
                 )
+                if (!heavyChapterReady) {
+                    throw AssertionError("Long first chapter and large embedded image did not finish loading; " +
+                        ReadiumTestProbe.heavyChapterDiagnostics(instrumentation))
+                }
 
                 val contents = device.wait(Until.findObject(By.text("Contents")), 15000)
                 assertNotNull("Contents navigation is unavailable", contents)

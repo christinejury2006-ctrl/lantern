@@ -46,6 +46,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -90,6 +91,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFDF929C),
                 background = Color(0xFF0E101D), surface = Color(0xFF211925))) {
+                var showSplash by rememberSaveable { mutableStateOf(!notificationCenterRequested) }
+                LaunchedEffect(notificationCenterRequested) {
+                    if (notificationCenterRequested) showSplash = false
+                }
+                if (showSplash) {
+                    CrimsonSplash(onFinished = { showSplash = false })
+                } else {
                 val scope = rememberCoroutineScope()
                 val audioClient = remember { AudioClient(applicationContext) }
                 var audioExpanded by remember { mutableStateOf(false) }
@@ -1942,6 +1950,7 @@ class MainActivity : ComponentActivity() {
                         dismissButton = { TextButton(enabled = !saving, onClick = { editing = null }) { Text("Cancel") } }
                     )
                 }
+                } // splash gate
             }
         }
     }

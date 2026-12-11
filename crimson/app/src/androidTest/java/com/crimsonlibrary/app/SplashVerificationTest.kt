@@ -51,10 +51,15 @@ class SplashVerificationTest {
 
     @Test fun offlineVideoPlaysAndSkipExits() {
         assertTrue("Test requires animations enabled", ValueAnimator.areAnimatorsEnabled())
+        // The splash has a watchdog delay. Compose's test clock otherwise jumps
+        // directly to that timeout while waiting for idleness, before Android's
+        // real-time media decoder can produce a frame.
+        compose.mainClock.autoAdvance = false
         compose.setContent {
             var showing by remember { mutableStateOf(true) }
             if (showing) CrimsonSplash { showing = false } else Text("Splash finished")
         }
+        compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithTag("skip-splash").assertIsDisplayed()
         val position = AtomicInteger()
         var videoState = "not observed"
@@ -68,13 +73,14 @@ class SplashVerificationTest {
                 }
                 position.get() >= 300
             }
-        } catch (failure: Exception) {
+        } catch (failure: Throwable) {
             throw AssertionError("Playback never advanced: $videoState", failure)
         }
         assertNoInternetNetwork(compose.activity)
         assertTrue("Splash video did not advance", position.get() >= 300)
         assertTrue(UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).takeScreenshot(File(evidenceDir(), "splash-playing.png")))
         compose.onNodeWithTag("skip-splash").performClick()
+        compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithText("Splash finished").assertIsDisplayed()
     }
 

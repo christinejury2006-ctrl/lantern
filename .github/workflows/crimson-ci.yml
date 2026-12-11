@@ -58,6 +58,16 @@ jobs:
           sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0'
       - name: Check foundation isolation
         run: python3 -m unittest discover -s crimson/tests -p 'check_*.py' -v
+      - name: Verify the shipped licence bundle against its primary sources
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 crimson/ci/license-bundle.py \
+            --json crimson/app/build/reports/license-bundle.json --ci | tee /tmp/crimson-license-bundle.log || {
+            message=$(tail -40 /tmp/crimson-license-bundle.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g')
+            echo "::error::$message"
+            exit 1
+          }
       - name: Diagnose Compose runtime alignment
         shell: bash
         run: |
@@ -79,12 +89,27 @@ jobs:
           chunks = [data[i:i+3500] for i in range(0, len(data), 3500)]
           for i, chunk in enumerate(chunks): print(f'::notice title=License inventory {i+1}/{len(chunks)}::{chunk}')
           PYLICENSE
+      - name: Inventory license notices embedded in the resolved artefacts
+        shell: bash
+        run: |
+          set -o pipefail
+          crimson/ci/gradle-retry.sh -I crimson/ci/license-audit.init.gradle :app:auditEmbeddedNotices 2>&1 | tee /tmp/crimson-embedded-notices.log || { message=$(tail -60 /tmp/crimson-embedded-notices.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g'); echo "::error::$message"; exit 1; }
+          grep -E '^(Embedded notice scan|EMBEDDED )' /tmp/crimson-embedded-notices.log | while IFS= read -r line; do echo "::notice title=Embedded notices::${line//\%/%25}"; done || true
+          python3 - <<'PYEMBED'
+          import base64, gzip, pathlib
+          data = base64.b64encode(gzip.compress(pathlib.Path('crimson/app/build/reports/runtime-embedded-notices.json').read_bytes())).decode()
+          chunks = [data[i:i+3500] for i in range(0, len(data), 3500)]
+          for i, chunk in enumerate(chunks): print(f'::notice title=Embedded notices JSON {i+1}/{len(chunks)}::{chunk}')
+          PYEMBED
       - name: Upload runtime license inventory
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: crimson-runtime-license-inventory
-          path: crimson/app/build/reports/runtime-license-inventory.json
+          path: |
+            crimson/app/build/reports/runtime-license-inventory.json
+            crimson/app/build/reports/runtime-embedded-notices.json
+            crimson/app/build/reports/license-bundle.json
           if-no-files-found: warn
       - name: Run Crimson JVM tests
         shell: bash
@@ -104,7 +129,7 @@ jobs:
           if ! python3 crimson/ci/apk-notice-audit.py \
                --apk crimson/app/build/outputs/apk/debug/app-debug.apk \
                --json crimson/app/build/reports/apk-notice-audit.json \
-               --ci | tee /tmp/crimson-apk-notice.log; then
+               --require --ci | tee /tmp/crimson-apk-notice.log; then
             message=$(tail -40 /tmp/crimson-apk-notice.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g')
             echo "::error::$message"
             exit 1

@@ -1,0 +1,191 @@
+[
+  {
+    "file": "apache-2.0-exoplayer2.txt",
+    "component": "ExoPlayer2 2.19.1 (cross-check of the Apache-2.0 text)",
+    "repo": "https://github.com/google/ExoPlayer",
+    "path": "LICENSE",
+    "ref": "r2.19.1",
+    "url": "https://github.com/google/ExoPlayer/blob/r2.19.1/LICENSE",
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "bytes": 11358,
+    "markers_found": [
+      "Apache License",
+      "TERMS AND CONDITIONS"
+    ],
+    "verified": true,
+    "retrieved": "2026-12-11"
+  },
+  {
+    "file": "apache-2.0-guava.txt",
+    "component": "Guava 32.1.3-android (cross-check of the Apache-2.0 text)",
+    "repo": "https://github.com/google/guava",
+    "path": "LICENSE",
+    "ref": "v32.1.3",
+    "url": "https://github.com/google/guava/blob/v32.1.3/LICENSE",
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "bytes": 11358,
+    "markers_found": [
+      "Apache License",
+      "TERMS AND CONDITIONS"
+    ],
+    "verified": true,
+    "retrieved": "2026-12-11"
+  },
+  {
+    "file": "apache-2.0.txt",
+    "component": "Apache-2.0: Media3 1.3.1, ExoPlayer2 2.19.1, AndroidX, Kotlin 1.9.24, Guava 32.1.3-android, gson 2.10.1, okhttp 4.12.0, okio 3.8.0, coil 2.6.0, coroutines 1.8.1, timber 5.0.1, joda-time 2.12.7, grpc 1.62.2, javax.inject 1",
+    "repo": "https://github.com/androidx/media",
+    "path": "LICENSE",
+    "ref": "1.3.1",
+    "url": "https://github.com/androidx/media/blob/1.3.1/LICENSE",
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "bytes": 11358,
+    "markers_found": [
+      "Apache License",
+      "Version 2.0, January 2004",
+      "TERMS AND CONDITIONS FOR USE"
+    ],
+    "verified": true,
+    "retrieved": "2026-12-11"
+  },
+  {
+    "file": "bsd-3-clause-chromium.txt",
+    "component": "PDFium native library (Chromium BSD-3-Clause) behind io.github.oothp:pdfium-android",
+    "repo": "https://github.com/chromium/chromium",
+    "path": "LICENSE",
+    "ref": "main",
+    "url": "https://github.com/chromium/chromium/blob/main/LICENSE",
+    "sha256": "368cca1106be99d39ecd32a38d8305585d802a475effb66380b91ffc9bcf709b",
+    "bytes": 1536,
+    "markers_found": [
+      "Redistributions of source code",
+      "Neither the name",
+      "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS"
+    ],
+    "verified": true,
+    "retrieved": "2026-12-11"
+  },
+  {
+    "file": "bsd-3-clause-protobuf.txt",
+    "component": "protobuf-javalite 3.25.1",
+    "repo": "https://github.com/protocolbuffers/protobuf",
+    "path": "LICENSE",
+    "ref": "v25.1",
+    "url": "https://github.com/protocolbuffers/protobuf/blob/v25.1/LICENSE",
+    "sha256": "6e5e117324afd944dcf67f36cf329843bc1a92229a8cd9bb573d7a83130fea7d",
+    "bytes": 1732,
+    "markers_found": [
+      "Redistributions of source code",
+      "Neither the name",
+      "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS"
+    ],
+    "verified": true,
+    "retrieved": "2026-12-11"
+  },
+  {
+    "file": "bsd-3-clause-readium.txt",
+    "component": "Readium Kotlin toolkit readium-shared/streamer/navigator 3.0.0",
+    "repo": "https://github.com/readium/kotlin-toolkit",
+    "path": "LICENSE",
+    "ref": "3.0.0",
+    "url": "https://github.com/readium/kotlin-toolkit/blob/3.0.0/LICENSE",
+    "sha256": "f47741fce46e526840d3d5b70788a3d791144411dd21c94a73864188770e2d82",
+    "bytes": 1507,
+    "markers_found": [
+      "Redistributions of source code",
+      "Neither the name",
+      "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS"
+    ],
+    "verified": true,
+    "retrieved": "2026-12-11"
+  },
+  {
+    "file": "gpl-2.0-with-classpath-exception-desugar.txt",
+    "component": "desugar_jdk_libs 2.0.4 (redistributed by core library desugaring)",
+    "repo": "https://github.com/google/desugar_jdk_libs",
+    "path": "LICENSE",
+    "ref": "master",
+    "url": "https://github.com/google/desugar_jdk_libs/blob/master/LICENSE",
+    "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726",
+    "bytes": 19274,
+    "markers_found": [
+      "GNU GENERAL PUBLIC LICENSE",
+      "classpath"
+    ],
+    "verified": true,
+    "retrieved": "2026-12-11"
+  },
+  {
+    "file": "mit-animal-sniffer-annotations.txt",
+    "component": "animal-sniffer-annotations 1.23",
+    "repo": "https://github.com/mojohaus/animal-sniffer",
+    "path": "LICENSE",
+    "ref": "master",
+    "url": "https://github.com/mojohaus/animal-sniffer/blob/master/LICENSE",
+    "sha256": "0d17e86dbd1f3504cfa311e67827e1569ad27bbfff29cc405194e4a2549e9df8",
+    "bytes": 1075,
+    "retrieved": "2026-12-11"
+  },
+  {
+    "file": "mit-checker-qual.txt",
+    "component": "checker-qual 3.37.0",
+    "repo": "https://github.com/typetools/checker-framework",
+    "path": "checker-qual/LICENSE.txt",
+    "ref": "checker-framework-3.37.0",
+    "url": "https://github.com/typetools/checker-framework/blob/checker-framework-3.37.0/checker-qual/LICENSE.txt",
+    "sha256": "e90eaa08dea089df10f2bf7f9dba63a5f6237c01562c4741e2e86773e78582d5",
+    "bytes": 1126,
+    "markers_found": [
+      "MIT License",
+      "Permission is hereby granted"
+    ],
+    "verified": true,
+    "retrieved": "2026-12-11"
+  },
+  {
+    "file": "mit-jsoup.txt",
+    "component": "jsoup 1.17.2",
+    "repo": "https://github.com/jhy/jsoup",
+    "path": "LICENSE",
+    "ref": "jsoup-1.17.2",
+    "url": "https://github.com/jhy/jsoup/blob/jsoup-1.17.2/LICENSE",
+    "sha256": "1dcd34a384e31707af7678fd60bda296d03b4f9bf6be36a7d9d2e6c33c8b0860",
+    "bytes": 1102,
+    "markers_found": [
+      "MIT License",
+      "Permission is hereby granted"
+    ],
+    "verified": true,
+    "retrieved": "2026-12-11"
+  },
+  {
+    "file": "mit-slf4j.txt",
+    "component": "slf4j-api 2.0.17",
+    "repo": "https://github.com/qos-ch/slf4j",
+    "path": "LICENSE.txt",
+    "ref": "v_2.0.17",
+    "url": "https://github.com/qos-ch/slf4j/blob/v_2.0.17/LICENSE.txt",
+    "sha256": "6fbe2eaf44b193b8a40eed9208f52848572224ad8d7672dd09418aa174847e73",
+    "bytes": 1154,
+    "markers_found": [
+      "Permission is hereby granted"
+    ],
+    "verified": false,
+    "retrieved": "2026-12-11"
+  },
+  {
+    "file": "unrar.txt",
+    "component": "junrar 8.1.2 (UnRar License)",
+    "repo": "https://github.com/junrar/junrar",
+    "path": "LICENSE",
+    "ref": "v8.1.2",
+    "url": "https://github.com/junrar/junrar/blob/v8.1.2/LICENSE",
+    "sha256": "9d90c3649d4eb064ce2fff366a7421107fbbc3c65d8eede45df5dec95e4e016c",
+    "bytes": 1861,
+    "markers_found": [
+      "UnRAR"
+    ],
+    "verified": false,
+    "retrieved": "2026-12-11"
+  }
+]

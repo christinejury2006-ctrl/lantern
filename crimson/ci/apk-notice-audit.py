@@ -49,6 +49,12 @@ COMPONENTS = {
     "firebase": ("firebase",),
     "androidx": ("androidx",),
     "kotlin": ("kotlin",),
+    "guava": ("guava",),
+    "protobuf": ("protobuf",),
+    "slf4j": ("slf4j",),
+    "desugar": ("desugar",),
+    "checker-qual": ("checker-qual", "checker framework"),
+    "jsoup": ("jsoup",),
 }
 
 

@@ -39,3 +39,49 @@ gradle.projectsEvaluated {
         }
     }
 }
+
+// Licence/notice files carried inside the resolved artefacts themselves. A POM declares a
+// licence; only the artefact shows whether the project also ships a NOTICE file whose text
+// Apache-2.0 section 4(d) requires us to propagate. Archives are read, never modified, and
+// an unreadable artefact is recorded rather than failing the run.
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.findProject(':app')
+    app.tasks.register('auditEmbeddedNotices') {
+        doLast {
+            def pattern = ~/(?i)(license|licence|notice|copying|attribution)/
+            def files = app.configurations.debugRuntimeClasspath.files.findAll { it.isFile() }.sort { it.name }
+            def records = []
+            files.each { file ->
+                def entries = []
+                try {
+                    def open = { File archive, String prefix ->
+                        def zip = new java.util.zip.ZipFile(archive)
+                        try {
+                            zip.entries().each { entry ->
+                                if (!entry.directory && pattern.matcher(entry.name).find()) entries << (prefix + entry.name)
+                                if (!entry.directory && entry.name == 'classes.jar' && file.name.endsWith('.aar')) {
+                                    // Nested jar: read through a temp copy so the outer stream stays valid.
+                                    def tmp = File.createTempFile('crimson-aar-', '.jar')
+                                    try {
+                                        tmp.withOutputStream { out -> out << zip.getInputStream(entry) }
+                                        open(tmp, 'classes.jar!/')
+                                    } finally { tmp.delete() }
+                                }
+                            }
+                        } finally { zip.close() }
+                    }
+                    open(file, file.name.endsWith('.aar') ? '' : '')
+                } catch (Exception e) {
+                    entries << ('UNREADABLE: ' + e.message)
+                }
+                records << [artifact: file.name, noticeEntries: entries.unique().sort()]
+            }
+            def output = new File(app.buildDir, 'reports/runtime-embedded-notices.json')
+            output.parentFile.mkdirs()
+            output.text = JsonOutput.prettyPrint(JsonOutput.toJson(records)) + '\n'
+            def withNotices = records.findAll { r -> r.noticeEntries.any { !it.startsWith('UNREADABLE') } }
+            println("Embedded notice scan: ${files.size()} artefacts, ${withNotices.size()} carry licence/notice files")
+            withNotices.take(40).each { r -> println("EMBEDDED ${r.artifact} = ${r.noticeEntries.join(', ')}") }
+        }
+    }
+}

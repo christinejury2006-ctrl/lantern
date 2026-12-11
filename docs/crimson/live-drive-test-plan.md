@@ -67,3 +67,72 @@ and so that no real library or Drive file is at risk.
 - [ ] Crimson folder id recorded
 - [ ] Owner approved the exact object-id deletion list (phase 5)
 - [ ] Logcat + screenshots capture configured
+
+## Phase detail: partial failure (phase 6) and retry (phase 8)
+
+These two phases are the reason the plan exists: they are the cases an emulator suite can
+only simulate and the ones where a wrong message would mislead a user about their own
+cloud data.
+
+### Messages the app must produce (from `LibraryPurge.kt`, current head)
+
+| Situation | Required message |
+| --- | --- |
+| Remote delete raised, nothing confirmed removed | "The Google Drive copy could not be confirmed deleted (…). Nothing on this device was removed; delete again to retry — a copy that is already gone counts as deleted." |
+| Book file gone, catalogue entry or cover not | "The Google Drive book file was deleted, but its catalogue entry or cover was not (…). The book is still in Trash and everything on this device is intact; delete it again to finish cleaning up Drive." |
+| Drive copy gone, local removal failed | "The Drive copy is already deleted, but the book could not be removed from this device (…). It is still in Trash; delete it again to finish." |
+
+Any message that says "nothing was removed" while the account is already missing the
+book file is a **defect**, not a wording preference. `LibraryPurgeTest` pins these three
+branches with fakes; this plan checks them against a real Drive account and a real token
+revocation.
+
+### Phase 6 — induce a partial failure without harming anything
+
+1. Record the folder listing and the three object ids from phase 2 (`original`,
+   `manifest:<bookId>`, `cover:<bookId>` if present).
+2. Open the item in Trash and tap `Delete permanently` (test tag
+   `book-delete-permanently`).
+3. While the confirmation is in flight, revoke the app's Drive access: Google account →
+   Security → Third-party apps → Crimson → Remove access. Revoking (not deleting files)
+   is the only external change permitted in this phase.
+4. Expect the "book file was deleted, catalogue entry or cover was not" message if the
+   payload delete landed first, or "could not be confirmed deleted" if it did not.
+   Record which one appears, with a screenshot and the exact text.
+5. Re-list the folder. Nothing outside the three test object ids may have changed.
+6. Do **not** retry yet; capture state first.
+
+### Phase 7 — uncertain outcome
+
+1. Restore authorization and network.
+2. Put the emulator in airplane mode (`crimson/ci/disable-emulator-network.sh`).
+3. Tap `Delete permanently`.
+4. Expect a message that claims **nothing** about the account state, and no crash. The
+   book must remain in Trash with local files intact.
+5. Re-enable the network.
+
+### Phase 8 — retry to completion
+
+1. With authorization restored, tap `Delete permanently` again on the same item.
+2. Expect completion with no duplicate objects and no error: an object deleted by the
+   earlier attempt (HTTP 404) counts as deleted, not as a failure.
+3. Re-list the folder: it must match the phase-1 baseline exactly.
+4. Repeat once more on the now-clean account: the app must not report an error and must
+   not create anything.
+
+### Approval gate before any destructive step
+
+Nothing in phases 5–9 runs until the owner answers **in writing** with:
+
+- the disposable account address (a test account, not a personal one),
+- the exact object ids that may be deleted, copied from the phase-2 listing,
+- confirmation that those ids are only the disposable book's objects.
+
+If the owner does not confirm, stop after phase 4. The default is no deletion.
+
+### What CI already covers instead
+
+`LibraryPurgeTest` (11 cases, API 29 emulator) pins the message matrix, the "still in
+Trash" precondition, the open-reader rejection, and the local-removal failure branch with
+fake gateways. The live plan adds evidence for the two things fakes cannot provide: a
+real `drive.google.com` 404 during retry, and a real token revocation mid-purge.

@@ -220,6 +220,7 @@ class MainActivity : ComponentActivity() {
                 var collectionBooks by remember { mutableStateOf<List<ShelfItem>>(emptyList()) }
                 var showCollections by remember { mutableStateOf(false) }
                 var showStorageInventory by remember { mutableStateOf(false) }
+                var showLicenses by remember { mutableStateOf(false) }
                 var showStorage by remember { mutableStateOf(false) }
                 var editionConflicts by remember { mutableStateOf<List<com.crimsonlibrary.app.storage.EditionConflict>>(emptyList()) }
                 var reviewingCloudEdition by remember { mutableStateOf(false) }
@@ -1562,6 +1563,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                     TextButton(onClick = { showStorage = true }, modifier = Modifier.testTag("manage-storage")) { Text("Storage") }
                                     TextButton(onClick = { showStorageInventory = true }, modifier = Modifier.testTag("storage-inventory")) { Text("Local files") }
+                                    TextButton(onClick = { showLicenses = true }, modifier = Modifier.testTag("open-licenses").semantics { contentDescription = "Licences and notices" }) { Text("Licences") }
                                 }
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1713,6 +1715,7 @@ class MainActivity : ComponentActivity() {
                         } })
                 }
                 if (showStorageInventory) StorageInventoryDialog { showStorageInventory = false }
+                if (showLicenses) LicensesDialog { showLicenses = false }
                 if (showNotifications) NotificationCenterDialog(
                     items = notificationItems,
                     onDismiss = { showNotifications = false; notificationCenterRequested = false },

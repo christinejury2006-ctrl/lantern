@@ -44,10 +44,10 @@ class LibraryBulkActionsJourneyTest {
                     compose.onAllNodesWithText("Bulk Shelf Book 1").fetchSemanticsNodes().isNotEmpty()
                 }
                 compose.waitForIdle()
-                // Bring the selection toggle into view before clicking. The shelf
-                // controls sit above a lazy grid; on cold emulators the first click
-                // can land before the button is laid out and never toggle.
-                compose.onNodeWithTag("shelf-select-mode").performScrollTo().assertIsDisplayed()
+                // The selection toggle is in a plain (non-scrollable) row above the
+                // lazy grid and is always visible; performScrollTo() would throw
+                // "no parent layout with Scroll action". Just verify readiness.
+                compose.onNodeWithTag("shelf-select-mode").assertIsDisplayed()
                 compose.onNodeWithTag("shelf-select-mode").assertTextEquals("Select")
                 compose.onNodeWithTag("shelf-select-mode").performClick()
                 // Wait for the toggle itself (not any "Done" text) to flip to Done.

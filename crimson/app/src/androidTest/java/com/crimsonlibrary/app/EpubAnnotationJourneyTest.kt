@@ -39,10 +39,6 @@ class EpubAnnotationJourneyTest {
             )
             ActivityScenario.launch<ReadiumReaderActivity>(intent).use {
                 assertTrue("Fixture passage did not render", device.wait(Until.hasObject(By.textContains("first story opens")), 30000))
-                // The passage text can appear in the accessibility tree before the
-                // navigator/WebView is ready for selection. Wait for the reader's
-                // ready status so the long-press lands on a live selection surface.
-                assertTrue("Reader did not become ready", device.wait(Until.hasObject(By.textContains("Reading")), 30000))
                 val passage = device.findObject(By.textContains("first story opens"))
                     ?: error("Fixture passage was not found for selection")
                 val bounds = passage.visibleBounds

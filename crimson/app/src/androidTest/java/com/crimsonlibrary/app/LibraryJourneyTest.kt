@@ -193,6 +193,8 @@ class LibraryJourneyTest {
                 compose.onNodeWithContentDescription("Cover of sample").assertExists()
                 compose.onNodeWithText("List").performClick()
                 // In list view the layout toggle is labelled "Shelf" (it switches back to the shelf grid).
+                // The label flips on recomposition; wait for it instead of asserting immediately.
+                compose.waitUntil(10000) { compose.onAllNodesWithText("Shelf").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("Shelf").assertExists()
                 compose.onNodeWithText("Format: All ▾").performClick()
                 compose.onNodeWithText("EPUB", useUnmergedTree = true).performClick()

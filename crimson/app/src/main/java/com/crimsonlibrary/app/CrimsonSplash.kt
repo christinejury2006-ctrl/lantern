@@ -16,10 +16,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,7 +41,9 @@ internal fun CrimsonSplash(onFinished: () -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val finish by rememberUpdatedState(onFinished)
     val animated = remember { ValueAnimator.areAnimatorsEnabled() }
-    var video by remember { mutableStateOf<VideoView?>(null) }
+    // Keep the view outside Compose state: changing an effect key while the
+    // AndroidView is created can dispose the observer and stop a preparing player.
+    val video = remember { arrayOfNulls<VideoView>(1) }
 
     BackHandler { finish() }
 
@@ -56,19 +56,19 @@ internal fun CrimsonSplash(onFinished: () -> Unit) {
             finish()
         }
     }
-    DisposableEffect(lifecycle, video) {
-        val current = video
+    DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> current?.start()
-                Lifecycle.Event.ON_PAUSE -> current?.pause()
+                Lifecycle.Event.ON_RESUME -> video[0]?.start()
+                Lifecycle.Event.ON_PAUSE -> video[0]?.pause()
                 else -> Unit
             }
         }
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
-            current?.stopPlayback()
+            video[0]?.stopPlayback()
+            video[0] = null
         }
     }
 
@@ -92,7 +92,7 @@ internal fun CrimsonSplash(onFinished: () -> Unit) {
                         setOnCompletionListener { finish() }
                         setOnErrorListener { _, _, _ -> finish(); true }
                         setVideoURI(Uri.parse("android.resource://${context.packageName}/${R.raw.crimson_splash}"))
-                        video = this
+                        video[0] = this
                     }
                 }
             )

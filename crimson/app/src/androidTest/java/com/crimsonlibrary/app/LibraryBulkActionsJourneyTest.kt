@@ -43,14 +43,51 @@ class LibraryBulkActionsJourneyTest {
                 compose.waitUntil(20000) {
                     compose.onAllNodesWithText("Bulk Shelf Book 1").fetchSemanticsNodes().isNotEmpty()
                 }
+                compose.waitForIdle()
+                // The selection toggle lives in a plain (non-scrollable) row, so it is
+                // already visible; scrollTo would throw "no parent layout with Scroll action".
+                compose.onNodeWithTag("shelf-select-mode").assertIsDisplayed()
+                compose.onNodeWithTag("shelf-select-mode").assertTextEquals("Select")
                 compose.onNodeWithTag("shelf-select-mode").performClick()
-                compose.waitUntil(5000) { compose.onAllNodesWithText("Done").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag("book-card-${ids[0]}"))
-                compose.onNodeWithTag("book-card-${ids[0]}").performScrollTo().performClick()
-                compose.waitUntil(5000) { compose.onAllNodesWithText("1 selected", substring = true).fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag("book-card-${ids[1]}"))
-                compose.onNodeWithTag("book-card-${ids[1]}").performScrollTo().performClick()
-                compose.waitUntil(5000) { compose.onAllNodesWithText("2 selected", substring = true).fetchSemanticsNodes().isNotEmpty() }
+                // Wait for the toggle itself (not any "Done" text) to flip to Done.
+                // 5s was too tight for a cold-emulator recomposition; use the same
+                // 20s budget as the shelf-readiness wait above.
+                compose.waitUntil(20000) {
+                    runCatching {
+                        compose.onNodeWithTag("shelf-select-mode").assertTextEquals("Done")
+                        true
+                    }.getOrDefault(false)
+                }
+
+                // A curved shelf card is taller than the lazy grid viewport, so a tap
+                // injected at the card's geometric centre can be clipped away. Invoke the
+                // card's own click action instead of guessing coordinates, then confirm the
+                // selection count moved.
+                fun selectBook(id: String, expected: String) {
+                    compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag("book-card-$id"))
+                    compose.waitForIdle()
+                    repeat(3) { attempt ->
+                        val already = runCatching {
+                            compose.onAllNodesWithText(expected, substring = true).fetchSemanticsNodes().isNotEmpty()
+                        }.getOrDefault(false)
+                        if (already) return
+                        compose.onNodeWithTag("book-card-$id")
+                            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+                        val counted = runCatching {
+                            compose.waitUntil(8000) {
+                                compose.onAllNodesWithText(expected, substring = true).fetchSemanticsNodes().isNotEmpty()
+                            }
+                        }.isSuccess
+                        if (counted) return
+                        if (attempt == 2) {
+                            val texts = compose.onAllNodes(hasText("", substring = true), useUnmergedTree = true)
+                                .fetchSemanticsNodes().joinToString(" | ") { it.config.toString() }.take(4000)
+                            throw AssertionError("Selection never showed '$expected' after tapping $id; visible=$texts")
+                        }
+                    }
+                }
+                selectBook(ids[0], "1 selected")
+                selectBook(ids[1], "2 selected")
                 compose.onNodeWithTag("bulk-selected-count").assertTextEquals("2 selected")
                 compose.onNodeWithTag("bulk-archive").performClick()
                 compose.waitUntil(10000) {

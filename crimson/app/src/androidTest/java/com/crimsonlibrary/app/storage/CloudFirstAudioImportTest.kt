@@ -9,7 +9,6 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.OutputStream
 import java.security.MessageDigest
-import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.flow.first
@@ -85,7 +84,10 @@ class CloudFirstAudioImportTest {
         val db = LibraryDatabase.get(app)
         val dao = db.library()
         val before = dao.shelf().first().map { it.id }.toSet()
-        val source = File(app.cacheDir, "cloud-first-${UUID.randomUUID()}.zip")
+        // Use the test content provider so the importer sees a known DISPLAY_NAME/SIZE,
+        // exercising the same verification path as a real document provider. A file:// URI
+        // has no provider size and fails SourceVerification ("Source size unavailable").
+        val source = File(app.cacheDir, "cloud-first.zip")
         val provider = MemoryProvider()
         ZipOutputStream(source.outputStream()).use { zip ->
             listOf("1 Opening.wav", "2 Middle.wav", "3 Finale.wav").forEach { name ->
@@ -94,7 +96,10 @@ class CloudFirstAudioImportTest {
         }
         var id: String? = null
         try {
-            val result = LocalImporter(app, dao).importCloudFirst(Uri.fromFile(source), provider, allowOverBudget = true)
+            val result = LocalImporter(app, dao).importCloudFirst(
+                Uri.parse("content://com.crimsonlibrary.app.test.fixtures/cloud-first.zip"),
+                provider, allowOverBudget = true
+            )
             assertTrue(result, result.startsWith("Imported to Google Drive (cloud-only):"))
             val book = dao.shelf().first().single { it.id !in before }
             id = book.id

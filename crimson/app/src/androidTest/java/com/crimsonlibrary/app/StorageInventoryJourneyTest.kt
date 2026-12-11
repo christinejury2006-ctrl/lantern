@@ -30,8 +30,20 @@ class StorageInventoryJourneyTest {
                 // becomes interactive. Use the shared onboarding-aware readiness helper
                 // instead of a 15-second optimistic wait that flakes on cold emulators.
                 compose.awaitShelfAfterOnboarding()
+                compose.waitForIdle()
+                // "Local files" is the fourth button in a horizontally scrollable row
+                // and is off-screen on narrow emulators. Scroll it into view before
+                // clicking; a click on an off-screen node never opens the dialog and
+                // the content wait below times out waiting for text that never appears.
+                compose.onNodeWithTag("storage-inventory").performScrollTo().assertIsDisplayed()
                 compose.onNodeWithTag("storage-inventory").performClick()
-                compose.waitUntil(12_000) {
+                // Confirm the dialog itself opened before waiting for its measured
+                // content. The scanner has an 8s UI timeout plus composition overhead;
+                // 12s was too tight on cold emulators. Use 20s.
+                compose.waitUntil(20000) {
+                    compose.onAllNodesWithText("Local storage snapshot").fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.waitUntil(20000) {
                     compose.onAllNodesWithText("Originals and retained import stages:", substring = true)
                         .fetchSemanticsNodes().isNotEmpty() ||
                         compose.onAllNodesWithText("Could not finish measuring local storage in time.", substring = true)

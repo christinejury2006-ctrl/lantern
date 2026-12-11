@@ -97,6 +97,26 @@ jobs:
           fi
       - name: Build independent debug APK
         run: crimson/ci/gradle-retry.sh :app:assembleDebug
+      - name: Report licence and notice material packaged in the APK
+        shell: bash
+        run: |
+          set -o pipefail
+          if ! python3 crimson/ci/apk-notice-audit.py \
+               --apk crimson/app/build/outputs/apk/debug/app-debug.apk \
+               --json crimson/app/build/reports/apk-notice-audit.json | tee /tmp/crimson-apk-notice.log; then
+            message=$(tail -40 /tmp/crimson-apk-notice.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g')
+            echo "::error::$message"
+            exit 1
+          fi
+          # Reporting only: the release gate is the documented legal review, not this step.
+          grep -E 'notice-bearing entries|MISSING packaged attribution' /tmp/crimson-apk-notice.log || true
+      - name: Upload APK notice audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crimson-apk-notice-audit
+          path: crimson/app/build/reports/apk-notice-audit.json
+          if-no-files-found: warn
       - name: Upload JVM test results
         if: always()
         uses: actions/upload-artifact@v4

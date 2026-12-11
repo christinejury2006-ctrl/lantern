@@ -218,6 +218,9 @@ class LibraryJourneyTest {
                 fun assertOrder(first: String, second: String) {
                     fun location(title: String): Pair<Float, Float> {
                         compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText(title))
+                        // A lazy row can briefly drop the item while it re-measures, so wait
+                        // for the title to be present before reading its position.
+                        compose.waitUntil(10000) { compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
                         val scroll = compose.onNodeWithTag("shelf-grid").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value()
                         return scroll to compose.onNodeWithText(title).fetchSemanticsNode().boundsInRoot.top
                     }

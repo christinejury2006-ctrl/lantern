@@ -121,14 +121,18 @@ class EpubAnnotationJourneyTest {
                 stored = dao.epubAnnotations(fileId)
             }
             assertEquals("Highlight must be stored against the exact EPUB file", 1, stored.size)
+            // The dialog lists the stored quotes, so match the saved quote itself. The
+            // "Close" button this used to wait for only exists in the empty-state dialog.
+            // Same normalisation showHighlights() applies to the list rows.
+            val storedQuote = stored.single().quote.replace(Regex("\\s+"), " ").take(100)
             ActivityScenario.launch<ReadiumReaderActivity>(intent).use {
                 assertTrue("Reopened EPUB did not render", device.wait(Until.hasObject(By.textContains("first story opens")), 30000))
                 val highlightsButton = device.findObject(By.text("Highlights"))
                     ?: error("Highlights list action is missing")
                 highlightsButton.click()
                 assertTrue(
-                    "Saved highlights dialog did not open after reopening",
-                    device.wait(Until.hasObject(By.text("Close")), 5000)
+                    "Saved highlights dialog did not list the saved quote '$storedQuote' after reopening",
+                    device.wait(Until.hasObject(By.text(storedQuote)), 5000)
                 )
                 assertTrue("The reopened highlight quote was not retained", dao.epubAnnotations(fileId).single().quote.isNotBlank())
                 assertEquals(1, dao.epubAnnotations(fileId).size)

@@ -19,9 +19,9 @@ internal fun ComposeTestRule.awaitShelfAfterOnboarding() {
             onAllNodesWithTag("shelf-count").fetchSemanticsNodes().isNotEmpty() ||
             onAllNodesWithText("Library recovery failed", substring = true).fetchSemanticsNodes().isNotEmpty()
     }
-    if (onAllNodesWithTag("skip-splash").fetchSemanticsNodes().isNotEmpty()) {
-        onNodeWithTag("skip-splash").performClick()
-    }
+    // The splash finishes on its own when the clip ends, so the skip control can disappear
+    // between the readiness check and the click. Either outcome is a valid first run.
+    runCatching { onNodeWithTag("skip-splash").performClick() }
     try {
         // shelf-count exists for both empty and populated libraries. shelf-grid does not.
         waitUntil(45000) {
@@ -84,9 +84,28 @@ internal fun ComposeTestRule.dismissRetainedImportNoticeIfPresent() {
     waitForIdle()
 }
 
+/** Compact description of what the shelf area is showing when a journey step times out. */
+internal fun ComposeTestRule.shelfDiagnostics(): String = runCatching {
+    val tags = listOf(
+        "shelf-count", "shelf-controls", "shelf-grid", "book-detail-dialog",
+        "collections-dialog", "reading-nook-dialog", "crimson-splash", "skip-splash"
+    ).joinToString(",") { tag -> "$tag=${onAllNodesWithTag(tag).fetchSemanticsNodes().size}" }
+    val texts = onAllNodes(hasText("", substring = true)).fetchSemanticsNodes()
+        .mapNotNull { node ->
+            runCatching { node.config[androidx.compose.ui.semantics.SemanticsProperties.Text] }
+                .getOrNull()?.joinToString(" ")
+        }
+        .filter { it.isNotBlank() }.take(40).joinToString(" | ")
+    "tags[$tags] texts[$texts]".take(3000)
+}.getOrElse { "<diagnostics unavailable: ${it.javaClass.simpleName}: ${it.message}>" }
+
 /** Wait for the selected book detail dialog to finish entering the semantics tree. */
 internal fun ComposeTestRule.waitForBookAction(action: String = "Read") {
-    waitUntil(10000) { onAllNodesWithTag("book-detail-dialog").fetchSemanticsNodes().isNotEmpty() }
+    try {
+        waitUntil(10000) { onAllNodesWithTag("book-detail-dialog").fetchSemanticsNodes().isNotEmpty() }
+    } catch (failure: Throwable) {
+        throw AssertionError("Book detail dialog never appeared for '$action'; ${shelfDiagnostics()}", failure)
+    }
     if (action == "Read" || action == "Listen") {
         waitUntil(10000) {
             onAllNodesWithTag("book-detail-primary-action").fetchSemanticsNodes().isNotEmpty()
@@ -94,6 +113,10 @@ internal fun ComposeTestRule.waitForBookAction(action: String = "Read") {
         onNodeWithTag("book-detail-primary-action").assertTextContains(action)
     } else {
         // Some journeys wait for a secondary dialog action such as Edit details.
-        waitUntil(10000) { onAllNodesWithText(action).fetchSemanticsNodes().isNotEmpty() }
+        try {
+            waitUntil(10000) { onAllNodesWithText(action).fetchSemanticsNodes().isNotEmpty() }
+        } catch (failure: Throwable) {
+            throw AssertionError("Book detail dialog never offered '$action'; ${shelfDiagnostics()}", failure)
+        }
     }
 }

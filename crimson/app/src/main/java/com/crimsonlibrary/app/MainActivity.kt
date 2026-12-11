@@ -1513,6 +1513,13 @@ class MainActivity : ComponentActivity() {
                     } else {
                         shelfState.SaveableStateProvider("shelf") {
                         Column(Modifier.fillMaxSize().padding(20.dp)) {
+                            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            // A retained-import or error notice can outgrow a short window.
+                            // Uncapped, the header consumed the whole column and the shelf was
+                            // laid out with zero height, so no book could be shown at all.
+                            // Cap the header and let it scroll, always keeping room for books.
+                            val headerMax = if (maxHeight > 320.dp) maxHeight - 220.dp else maxHeight * 0.5f
+                            Column(Modifier.fillMaxWidth().heightIn(max = headerMax).verticalScroll(rememberScrollState())) {
                             Text("CRIMSON", style = MaterialTheme.typography.headlineMedium, fontFamily = FontFamily.Serif)
                             AudioNowPlaying(audioClient, audioExpanded, onExpand = { audioExpanded = true }, onClose = { audioExpanded = false })
                             Text("YOUR PRIVATE LIBRARY", style = MaterialTheme.typography.labelSmall, color = Color(0xFFDA9AA3))
@@ -1568,13 +1575,15 @@ class MainActivity : ComponentActivity() {
                                 Text(importStage.ifBlank { "Preparing import…" }, style = MaterialTheme.typography.bodySmall)
                             }
                             if (message.isNotBlank() && !importing) {
-                                Column(Modifier.fillMaxWidth().heightIn(max = 110.dp).verticalScroll(rememberScrollState())) {
+                                Column(Modifier.fillMaxWidth()) {
                                     Text(message, modifier = Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall)
                                     Row {
                                         TextButton(onClick = { message = "" }) { Text("Dismiss") }
                                         TextButton(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "application/octet-stream", "application/zip", "application/x-mobipocket-ebook", "application/vnd.comicbook+zip", "application/x-cbr", "application/x-rar-compressed", "application/vnd.comicbook-rar", "application/vnd.rar", "audio/*")) }, enabled = recoveryComplete) { Text("Retry: select files") }
                                     }
                                 }
+                            }
+                            }
                             }
                             val shelf = when (shelfView) { "Archive" -> archivedBooks; "Trash" -> trashedBooks; else -> books }
                             if (!recoveryComplete || shelf == null) Text("Checking library and retained imports…", modifier = Modifier.padding(top = 20.dp))

@@ -74,7 +74,12 @@ class EpubIdentityRotationTest {
                 }
                 setOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, android.content.res.Configuration.ORIENTATION_PORTRAIT)
                 assertTrue(device.wait(Until.hasObject(By.textContains("first story opens")), 30000))
-                assertTrue(device.wait(Until.hasObject(By.textContains("Position saved")), 30000))
+                // The checkpoint is written asynchronously; when it does not land the
+                // reader shows a specific failure message, so report what it said.
+                if (!device.wait(Until.hasObject(By.textContains("Position saved")), 30000)) {
+                    val texts = device.findObjects(By.clazz("android.widget.TextView")).mapNotNull { it.text }
+                    fail("Reader never acknowledged the position checkpoint; texts=$texts")
+                }
                 val locator = JSONObject(dao.getBook(id)!!.epubLocator!!)
                 val quote = locator.getJSONObject("text").getString("highlight")
                 val selector = locator.getJSONObject("locations").getString("cssSelector")
@@ -101,7 +106,12 @@ class EpubIdentityRotationTest {
         try {
             ActivityScenario.launch<ReadiumReaderActivity>(Intent(app, ReadiumReaderActivity::class.java).putExtra("bookId", id)).use { scenario ->
                 assertTrue(device.wait(Until.hasObject(By.textContains("first story opens")), 30000))
-                assertTrue(device.wait(Until.hasObject(By.textContains("Position saved")), 30000))
+                // The checkpoint is written asynchronously; when it does not land the
+                // reader shows a specific failure message, so report what it said.
+                if (!device.wait(Until.hasObject(By.textContains("Position saved")), 30000)) {
+                    val texts = device.findObjects(By.clazz("android.widget.TextView")).mapNotNull { it.text }
+                    fail("Reader never acknowledged the position checkpoint; texts=$texts")
+                }
                 val locator = JSONObject(dao.getBook(id)!!.epubLocator!!)
                 val quote = locator.getJSONObject("text").getString("highlight")
                 val selector = locator.getJSONObject("locations").getString("cssSelector")

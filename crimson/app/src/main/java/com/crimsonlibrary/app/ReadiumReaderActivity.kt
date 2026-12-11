@@ -170,11 +170,13 @@ class ReadiumReaderActivity : FragmentActivity() {
                     override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean = false
                     override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
                         if (item.itemId != 1001) return false
-                        lifecycleScope.launch {
-                            val saved = runCatching { annotationBridge?.captureSelection() }.getOrNull()
-                            status.text = if (saved != null) "Highlight saved" else "No text selected"
-                            mode.finish()
-                        }
+                        // Use the same save path as the toolbar action. Capturing the
+                        // selection here used to announce "Highlight saved" without
+                        // persisting anything, so the highlight vanished on reopen.
+                        // saveHighlight() clears the selection when it finishes, which also
+                        // dismisses this action mode; finishing it here would wipe the
+                        // selection before the save coroutine has read it.
+                        saveHighlight()
                         return true
                     }
                     override fun onDestroyActionMode(mode: ActionMode) = Unit

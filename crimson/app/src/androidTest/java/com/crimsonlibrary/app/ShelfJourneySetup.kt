@@ -70,7 +70,8 @@ internal fun ComposeTestRule.awaitShelfAfterOnboarding() {
 internal fun ComposeTestRule.dismissRetainedImportNoticeIfPresent() {
     val warning = "incomplete private copy/copies retained"
     if (onAllNodesWithText(warning, substring = true).fetchSemanticsNodes().isNotEmpty()) {
-        onNodeWithText("Dismiss").performClick()
+        // The library header scrolls on short windows, so the notice can sit below the fold.
+        onNodeWithText("Dismiss").performScrollTo().performClick()
         waitUntil(5000) { onAllNodesWithText(warning, substring = true).fetchSemanticsNodes().isEmpty() }
     }
     waitForIdle()

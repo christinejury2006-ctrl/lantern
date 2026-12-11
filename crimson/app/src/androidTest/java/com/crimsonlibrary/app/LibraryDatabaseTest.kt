@@ -5,20 +5,39 @@ import com.crimsonlibrary.app.storage.CloudLibraryManifest
 import com.crimsonlibrary.app.storage.ManifestAnnotation
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.security.MessageDigest
 
 @RunWith(AndroidJUnit4::class)
 class LibraryDatabaseTest {
     private lateinit var db: LibraryDatabase
     @Before fun create() { db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), LibraryDatabase::class.java).build() }
     @After fun close() { db.close() }
+
+    /**
+     * Bundled EPUB fixture with its actual size and hash. Recovery calls
+     * BookMetadata.extract, which requires a valid EPUB; the previous "abc"
+     * placeholder (size 3, hash of "abc") failed extraction and was retained
+     * as "Retained an import journal..." instead of being recovered.
+     * Bundled asset: readium-gutenberg-25545.epub (161291 bytes,
+     * e347761940e47f7e5072a9521bfafafc0edee5333426b188f32762ab27252c9e).
+     */
+    private fun bundledEpubBytes(): ByteArray =
+        InstrumentationRegistry.getInstrumentation().context.assets
+            .open("readium-gutenberg-25545.epub").use { it.readBytes() }
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
     @Test fun duplicateHashRollsBackBookInsert() = runBlocking {
         val dao = db.library()
         dao.add(Book("a", "One", "Unknown"), BookFile("f1", "a", "TXT", "a", 1, "same"))
@@ -91,26 +110,28 @@ class LibraryDatabaseTest {
     @Test fun journaledCopyIsRecoveredAndCorruptionIsNotImported() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<android.content.Context>()
         val testRoot = java.io.File(app.cacheDir, "recovery-" + java.util.UUID.randomUUID()).apply { mkdirs() }
-        val context = object : android.content.ContextWrapper(app) {
-            override fun getFilesDir(): java.io.File = testRoot
-        }
         val root = java.io.File(testRoot, "originals").apply { mkdirs() }
+        val epubBytes = bundledEpubBytes()
+        val size = epubBytes.size.toLong()
+        val hash = sha256(epubBytes)
         val id = java.util.UUID.randomUUID().toString()
-        val p = PendingImport(id, "Recovered", "EPUB", 3, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", sourceVerified = true)
-        java.io.File(root, ".$id.partial").writeText("abc")
+        val p = PendingImport(id, "Recovered", "EPUB", size, hash, sourceVerified = true)
+        java.io.File(root, ".$id.partial").writeBytes(epubBytes)
         ImportJournal.write(root, p)
         val importer = LocalImporter(app, db.library(), java.io.File(testRoot, "originals"))
         assertEquals(emptyList<String>(), importer.recover())
         assertEquals(1, db.library().countBook(id))
-        assertEquals("abc", java.io.File(root, id).readText())
+        assertArrayEquals(epubBytes, java.io.File(root, id).readBytes())
         assertEquals(emptyList<String>(), importer.recover())
+        // Corruption: same size, flipped byte, original hash in journal. Must be retained, not imported.
         val badId = java.util.UUID.randomUUID().toString()
         val bad = p.copy(id = badId)
-        java.io.File(root, ".$badId.partial").writeText("abd")
+        val corrupted = epubBytes.copyOf().also { it[it.size - 1] = (it[it.size - 1].toInt() xor 0xFF).toByte() }
+        java.io.File(root, ".$badId.partial").writeBytes(corrupted)
         ImportJournal.write(root, bad)
         assertEquals(1, importer.recover().size)
         assertEquals(0, db.library().countBook(badId))
-        assertEquals("abd", java.io.File(root, ".$badId.partial").readText())
+        assertArrayEquals(corrupted, java.io.File(root, ".$badId.partial").readBytes())
     }
     @Test fun committedPositionSurvivesDatabaseCloseAndReopen() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -131,19 +152,20 @@ class LibraryDatabaseTest {
     @Test fun publishedCopyWithoutRecordIsRecoveredAndMissingCopyIsNotInvented() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<android.content.Context>()
         val testRoot = java.io.File(app.cacheDir, "published-" + java.util.UUID.randomUUID()).apply { mkdirs() }
-        val context = object : android.content.ContextWrapper(app) { override fun getFilesDir() = testRoot }
         val root = java.io.File(testRoot, "originals").apply { mkdirs() }
-        val hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        val epubBytes = bundledEpubBytes()
+        val size = epubBytes.size.toLong()
+        val hash = sha256(epubBytes)
         val id = java.util.UUID.randomUUID().toString()
-        val p = PendingImport(id, "Published", "EPUB", 3, hash, sourceVerified = true)
-        java.io.File(root, id).writeText("abc")
+        val p = PendingImport(id, "Published", "EPUB", size, hash, sourceVerified = true)
+        java.io.File(root, id).writeBytes(epubBytes)
         ImportJournal.write(root, p)
         val missingId = java.util.UUID.randomUUID().toString()
         ImportJournal.write(root, p.copy(id = missingId))
         val issues = LocalImporter(app, db.library(), java.io.File(testRoot, "originals")).recover()
         assertEquals(1, db.library().countBook(id))
         assertEquals(0, db.library().countBook(missingId))
-        assertEquals("abc", java.io.File(root, id).readText())
+        assertArrayEquals(epubBytes, java.io.File(root, id).readBytes())
         assertEquals(1, issues.size)
         assertTrue(ImportJournal.path(root, missingId).exists())
     }

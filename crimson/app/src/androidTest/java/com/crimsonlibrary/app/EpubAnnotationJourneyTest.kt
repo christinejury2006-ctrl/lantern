@@ -43,18 +43,68 @@ class EpubAnnotationJourneyTest {
                     ?: error("Fixture passage was not found for selection")
                 val bounds = passage.visibleBounds
                 assertTrue("Fixture passage has no visible text bounds: $bounds", bounds.width() > 0 && bounds.height() > 0)
-                // UiObject2.longClick emits a real accessibility-backed long-press gesture on
-                // the matched rendered text. A same-coordinate shell swipe can be interpreted
-                // as a move sequence by WebView and fail to produce ACTION_LONG_CLICK.
-                // WebView text selection can be slow on cold emulator frames. Hold
-                // long enough to cross the platform long-press threshold, then poll
-                // Readium's selection API rather than relying on the transient action menu.
-                passage.longClick()
-                device.waitForIdle()
-                assertTrue(
-                    "Physical long press did not create a Readium selection within $bounds",
-                    ReadiumTestProbe.waitForSelection(inst, "", timeoutMs = 20000)
-                )
+                // A long press must land on rendered text: WebView selects the word under the
+                // finger and creates no selection over padding, margins or the gap between
+                // wrapped lines. An accessibility node's bounds cover the whole span, so its
+                // geometric centre can miss the text. Probe several points inside the bounds
+                // instead of trusting the node centre.
+                fun pressAt(pressX: Int, pressY: Int, holdMs: Long) {
+                    val down = android.os.SystemClock.uptimeMillis()
+                    val pointer = arrayOf(android.view.MotionEvent.PointerProperties().apply {
+                        id = 0
+                        toolType = android.view.MotionEvent.TOOL_TYPE_FINGER
+                    })
+                    val coords = arrayOf(android.view.MotionEvent.PointerCoords().apply {
+                        x = pressX.toFloat()
+                        y = pressY.toFloat()
+                        pressure = 1f
+                        size = 1f
+                    })
+                    fun event(action: Int, at: Long) = android.view.MotionEvent.obtain(
+                        down, at, action, 1, pointer, coords, 0, 0, 1f, 1f, 0, 0,
+                        android.view.InputDevice.SOURCE_TOUCHSCREEN, 0
+                    )
+                    inst.sendPointerSync(event(android.view.MotionEvent.ACTION_DOWN, down))
+                    android.os.SystemClock.sleep(holdMs)
+                    inst.sendPointerSync(event(android.view.MotionEvent.ACTION_UP, android.os.SystemClock.uptimeMillis()))
+                    device.waitForIdle()
+                }
+                fun longPressAt(pressX: Int, pressY: Int) {
+                    // A cold WebView commonly spends the first touch giving itself focus,
+                    // so tap once before the press that is meant to select text.
+                    pressAt(pressX, pressY, holdMs = 40)
+                    android.os.SystemClock.sleep(200)
+                    pressAt(pressX, pressY, holdMs = 1200)
+                }
+                var selected = false
+                var lastAttempt = "none"
+                val deadline = android.os.SystemClock.uptimeMillis() + 75000
+                // Probe a grid of points across the passage: the first and last line
+                // bands plus the centre, at three horizontal positions.
+                val lineYs = listOf(bounds.top + 10, bounds.centerY(), bounds.bottom - 10)
+                val xs = listOf(bounds.left + bounds.width() / 6, bounds.centerX(), bounds.right - bounds.width() / 6)
+                val attempts = buildList<Pair<Int, Int>> {
+                    lineYs.forEach { y -> xs.forEach { x -> add(x to y) } }
+                }
+                for ((x, y) in attempts) {
+                    if (android.os.SystemClock.uptimeMillis() > deadline) break
+                    longPressAt(x, y)
+                    lastAttempt = "($x,$y)"
+                    selected = ReadiumTestProbe.waitForSelection(inst, "", timeoutMs = 1500)
+                    if (selected) break
+                }
+                if (!selected) {
+                    // Distinguish "WebView never created a DOM selection" from "Readium
+                    // did not surface the selection it created".
+                    val domSelection = ReadiumTestProbe.waitForScript(
+                        inst, "String(String(window.getSelection().toString()).length > 0)"
+                    )
+                    val texts = device.findObjects(By.clazz("android.widget.TextView")).mapNotNull { it.text }
+                    throw AssertionError(
+                        "Physical long press did not create a Readium selection within $bounds; " +
+                            "lastAttempt=$lastAttempt domSelection=$domSelection texts=$texts"
+                    )
+                }
                 val highlightButton = device.findObject(By.text("Highlight"))
                     ?: error("Highlight action is missing from the reader")
                 highlightButton.click()
@@ -63,15 +113,26 @@ class EpubAnnotationJourneyTest {
                     device.wait(Until.hasObject(By.textContains("Highlight saved")), 10000)
                 )
             }
-            assertEquals("Highlight must be stored against the exact EPUB file", 1, dao.epubAnnotations(fileId).size)
+            // The save is asynchronous; wait for the row to land before asserting.
+            var stored = dao.epubAnnotations(fileId)
+            val saveDeadline = android.os.SystemClock.uptimeMillis() + 10000
+            while (stored.isEmpty() && android.os.SystemClock.uptimeMillis() < saveDeadline) {
+                kotlinx.coroutines.delay(200)
+                stored = dao.epubAnnotations(fileId)
+            }
+            assertEquals("Highlight must be stored against the exact EPUB file", 1, stored.size)
+            // The dialog lists the stored quotes, so match the saved quote itself. The
+            // "Close" button this used to wait for only exists in the empty-state dialog.
+            // Same normalisation showHighlights() applies to the list rows.
+            val storedQuote = stored.single().quote.replace(Regex("\\s+"), " ").take(100)
             ActivityScenario.launch<ReadiumReaderActivity>(intent).use {
                 assertTrue("Reopened EPUB did not render", device.wait(Until.hasObject(By.textContains("first story opens")), 30000))
                 val highlightsButton = device.findObject(By.text("Highlights"))
                     ?: error("Highlights list action is missing")
                 highlightsButton.click()
                 assertTrue(
-                    "Saved highlights dialog did not open after reopening",
-                    device.wait(Until.hasObject(By.text("Close")), 5000)
+                    "Saved highlights dialog did not list the saved quote '$storedQuote' after reopening",
+                    device.wait(Until.hasObject(By.text(storedQuote)), 5000)
                 )
                 assertTrue("The reopened highlight quote was not retained", dao.epubAnnotations(fileId).single().quote.isNotBlank())
                 assertEquals(1, dao.epubAnnotations(fileId).size)

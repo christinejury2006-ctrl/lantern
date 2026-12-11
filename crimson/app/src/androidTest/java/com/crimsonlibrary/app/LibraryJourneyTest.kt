@@ -231,10 +231,8 @@ class LibraryJourneyTest {
                         try {
                             compose.waitUntil(10000) { compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
                         } catch (e: Throwable) {
-                            val shelfTexts = compose.onAllNodes(hasText("", substring = true), useUnmergedTree = true)
-                                .fetchSemanticsNodes()
-                                .mapNotNull { node -> node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString("/") }
-                            throw AssertionError("Shelf never showed '$title'; texts=$shelfTexts", e)
+                            val tree = compose.onRoot(useUnmergedTree = true).printToString().take(6000)
+                            throw AssertionError("Shelf never showed '$title'; tree=$tree", e)
                         }
                         val scroll = compose.onNodeWithTag("shelf-grid").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value()
                         return scroll to compose.onNodeWithText(title).fetchSemanticsNode().boundsInRoot.top

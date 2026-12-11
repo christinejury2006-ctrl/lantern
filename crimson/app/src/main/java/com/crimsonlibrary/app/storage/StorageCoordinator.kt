@@ -89,6 +89,26 @@ internal class StorageCoordinator(private val inventoryBytes: () -> Long) {
         }
     }
 
+    /**
+     * Exclusive lease for destructive removal. Unlike eviction there is no
+     * recoverable copy to verify, so this only refuses while a reader, an
+     * outstanding checkpoint write or another removal still holds the key.
+     */
+    fun acquireRemoval(resourceKey: String): Lease? = synchronized(lock) {
+        require(resourceKey.isNotBlank())
+        if ((readers[resourceKey] ?: 0) != 0 || resourceKey in evictions) return@synchronized null
+        evictions.add(resourceKey)
+        var released = false
+        Lease {
+            synchronized(lock) {
+                if (!released) {
+                    released = true
+                    evictions.remove(resourceKey)
+                }
+            }
+        }
+    }
+
     private fun saturatingAdd(a: Long, b: Long): Long =
         if (Long.MAX_VALUE - a < b) Long.MAX_VALUE else a + b
 }

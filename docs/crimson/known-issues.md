@@ -1,6 +1,6 @@
 # Crimson — concise unresolved issues
 
-Last updated: 2026-12-06. This is a working register, not an acceptance declaration. The current user-approved product scope is PDF, EPUB, legacy MOBI, audiobooks and comics only. DOCX, TXT, HTML/HTM and AZW3/KF8 are retired or unsupported.
+Last updated: 2026-12-10. This is a working register, not an acceptance declaration. The current user-approved product scope is PDF, EPUB, legacy MOBI, audiobooks and comics only. DOCX, TXT, HTML/HTM and AZW3/KF8 are retired or unsupported.
 
 ## Defects
 
@@ -8,10 +8,15 @@ Last updated: 2026-12-06. This is a working register, not an acceptance declarat
 - One audio force-stop restoration check failed on displayed time in 08I run 47387276783; later runs passed. Media-item transition and error paths were guarded against overwriting saved position, but the exact cause and sustained reliability need further investigation.
 - Emulator reboot smoke intermittently resolved to the launcher or reported Error type 3 in earlier runs; app versus emulator versus harness cause is not established.
 
+## Recently implemented, pending CI evidence
+
+- **Permanent delete.** A trashed book can be deleted permanently from its Trash sheet. The cloud backup is removed first through the provider (a provider failure aborts and leaves every local artefact intact), then the catalogue row (cascading to files, bookmarks, annotations and collection links), then only app-owned files: the private `originals/` file, an app-owned cover that no other book references, the cached cloud payload and cached audio-bundle tracks. Deletion is refused while the book is open or a position save is in flight, and for books that are not in Trash. Covered by `LibraryPurgeTest` (ordering, provider failure, open-book refusal, non-trashed refusal). Not yet covered: bulk permanent delete, undo, and remote deletion against a live Drive account.
+- **Collection rename** and **PDF pinch zoom with persisted zoom/pan** as described below; both await the same integrated CI run.
+
 ## Known limitations
 
 - EPUB image-only content has approximate progression/bookmark fallback, explicitly labelled; exact legacy chapter/offset mapping is unavailable. No promise is made for all complex text layouts or changed EPUB contents.
-- Collections are local named groups, and series metadata is manually entered per book. No sync, collection rename/reorder, automated series discovery or fractional series numbering yet. Removing a collection does not delete books.
+- Collections are local named groups, and series metadata is manually entered per book. Collections can be created, renamed (unique name, ≤80 characters, memberships untouched) and deleted; no sync, reorder, automated series discovery or fractional series numbering yet. Removing a collection does not delete books.
 - Audiobook coverage is limited to generated samples on API 29; broad codec/container diversity and API 33+ notification permission behavior remain unverified. See Assignment 10 below.
 - Readium runtime license declarations and notices require pinned provenance, shipping/NOTICE review and legal sign-off before release; see assignment 08E. Media3 adds transitive dependencies; refresh the runtime inventory and distribution notices before release.
 
@@ -21,7 +26,7 @@ Last updated: 2026-12-06. This is a working register, not an acceptance declarat
 - Offline reboot with a saved book and reconnect without restarting remain unverified. 08G corrected earlier claims that disabling radios alone established network disconnection.
 - PDF/EPUB coverage remains limited to tested fixtures and API 29 emulator; multi-device compatibility, complex PDFs and broad real-world EPUB corpus remain unverified. Overall offline acceptance remains **FAIL**.
 
-- PDF zoom is button-driven and scales a bounded raster; high magnification may be soft. Zoom/pan are not persisted, and pinch/tiling have not been implemented or proven.
+- PDF zoom scales a bounded raster; high magnification (up to 400%) is softer than native text. Buttons, pinch-to-magnify, per-book remembered zoom and scroll offsets, and a Reset zoom control are implemented; page tiling is not, and pinch is not covered by an automated gesture test, only by the zoom-button journey.
 - This branch still has no grouped work/edition picker and its existing per-book position cannot be represented as independent progress for multiple editions of one work.
 
 ### Assignment 09 partial reader expansion
@@ -31,7 +36,7 @@ Last updated: 2026-12-06. This is a working register, not an acceptance declarat
 - MP3 ID3 CHAP, MP4 Nero `chpl`, and FLAC Vorbis comment `CHAPTERnnn` lists are supported; QuickTime chapter tracks, chapters in other containers and complex metadata remain unverified. Unsupported chapter metadata falls back to file-track navigation. Chapter sleep checks the boundary periodically, so it may pause slightly after it. Track-end sleep pauses after the next track transition, not sample-exactly at the boundary.
 - Queue snapshots now restore multiple books after force-stop and process kill in targeted API 29 tests. Recovery validation and failure coverage have gaps detailed in `assignment-11.md`; added books start at their beginning. Progress is per file-track, not an independently persisted chapter record; chapter is derived from current position.
 - MediaExtractor checks the first sample for encryption, but this is not proof that every encrypted/partially encrypted file is rejected; no DRM circumvention is implemented. Container acceptance does not prove the audio decoder can play every encoding.
-- No real-device, actual wired headset/Bluetooth control, lock-screen interaction, or diverse independently authored audiobook verification. API 29 and 33 emulator tests exercise notification controls/background/screen-off and generated files, not a hardware route. No general book deletion UI exists. See `assignment-10.md`.
+- No real-device, actual wired headset/Bluetooth control, lock-screen interaction, or diverse independently authored audiobook verification. API 29 and 33 emulator tests exercise notification controls/background/screen-off and generated files, not a hardware route. See `assignment-10.md`.
 
 ### Assignment 11 remaining acceptance gaps
 - Queue reconstruction skips unavailable items and warns; if the active item is missing it selects the first remaining entry paused rather than applying the missing item's position to another book. The snapshot is bounded to 4,096 entries; validation is based on source ID, track ID and title, not a content hash. Current position is periodically checkpointed (two seconds while playing), so sudden death can lose the latest interval. Restart after device reboot, missing active book, invalid saved JSON, disappearing files during playback, repeat/shuffle and duplicates under races have not received targeted tests.

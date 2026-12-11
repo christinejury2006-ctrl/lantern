@@ -176,6 +176,10 @@ abstract class LibraryDao {
     abstract suspend fun deleteTerminalCloudTransfer(id: String): Int
 
     @Query("SELECT * FROM cloud_copies WHERE bookId = :bookId LIMIT 1") abstract suspend fun cloudCopy(bookId: String): CloudCopy?
+    @Query("SELECT * FROM cloud_copies WHERE bookId = :bookId") abstract suspend fun cloudCopiesForBook(bookId: String): List<CloudCopy>
+    @Query("SELECT libraryState FROM books WHERE id = :id LIMIT 1") abstract suspend fun libraryStateOf(id: String): String?
+    @Query("SELECT COUNT(*) FROM books WHERE coverPath = :path AND id != :bookId") abstract suspend fun otherBooksWithCover(path: String, bookId: String): Int
+    @Query("DELETE FROM books WHERE id IN (:ids)") abstract suspend fun deleteBooksPermanently(ids: List<String>): Int
     @Query("SELECT * FROM cloud_copies ORDER BY updatedAt DESC") abstract fun cloudCopies(): Flow<List<CloudCopy>>
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun saveCloudCopy(copy: CloudCopy)
     @Query("SELECT * FROM books WHERE id = :id LIMIT 1")
@@ -486,6 +490,18 @@ abstract class LibraryDao {
         if (included) addToCollections(uniqueIds.map { CollectionBook(collectionId, it) })
         else removeBooksFromCollection(collectionId, uniqueIds)
     }
+    @Query("UPDATE collections SET name = :name WHERE id = :id")
+    protected abstract suspend fun updateCollectionName(id: String, name: String): Int
+
+    /** Renames a collection in place. Books, memberships and files are untouched. */
+    @Transaction open suspend fun renameCollection(id: String, name: String): Boolean {
+        val clean = CatalogueRules.collectionName(name) ?: return false
+        val existing = collectionById(id) ?: return false
+        if (existing.name == clean) return true
+        if (collectionNameCount(clean) != 0) return false
+        return updateCollectionName(id, clean) > 0
+    }
+
     @Query("DELETE FROM collections WHERE id = :id") abstract suspend fun deleteCollection(id: String): Int
     @Insert(onConflict = OnConflictStrategy.ABORT) abstract suspend fun addBookmark(bookmark: Bookmark)
     @Query("SELECT * FROM bookmarks WHERE id = :id LIMIT 1") abstract suspend fun bookmarkById(id: String): Bookmark?

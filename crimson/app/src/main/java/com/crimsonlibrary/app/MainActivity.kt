@@ -1662,6 +1662,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 selected?.takeIf { !showingOtherEditions }?.let { book ->
+                    androidx.compose.runtime.LaunchedEffect(book.id) {
+                        android.util.Log.i("CrimsonShelf", "detail dialog composed for ${book.id}")
+                    }
                     val editionCandidates = (books.orEmpty() + archivedBooks.orEmpty() + trashedBooks.orEmpty()).distinctBy { it.id }
                     val workId = workEditionLinks.firstOrNull { it.bookId == book.id }?.workId
                     val linkedIds = workEditionLinks.filter { it.workId == workId && workId != null }.map { it.bookId }.toSet()

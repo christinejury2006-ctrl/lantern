@@ -211,6 +211,7 @@ fun ColumnScope.LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set
                                 val book = visible[index]
                                 val isSelected = book.id in selectedIds
                                 Card(onClick = {
+                                    android.util.Log.i("CrimsonShelf", "card tap id=${book.id} selectionMode=$selectionMode")
                                     if (selectionMode) selectedIds = if (isSelected) selectedIds - book.id else selectedIds + book.id
                                     else onSelect(book)
                                 }, modifier = Modifier.fillMaxWidth().testTag("book-card-${book.id}"),

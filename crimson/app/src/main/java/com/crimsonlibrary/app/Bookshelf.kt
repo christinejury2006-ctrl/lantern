@@ -257,7 +257,7 @@ fun ColumnScope.LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set
                                         verticalAlignment = Alignment.Bottom) {
                                         shelfBooks.forEachIndexed { bookIndex, book ->
                                             val isSelected = book.id in selectedIds
-                                            Column(Modifier.weight(1f).fillMaxHeight()
+                                            Column(Modifier.weight(1f).fillMaxHeight().clipToBounds()
                                                 .clickable {
                                                     if (selectionMode) selectedIds = if (isSelected) selectedIds - book.id else selectedIds + book.id
                                                     else onSelect(book)
@@ -266,26 +266,31 @@ fun ColumnScope.LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set
                                                 verticalArrangement = Arrangement.Bottom) {
                                                 if (selectionMode) Checkbox(checked = isSelected,
                                                     onCheckedChange = { checked -> selectedIds = if (checked) selectedIds + book.id else selectedIds - book.id })
-                                                Cover(book, filesDir, Modifier.widthIn(max = 108.dp).fillMaxWidth().height(146.dp)
+                                                Cover(book, filesDir, Modifier.widthIn(max = 96.dp).fillMaxWidth().height(128.dp)
                                                     .graphicsLayer(rotationZ = when (bookIndex % 3) { 0 -> -1.2f; 1 -> 0.8f; else -> 1.5f })
                                                     .shadow(7.dp, RoundedCornerShape(3.dp)))
-                                                Spacer(Modifier.height(6.dp))
-                                                Text(book.title, modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp),
-                                                    style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Serif,
-                                                    color = shelfInk, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                                    textAlign = TextAlign.Center)
-                                                Text(book.author, modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp),
-                                                    style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                                                    color = shelfInkMuted)
-                                                val progressLabel = when {
-                                                    book.id in damaged -> "Missing"
-                                                    book.format in listOf("AUDIO", "AUDIO_BUNDLE") -> "${book.progressPercent}% listened"
-                                                    book.progressPercent >= 100 -> "Finished"
-                                                    book.status == "READING" -> "${book.progressPercent}% read"
-                                                    else -> "Unread"
+                                                Spacer(Modifier.height(5.dp))
+                                                // A fixed text block keeps every cover on the same line and
+                                                // stops long titles from pushing the details off the card.
+                                                Column(Modifier.fillMaxWidth().height(66.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                                    Text(book.title, modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp),
+                                                        style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Serif,
+                                                        color = shelfInk, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                                        textAlign = TextAlign.Center)
+                                                    Text(book.author, modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp),
+                                                        style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                                                        color = shelfInkMuted)
+                                                    val progressLabel = when {
+                                                        book.id in damaged -> "Missing"
+                                                        book.format in listOf("AUDIO", "AUDIO_BUNDLE") -> "${book.progressPercent}% listened"
+                                                        book.progressPercent >= 100 -> "Finished"
+                                                        book.status == "READING" -> "${book.progressPercent}% read"
+                                                        else -> "Unread"
+                                                    }
+                                                    Text(progressLabel, style = MaterialTheme.typography.labelSmall,
+                                                        color = strongRose, maxLines = 1)
                                                 }
-                                                Text(progressLabel, style = MaterialTheme.typography.labelSmall, color = strongRose)
                                             }
                                         }
                                         repeat(3 - shelfBooks.size) { Spacer(Modifier.weight(1f)) }
@@ -333,9 +338,10 @@ fun Cover(book: ShelfItem, filesDir: File, modifier: Modifier = Modifier) {
     Box(modifier.background(Color(0xFF3A2230), RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
         val image = bitmap
         if (image != null) Image(image.asImageBitmap(), contentDescription = "Cover of " + book.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        else Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("✿", color = rose, style = MaterialTheme.typography.headlineSmall)
-            Text(book.title, color = Color(0xFFFFE4D8), fontFamily = FontFamily.Serif, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            // The title is printed under the cover; repeating it here made the card look as if
+            // it had been drawn twice.
+            Text("✿", color = rose.copy(alpha = 0.85f), style = MaterialTheme.typography.headlineMedium)
         }
     }
 }

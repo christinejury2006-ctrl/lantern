@@ -40,6 +40,11 @@ relaunch"). They are unchanged code paths; the rerun of the same commit was gree
   count row, whose bottom is above the grid: the three regions cannot overlap.
 - Cards render with an untinted blossom background behind them, three per row, with the wooden
   board drawn under each row.
+- Device capture at 440 px showed the first grid version spilling each card's author/progress text
+  onto the wooden board, because the fixed-height cover plus a variable text block was taller than
+  the row, and the placeholder cover also repeated the title. Both are fixed: the placeholder shows
+  only the flower, the cover is 96 x 128 dp, the text sits in a fixed 66 dp block and the card is
+  clipped.
 - The empty state is a card below the controls and its message is found by text.
 - `ShelfContrastTest` (JVM) pins the numbers: 14.38:1 and 10.29:1 body text, 10.75:1 rose counts on
   the control panel, 8.60:1 metadata inside cards, and blue >= red on every background.

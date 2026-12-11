@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -257,11 +258,14 @@ fun ColumnScope.LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set
                                         verticalAlignment = Alignment.Bottom) {
                                         shelfBooks.forEachIndexed { bookIndex, book ->
                                             val isSelected = book.id in selectedIds
-                                            Column(Modifier.weight(1f).fillMaxHeight().clipToBounds()
+                                            Column(Modifier.weight(1f).fillMaxHeight()
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(Color(0xE6141827))
                                                 .clickable {
                                                     if (selectionMode) selectedIds = if (isSelected) selectedIds - book.id else selectedIds + book.id
                                                     else onSelect(book)
-                                                }.testTag("book-card-${book.id}"),
+                                                }.testTag("book-card-${book.id}")
+                                                .padding(horizontal = 6.dp, vertical = 8.dp),
                                                 horizontalAlignment = Alignment.CenterHorizontally,
                                                 verticalArrangement = Arrangement.Bottom) {
                                                 if (selectionMode) Checkbox(checked = isSelected,

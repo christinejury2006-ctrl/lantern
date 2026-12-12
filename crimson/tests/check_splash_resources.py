@@ -53,6 +53,10 @@ class SplashResources(unittest.TestCase):
         petals = (RES.parent / "java/com/crimsonlibrary/app/BlossomPetals.kt").read_text()
         self.assertIn("crimson_falling_leaf", petals)
         self.assertIn("crimson_falling_petal", petals)
+        # Petals outnumber leaves, on the shelf and in the shared motion.
+        self.assertIn("index % 4 != 3", petals)
+        self.assertIn("0 until 22", petals)
+        self.assertIn("shelf-tree", (RES.parent / "java/com/crimsonlibrary/app/Bookshelf.kt").read_text())
         shelf = (RES.parent / "java/com/crimsonlibrary/app/Bookshelf.kt").read_text()
         self.assertIn("FallingBlossomLeaves()", shelf)
         self.assertIn("shelf-empty-state", shelf)

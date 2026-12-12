@@ -24,6 +24,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -94,11 +96,20 @@ fun ColumnScope.LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set
     val visible = if (duplicatesOnly) catalogued.filter { it.id in duplicateIds } else catalogued
 
     Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(Color(CrimsonPalette.BACKGROUND))) {
-        // The realistic blossom artwork stays completely untinted: no plum wash is drawn over
-        // it. Legibility comes from the opaque panels below, not from recolouring the picture.
+        // The realistic crimson tree is rooted at the bottom edge: mirrored, oversized and cut by
+        // the screen so it grows out of the app rather than sitting on it as a picture. It is
+        // never tinted - no plum wash - and because the painting's own empty navy ends up at the
+        // top after the mirror, the artwork meets the app's navy without a visible edge.
         Image(painter = painterResource(R.drawable.crimson_rich_blossoms), contentDescription = null,
-            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-            alignment = Alignment.TopCenter)
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.BottomStart,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth(1.32f)
+                .fillMaxHeight(0.88f)
+                .offset(x = 16.dp, y = 12.dp)
+                .graphicsLayer { scaleY = -1f }
+                .testTag("shelf-tree"))
         Column(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp)) {
             Surface(
                 modifier = Modifier.fillMaxWidth().testTag("shelf-controls"),

@@ -33,7 +33,7 @@ import kotlin.math.sin
 internal object BlossomPetalMotion {
     data class Petal(val x: Float, val y: Float, val angle: Float, val size: Float, val opacity: Float)
 
-    fun positions(cycle: Float): List<Petal> = (0 until 22).map { index ->
+    fun positions(cycle: Float): List<Petal> = (0 until 12).map { index ->
         val phase = (index * 0.137f + cycle * if (index % 4 == 0) 2f else 1f) % 1f
         val breeze = sin((phase * 2.0 * PI + index * 1.7)).toFloat() * 0.045f
         val x = ((index * 0.271f + 0.08f) % 1f) + breeze
@@ -46,7 +46,7 @@ internal object BlossomPetalMotion {
 /**
  * Decorative, pointer-free drift over the shelf artwork.
  *
- * Blossom petals dominate and a few crimson leaves drift among them.
+ * Crimson leaves dominate and a few blossom petals keep the original crimson-sakura feel.
  * System-disabled animations and background lifecycle stop all motion, so reduced-motion users
  * get a completely still shelf.
  */
@@ -72,8 +72,8 @@ internal fun FallingBlossomLeaves(modifier: Modifier = Modifier) {
     )
     Canvas(modifier.fillMaxSize()) {
         BlossomPetalMotion.positions(cycle).forEachIndexed { index, item ->
-            // Three flecks in four are blossom petals; the rest are leaves.
-            val isPetal = index % 4 != 3
+            // Every fourth fleck is a blossom petal; the rest are leaves.
+            val isPetal = index % 4 == 3
             val image = if (isPetal) petal else leaf
             val x = item.x * size.width
             val y = item.y * size.height

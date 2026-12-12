@@ -413,7 +413,7 @@ class ReadiumReaderActivity : FragmentActivity() {
                     if (styledHref != location.href.toString()) {
                         styledHref = location.href.toString()
                         val order = publication?.readingOrder
-                        val index = order?.indexOfFirst { it.href.toString() == location.href.toString() } ?: -1
+                        val index = order?.indexOfFirst { it.href == location.href } ?: -1
                         if (order != null && index >= 0) progressChapter.text = "${index + 1} / ${order.size}"
                         applyPageStyle(nav)
                     }

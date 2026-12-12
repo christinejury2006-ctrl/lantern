@@ -1,0 +1,215 @@
+name: Crimson signed release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: Monotonically increasing Android version code (first persistent-key build should be at least 2)
+        required: true
+        default: "2"
+        type: string
+      version_name:
+        description: Human-readable version name
+        required: true
+        default: "0.1.0"
+        type: string
+      previous_run_id:
+        description: Optional successful signed-release run ID whose actual APK should be upgrade-tested
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: crimson-signed-release
+  cancel-in-progress: false
+
+jobs:
+  signed-release:
+    # Production signing secrets are never exposed to pull_request code or non-main refs.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: crimson-release
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Validate release inputs
+        env:
+          REQUESTED_VERSION_CODE: ${{ inputs.version_code }}
+          REQUESTED_VERSION_NAME: ${{ inputs.version_name }}
+          PREVIOUS_RUN_ID: ${{ inputs.previous_run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$REQUESTED_VERSION_CODE" =~ ^[0-9]+$ ]] || { echo 'version_code must be an integer' >&2; exit 2; }
+          [ "$REQUESTED_VERSION_CODE" -ge 2 ] || { echo 'version_code must be at least 2' >&2; exit 2; }
+          [[ "$REQUESTED_VERSION_NAME" =~ ^[0-9A-Za-z._+-]+$ ]] || { echo 'version_name contains unsupported characters' >&2; exit 2; }
+          if [ -n "$PREVIOUS_RUN_ID" ]; then
+            [[ "$PREVIOUS_RUN_ID" =~ ^[0-9]+$ ]] || { echo 'previous_run_id must be numeric' >&2; exit 2; }
+          fi
+          echo "CRIMSON_RELEASE_VERSION_CODE=$REQUESTED_VERSION_CODE" >> "$GITHUB_ENV"
+          echo "CRIMSON_RELEASE_VERSION_NAME=$REQUESTED_VERSION_NAME" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+        with:
+          cache-read-only: true
+
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools
+          accept-android-sdk-licenses: true
+
+      - name: Install Android SDK 34
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +o pipefail
+          yes | sdkmanager --licenses
+          set -o pipefail
+          sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0'
+
+      - name: Materialize optional Crimson Firebase config
+        env:
+          CRIMSON_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.CRIMSON_GOOGLE_SERVICES_JSON_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          if [ -n "$CRIMSON_GOOGLE_SERVICES_JSON_BASE64" ]; then
+            printf '%s' "$CRIMSON_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > crimson/app/google-services.json
+          fi
+
+      - name: Materialize protected release keystore
+        env:
+          CRIMSON_KEYSTORE_BASE64: ${{ secrets.CRIMSON_KEYSTORE_BASE64 }}
+          CRIMSON_KEYSTORE_PASSWORD: ${{ secrets.CRIMSON_KEYSTORE_PASSWORD }}
+          CRIMSON_KEY_ALIAS: ${{ secrets.CRIMSON_KEY_ALIAS }}
+          CRIMSON_KEY_PASSWORD: ${{ secrets.CRIMSON_KEY_PASSWORD }}
+          CRIMSON_SIGNING_CERT_SHA256: ${{ vars.CRIMSON_SIGNING_CERT_SHA256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          for name in CRIMSON_KEYSTORE_BASE64 CRIMSON_KEYSTORE_PASSWORD CRIMSON_KEY_ALIAS CRIMSON_KEY_PASSWORD CRIMSON_SIGNING_CERT_SHA256; do
+            [ -n "${!name:-}" ] || { echo "Required signing secret is not configured: $name" >&2; exit 2; }
+          done
+          umask 077
+          keystore="$RUNNER_TEMP/crimson-release-keystore"
+          printf '%s' "$CRIMSON_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          [ -s "$keystore" ] || { echo 'Decoded release keystore is empty' >&2; exit 1; }
+          chmod 600 "$keystore"
+          echo "CRIMSON_KEYSTORE_PATH=$keystore" >> "$GITHUB_ENV"
+
+      - name: Download the previously shipped signed APK
+        if: inputs.previous_run_id != ''
+        uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: crimson-signed-release
+          path: ${{ runner.temp }}/previous-release
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.previous_run_id }}
+
+      - name: Select previous signed APK as upgrade baseline
+        if: inputs.previous_run_id != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find "$RUNNER_TEMP/previous-release" -type f -name '*.apk' -print)
+          [ "${#apks[@]}" -eq 1 ] || { echo 'The previous run artifact must contain exactly one APK' >&2; exit 1; }
+          cp "${apks[0]}" "$RUNNER_TEMP/crimson-upgrade-baseline.apk"
+
+      - name: Build a same-key upgrade baseline for the first release
+        if: inputs.previous_run_id == ''
+        env:
+          CRIMSON_KEYSTORE_PASSWORD: ${{ secrets.CRIMSON_KEYSTORE_PASSWORD }}
+          CRIMSON_KEY_ALIAS: ${{ secrets.CRIMSON_KEY_ALIAS }}
+          CRIMSON_KEY_PASSWORD: ${{ secrets.CRIMSON_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          baseline_version=$((CRIMSON_RELEASE_VERSION_CODE - 1))
+          rm -rf crimson/app/build
+          crimson/ci/gradle-retry.sh :app:assembleRelease \
+            "-PcrimsonVersionCode=$baseline_version" \
+            "-PcrimsonVersionName=upgrade-baseline-$baseline_version"
+          cp crimson/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/crimson-upgrade-baseline.apk"
+
+      - name: Build signed release candidate
+        env:
+          CRIMSON_KEYSTORE_PASSWORD: ${{ secrets.CRIMSON_KEYSTORE_PASSWORD }}
+          CRIMSON_KEY_ALIAS: ${{ secrets.CRIMSON_KEY_ALIAS }}
+          CRIMSON_KEY_PASSWORD: ${{ secrets.CRIMSON_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          rm -rf crimson/app/build
+          crimson/ci/gradle-retry.sh :app:assembleRelease \
+            "-PcrimsonVersionCode=$CRIMSON_RELEASE_VERSION_CODE" \
+            "-PcrimsonVersionName=$CRIMSON_RELEASE_VERSION_NAME"
+          cp crimson/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/crimson-release.apk"
+
+      - name: Verify package identity and pinned signing certificate
+        env:
+          CRIMSON_SIGNING_CERT_SHA256: ${{ vars.CRIMSON_SIGNING_CERT_SHA256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          crimson/ci/verify-signed-apk.sh "$RUNNER_TEMP/crimson-upgrade-baseline.apk"
+          crimson/ci/verify-signed-apk.sh "$RUNNER_TEMP/crimson-release.apk"
+
+      - name: Remove private key before third-party verification actions
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          rm -f "$CRIMSON_KEYSTORE_PATH"
+          [ ! -e "$CRIMSON_KEYSTORE_PATH" ]
+
+      - name: Enable emulator acceleration
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Verify Android accepts an in-place upgrade and preserves package data
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        env:
+          CRIMSON_SIGNING_CERT_SHA256: ${{ vars.CRIMSON_SIGNING_CERT_SHA256 }}
+        with:
+          api-level: 29
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: crimson/ci/verify-upgrade-path.sh "$RUNNER_TEMP/crimson-upgrade-baseline.apk" "$RUNNER_TEMP/crimson-release.apk"
+
+      - name: Upload verified signed release APK
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: crimson-signed-release
+          path: ${{ runner.temp }}/crimson-release.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Remove signing material
+        if: always()
+        shell: bash
+        run: |
+          set +x
+          if [ -n "${CRIMSON_KEYSTORE_PATH:-}" ]; then
+            rm -f "$CRIMSON_KEYSTORE_PATH"
+          fi
+          rm -f "$RUNNER_TEMP/crimson-upgrade-baseline.apk" \
+            "$RUNNER_TEMP/crimson-release.apk"

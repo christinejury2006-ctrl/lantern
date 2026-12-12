@@ -6,6 +6,7 @@ on:
     paths:
       - "crimson/**"
       - ".github/workflows/crimson-build-gate.yml"
+      - ".github/workflows/crimson-signed-release.yml"
       - "build.gradle.kts"
       - "settings.gradle.kts"
       - "gradle.properties"
@@ -18,7 +19,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - name: Materialize optional Crimson Firebase config
@@ -47,6 +48,62 @@ jobs:
           yes | sdkmanager --licenses
           set -o pipefail
           sdkmanager 'platform-tools' 'platforms;android-34' 'build-tools;34.0.0'
+      - name: Check release-signing policy without production secrets
+        run: python3 -m unittest discover -s crimson/tests -p 'check_release_signing.py' -v
+      - name: Exercise release-signing wiring with an ephemeral CI key
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          keystore="$RUNNER_TEMP/crimson-ephemeral-release.p12"
+          password=$(openssl rand -hex 32)
+          trap 'rm -f "$keystore"; unset password certificate_sha256' EXIT
+          CI_STORE_PASSWORD="$password" keytool -genkeypair \
+            -keystore "$keystore" \
+            -storetype PKCS12 \
+            -storepass:env CI_STORE_PASSWORD \
+            -keypass:env CI_STORE_PASSWORD \
+            -alias ephemeral-ci-release \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 2 \
+            -dname "CN=Ephemeral Crimson CI" \
+            -noprompt >/dev/null
+          certificate_sha256=$(CI_STORE_PASSWORD="$password" keytool -exportcert \
+            -keystore "$keystore" \
+            -storepass:env CI_STORE_PASSWORD \
+            -alias ephemeral-ci-release 2>/dev/null | sha256sum | cut -d' ' -f1)
+          if ! CRIMSON_KEYSTORE_PATH="$keystore" \
+            CRIMSON_KEYSTORE_PASSWORD="$password" \
+            CRIMSON_KEY_ALIAS=ephemeral-ci-release \
+            CRIMSON_KEY_PASSWORD="$password" \
+              crimson/ci/gradle-retry.sh :app:assembleRelease \
+                -PcrimsonVersionCode=1 -PcrimsonVersionName=ci-upgrade-baseline; then
+            echo '::error title=Ephemeral release signing::Gradle could not build the signed baseline APK.'
+            exit 1
+          fi
+          release_apk=crimson/app/build/outputs/apk/release/app-release.apk
+          if [ ! -f "$release_apk" ]; then
+            echo '::error title=Ephemeral release signing::Gradle did not create the expected signed APK path.'
+            exit 1
+          fi
+          cp "$release_apk" "$RUNNER_TEMP/crimson-upgrade-baseline.apk"
+          if ! CRIMSON_KEYSTORE_PATH="$keystore" \
+            CRIMSON_KEYSTORE_PASSWORD="$password" \
+            CRIMSON_KEY_ALIAS=ephemeral-ci-release \
+            CRIMSON_KEY_PASSWORD="$password" \
+              crimson/ci/gradle-retry.sh :app:assembleRelease \
+                -PcrimsonVersionCode=2 -PcrimsonVersionName=ci-signing-check; then
+            echo '::error title=Ephemeral release signing::Gradle could not build the signed candidate APK.'
+            exit 1
+          fi
+          if ! CRIMSON_SIGNING_CERT_SHA256="$certificate_sha256" \
+            crimson/ci/verify-signed-apk.sh "$release_apk"; then
+            echo '::error title=Ephemeral release signing::The signed APK identity or certificate check failed.'
+            exit 1
+          fi
+          echo "CRIMSON_SIGNING_CERT_SHA256=$certificate_sha256" >> "$GITHUB_ENV"
       - name: Run Crimson JVM tests and build both APKs
         shell: bash
         run: |
@@ -72,3 +129,22 @@ jobs:
           path: crimson/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           if-no-files-found: error
           retention-days: 7
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify the same-certificate APK performs an in-place upgrade
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 29
+          arch: x86_64
+          target: default
+          emulator-boot-timeout: 900
+          disable-animations: true
+          script: crimson/ci/verify-upgrade-path.sh "$RUNNER_TEMP/crimson-upgrade-baseline.apk" "crimson/app/build/outputs/apk/release/app-release.apk"
+      - name: Remove ephemeral signed APKs
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/crimson-upgrade-baseline.apk" \
+            crimson/app/build/outputs/apk/release/app-release.apk

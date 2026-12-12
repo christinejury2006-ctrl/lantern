@@ -7,7 +7,10 @@ class BlossomPetalMotionTest {
     @Test fun petalsMoveAndRemainWithinBoundedDrift() {
         val start = BlossomPetalMotion.positions(0f)
         val later = BlossomPetalMotion.positions(0.25f)
-        assertEquals(12, start.size)
+        assertEquals(BLOSSOM_FLECK_COUNT, start.size)
+        val petals = (0 until BLOSSOM_FLECK_COUNT).count { BlossomPetalMotion.isPetal(it) }
+        assertTrue("Petals must outnumber leaves: petals=$petals flecks=$BLOSSOM_FLECK_COUNT",
+            petals > BLOSSOM_FLECK_COUNT / 2)
         assertNotEquals(start, later)
         (start + later).forEach { petal ->
             assertTrue(petal.x in -0.05f..1.05f)

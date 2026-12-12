@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.layout.ContentScale
@@ -331,7 +332,8 @@ fun GoogleBooksDiscoveryDialog(
 
                 error = when {
                     pageLoad.incomplete ->
-                        "Some Google Books searches failed. Showing available discoveries; retry to recover the missing results."
+                        (pageLoad.failureNote ?: "Some Google Books searches failed.") +
+                            " Showing the discoveries that loaded; retry to fetch the rest."
                     books.size < VISIBLE_RECOMMENDATIONS && pageLoad.exhausted ->
                         "Only " + books.size + " eligible results are available. You've reached the end of the available results."
                     books.size < VISIBLE_RECOMMENDATIONS ->
@@ -489,9 +491,13 @@ fun GoogleBooksDiscoveryDialog(
                 if (!wishlist) {
                     Text(recommendationSource, style = MaterialTheme.typography.labelSmall)
                     if (personalizedAccessToken == null) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(personalizedStatus, style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = onConnectPersonalized) { Text("Connect Google Books") }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(personalizedStatus, style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp).testTag("reading-nook-connection-status"))
+                            TextButton(onClick = onConnectPersonalized, modifier = Modifier.testTag("connect-google-books")) {
+                                Text("Connect Google Books")
+                            }
                         }
                     } else {
                         Text("Personalized feed connected for this session", style = MaterialTheme.typography.bodySmall)

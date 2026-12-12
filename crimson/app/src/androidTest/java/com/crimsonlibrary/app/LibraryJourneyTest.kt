@@ -304,7 +304,7 @@ class LibraryJourneyTest {
                 compose.waitUntil(15000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Petal Library"))
                 try { compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of Petal Library").fetchSemanticsNodes().isNotEmpty() } }
-                catch (e: Throwable) { throw AssertionError("EPUB cover not visible after relaunch", e) }
+                catch (e: Throwable) { throw AssertionError("EPUB cover not visible after relaunch; ${compose.shelfDiagnostics()}", e) }
                 compose.onNodeWithContentDescription("Cover of Petal Library").assertExists()
             }
             runBlocking {

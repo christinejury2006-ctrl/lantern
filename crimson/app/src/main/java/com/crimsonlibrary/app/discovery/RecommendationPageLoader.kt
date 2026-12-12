@@ -10,7 +10,9 @@ internal data class RecommendationLoadResult(
     val lastSuccessfulGeneration: Int,
     val incomplete: Boolean,
     val exhausted: Boolean,
-    val pagesLoaded: Int
+    val pagesLoaded: Int,
+    /** Short, provider-derived reason the page was incomplete, when one is known. */
+    val failureNote: String? = null
 )
 
 internal suspend fun loadRecommendationPages(
@@ -33,6 +35,7 @@ internal suspend fun loadRecommendationPages(
     var incomplete = false
     var exhausted = false
     var pagesLoaded = 0
+    var failureNote: String? = null
     var ranked = rank(accumulated)
 
     while (pagesLoaded < maxPages && (ranked.size < targetCount || (targetCount > 0 && pagesLoaded == 0))) {
@@ -42,10 +45,12 @@ internal suspend fun loadRecommendationPages(
             fetchPage(page)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
             // Preserve pages already completed in this pass, but leave this generation
             // uncommitted so the next refresh retries the exact failed page.
             incomplete = true
+            failureNote = (failure as? GoogleBooksException)?.userFacingNote
+                ?: "Google Books could not be reached."
             break
         }
         pagesLoaded++
@@ -54,6 +59,7 @@ internal suspend fun loadRecommendationPages(
 
         if (!response.complete) {
             incomplete = true
+            failureNote = response.failureNote
             break
         }
 
@@ -64,5 +70,5 @@ internal suspend fun loadRecommendationPages(
         }
     }
 
-    return RecommendationLoadResult(ranked, lastSuccessful, incomplete, exhausted, pagesLoaded)
+    return RecommendationLoadResult(ranked, lastSuccessful, incomplete, exhausted, pagesLoaded, failureNote)
 }

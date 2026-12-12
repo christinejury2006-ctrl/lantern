@@ -28,4 +28,25 @@ class GoogleBooksClientTest {
         val url = googleBooksRecommendationRatingUrl("volume123", "HAVE_IT", "en_NG")
         assertTrue(url.contains("rating=HAVE_IT"))
     }
+
+    @Test fun optionalProjectKeyIsAppendedWithoutBreakingAnonymousRequests() {
+        assertEquals("", apiKeyParameter(""))
+        assertEquals("", apiKeyParameter("   "))
+        assertTrue(apiKeyParameter("abc123").contains("&key=abc123"))
+        assertTrue(googleBooksPersonalizedRecommendationsUrl("en_NG", "abc123").endsWith("&key=abc123"))
+        assertTrue(googleBooksRecommendationRatingUrl("vol", "HAVE_IT", "en_NG", "abc123").contains("&key=abc123"))
+    }
+
+    @Test fun providerFailuresCarryAnActionableExplanation() {
+        val rateLimited = GoogleBooksException("Google Books request failed (HTTP 429).", status = 429, retryable = true)
+        assertTrue(rateLimited.retryable)
+        assertTrue("Rate limiting must not be described as a user cancellation",
+            rateLimited.userFacingNote.contains("rate-limiting"))
+        val quota = GoogleBooksException("Google Books request failed (HTTP 403).", status = 403)
+        assertFalse(quota.retryable)
+        assertTrue("A 403 must point at the OAuth/API configuration, not the connection",
+            quota.userFacingNote.contains("OAuth"))
+        val server = GoogleBooksException("Google Books request failed (HTTP 503).", status = 503, retryable = true)
+        assertTrue(server.userFacingNote.contains("temporary"))
+    }
 }

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.platform.app.InstrumentationRegistry
 
 /** Complete the real first-run dialog when present; these journeys exercise the shelf, not discovery. */
@@ -19,9 +20,9 @@ internal fun ComposeTestRule.awaitShelfAfterOnboarding() {
             onAllNodesWithTag("shelf-count").fetchSemanticsNodes().isNotEmpty() ||
             onAllNodesWithText("Library recovery failed", substring = true).fetchSemanticsNodes().isNotEmpty()
     }
-    if (onAllNodesWithTag("skip-splash").fetchSemanticsNodes().isNotEmpty()) {
-        onNodeWithTag("skip-splash").performClick()
-    }
+    // The splash finishes on its own when the clip ends, so the skip control can disappear
+    // between the readiness check and the click. Either outcome is a valid first run.
+    runCatching { onNodeWithTag("skip-splash").performClick() }
     try {
         // shelf-count exists for both empty and populated libraries. shelf-grid does not.
         waitUntil(45000) {
@@ -84,9 +85,69 @@ internal fun ComposeTestRule.dismissRetainedImportNoticeIfPresent() {
     waitForIdle()
 }
 
+/**
+ * Open a book card's detail dialog.
+ *
+ * A tap issued while the previous dialog window is still animating out can be swallowed, and a
+ * tap can also miss when the grid re-lays out underneath it. Try a touch first, then the
+ * semantics OnClick action, so a failure says whether the handler or the touch delivery is at
+ * fault instead of only that nothing happened.
+ */
+internal fun ComposeTestRule.openBookDetail(id: String) {
+    val log = mutableListOf<String>()
+    fun dialogVisible() = onAllNodesWithTag("book-detail-dialog").fetchSemanticsNodes().isNotEmpty()
+    fun awaitDialog(): Boolean =
+        runCatching { waitUntil(4000) { dialogVisible() } }.isSuccess || dialogVisible()
+    repeat(2) { round ->
+        runCatching { onNodeWithTag("book-card-$id").performScrollTo().performClick() }
+            .onFailure { log += "tap${round + 1}=threw:${it.javaClass.simpleName}" }
+        if (awaitDialog()) return
+        log += "tap${round + 1}=no-dialog"
+        runCatching {
+            onNodeWithTag("book-card-$id")
+                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        }.onFailure { log += "action${round + 1}=threw:${it.javaClass.simpleName}" }
+        if (awaitDialog()) return
+        log += "action${round + 1}=no-dialog"
+        waitForIdle()
+    }
+    throw AssertionError("Book detail did not open for $id (${log.joinToString()}); ${shelfDiagnostics()}")
+}
+
+/** Recent app-side breadcrumbs, so a stuck journey shows whether the handler ran. */
+private fun crimsonLogTail(): String = runCatching {
+    val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+    val stream = automation.executeShellCommand("logcat -d -t 400 -s CrimsonShelf:I AndroidRuntime:E")
+    val text = java.io.FileInputStream(stream.fileDescriptor).bufferedReader().use { it.readText() }
+    stream.close()
+    text.lines().filter { it.isNotBlank() && !it.startsWith("---------") }
+        .takeLast(12).joinToString(" / ").take(1200)
+}.getOrElse { "<log unavailable: ${it.javaClass.simpleName}>" }
+
+/** Compact description of what the shelf area is showing when a journey step times out. */
+internal fun ComposeTestRule.shelfDiagnostics(): String = runCatching {
+    val dialogs = onAllNodes(androidx.compose.ui.test.isDialog()).fetchSemanticsNodes().size
+    val collectionsOpen = onAllNodesWithText("Your collections").fetchSemanticsNodes().size
+    val tags = listOf(
+        "shelf-count", "shelf-controls", "shelf-grid", "book-detail-dialog",
+        "collections-dialog", "reading-nook-dialog", "crimson-splash", "skip-splash"
+    ).joinToString(",") { tag -> "$tag=${onAllNodesWithTag(tag).fetchSemanticsNodes().size}" }
+    val texts = onAllNodes(hasText("", substring = true)).fetchSemanticsNodes()
+        .mapNotNull { node ->
+            runCatching { node.config[androidx.compose.ui.semantics.SemanticsProperties.Text] }
+                .getOrNull()?.joinToString(" ")
+        }
+        .filter { it.isNotBlank() }.take(40).joinToString(" | ")
+    "tags[$tags] dialogs=$dialogs collections=$collectionsOpen texts[$texts] log[${crimsonLogTail()}]".take(3500)
+}.getOrElse { "<diagnostics unavailable: ${it.javaClass.simpleName}: ${it.message}>" }
+
 /** Wait for the selected book detail dialog to finish entering the semantics tree. */
 internal fun ComposeTestRule.waitForBookAction(action: String = "Read") {
-    waitUntil(10000) { onAllNodesWithTag("book-detail-dialog").fetchSemanticsNodes().isNotEmpty() }
+    try {
+        waitUntil(10000) { onAllNodesWithTag("book-detail-dialog").fetchSemanticsNodes().isNotEmpty() }
+    } catch (failure: Throwable) {
+        throw AssertionError("Book detail dialog never appeared for '$action'; ${shelfDiagnostics()}", failure)
+    }
     if (action == "Read" || action == "Listen") {
         waitUntil(10000) {
             onAllNodesWithTag("book-detail-primary-action").fetchSemanticsNodes().isNotEmpty()
@@ -94,6 +155,10 @@ internal fun ComposeTestRule.waitForBookAction(action: String = "Read") {
         onNodeWithTag("book-detail-primary-action").assertTextContains(action)
     } else {
         // Some journeys wait for a secondary dialog action such as Edit details.
-        waitUntil(10000) { onAllNodesWithText(action).fetchSemanticsNodes().isNotEmpty() }
+        try {
+            waitUntil(10000) { onAllNodesWithText(action).fetchSemanticsNodes().isNotEmpty() }
+        } catch (failure: Throwable) {
+            throw AssertionError("Book detail dialog never offered '$action'; ${shelfDiagnostics()}", failure)
+        }
     }
 }

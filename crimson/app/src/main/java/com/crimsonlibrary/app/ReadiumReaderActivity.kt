@@ -1,12 +1,19 @@
 package com.crimsonlibrary.app
 
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.TextUtils
 import android.view.ActionMode
+import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
-import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.app.AlertDialog
 import androidx.fragment.app.FragmentActivity
@@ -46,6 +53,41 @@ private val readerCheckpointScope = CoroutineScope(SupervisorJob() + Dispatchers
 
 internal enum class RestoreQuality { EXACT, APPROXIMATE, UNAVAILABLE, SOURCE_CHANGED }
 
+// Reader chrome colours, taken from the approved walkthrough frame: navy surround (#0A0B19),
+// a lifted plum surface (#171220) for the header and controls, cream lettering and the rose
+// accent used for the progress fill.
+private val SCREEN_BACKGROUND: Int = 0xFF0A0B19.toInt()
+private val CHROME_SURFACE: Int = 0xFF171220.toInt()
+private val CHROME_CHIP: Int = 0xFF2A2130.toInt()
+private val PAGE_FALLBACK: Int = 0xFFF4E3CB.toInt()
+private val CREAM: Int = 0xFFF6EBEE.toInt()
+private val MUTED_TEXT: Int = 0xFFC9B6BE.toInt()
+private val ROSE_ACCENT: Int = 0xFFBF6477.toInt()
+
+// The page art is the bundled parchment frame. Readium paints its own page background, so the
+// frame only shows through when the document is made transparent and re-set to the serif face
+// the walkthrough uses. The style element is reused by id, so re-applying is idempotent.
+private val PAGE_STYLE_SCRIPT: String = """
+(function () {
+  var id = 'crimson-page-style';
+  var style = document.getElementById(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.id = id;
+    (document.head || document.documentElement).appendChild(style);
+  }
+  style.textContent = [
+    'html, body { background: transparent !important; }',
+    'body { font-family: Georgia, "Noto Serif", serif !important; color: #3B2C26 !important; }',
+    'p, li, div, td, span { font-family: inherit !important; }',
+    'p { line-height: 1.55 !important; text-align: left !important; }',
+    'h1, h2, h3, h4 { font-family: Georgia, serif !important; color: #2E2029 !important; line-height: 1.2 !important; }',
+    'img { max-width: 100% !important; height: auto !important; }'
+  ].join('\n');
+  return 'ok';
+})()
+""".trimIndent()
+
 @OptIn(ExperimentalReadiumApi::class)
 class ReadiumReaderActivity : FragmentActivity() {
     private val dao by lazy { LibraryDatabase.get(applicationContext).library() }
@@ -58,6 +100,11 @@ class ReadiumReaderActivity : FragmentActivity() {
     private var navigator: EpubNavigatorFragment? = null
     private var book: Book? = null
     private lateinit var status: TextView
+    private lateinit var progressChapter: TextView
+    private lateinit var progressPercent: TextView
+    private lateinit var progressBar: ProgressBar
+    private lateinit var bookTitle: TextView
+    private var styledHref: String? = null
     private var lastAnchor: Locator? = null
     private var checkpointSequence = 0L
     private var closing = false
@@ -70,38 +117,144 @@ class ReadiumReaderActivity : FragmentActivity() {
         // Fragment constructors require a live Publication. Reopen it from the durable book ID
         // after process recreation instead of asking FragmentManager to restore a stale instance.
         super.onCreate(null)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xfff5e9d1.toInt()) }
-        val toolbar = LinearLayout(this)
-        fun action(label: String, click: () -> Unit) {
-            toolbar.addView(Button(this).apply { text = label; isAllCaps = false; textSize = 12f; minWidth = 0; setPadding(2, 0, 2, 0); setOnClickListener { click() } }, LinearLayout.LayoutParams(0, -2, 1f))
+        // Chrome follows the approved walkthrough: a navy surround, one parchment page card,
+        // a header bar carrying the book title, a progress row beneath the page and a labelled
+        // control strip. Control labels are unchanged so the reader journeys keep their anchors.
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(SCREEN_BACKGROUND)
+            setPadding(10.dp(), 10.dp(), 10.dp(), 8.dp())
         }
-        action("Library") { finish() }
-        action("Contents") { showContents() }
-        action("Marks") { showBookmarks() }
-        action("Highlight") { saveHighlight() }
-        action("Highlights") { showHighlights() }
-        action("Aa") { showSettings() }
-        root.addView(toolbar)
-        status = TextView(this).apply { text = "Opening EPUB…"; setTextColor(0xff392d2b.toInt()); setPadding(16, 4, 16, 4) }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(CHROME_SURFACE, 14)
+            setPadding(4.dp(), 4.dp(), 4.dp(), 4.dp())
+        }
+        fun chip(label: String, click: () -> Unit): TextView = TextView(this).apply {
+            text = label
+            setTextColor(CREAM)
+            textSize = 12.5f
+            gravity = Gravity.CENTER
+            setPadding(16.dp(), 12.dp(), 16.dp(), 12.dp())
+            isClickable = true
+            isFocusable = true
+            background = rounded(CHROME_CHIP, 10)
+            setOnClickListener { click() }
+        }
+        header.addView(chip("Library") { finish() })
+        bookTitle = TextView(this).apply {
+            text = "Crimson"
+            setTextColor(CREAM)
+            textSize = 17f
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD)
+            setPadding(12.dp(), 0, 12.dp(), 0)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER
+        }
+        header.addView(bookTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(chip("\u2661") { addBookmark() })
+        root.addView(header, LinearLayout.LayoutParams(-1, -2))
+
+        // The navigator renders onto the parchment frame, inset so the painted border stays clear
+        // of the text column. The card clips to its corners; the WebView itself is transparent.
+        val pageCard = FrameLayout(this).apply {
+            background = rounded(PAGE_FALLBACK, 16)
+            clipToOutline = true
+        }
+        pageCard.addView(ImageView(this).apply {
+            setImageResource(R.drawable.reader_parchment)
+            scaleType = ImageView.ScaleType.FIT_XY
+            contentDescription = "Parchment page"
+        }, FrameLayout.LayoutParams(-1, -1))
+        val inset = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(26.dp(), 30.dp(), 26.dp(), 26.dp())
+        }
+        val container = FragmentContainerView(this).apply {
+            id = View.generateViewId()
+            contentDescription = "EPUB document"
+            setBackgroundColor(Color.TRANSPARENT)
+        }
+        inset.addView(container, LinearLayout.LayoutParams(-1, 0, 1f))
+        pageCard.addView(inset, FrameLayout.LayoutParams(-1, -1))
+        root.addView(pageCard, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 8.dp(); bottomMargin = 6.dp() })
+
+        status = TextView(this).apply { text = "Opening EPUB\u2026"; setTextColor(MUTED_TEXT); textSize = 11f; setPadding(6.dp(), 2.dp(), 6.dp(), 2.dp()) }
         root.addView(status)
         val legacyWarning = TextView(this).apply {
-            setTextColor(0xff7a1d32.toInt()); setPadding(16, 4, 16, 4); visibility = View.GONE
+            setTextColor(0xFFF3C3CB.toInt()); textSize = 11f; setPadding(6.dp(), 2.dp(), 6.dp(), 2.dp()); visibility = View.GONE
         }
         root.addView(legacyWarning)
         fun restoreOutcome(quality: RestoreQuality, explanation: String) {
             legacyWarning.text = "${quality.name}: $explanation"
             legacyWarning.visibility = View.VISIBLE
         }
-        val container = FragmentContainerView(this).apply { id = View.generateViewId(); contentDescription = "EPUB document" }
-        root.addView(container, LinearLayout.LayoutParams(-1, 0, 1f))
-        val footer = LinearLayout(this)
+
+        val progressRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(6.dp(), 4.dp(), 6.dp(), 2.dp())
+        }
+        progressChapter = TextView(this).apply { text = ""; setTextColor(MUTED_TEXT); textSize = 10f }
+        progressPercent = TextView(this).apply { text = ""; setTextColor(CREAM); textSize = 10f; gravity = Gravity.END }
+        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100; progress = 0
+            progressTintList = ColorStateList.valueOf(ROSE_ACCENT)
+            progressBackgroundTintList = ColorStateList.valueOf(0xFF2A2130.toInt())
+            minimumHeight = 2.dp()
+        }
+        progressRow.addView(progressChapter, LinearLayout.LayoutParams(-2, -2))
+        progressRow.addView(progressBar, LinearLayout.LayoutParams(0, 3.dp(), 1f).apply { leftMargin = 10.dp(); rightMargin = 10.dp() })
+        progressRow.addView(progressPercent, LinearLayout.LayoutParams(-2, -2))
+        root.addView(progressRow)
+
+        val strip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        fun tab(label: String, click: () -> Unit) {
+            strip.addView(TextView(this).apply {
+                text = label
+                setTextColor(MUTED_TEXT)
+                textSize = 10.5f
+                gravity = Gravity.CENTER
+                setPadding(0, 10.dp(), 0, 10.dp())
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { click() }
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        tab("Contents") { showContents() }
+        tab("Marks") { showBookmarks() }
+        tab("Highlight") { saveHighlight() }
+        tab("Highlights") { showHighlights() }
+        tab("Aa") { showSettings() }
+        root.addView(strip)
+
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(2.dp(), 2.dp(), 2.dp(), 2.dp())
+        }
         fun footerButton(label: String, click: () -> Unit) {
-            footer.addView(Button(this).apply { text = label; isAllCaps = false; textSize = 12f; minWidth = 0; setPadding(2, 0, 2, 0); setOnClickListener { click() } }, LinearLayout.LayoutParams(0, -2, 1f))
+            footer.addView(TextView(this).apply {
+                text = label
+                setTextColor(CREAM)
+                textSize = 11.5f
+                gravity = Gravity.CENTER
+                setPadding(0, 9.dp(), 0, 9.dp())
+                isClickable = true
+                isFocusable = true
+                background = rounded(CHROME_CHIP, 10)
+                setOnClickListener { click() }
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = 3.dp(); rightMargin = 3.dp() })
         }
         footerButton("Previous") { navigator?.goBackward() }
         footerButton("Bookmark") { addBookmark() }
         footerButton("Next") { navigator?.goForward() }
-        root.addView(footer)
+        root.addView(footer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 4.dp() })
         setContentView(root)
         val id = intent.getStringExtra("bookId") ?: run { finish(); return }
         readLease = com.crimsonlibrary.app.storage.BookAccess.read(applicationContext, id)
@@ -145,6 +298,7 @@ class ReadiumReaderActivity : FragmentActivity() {
                 publication = opened
                 require(opened.conformsTo(Publication.Profile.EPUB) && opened.readingOrder.isNotEmpty()) { "Unsupported EPUB" }
                 book = row
+                bookTitle.text = row.title
                 val saved = row.epubLocator?.let { raw ->
                     parseLocator(raw) ?: run {
                         restoreOutcome(RestoreQuality.UNAVAILABLE, "Saved reading location is invalid; it was retained.")
@@ -192,6 +346,8 @@ class ReadiumReaderActivity : FragmentActivity() {
                 supportFragmentManager.beginTransaction().add(container.id, EpubNavigatorFragment::class.java, null, "epub").commitNow()
                 val nav = supportFragmentManager.findFragmentByTag("epub") as EpubNavigatorFragment
                 navigator = nav
+                clearPageBackground(nav)
+                applyPageStyle(nav)
                 val sessionId = UUID.randomUUID().toString()
                 activeReaderSessionId = sessionId
                 annotationBridge = ReadiumEpubAnnotationBridge(nav, record.id, sessionId)
@@ -254,6 +410,13 @@ class ReadiumReaderActivity : FragmentActivity() {
                     lastAnchor = anchor
                     val percent = ((location.locations.totalProgression ?: 0.0) * 100).toInt().coerceIn(0, 100)
                     checkpoint(anchor, percent)
+                    if (styledHref != location.href.toString()) {
+                        styledHref = location.href.toString()
+                        val order = publication?.readingOrder
+                        val index = order?.indexOfFirst { it.href.toString() == location.href.toString() } ?: -1
+                        if (order != null && index >= 0) progressChapter.text = "${index + 1} / ${order.size}"
+                        applyPageStyle(nav)
+                    }
                 }
             } catch (e: CancellationException) { throw e }
               catch (e: Exception) { status.text = "Unable to open EPUB: ${e.message ?: "unknown error"}" }
@@ -276,11 +439,36 @@ class ReadiumReaderActivity : FragmentActivity() {
         super.onDestroy()
     }
 
+    private fun Int.dp(): Int = (this * resources.displayMetrics.density).toInt()
+
+    private fun rounded(fill: Int, radius: Int): GradientDrawable = GradientDrawable().apply {
+        setColor(fill)
+        cornerRadius = radius.dp().toFloat()
+    }
+
+    private fun webViewUnder(view: View?): android.webkit.WebView? = when (view) {
+        null -> null
+        is android.webkit.WebView -> view
+        is android.view.ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { webViewUnder(view.getChildAt(it)) }
+        else -> null
+    }
+
+    /** Let the parchment frame show through the rendered document. */
+    private fun clearPageBackground(nav: EpubNavigatorFragment) {
+        webViewUnder(nav.view)?.setBackgroundColor(Color.TRANSPARENT)
+    }
+
+    private suspend fun applyPageStyle(nav: EpubNavigatorFragment) {
+        runCatching { nav.evaluateJavascript(PAGE_STYLE_SCRIPT) }
+    }
+
     private fun parseLocator(value: String): Locator? = runCatching { Locator.fromJSON(JSONObject(value)) }.getOrNull()
     private fun legacyLocator(pub: Publication, oldPosition: Int): Locator? =
         pub.readingOrder.getOrNull(oldPosition.coerceAtLeast(0) / 10000)?.let { pub.locatorFromLink(it) }
 
     private fun checkpoint(anchor: Locator, percent: Int) {
+        progressBar.progress = percent
+        progressPercent.text = "$percent%"
         if (restoreLocked) return
         val current = book ?: return
         val revision = PositionClock.next(current.positionRevision)

@@ -41,7 +41,7 @@ class CollectionsJourneyTest {
                 compose.waitUntil(10000) { runBlocking { dao.collections().first().any { it.name == "Blossom shelf" } } }
                 compose.onNodeWithText("Done").performClick()
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Collection Book 1"))
-                compose.onNodeWithTag("book-card-${ids[0]}").performScrollTo().performClick()
+                compose.openBookDetail(ids[0])
                 compose.waitForBookAction("Edit details")
                 compose.onNodeWithTag("book-detail-collections").performClick()
                 val collection = runBlocking { dao.collections().first().first { it.name == "Blossom shelf" } }
@@ -49,7 +49,7 @@ class CollectionsJourneyTest {
                 compose.waitUntil(10000) { runBlocking { dao.collectionMemberships().first().any { it.bookId == ids[0] && it.collectionId == collection.id } } }
                 compose.onNodeWithText("Done").performClick()
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Collection Book 1"))
-                compose.onNodeWithTag("book-card-${ids[0]}").performScrollTo().performClick()
+                compose.openBookDetail(ids[0])
                 compose.onNodeWithText("Edit details").performClick()
                 compose.onNodeWithTag("edit-series").performTextInput("Moon Cycle")
                 compose.onNodeWithTag("edit-series-number").performTextInput("2")

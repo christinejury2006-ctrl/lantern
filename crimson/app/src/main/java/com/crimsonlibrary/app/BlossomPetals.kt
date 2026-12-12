@@ -29,11 +29,17 @@ import androidx.lifecycle.LifecycleEventObserver
 import kotlin.math.PI
 import kotlin.math.sin
 
+/** Number of drifts in one cycle: petals outnumber leaves three to one. */
+internal const val BLOSSOM_FLECK_COUNT = 22
+
 /** Pure normalized motion, independent of screen size and with no random recomposition jumps. */
 internal object BlossomPetalMotion {
     data class Petal(val x: Float, val y: Float, val angle: Float, val size: Float, val opacity: Float)
 
-    fun positions(cycle: Float): List<Petal> = (0 until 12).map { index ->
+    /** Three flecks in four are blossom petals; the rest are leaves. */
+    fun isPetal(index: Int): Boolean = index % 4 != 3
+
+    fun positions(cycle: Float): List<Petal> = (0 until BLOSSOM_FLECK_COUNT).map { index ->
         val phase = (index * 0.137f + cycle * if (index % 4 == 0) 2f else 1f) % 1f
         val breeze = sin((phase * 2.0 * PI + index * 1.7)).toFloat() * 0.045f
         val x = ((index * 0.271f + 0.08f) % 1f) + breeze
@@ -43,9 +49,15 @@ internal object BlossomPetalMotion {
     }
 }
 
-/** Decorative, pointer-free petals. System-disabled animations and background lifecycle stop motion. */
+/**
+ * Decorative, pointer-free drift over the shelf artwork.
+ *
+ * Blossom petals dominate and a few crimson leaves drift among them.
+ * System-disabled animations and background lifecycle stop all motion, so reduced-motion users
+ * get a completely still shelf.
+ */
 @Composable
-internal fun FallingBlossomPetals(modifier: Modifier = Modifier) {
+internal fun FallingBlossomLeaves(modifier: Modifier = Modifier) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var active by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && ValueAnimator.areAnimatorsEnabled()) }
     DisposableEffect(lifecycle) {
@@ -56,23 +68,35 @@ internal fun FallingBlossomPetals(modifier: Modifier = Modifier) {
         onDispose { lifecycle.removeObserver(observer) }
     }
     if (!active) return
+    val leaf = ImageBitmap.imageResource(id = R.drawable.crimson_falling_leaf)
     val petal = ImageBitmap.imageResource(id = R.drawable.crimson_falling_petal)
-    val transition = rememberInfiniteTransition(label = "falling blossoms")
+    val transition = rememberInfiniteTransition(label = "falling leaves")
     val cycle by transition.animateFloat(
         initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(24000, easing = LinearEasing), RepeatMode.Restart),
-        label = "petal drift"
+        animationSpec = infiniteRepeatable(tween(26000, easing = LinearEasing), RepeatMode.Restart),
+        label = "leaf drift"
     )
     Canvas(modifier.fillMaxSize()) {
-        BlossomPetalMotion.positions(cycle).forEach { item ->
+        BlossomPetalMotion.positions(cycle).forEachIndexed { index, item ->
+            val isPetal = BlossomPetalMotion.isPetal(index)
+            val image = if (isPetal) petal else leaf
             val x = item.x * size.width
             val y = item.y * size.height
-            val width = item.size.dp.toPx().toInt().coerceAtLeast(1)
-            val height = (width * petal.height / petal.width).coerceAtLeast(1)
+            val target = (if (isPetal) item.size else item.size + 4f).dp.toPx().toInt().coerceAtLeast(1)
+            val width = target
+            val height = (width * image.height.toFloat() / image.width).coerceAtLeast(1f)
             rotate(item.angle, pivot = Offset(x, y)) {
-                drawImage(petal, dstOffset = IntOffset((x - width / 2f).toInt(), (y - height / 2f).toInt()),
-                    dstSize = IntSize(width, height), alpha = item.opacity)
+                drawImage(
+                    image,
+                    dstOffset = IntOffset((x - width / 2f).toInt(), (y - height / 2f).toInt()),
+                    dstSize = IntSize(width, height.toInt()),
+                    alpha = if (isPetal) item.opacity else (item.opacity * 0.9f)
+                )
             }
         }
     }
 }
+
+/** Kept for existing callers that only want petals. */
+@Composable
+internal fun FallingBlossomPetals(modifier: Modifier = Modifier) = FallingBlossomLeaves(modifier)

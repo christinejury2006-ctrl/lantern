@@ -1,0 +1,98 @@
+# Reader page parity with the approved walkthrough
+
+The reader page is judged against **Crimson - full phone and reader page.mp4**, the walkthrough the
+user approved as the exact interface. This note records what the video actually contains, how it was
+measured, and how far the app's reader now matches it.
+
+## How the reference reached the workspace
+
+The sandbox that runs this work cannot reach Google hosts (TLS is reset for `drive.google.com`,
+`www.googleapis.com` and `*.googleusercontent.com`), so the Drive connector can list and describe the
+file but cannot deliver its bytes. The file was uploaded to GitHub instead and fetched from the git
+remote:
+
+| Property | Value |
+| --- | --- |
+| Source | `Crimson - full phone and reader page (1).mp4`, committed in [#21](https://github.com/christinejury2006-ctrl/lantern/pull/21) |
+| Size | 812,101 bytes (identical to the Drive listing for `1c8utdjsh6zZj7Oc1XSiE5GJrjAJnkeH7`) |
+| sha256 | `9676bc6ffa92933bc64eed860efba2e911a370dc07b97f238068cdde8eaa1d63` |
+| Stream | H.264 (`yuvj420p`), 540 x 1120, 24 fps, 31.0 s, 744 frames |
+| Decoder | PyAV 18.1.1 in the sandbox; frames written with Pillow 13.0.0 |
+
+Stills extracted from the video are committed next to this note:
+`evidence/reader-reference-page-2026-12-11.jpg` (15 s), `evidence/reader-reference-chapters-2026-12-11.jpg`
+(17 s) and `evidence/reader-reference-settings-2026-12-11.jpg` (25 s).
+
+## What the video shows
+
+The clip is a portrait concept board: a captioned dark stage with one phone screen in the middle.
+
+| Time | Caption | Screen |
+| --- | --- | --- |
+| 0-8 s | "A shelf that feels like home" | Library shelf: hero title, "Browse classics", reading shelf with cards and one placeholder |
+| 9-10 s | - | Book detail sheet over the shelf: cover, blurb, "Continue reading" |
+| 11-16 s | "Your new reader page" | Reader, page 1 of 2, 50 % |
+| 17-19 s | "Lore-inspired chapter controls" | Reader with a **Chapters** panel raised over the page |
+| 20-24 s | - | Reader, page 2 of 2, 100 %, chapter two |
+| 25-27 s | "Adjust the text size" | Reader with a **Settings** panel: `Text size`, `A−`, `A+`, `Done` |
+| 28-31 s | - | Back to the shelf |
+
+## Measurements (540 x 1120 frame)
+
+| Element | Measured value | App colour/asset |
+| --- | --- | --- |
+| Surround | `#0A0B19` | `SCREEN_BACKGROUND` |
+| Header bar / control surface | `#171220`, 14 dp corners | `CHROME_SURFACE` |
+| Button chips | `#2A2130` | `CHROME_CHIP` |
+| Page | 390 x 721 px in a 408 px wide screen: 95.6 % of the width, aspect 0.541 | `reader_parchment` as the page card |
+| Page ground | `#F4E3CB` edges to `#FAF0D8` centre, painted botanical border, gold double rule, rose hairline | the bundled `reader_parchment.png` frame |
+| Body ink | `#3B2C26` | injected page style |
+| Chapter eyebrow | letterspaced small caps, muted rose-brown, above the title | injected page style |
+| Chapter title | serif display, ~34 px on 540 (6.3 % of the screen width) | injected page style |
+| Body | serif ~19 px, line height ~34 px (1.6), ragged right, blank line between paragraphs | injected page style |
+| Progress row | `n / m` left, rose track with a round thumb, `NN%` right | `progressChapter`, `ProgressBar`, `progressPercent` |
+| Control strip | five labelled items under the progress row | `Contents · Marks · Highlight · Highlights · Aa` |
+| Page turn | horizontal progress fill; the panel slides up over the lower page | `goBackward` / `goForward`, dialogs |
+
+## State of the app
+
+Before this change (`evidence/08e-reader.jpg`) the reader was a flat beige screen: a row of grey
+Material buttons (`Library`, `Contents`, `Marks`, `Aa`), a status line, plain text on paper, and a grey
+`Previous / Bookmark / Next` footer. Nothing of the concept's frame, surround or progress was present.
+
+The reader now draws the concept's structure:
+
+- navy `#0A0B19` surround instead of a full-bleed beige page;
+- one parchment **page card** - the bundled frame asset, clipped to 16 dp corners, with the document
+  inset 26 dp by 30 dp so the painted border stays clear of the text column;
+- a plum **header bar** carrying the back control, the book title and the bookmark control;
+- the document made transparent and re-set to the serif face, so the frame shows behind the text
+  (a style element reused by id, re-applied on each chapter change; if injection is ever refused the
+  page keeps Readium's sepia theme and stays readable);
+- a **progress row** - chapter index, a rose progress fill and the saved percentage - driven by the
+  same progression value that writes the checkpoint;
+- the existing controls restyled as chips in the header, the control strip and the footer.
+
+## Still to do before this page can be called finished
+
+1. **Concept labels.** The control strip still reads `Contents / Marks / Highlight / Highlights / Aa`
+   because the reader journeys click those exact strings. The concept's strip is
+   `Chapters / Navigate / Appearance / Settings / Bookmarks`; adopting it means updating
+   `EpubReaderJourneyTest`, `EpubReliabilityTest` and `HeavyEpubJourneyTest` in the same change.
+2. **Panels as sheets.** Chapters and Settings are still system dialogs. The concept raises a plum
+   panel over the lower page with a serif heading and outlined pill buttons (`Chapter one`,
+   `Chapter two`, `Done` / `A−`, `A+`, `Done`).
+3. **Page-turn motion.** The concept turns pages as a page flip inside the card. The app reflows in
+   place; no flip animation is implemented.
+4. **Device check.** No emulator, SDK or device exists in this sandbox, so every visual claim above is
+   from the code path plus CI; a device capture of the new reader is still required before the page is
+   presented as matching the video.
+
+## Verification performed
+
+- The video was decoded and measured in the sandbox (PyAV), not inferred from thumbnails.
+- Stills for the three states above are committed for review.
+- `python3 -m unittest discover -s crimson/tests -p 'check_*.py'` covers the structural checks.
+- CI compiles the app and runs the reader journeys; the run for this change is linked from PR #20.
+- Reader behaviour (position checkpoints, bookmarks, highlights, settings) is unchanged: only the
+  chrome around the document and the injected page style are new.

@@ -2,6 +2,8 @@
 
 Crimson's immutable Android application ID is **`com.crimsonlibrary.app`**. Android permits an in-place update only when the new APK has that same ID, is signed by an accepted certificate, and has a greater `versionCode`. Losing or replacing the release private key makes direct-distribution installs permanently non-upgradeable.
 
+> **Migration hold:** Do not generate a key, change certificates, clear storage, or uninstall an existing Crimson install until its data and installed certificate have been audited. Crimson sets `android:allowBackup="false"`, and its current Drive export is not comprehensive. Android-only operators must complete the [phone-only signing and installed-data migration runbook](android-phone-signing-and-migration.md) first.
+
 ## Security model
 
 - The release keystore and passwords are never stored in Git, Gradle properties, workflow artifacts, or command arguments.
@@ -14,9 +16,9 @@ Crimson's immutable Android application ID is **`com.crimsonlibrary.app`**. Andr
 
 ## One-time manual provisioning
 
-Perform these steps on a trusted workstation that has JDK 17, `gh`, and a durable encrypted backup destination. Do not generate the only copy on a temporary CI runner.
+Perform these steps only after the migration hold above is cleared. Use a trusted persistent device with `keytool`, `gh`, GNU `coreutils`, and durable encrypted backup destinations. A current official Termux installation on Android is supported; a traditional workstation is not required. Do not generate the only copy on a temporary CI runner, cloud shell, or Codespace.
 
-1. Check out this repository and authenticate `gh` to `christinejury2006-ctrl/lantern`.
+1. Check out this repository outside the keystore directory and authenticate `gh` to `christinejury2006-ctrl/lantern`. Android operators should first follow the Termux preparation and certificate-audit steps in the phone-only runbook.
 2. Run:
 
    ```sh
@@ -64,9 +66,11 @@ CRIMSON_SIGNING_CERT_SHA256='<expected public certificate digest>' \
 
 The digest is public certificate metadata, not a private key. The standard workflow reads it from the protected environment's configuration so subsequent provisioning can detect configuration drift.
 
-## Existing debug installs and Google Play
+## Existing debug installs, Google OAuth, and Google Play
 
-A debug APK is signed by a machine-specific disposable debug key. Android cannot update a debug-signed install with the new release certificate. Anyone currently using a Crimson debug build must uninstall it once before installing the first persistent-key release; app-private data from that debug install will be removed unless separately exported. Every release signed by the persistent key can then update in place.
+A debug APK is signed by a machine-specific disposable debug key. Android cannot update a debug-signed install with a different release certificate. **Do not respond by uninstalling the current app.** First complete the phone-only data and certificate audit. If the debug key is unavailable, use only a reviewed and restore-tested migration path; uninstalling deletes app-private data.
+
+Google authorization also binds an Android OAuth client to the package name and signing-certificate fingerprint. Before a newly signed Crimson build reconnects to Drive or personalized Books access, register that certificate for `com.crimsonlibrary.app` in the applicable Google/Firebase configuration. Never remove the old client until the old install's migration is complete.
 
 If Google Play App Signing is enabled later, distinguish the Play-managed **app-signing key** from the local **upload key**. Users receive APKs signed by Play's app-signing key, so pin and verify the Play app-signing certificate for Play-delivered builds. Do not rotate or enroll keys without recording the distribution-specific upgrade implications.
 

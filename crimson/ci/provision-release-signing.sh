@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Create/reuse Crimson's long-lived release key outside Git and upload it to the
-# protected GitHub Actions environment. Run only on a trusted, backed-up workstation.
+# protected GitHub Actions environment. Run only after the installed-data migration
+# gate in the signing runbook, on a trusted and backed-up persistent device. A current
+# official Termux installation is supported; never use a temporary runner/cloud shell.
 set -euo pipefail
 set +x
 umask 077

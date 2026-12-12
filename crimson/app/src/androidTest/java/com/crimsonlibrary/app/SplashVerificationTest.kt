@@ -51,11 +51,10 @@ class SplashVerificationTest {
 
     private fun evidenceDir(): File = File(checkNotNull(compose.activity.getExternalFilesDir(null)), "splash-evidence").apply { mkdirs() }
 
-    @Test fun offlineVideoPlaysAndSkipExits() {
+    @Test fun offlineTreePaintsAndSkipExits() {
         assertTrue("Test requires animations enabled", ValueAnimator.areAnimatorsEnabled())
-        // The splash has a watchdog delay. Compose's test clock otherwise jumps
-        // directly to that timeout while waiting for idleness, before Android's
-        // real-time media decoder can produce a frame.
+        // The splash has a watchdog delay. Compose's test clock otherwise jumps straight to
+        // that timeout while waiting for idleness.
         compose.mainClock.autoAdvance = false
         compose.setContent {
             var showing by remember { mutableStateOf(true) }
@@ -63,33 +62,19 @@ class SplashVerificationTest {
         }
         compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithTag("skip-splash").assertIsDisplayed()
-        val position = AtomicInteger()
-        var videoState = "not observed"
-        try {
-            compose.waitUntil(7_000) {
-                compose.runOnIdle {
-                    val found = videos(compose.activity.window.decorView)
-                    val video = found.firstOrNull()
-                    position.set(video?.currentPosition ?: 0)
-                    videoState = "views=${found.size}, position=${video?.currentPosition}, duration=${video?.duration}, playing=${video?.isPlaying}"
-                }
-                position.get() >= 300
-            }
-        } catch (failure: Throwable) {
-            throw AssertionError("Playback never advanced: $videoState", failure)
+        compose.waitUntil(7_000) {
+            compose.onAllNodesWithTag("crimson-splash-art").fetchSemanticsNodes().isNotEmpty()
         }
+        val art = compose.onNodeWithTag("crimson-splash-art").getUnclippedBoundsInRoot()
+        val splashRoot = compose.onNodeWithTag("crimson-splash").getUnclippedBoundsInRoot()
+        assertTrue("The tree must be cut by the bottom edge: art=$art root=$splashRoot",
+            art.bottom >= splashRoot.bottom - 1.dp)
+        assertTrue("The tree must start against the left edge", art.left <= splashRoot.left + 1.dp)
         assertNoInternetNetwork(compose.activity)
-        assertTrue("Splash video did not advance", position.get() >= 300)
         assertTrue(UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).takeScreenshot(File(evidenceDir(), "splash-playing.png")))
-        // The skip control stays out of the painting: its bottom edge must not reach the frame.
-        // When the frame leaves a top band, the control must live inside that band and never on
-        // the painting. A 16:9 window has almost no band, so the corner is all it can use.
+        // The control lives in the top corner, clear of the wordmark and of the canopy.
         val skipBounds = compose.onNodeWithTag("skip-splash").getUnclippedBoundsInRoot()
-        val frameBounds = compose.onNodeWithTag("crimson-splash-video").getUnclippedBoundsInRoot()
-        if (frameBounds.top >= 60.dp) {
-            assertTrue("Skip control must sit above the artwork: skip=$skipBounds frame=$frameBounds",
-                skipBounds.bottom <= frameBounds.top + 1.dp)
-        }
+        assertTrue("Skip control must stay a small corner affordance", (skipBounds.right - skipBounds.left) <= 120.dp)
         // Let the control finish fading in, then capture the settled splash as evidence.
         android.os.SystemClock.sleep(2_200)
         compose.waitForIdle()
@@ -107,7 +92,7 @@ class SplashVerificationTest {
         // timeout callback can be checked without racing the next screen.
         compose.setContent { CrimsonSplash { finished.incrementAndGet() } }
         compose.onNodeWithContentDescription("Crimson, beneath a blossoming tree").assertIsDisplayed()
-        compose.runOnIdle { assertTrue("Reduced motion should not create a video", videos(compose.activity.window.decorView).isEmpty()) }
+        compose.runOnIdle { assertTrue("Reduced motion should not create a video surface", videos(compose.activity.window.decorView).isEmpty()) }
         assertTrue(UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).takeScreenshot(File(evidenceDir(), "splash-reduced-motion.png")))
         compose.waitUntil(6_000) { finished.get() > 0 }
         assertNoInternetNetwork(compose.activity)

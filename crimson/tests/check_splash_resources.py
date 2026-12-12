@@ -26,23 +26,25 @@ class SplashResources(unittest.TestCase):
                 self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
                 self.assertEqual(struct.unpack(">II", data[16:24]), (size, size))
 
-    def test_offline_video_and_reduced_motion_still_are_packaged(self):
-        video = (RES / "raw/crimson_splash.mp4").read_bytes()
-        self.assertEqual(video[4:8], b"ftyp")
-        self.assertEqual(hashlib.sha256(video).hexdigest(), "5fe52c5ae7de86edb50484770a3f7771a8acef1cf3e9b07c2c8cc1560abfc448")
-        still = (RES / "drawable-nodpi/crimson_splash_still.webp").read_bytes()
-        self.assertEqual(still[:4], b"RIFF")
-        self.assertEqual(still[8:12], b"WEBP")
+    def test_splash_ships_the_rich_blossom_tree_and_no_video(self):
+        # The weak walkthrough artwork was replaced by the realistic crimson tree the shelf uses.
+        self.assertFalse((RES / "raw/crimson_splash.mp4").exists(), "the video splash art must be gone")
+        self.assertFalse((RES / "drawable-nodpi/crimson_splash_still.webp").exists())
+        self.assertFalse((RES / "drawable-nodpi/crimson_splash_backdrop.webp").exists())
+        tree = (RES / "drawable-nodpi/crimson_rich_blossoms.png").read_bytes()
+        self.assertEqual(tree[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(struct.unpack(">II", tree[16:24]), (928, 1152))
 
-    def test_splash_uses_an_edge_matched_surround_instead_of_flat_pink_bars(self):
+    def test_splash_grows_the_tree_out_of_the_screen_edge(self):
         splash = (RES.parent / "java/com/crimsonlibrary/app/CrimsonSplash.kt").read_text()
-        self.assertIn("crimson_splash_backdrop", splash)
-        # The approved 720x1260 frame is never cropped or stretched.
-        self.assertIn("CRIMSON_SPLASH_ASPECT", splash)
-        self.assertNotIn("0xFFE5C6C7", splash)
-        backdrop = (RES / "drawable-nodpi/crimson_splash_backdrop.webp").read_bytes()
-        self.assertEqual(backdrop[:4], b"RIFF")
-        self.assertEqual(backdrop[8:12], b"WEBP")
+        self.assertIn("crimson_rich_blossoms", splash)
+        self.assertIn("Alignment.BottomStart", splash)
+        self.assertIn("scaleY = -1f", splash)
+        self.assertIn("crimson-splash-art", splash)
+        # One background only: the painting's own navy, never a second colour or a purple wash.
+        self.assertNotIn("VideoView", splash)
+        self.assertNotIn("crimson_splash_backdrop", splash)
+        self.assertNotIn("crimson_splash_still", splash)
         strings = (RES / "values/strings.xml").read_text()
         self.assertIn('name="splash_skip"', strings)
 
@@ -53,6 +55,10 @@ class SplashResources(unittest.TestCase):
         petals = (RES.parent / "java/com/crimsonlibrary/app/BlossomPetals.kt").read_text()
         self.assertIn("crimson_falling_leaf", petals)
         self.assertIn("crimson_falling_petal", petals)
+        # Petals must outnumber leaves on both surfaces.
+        self.assertIn("index % 4 != 3", petals)
+        self.assertIn("FallingBlossomPetals(Modifier.fillMaxSize())",
+                      (RES.parent / "java/com/crimsonlibrary/app/CrimsonSplash.kt").read_text())
         shelf = (RES.parent / "java/com/crimsonlibrary/app/Bookshelf.kt").read_text()
         self.assertIn("FallingBlossomLeaves()", shelf)
         self.assertIn("shelf-empty-state", shelf)

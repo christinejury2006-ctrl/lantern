@@ -111,29 +111,22 @@ class ShelfPhoneLayoutTest {
         captureTo("shelf-phone-empty.png")
     }
 
-    /** The splash must keep the approved 720x1260 frame un-cropped and un-stretched. */
-    @Test fun splashFrameKeepsApprovedAspectRatioAndSkipStaysInTheCorner() {
-        assumeTrue("Video framing needs animations enabled", ValueAnimator.areAnimatorsEnabled())
+    /** The splash tree must grow out of the bottom edge, with the skip control in the corner. */
+    @Test fun splashTreeGrowsFromTheBottomEdgeAndSkipStaysInTheCorner() {
+        assumeTrue("Splash motion needs animations enabled", ValueAnimator.areAnimatorsEnabled())
         compose.setContent { MaterialTheme(colorScheme = crimsonDarkColorScheme()) { CrimsonSplash { } } }
         compose.waitUntil(5_000) {
-            compose.onAllNodesWithTag("crimson-splash-video").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithTag("crimson-splash-art").fetchSemanticsNodes().isNotEmpty()
         }
-        val videoBounds = compose.onNodeWithTag("crimson-splash-video").getUnclippedBoundsInRoot()
+        val art = compose.onNodeWithTag("crimson-splash-art").getUnclippedBoundsInRoot()
         val skip = compose.onNodeWithTag("skip-splash").getUnclippedBoundsInRoot()
         val root = compose.onNodeWithTag("crimson-splash").getUnclippedBoundsInRoot()
-
-        val videoWidth = videoBounds.right - videoBounds.left
-        val videoHeight = videoBounds.bottom - videoBounds.top
-        val rootWidth = root.right - root.left
         val rootHeight = root.bottom - root.top
-        val ratio = videoWidth.value / videoHeight.value
-        assertTrue("Splash frame ratio $ratio must remain 720/1260", kotlin.math.abs(ratio - (720f / 1260f)) < 0.01f)
+        assertTrue("The tree must be cut by the bottom edge: art=$art root=$root", art.bottom >= root.bottom - 1.dp)
+        assertTrue("The tree must start against the left edge", art.left <= root.left + 1.dp)
+        assertTrue("The tree must reach the right edge", art.right >= root.right - 1.dp)
         assertTrue("The skip control must stay a small corner affordance", (skip.right - skip.left) <= 120.dp)
-        assertTrue("The skip control must stay in the top eighth of the screen",
-            skip.top - root.top <= rootHeight * 0.125f)
-        assertTrue("The skip control must not extend over the artwork's lower half",
-            skip.bottom < root.top + rootHeight * 0.5f)
-        assertTrue(videoWidth <= rootWidth + 1.dp)
-        assertTrue(videoHeight <= rootHeight + 1.dp)
+        assertTrue("The skip control must stay in the top eighth of the screen", skip.top - root.top <= rootHeight * 0.125f)
+        assertTrue("The skip control must not sit over the canopy", skip.bottom < root.top + rootHeight * 0.5f)
     }
 }

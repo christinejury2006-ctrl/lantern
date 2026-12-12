@@ -29,11 +29,17 @@ import androidx.lifecycle.LifecycleEventObserver
 import kotlin.math.PI
 import kotlin.math.sin
 
+/** Number of drifts in one cycle: petals outnumber leaves three to one. */
+internal const val BLOSSOM_FLECK_COUNT = 22
+
 /** Pure normalized motion, independent of screen size and with no random recomposition jumps. */
 internal object BlossomPetalMotion {
     data class Petal(val x: Float, val y: Float, val angle: Float, val size: Float, val opacity: Float)
 
-    fun positions(cycle: Float): List<Petal> = (0 until 22).map { index ->
+    /** Three flecks in four are blossom petals; the rest are leaves. */
+    fun isPetal(index: Int): Boolean = index % 4 != 3
+
+    fun positions(cycle: Float): List<Petal> = (0 until BLOSSOM_FLECK_COUNT).map { index ->
         val phase = (index * 0.137f + cycle * if (index % 4 == 0) 2f else 1f) % 1f
         val breeze = sin((phase * 2.0 * PI + index * 1.7)).toFloat() * 0.045f
         val x = ((index * 0.271f + 0.08f) % 1f) + breeze
@@ -72,8 +78,7 @@ internal fun FallingBlossomLeaves(modifier: Modifier = Modifier) {
     )
     Canvas(modifier.fillMaxSize()) {
         BlossomPetalMotion.positions(cycle).forEachIndexed { index, item ->
-            // Three flecks in four are blossom petals; the rest are leaves.
-            val isPetal = index % 4 != 3
+            val isPetal = BlossomPetalMotion.isPetal(index)
             val image = if (isPetal) petal else leaf
             val x = item.x * size.width
             val y = item.y * size.height

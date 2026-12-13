@@ -27,7 +27,11 @@ internal fun ComposeTestRule.awaitShelfAfterOnboarding() {
         // shelf-count exists for both empty and populated libraries. shelf-grid does not.
         waitUntil(45000) {
             onAllNodesWithTag("shelf-count").fetchSemanticsNodes().isNotEmpty() ||
-                onAllNodesWithText("Library recovery failed", substring = true).fetchSemanticsNodes().isNotEmpty()
+                onAllNodesWithText("Library recovery failed", substring = true).fetchSemanticsNodes().isNotEmpty() ||
+                // The genre onboarding dialog is full screen and the count row lives in the lazy
+                // grid behind it, so the row can legitimately fail to mount until the dialog is
+                // answered. Accept the dialog as "the shelf is up" and ask again after onboarding.
+                onAllNodesWithText("What do you love to read?").fetchSemanticsNodes().isNotEmpty()
         }
         if (onAllNodesWithTag("shelf-count").fetchSemanticsNodes().isEmpty()) {
             throw AssertionError("Library recovery surfaced an error before the shelf became interactive.")
@@ -70,6 +74,8 @@ internal fun ComposeTestRule.awaitShelfAfterOnboarding() {
             onAllNodesWithTag("reading-nook-dialog").fetchSemanticsNodes().isEmpty()
         }
     }
+    // Onboarding is finished: the shelf must now be genuinely interactive, not merely composed.
+    waitUntil(30000) { onAllNodesWithTag("shelf-count").fetchSemanticsNodes().isNotEmpty() }
     waitForIdle()
     dismissRetainedImportNoticeIfPresent()
 }

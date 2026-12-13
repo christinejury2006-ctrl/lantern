@@ -16,6 +16,12 @@ captures/
 *.keystore
 *.jks
 *.p12
+*.keystore.b64
+*.jks.b64
+*.p12.b64
+**/key.properties
+**/keystore.properties
+**/signing.properties
 keys/
 
 # Filament's material compiler, fetched by tools/compile-materials.sh

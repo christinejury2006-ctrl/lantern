@@ -1,28 +1,114 @@
+import org.gradle.api.GradleException
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.kapt")
 }
+
 // Firebase config is supplied only after the Crimson Android app is registered in the
 // shared Firebase project. Keep local/CI builds usable before that provisioning step.
 if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
+
+val crimsonVersionCode = providers.gradleProperty("crimsonVersionCode").orNull
+    ?.toIntOrNull()
+    ?.also { require(it > 0) { "crimsonVersionCode must be a positive integer" } }
+    ?: 1
+val crimsonVersionName = providers.gradleProperty("crimsonVersionName").orNull
+    ?.takeIf { it.isNotBlank() }
+    ?: "0.1.0-phase1-dev"
+
+// Release credentials are environment-only so they cannot accidentally enter Gradle
+// properties or source control. A release package is deliberately impossible unless all
+// four inputs are present and the keystore resolves outside the repository checkout.
+val releaseSigningVariables = listOf(
+    "CRIMSON_KEYSTORE_PATH",
+    "CRIMSON_KEYSTORE_PASSWORD",
+    "CRIMSON_KEY_ALIAS",
+    "CRIMSON_KEY_PASSWORD",
+)
+val releaseSigningValues = releaseSigningVariables.associateWith { name ->
+    providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
+}
+val suppliedReleaseSigningVariables = releaseSigningValues.filterValues { it != null }.keys
+if (suppliedReleaseSigningVariables.isNotEmpty() && suppliedReleaseSigningVariables.size != releaseSigningVariables.size) {
+    throw GradleException(
+        "Crimson release signing is only partially configured. Supply all documented environment variables.",
+    )
+}
+val releaseSigningConfigured = suppliedReleaseSigningVariables.size == releaseSigningVariables.size
+val releaseKeystore = releaseSigningValues.getValue("CRIMSON_KEYSTORE_PATH")?.let(::file)
+if (releaseSigningConfigured) {
+    val repositoryPath = rootDir.canonicalFile.toPath()
+    val keystorePath = checkNotNull(releaseKeystore).canonicalFile.toPath()
+    if (keystorePath.startsWith(repositoryPath)) {
+        throw GradleException("The Crimson release keystore must be stored outside the Git checkout.")
+    }
+}
+
 android {
     namespace = "com.crimsonlibrary.app"
     compileSdk = 34
+
     defaultConfig {
+        // This ID is the installed-app identity. Changing it would break in-place upgrades.
         applicationId = "com.crimsonlibrary.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0-phase1-dev"
+        versionCode = crimsonVersionCode
+        versionName = crimsonVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+
+    signingConfigs {
+        if (releaseSigningConfigured) {
+            create("crimsonRelease") {
+                storeFile = releaseKeystore
+                storePassword = releaseSigningValues.getValue("CRIMSON_KEYSTORE_PASSWORD")
+                keyAlias = releaseSigningValues.getValue("CRIMSON_KEY_ALIAS")
+                keyPassword = releaseSigningValues.getValue("CRIMSON_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            if (releaseSigningConfigured) {
+                signingConfig = signingConfigs.getByName("crimsonRelease")
+            }
+        }
+    }
+
     compileOptions { isCoreLibraryDesugaringEnabled = true; sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.10" }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
+
+val verifyReleaseSigningConfiguration = tasks.register("verifyReleaseSigningConfiguration") {
+    group = "verification"
+    description = "Refuses release output unless persistent signing is securely configured."
+    doLast {
+        if (!releaseSigningConfigured) {
+            throw GradleException(
+                "Crimson release signing is not configured. Follow docs/crimson/android-signing.md; unsigned release output is forbidden.",
+            )
+        }
+        if (releaseKeystore?.isFile != true) {
+            throw GradleException("The configured Crimson release keystore does not exist or is not a regular file.")
+        }
+    }
+}
+
+// AGP's release APK and bundle packaging tasks must pass the same fail-closed check. Debug
+// builds remain independent and continue to use Android's disposable debug certificate.
+tasks.matching {
+    it.name == "packageRelease" || it.name == "signReleaseBundle" || it.name == "packageReleaseBundle"
+}.configureEach {
+    dependsOn(verifyReleaseSigningConfiguration)
+}
+
 dependencies {
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-auth")

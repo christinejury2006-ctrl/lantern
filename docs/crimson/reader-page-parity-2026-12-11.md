@@ -96,3 +96,7 @@ The reader now draws the concept's structure:
 - CI compiles the app and runs the reader journeys; the run for this change is linked from PR #20.
 - Reader behaviour (position checkpoints, bookmarks, highlights, settings) is unchanged: only the
   chrome around the document and the injected page style are new.
+
+## Follow-up status — 2026-12-14
+
+The five tabs, raised Chapters and Settings sheets and page-flip motion listed above are **still outstanding**. No reader UI was changed in this follow-up. The earlier visual analysis of the two Drive videos is historical evidence, not a new rendered-app comparison. This environment has no Android SDK, emulator or physical device; current rendering, motion, accessibility and offline reader journeys were not checked. The reference screenshots and Drive videos cannot establish the current app's appearance without that comparison.

@@ -812,14 +812,15 @@ jobs:
           target: google_apis
           disable-animations: true
           script: |
-            adb wait-for-device
-            bash crimson/ci/disable-emulator-network.sh
-            adb install -r crimson/app/build/outputs/apk/debug/app-debug.apk
-            adb install -r crimson/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-            adb shell "run-as com.crimsonlibrary.app sh -c 'cat > cache/real-sample.mobi'" < /tmp/libmobi-fixture/tests/samples/sample-cp1252.mobi || { echo '::error::Could not seed upstream MOBI fixture'; exit 1; }
-            adb shell am instrument -w -r -e class com.crimsonlibrary.app.MobiJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/mobi.log 2>&1 || true
-            grep -q 'OK (2 tests)' /tmp/mobi.log || { tail -100 /tmp/mobi.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::MOBI journey: /'; exit 1; }
-            echo '::notice::Offline independently authored KF7 MOBI import, navigation and bookmarks passed'
+            bash crimson/ci/mobi-journey.sh
+      - name: Upload sanitized MOBI failure report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crimson-mobi-failure-report
+          path: /tmp/crimson-mobi-report.txt
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload Crimson debug APK
         if: always()
         uses: actions/upload-artifact@v4

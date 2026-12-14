@@ -1024,9 +1024,9 @@ jobs:
               for quality in (40, 25, 15, 8):
                   data = io.BytesIO(); image.save(data, format='JPEG', quality=quality, optimize=True)
                   payload = base64.b64encode(data.getvalue()).decode('ascii')
-                  if len(payload) <= 35000: break
+                  if len(payload) <= 17500: break
               chunks = [payload[i:i+3500] for i in range(0, len(payload), 3500)]
-              if len(chunks) > 10: raise RuntimeError('Screenshot exceeds annotation limit')
+              if len(chunks) > 5: raise RuntimeError('Screenshot exceeds per-image annotation limit')
               for i, chunk in enumerate(chunks): print(f'::notice title=Synthetic EPUB {name} {i+1}/{len(chunks)}::{chunk}')
           PYIMAGE
       - uses: actions/upload-artifact@v4

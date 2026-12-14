@@ -128,3 +128,7 @@ An initial icon attempt used Android's built-in icons and increased the tab stri
 ### Synthetic sheet captures
 
 The CI EPUB fixture at `95a288d` produced [Chapters](evidence/epub-sheet-chapters-95a288d.jpg) and [Settings](evidence/epub-sheet-settings-95a288d.jpg) screenshots. They show a dimmed page, a bottom-of-window panel covering the progress row and tabs, and vertically stacked full-width controls. Both reference videos show a compact panel raised over the lower page, horizontal controls and visible progress/tabs beneath it. These are **not visual matches**. The screenshots contain only the generated test book and were captured with animations disabled; they do not validate transition motion or physical-device layout.
+
+## Compact-sheet pass
+
+At code head `19c3bb6`, the synthetic [Chapters capture](evidence/epub-sheet-chapters-19c3bb6.jpg) shows an undimmed panel anchored above the progress row, with compact horizontal controls. Long labels are clipped within a horizontally scrollable region; Done remains fixed. Compared with the reference, the extra action footer and text-only tabs still reduce the page area, the panel has rounded rather than straight corners, and the long chapter control is not fully visible at once. The Settings image export was truncated by the GitHub per-step annotation cap; the exporter was adjusted to cap each image at five chunks and needs a fresh run. Actual page-turn animation and physical-device/large-font behavior remain unverified. No existing footer actions were removed.

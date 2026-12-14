@@ -14,9 +14,9 @@ Use JDK 17 and Android SDK 34. The repository-root Gradle project maps `:app` to
 ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :focus-fixture:assembleDebug
 ```
 
-The debug APK is produced at `crimson/app/build/outputs/apk/debug/app-debug.apk`. It uses the build machine's debug key and is not a signed release.
+The debug APK is produced at `crimson/app/build/outputs/apk/debug/app-debug.apk`. It uses the build machine's debug key and is not a signed release. Release packaging is fail-closed and requires the persistent external signing key; follow the [Android signing and upgrade runbook](../docs/crimson/android-signing.md).
 
-The integrated emulator suites are defined in `.github/workflows/crimson-ci.yml`; the artifact build gate is `.github/workflows/crimson-build-gate.yml`. Both use the repository-root Gradle project. Do not weaken or skip the required instrumentation suites.
+The integrated emulator suites are defined in `.github/workflows/crimson-ci.yml`; the artifact build gate is `.github/workflows/crimson-build-gate.yml`. The protected, manual release path is `.github/workflows/crimson-signed-release.yml`. All use the repository-root Gradle project. Do not weaken or skip the required instrumentation suites.
 
 ## Firebase and releases
 

@@ -223,29 +223,23 @@ class ReadiumReaderActivity : FragmentActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        fun tab(label: String, icon: Int, click: () -> Unit) {
+        fun tab(label: String, click: () -> Unit) {
             strip.addView(TextView(this).apply {
                 text = label
-                context.getDrawable(icon)?.mutate()?.let { drawable ->
-                    drawable.setTint(MUTED_TEXT)
-                    drawable.setBounds(0, 0, 17.dp(), 17.dp())
-                    setCompoundDrawables(null, drawable, null, null)
-                    compoundDrawablePadding = 3.dp()
-                }
                 setTextColor(MUTED_TEXT)
                 textSize = 10.5f
                 gravity = Gravity.CENTER
-                setPadding(0, 4.dp(), 0, 4.dp())
+                setPadding(0, 10.dp(), 0, 10.dp())
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { click() }
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }
-        tab("Chapters", android.R.drawable.ic_menu_sort_by_size) { showContents() }
-        tab("Navigate", android.R.drawable.ic_menu_search) { showNavigation() }
-        tab("Appearance", android.R.drawable.ic_menu_view) { showSettings(appearance = true) }
-        tab("Settings", android.R.drawable.ic_menu_preferences) { showSettings() }
-        tab("Bookmarks", android.R.drawable.btn_star_big_off) { showBookmarks() }
+        tab("Chapters") { showContents() }
+        tab("Navigate") { showNavigation() }
+        tab("Appearance") { showSettings(appearance = true) }
+        tab("Settings") { showSettings() }
+        tab("Bookmarks") { showBookmarks() }
         root.addView(strip)
 
         val footer = LinearLayout(this).apply {

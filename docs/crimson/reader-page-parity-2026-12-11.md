@@ -100,3 +100,11 @@ The reader now draws the concept's structure:
 ## Follow-up status — 2026-12-14
 
 The five tabs, raised Chapters and Settings sheets and page-flip motion listed above are **still outstanding**. No reader UI was changed in this follow-up. The earlier visual analysis of the two Drive videos is historical evidence, not a new rendered-app comparison. This environment has no Android SDK, emulator or physical device; current rendering, motion, accessibility and offline reader journeys were not checked. The reference screenshots and Drive videos cannot establish the current app's appearance without that comparison.
+
+## Draft implementation — 2026-12-14 (follow-up PR #22)
+
+The EPUB Readium screen now exposes the five requested labels. Chapters and Settings open bottom-anchored, scrollable plum sheets; Appearance holds the existing theme, spacing and margin options, while Settings holds text-size controls. Navigate opens previous/next actions. Existing bookmark and highlight actions remain accessible, including direct Highlight/Highlights controls so selecting text need not pass through a modal. The existing Readium locator, preference reflow and offline paths were not intentionally changed. EPUB instrumentation selectors were updated and a five-tab/navigation-sheet check added.
+
+Previous/Next controls now perform a brief card rotation around the existing navigator call, with direct navigation when Android animations are disabled. This is a visual transition, not a physical page-curl or new pagination engine: the EPUB navigator remains in scroll mode and swipe scrolling is unchanged. The exact timing, whether the new content is visible during the transition, reduced-motion behavior, accessibility, layouts and preservation of selection/position require device testing. Other format readers were not changed. No current rendered-app comparison with either Drive video or screenshots was possible locally.
+
+Local Python structural tests passed (37); Android build and instrumentation were not available locally. The follow-up PR's CI runs are pending; see the dated handoff for run IDs and current limitations. Do not treat source inspection or the historical video analysis as visual acceptance.

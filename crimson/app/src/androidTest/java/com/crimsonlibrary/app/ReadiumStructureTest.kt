@@ -54,7 +54,7 @@ class ReadiumStructureTest {
                 val selector = loc.getJSONObject("locations").getString("cssSelector")
                 val quote = loc.getJSONObject("text").getString("highlight")
                 assertTrue(ReadiumTestProbe.waitForQuote(inst, quote, selector))
-                click("Aa"); click("A+")
+                click("Settings"); click("A+")
                 assertTrue("Idless passage lost after reflow", ReadiumTestProbe.waitForQuote(inst, quote, selector))
             }
         } finally {

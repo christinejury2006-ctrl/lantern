@@ -43,7 +43,7 @@ class RealEpubJourneyTest {
                 compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
                 assertTrue("Real EPUB cover did not render", ReadiumTestProbe.waitForScript(instrumentation, "(() => { let i=document.querySelector('img'); return !!i && i.complete && i.naturalWidth > 0; })()"))
-                val contents = device.wait(Until.findObject(By.text("Contents")), 15000)
+                val contents = device.wait(Until.findObject(By.text("Chapters")), 15000)
                 assertNotNull(contents); contents.click()
                 val toc = device.wait(Until.findObject(By.textContains("FAIRY STORIES")), 15000)
                 assertNotNull("Nested book TOC entry missing", toc); toc.click()

@@ -16,6 +16,12 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.app.AlertDialog
+import android.app.Dialog
+import android.animation.ValueAnimator
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.view.WindowManager
+import android.widget.ScrollView
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentContainerView
 import androidx.lifecycle.lifecycleScope
@@ -111,6 +117,8 @@ class ReadiumReaderActivity : FragmentActivity() {
     private var reflowInProgress = false
     private var restoreLocked = false
     private var settingsJob: Job? = null
+    private var pageTurning = false
+    private var pageCard: FrameLayout? = null
     private var readLease: com.crimsonlibrary.app.storage.StorageCoordinator.Lease? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -119,7 +127,7 @@ class ReadiumReaderActivity : FragmentActivity() {
         super.onCreate(null)
         // Chrome follows the approved walkthrough: a navy surround, one parchment page card,
         // a header bar carrying the book title, a progress row beneath the page and a labelled
-        // control strip. Control labels are unchanged so the reader journeys keep their anchors.
+        // control strip. The navigator and its checkpointing remain independent of the chrome.
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(SCREEN_BACKGROUND)
@@ -163,6 +171,7 @@ class ReadiumReaderActivity : FragmentActivity() {
             background = rounded(PAGE_FALLBACK, 16)
             clipToOutline = true
         }
+        this.pageCard = pageCard
         pageCard.addView(ImageView(this).apply {
             setImageResource(R.drawable.reader_parchment)
             scaleType = ImageView.ScaleType.FIT_XY
@@ -226,11 +235,11 @@ class ReadiumReaderActivity : FragmentActivity() {
                 setOnClickListener { click() }
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }
-        tab("Contents") { showContents() }
-        tab("Marks") { showBookmarks() }
-        tab("Highlight") { saveHighlight() }
-        tab("Highlights") { showHighlights() }
-        tab("Aa") { showSettings() }
+        tab("Chapters") { showContents() }
+        tab("Navigate") { showNavigation() }
+        tab("Appearance") { showSettings(appearance = true) }
+        tab("Settings") { showSettings() }
+        tab("Bookmarks") { showBookmarks() }
         root.addView(strip)
 
         val footer = LinearLayout(this).apply {
@@ -251,9 +260,11 @@ class ReadiumReaderActivity : FragmentActivity() {
                 setOnClickListener { click() }
             }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = 3.dp(); rightMargin = 3.dp() })
         }
-        footerButton("Previous") { navigator?.goBackward() }
+        footerButton("Previous") { turnPage(forward = false) }
+        footerButton("Highlight") { saveHighlight() }
+        footerButton("Highlights") { showHighlights() }
         footerButton("Bookmark") { addBookmark() }
-        footerButton("Next") { navigator?.goForward() }
+        footerButton("Next") { turnPage(forward = true) }
         root.addView(footer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 4.dp() })
         setContentView(root)
         val id = intent.getStringExtra("bookId") ?: run { finish(); return }
@@ -425,6 +436,8 @@ class ReadiumReaderActivity : FragmentActivity() {
 
     override fun onDestroy() {
         closing = true
+        pageCard?.animate()?.cancel()
+        pageCard = null
         activeReaderSessionId = null
         activeFileAssetId = null
         annotationBridge = null
@@ -493,7 +506,67 @@ class ReadiumReaderActivity : FragmentActivity() {
         val entries = mutableListOf<Pair<String, Link>>()
         fun visit(links: List<Link>, depth: Int) { links.forEach { link -> entries += ("  ".repeat(depth) + (link.title ?: link.href.toString())) to link; visit(link.children, depth + 1) } }
         visit(pub.tableOfContents.ifEmpty { pub.readingOrder }, 0)
-        AlertDialog.Builder(this).setTitle("Contents").setItems(entries.map { it.first }.toTypedArray()) { _, index -> navigator?.go(entries[index].second) }.setNegativeButton("Close", null).show()
+        showReaderSheet("Chapters", entries.map { it.first }) { index -> navigator?.go(entries[index].second) }
+    }
+
+    // Controls remain native and accessible; the sheet overlays the reader rather than
+    // replacing the navigator or its current locator. All choices dismiss it.
+    private fun showReaderSheet(title: String, choices: List<String>, onChoice: (Int) -> Unit) {
+        val dialog = Dialog(this)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20.dp(), 16.dp(), 20.dp(), 16.dp())
+            background = rounded(CHROME_SURFACE, 18)
+        }
+        panel.addView(TextView(this).apply {
+            text = title; textSize = 22f; typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            setTextColor(CREAM); setPadding(4.dp(), 2.dp(), 4.dp(), 12.dp())
+        })
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun item(label: String, action: () -> Unit) = TextView(this).apply {
+            text = label; textSize = 16f; setTextColor(CREAM); gravity = Gravity.CENTER_VERTICAL
+            setPadding(16.dp(), 12.dp(), 16.dp(), 12.dp()); minHeight = 48.dp()
+            background = rounded(CHROME_CHIP, 12); isClickable = true; isFocusable = true
+            setOnClickListener { dialog.dismiss(); action() }
+        }
+        choices.forEachIndexed { index, label ->
+            list.addView(item(label) { onChoice(index) }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 6.dp() })
+        }
+        panel.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.40f).toInt().coerceAtMost((choices.size * 54).dp())))
+        panel.addView(item("Done") {}, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 6.dp() })
+        dialog.setContentView(panel)
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setDimAmount(0.45f)
+            setGravity(Gravity.BOTTOM)
+            setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
+        }
+        dialog.show()
+        dialog.window?.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
+    }
+
+    private fun showNavigation() {
+        showReaderSheet("Navigate", listOf("Previous", "Next")) { turnPage(forward = it == 1) }
+    }
+
+    private fun turnPage(forward: Boolean) {
+        val nav = navigator ?: return
+        val card = pageCard ?: return
+        if (pageTurning) return
+        fun move() { if (forward) nav.goForward() else nav.goBackward() }
+        if (!ValueAnimator.areAnimatorsEnabled()) { move(); return }
+        pageTurning = true
+        val direction = if (forward) -1f else 1f
+        card.cameraDistance = 8000f * resources.displayMetrics.density
+        card.pivotX = if (forward) 0f else card.width.toFloat()
+        card.animate().rotationY(direction * 75f).setDuration(120).withEndAction {
+            if (isFinishing || isDestroyed) { card.rotationY = 0f; pageTurning = false; return@withEndAction }
+            move()
+            card.rotationY = -direction * 75f
+            card.pivotX = if (forward) card.width.toFloat() else 0f
+            card.animate().rotationY(0f).setDuration(160).withEndAction { pageTurning = false }.start()
+        }.start()
     }
 
     private fun addBookmark() {
@@ -614,9 +687,11 @@ class ReadiumReaderActivity : FragmentActivity() {
         pageMargins = preferences.getFloat("margins", 1f).toDouble(),
         theme = when (preferences.getString("theme", "Sepia")) { "Dark" -> Theme.DARK; "Light" -> Theme.LIGHT; else -> Theme.SEPIA }
     )
-    private fun showSettings() {
+    private fun showSettings(appearance: Boolean = false) {
         val labels = arrayOf("A−", "A+", "Light", "Dark", "Sepia", "Tighter spacing", "Wider spacing", "Narrower margins", "Wider margins")
-        AlertDialog.Builder(this).setTitle("Reading settings").setItems(labels) { _, which ->
+        val indices = if (appearance) (2..8).toList() else (0..1).toList()
+        showReaderSheet(if (appearance) "Appearance" else "Settings", indices.map { labels[it] }) { selected ->
+            val which = indices[selected]
             val edit = preferences.edit()
             when (which) {
                 0 -> edit.putInt("fontSize", (preferences.getInt("fontSize", 20) - 2).coerceAtLeast(14))
@@ -628,7 +703,7 @@ class ReadiumReaderActivity : FragmentActivity() {
                 8 -> edit.putFloat("margins", (preferences.getFloat("margins", 1f) + 0.2f).coerceAtMost(2f))
             }
             edit.apply()
-            val nav = navigator ?: return@setItems
+            val nav = navigator ?: return@showReaderSheet
             settingsJob?.cancel()
             settingsJob = lifecycleScope.launch {
                 reflowInProgress = true
@@ -669,7 +744,7 @@ class ReadiumReaderActivity : FragmentActivity() {
                     }
                 } finally { reflowInProgress = false }
             }
-        }.setNegativeButton("Close", null).show()
+        }
     }
 
 

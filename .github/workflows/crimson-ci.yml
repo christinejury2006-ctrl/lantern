@@ -1007,6 +1007,28 @@ jobs:
           target: google_apis
           disable-animations: true
           script: crimson/ci/epub-location.sh
+      - name: Emit synthetic EPUB sheet screenshots for review
+        if: always()
+        shell: bash
+        run: |
+          python3 -m pip install --user pillow
+          python3 - <<'PYIMAGE'
+          import base64, io, pathlib
+          from PIL import Image
+          for name in ('chapters', 'settings'):
+              path = pathlib.Path(f'crimson/epub-evidence/{name}.png')
+              if not path.exists():
+                  continue
+              image = Image.open(path).convert('RGB')
+              image.thumbnail((320, 640))
+              for quality in (40, 25, 15, 8):
+                  data = io.BytesIO(); image.save(data, format='JPEG', quality=quality, optimize=True)
+                  payload = base64.b64encode(data.getvalue()).decode('ascii')
+                  if len(payload) <= 35000: break
+              chunks = [payload[i:i+3500] for i in range(0, len(payload), 3500)]
+              if len(chunks) > 10: raise RuntimeError('Screenshot exceeds annotation limit')
+              for i, chunk in enumerate(chunks): print(f'::notice title=Synthetic EPUB {name} {i+1}/{len(chunks)}::{chunk}')
+          PYIMAGE
       - uses: actions/upload-artifact@v4
         if: always()
         with:

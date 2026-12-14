@@ -17,6 +17,11 @@ echo '::notice::Large EPUB chapter, illustration and 120-item spine journey pass
 adb shell am force-stop com.crimsonlibrary.app
 adb shell am instrument -w -r -e retainReaderForRestart true -e class com.crimsonlibrary.app.EpubReaderJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > crimson/epub-evidence/generated.log 2>&1 || true
 grep -q 'OK (1 test)' crimson/epub-evidence/generated.log || { tail -100 crimson/epub-evidence/generated.log | tail -c 10000 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Generated EPUB journey: /'; exit 1; }
+# These are synthetic fixture screenshots only, not device/user books.
+adb pull /sdcard/crimson-reader-chapters.png crimson/epub-evidence/chapters.png
+adb pull /sdcard/crimson-reader-settings.png crimson/epub-evidence/settings.png
+test -s crimson/epub-evidence/chapters.png
+test -s crimson/epub-evidence/settings.png
 for attempt in 1 2 3; do
   adb shell am force-stop com.crimsonlibrary.app
   adb shell am instrument -w -r -e verifyReaderAfterStop true -e retainReaderForRestart true -e class com.crimsonlibrary.app.EpubRestartTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > crimson/epub-evidence/restart-$attempt.log 2>&1 || true

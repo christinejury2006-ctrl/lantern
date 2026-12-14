@@ -82,6 +82,16 @@ class EpubReaderJourneyTest {
                 listOf("Chapters", "Navigate", "Appearance", "Settings", "Bookmarks").forEach { label ->
                     assertNotNull("Missing reader tab: $label", device.findObject(androidx.test.uiautomator.By.text(label)))
                 }
+                if (InstrumentationRegistry.getArguments().getString("retainReaderForRestart") == "true") {
+                    click("Chapters")
+                    assertNotNull("Chapter sheet is missing", device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Second Chapter")), 15000))
+                    ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/crimson-reader-chapters.png")).use { it.readBytes() }
+                    click("Done")
+                    click("Settings")
+                    assertNotNull("Settings sheet is missing", device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("A+")), 15000))
+                    ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/crimson-reader-settings.png")).use { it.readBytes() }
+                    click("Done")
+                }
                 click("Navigate"); click("Done")
                 click("Next")
                 assertTrue("Next spine item did not render", device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("second chapter begins")), 30000))

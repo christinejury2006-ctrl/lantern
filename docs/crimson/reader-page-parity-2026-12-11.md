@@ -82,8 +82,9 @@ The reader now draws the concept's structure:
 2. **Panels as sheets.** Chapters and Settings are still system dialogs. The concept raises a plum
    panel over the lower page with a serif heading and outlined pill buttons (`Chapter one`,
    `Chapter two`, `Done` / `A−`, `A+`, `Done`).
-3. **Page-turn motion.** The concept turns pages as a page flip inside the card. The app reflows in
-   place; no flip animation is implemented.
+3. **Page-turn motion.** A page flip was requested. The inspected chapter change in the reference
+   video cuts between two static states; the clip does not establish a physical flip animation.
+   At the time of this original assessment the app reflowed in place without a flip.
 4. **Device check.** No emulator, SDK or device exists in this sandbox, so every visual claim above is
    from the code path plus CI; a device capture of the new reader is still required before the page is
    presented as matching the video.
@@ -110,3 +111,10 @@ Previous/Next controls now perform a brief card rotation around the existing nav
 Local Python structural tests passed (37); Android build and instrumentation were not available locally. The follow-up PR's CI runs are pending; see the dated handoff for run IDs and current limitations. Do not treat source inspection or the historical video analysis as visual acceptance.
 
 CI update: the 13 PR checks on code-equivalent head `6debde3c62f235359a7b915cbfbe2f49561575ec` passed, including EPUB offline location and instrumentation. The emulator workflows disable animations, so this does not verify the visible flip or visual parity. See the dated handoff for run links and the unresolved MOBI failure investigation.
+
+## Visual review of checked head `4f9ec11` — 2026-12-14
+
+- The full-phone video in PR #21 was fetched as a Git blob; its MD5 `08fcd9f76d4259c7bb99e28d5eaeb368` matches the Drive file metadata. Examined the committed page, Chapters and Settings stills and decoded frames at 24 fps around 20.5–21.0 seconds. The chapter-one/raised-sheet image remains through 20.958 s, then the video cuts to chapter two at 21.000 s; **that segment does not show a page curl or flip**. The earlier statement claiming the concept video showed one was incorrect. The separate portrait walkthrough was identified in Drive (MD5 `6fd05300dce8c91df85e3c0fbf19b238`); its bytes were not freshly reviewed in this session. Previous handoff reports sampling it, not a fresh comparison.
+- A CI-rendered synthetic EPUB screenshot from [foundation instrumentation at `6debde3`](https://github.com/christinejury2006-ctrl/lantern/actions/runs/49398469416/job/152041654025) was reconstructed from its screenshot annotations. `4f9ec11` differs only in documentation, so reader code is identical. Compared with the reference still: dark header and surround, floral frame and five labels are present; the app has a separate extra footer row, no reference tab icons, different progress placement, a broad flat light rectangle inside the border and a shorter page area. Content and sample image differ because the app uses an actual test EPUB, not the concept text. This is one low-resolution emulator still, not a visual acceptance test.
+- Chapters/Settings sheets were not captured open in that screenshot. Source shows a bottom-window modal with a vertical list and dimmed backdrop, unlike the reference's compact horizontal controls raised within the page. Rendering, proportions, dismissal, accessibility and font scaling still require a capture.
+- Source shows a whole-card Y-axis rotation (120 ms out, immediate navigation call, 160 ms back) for explicit Previous/Next, not a curl, and swipe remains scrolling. CI disables animations. No recording of the running transition exists, and the reference clip's cut provides no flip trajectory to match. Therefore **motion parity is unverified**, not approved; check actual old/new page content, timing, rapid taps and reduced-motion settings on device.

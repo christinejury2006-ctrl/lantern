@@ -22,6 +22,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.view.WindowManager
 import android.widget.ScrollView
+import android.widget.HorizontalScrollView
+import android.graphics.Rect
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentContainerView
 import androidx.lifecycle.lifecycleScope
@@ -191,7 +193,6 @@ class ReadiumReaderActivity : FragmentActivity() {
         root.addView(pageCard, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 8.dp(); bottomMargin = 6.dp() })
 
         status = TextView(this).apply { text = "Opening EPUB\u2026"; setTextColor(MUTED_TEXT); textSize = 11f; setPadding(6.dp(), 2.dp(), 6.dp(), 2.dp()) }
-        root.addView(status)
         val legacyWarning = TextView(this).apply {
             setTextColor(0xFFF3C3CB.toInt()); textSize = 11f; setPadding(6.dp(), 2.dp(), 6.dp(), 2.dp()); visibility = View.GONE
         }
@@ -218,6 +219,7 @@ class ReadiumReaderActivity : FragmentActivity() {
         progressRow.addView(progressBar, LinearLayout.LayoutParams(0, 3.dp(), 1f).apply { leftMargin = 10.dp(); rightMargin = 10.dp() })
         progressRow.addView(progressPercent, LinearLayout.LayoutParams(-2, -2))
         root.addView(progressRow)
+        root.addView(status)
 
         val strip = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -522,28 +524,53 @@ class ReadiumReaderActivity : FragmentActivity() {
             text = title; textSize = 22f; typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
             setTextColor(CREAM); setPadding(4.dp(), 2.dp(), 4.dp(), 12.dp())
         })
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val compact = title == "Settings" || (title == "Chapters" && choices.size <= 2)
+        val list = LinearLayout(this).apply {
+            orientation = if (compact) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        }
         fun item(label: String, action: () -> Unit) = TextView(this).apply {
-            text = label; textSize = 16f; setTextColor(CREAM); gravity = Gravity.CENTER_VERTICAL
-            setPadding(16.dp(), 12.dp(), 16.dp(), 12.dp()); minHeight = 48.dp()
-            background = rounded(CHROME_CHIP, 12); isClickable = true; isFocusable = true
+            text = label; textSize = 14f; setTextColor(CREAM); gravity = Gravity.CENTER
+            setPadding(14.dp(), 8.dp(), 14.dp(), 8.dp()); minHeight = 48.dp()
+            background = rounded(CHROME_CHIP, 6); isClickable = true; isFocusable = true
             setOnClickListener { dialog.dismiss(); action() }
         }
         choices.forEachIndexed { index, label ->
-            list.addView(item(label) { onChoice(index) }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 6.dp() })
+            list.addView(item(label) { onChoice(index) }, LinearLayout.LayoutParams(
+                if (compact) -2 else -1, -2
+            ).apply { if (compact) rightMargin = 6.dp() else bottomMargin = 6.dp() })
         }
-        panel.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.40f).toInt().coerceAtMost((choices.size * 54).dp())))
-        panel.addView(item("Done") {}, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 6.dp() })
+        if (compact) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row.addView(HorizontalScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(item("Done") {}, LinearLayout.LayoutParams(-2, -2))
+            panel.addView(row, LinearLayout.LayoutParams(-1, -2))
+        } else {
+            panel.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.40f).toInt().coerceAtMost((choices.size * 54).dp())))
+            panel.addView(item("Done") {}, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 6.dp() })
+        }
         dialog.setContentView(panel)
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setDimAmount(0.45f)
-            setGravity(Gravity.BOTTOM)
-            setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
+            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
         }
         dialog.show()
-        dialog.window?.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
+        // Anchor the bottom of the sheet to the bottom of the page, not the
+        // bottom of the screen. This keeps the progress and controls visible.
+        val card = pageCard
+        if (card != null) {
+            val location = IntArray(2)
+            card.getLocationOnScreen(location)
+            val visible = Rect()
+            card.getWindowVisibleDisplayFrame(visible)
+            dialog.window?.let { window ->
+                val params = window.attributes
+                params.width = card.width
+                params.height = WindowManager.LayoutParams.WRAP_CONTENT
+                params.y = (visible.bottom - (location[1] + card.height)).coerceAtLeast(0)
+                window.attributes = params
+            }
+        }
     }
 
     private fun showNavigation() {

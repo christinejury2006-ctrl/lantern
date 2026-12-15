@@ -36,6 +36,7 @@ class CollectionsJourneyTest {
                 compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("manage-collections").performClick()
+                compose.waitUntil(10000) { compose.onAllNodesWithTag("collection-name").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("collection-name").performTextInput("Blossom shelf")
                 compose.onNodeWithText("Create collection").performClick()
                 compose.waitUntil(10000) { runBlocking { dao.collections().first().any { it.name == "Blossom shelf" } } }

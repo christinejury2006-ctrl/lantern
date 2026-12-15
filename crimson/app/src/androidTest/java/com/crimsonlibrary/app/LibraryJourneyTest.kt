@@ -313,6 +313,7 @@ class LibraryJourneyTest {
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(15000) { compose.onAllNodesWithContentDescription("PDF page 1").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithContentDescription("PDF page 1").assertExists()
+                compose.revealPdfHud()
                 compose.onNodeWithText("← Library").performClick()
             }
             ActivityScenario.launch(MainActivity::class.java).use {

@@ -91,6 +91,8 @@ class HeavyPdfJourneyTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 compose.awaitShelfAfterOnboarding()
                 open()
+                compose.waitUntil(30000) { compose.onAllNodesWithTag("pdf-viewport").fetchSemanticsNodes().isNotEmpty() }
+                compose.revealPdfHud()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("1000 / 1000").fetchSemanticsNodes().isNotEmpty() }
                 assertLastPagePixels()
                 assertEquals(999, runBlocking { dao.getBook(book.id)!!.position })

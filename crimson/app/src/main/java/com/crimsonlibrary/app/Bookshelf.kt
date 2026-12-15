@@ -243,7 +243,7 @@ fun ColumnScope.LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set
                             }
                         }
                     } else {
-                        val shelves = visible.chunked(3)
+                        val shelves = visible.chunked(2)
                         LazyColumn(modifier = Modifier.weight(1f).testTag("shelf-grid"),
                             contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp),
                             verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -282,7 +282,7 @@ fun ColumnScope.LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set
                                                 if (selectionMode) Checkbox(checked = isSelected,
                                                     onCheckedChange = { checked -> selectedIds = if (checked) selectedIds + book.id else selectedIds - book.id })
                                                 Cover(book, filesDir, Modifier.widthIn(max = 96.dp).fillMaxWidth().height(128.dp)
-                                                    .graphicsLayer(rotationZ = when (bookIndex % 3) { 0 -> -1.2f; 1 -> 0.8f; else -> 1.5f })
+                                                    .graphicsLayer(rotationZ = when (bookIndex % 2) { 0 -> -1.2f; else -> 0.8f })
                                                     .shadow(7.dp, RoundedCornerShape(3.dp)))
                                                 Spacer(Modifier.height(5.dp))
                                                 // A fixed text block keeps every cover on the same line and

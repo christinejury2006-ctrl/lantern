@@ -49,6 +49,9 @@ class EpubReaderJourneyTest {
     @Test fun opensNavigatesBookmarksAndRestoresImportedEpub() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext
+        if (InstrumentationRegistry.getArguments().getString("animationEvidence") == "true") {
+            assertTrue("Animation capture requires enabled animators", android.animation.ValueAnimator.areAnimatorsEnabled())
+        }
         if (InstrumentationRegistry.getArguments().getString("retainReaderForRestart") == "true") assertNoInternetNetwork(app)
         File(app.filesDir, "assignment08g-epub-anchor.json").delete()
         val device = androidx.test.uiautomator.UiDevice.getInstance(instrumentation)
@@ -93,10 +96,10 @@ class EpubReaderJourneyTest {
                     click("Done")
                 }
                 click("Navigate"); click("Done")
-                click("Next")
+                click("Navigate"); click("Next")
                 assertTrue("Next spine item did not render", device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("second chapter begins")), 30000))
                 assertTrue("Table, list, link or headings missing", ReadiumTestProbe.waitForScript(instrumentation, "(() => !!document.querySelector('table td') && !!document.querySelector('ul li') && !!document.querySelector('h2') && !!document.querySelector('a[href]') && !!document.querySelector('em'))()"))
-                click("Previous")
+                click("Navigate"); click("Previous")
                 assertTrue("Previous spine item did not render", device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("first story opens")), 30000))
                 click("Chapters")
                 click("Second Chapter")
@@ -118,7 +121,7 @@ class EpubReaderJourneyTest {
                 val savedQuote = savedLocator.getJSONObject("text").getString("highlight")
                 val savedSelector = savedLocator.getJSONObject("locations").getString("cssSelector")
                 assertTrue("Position quote not visible", ReadiumTestProbe.waitForQuote(instrumentation, savedQuote, savedSelector))
-                click("Bookmark")
+                click("Navigate"); click("Bookmark")
                 compose.waitUntil(15000) { runBlocking { dao.bookmarks(book.id).first().any { it.locator != null } } }
                 click("Settings"); click("A+")
                 compose.waitUntil(15000) { app.getSharedPreferences("epub-reader-settings", 0).getInt("fontSize", 20) > 20 }

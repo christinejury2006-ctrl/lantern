@@ -10,7 +10,20 @@ adb install -r crimson/app/build/outputs/apk/debug/app-debug.apk
 adb install -r crimson/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 # Exercise the generated, passage-level fixture and persist an acknowledged position.
 adb shell am force-stop com.crimsonlibrary.app
-adb shell am instrument -w -r -e retainReaderForRestart true -e class com.crimsonlibrary.app.EpubReaderJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > crimson/epub-evidence/generated.log 2>&1 || true
+# Record the synthetic journey with animations enabled; this also exercises the
+# normal Previous/Next transition. Other journeys retain reduced-motion coverage.
+adb shell settings put global animator_duration_scale 1
+adb shell settings put global transition_animation_scale 1
+adb shell settings put global window_animation_scale 1
+adb shell screenrecord --time-limit 120 /sdcard/crimson-reader-transition.mp4 > /dev/null 2>&1 &
+record_pid=$!
+adb shell am instrument -w -r -e animationEvidence true -e retainReaderForRestart true -e class com.crimsonlibrary.app.EpubReaderJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > crimson/epub-evidence/generated.log 2>&1 || true
+adb shell 'pidof screenrecord | xargs -r kill -2' || true
+wait "$record_pid" || true
+adb pull /sdcard/crimson-reader-transition.mp4 crimson/epub-evidence/transition.mp4 || echo '::warning::Animation recording unavailable'
+adb shell settings put global animator_duration_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put global window_animation_scale 0
 # Preserve synthetic fixture screenshots even when a later journey assertion fails.
 adb pull /sdcard/crimson-reader-chapters.png crimson/epub-evidence/chapters.png || true
 adb pull /sdcard/crimson-reader-settings.png crimson/epub-evidence/settings.png || true

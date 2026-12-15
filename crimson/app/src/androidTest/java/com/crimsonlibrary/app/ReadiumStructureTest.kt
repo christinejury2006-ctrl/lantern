@@ -38,7 +38,7 @@ class ReadiumStructureTest {
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Idless Story"))
                 compose.onNodeWithText("Idless Story").performScrollTo().performClick(); compose.waitForBookAction("Read"); compose.onNodeWithText("Read").performClick()
-                click("Next")
+                click("Navigate"); click("Next")
                 assertTrue(device.wait(Until.hasObject(By.textContains("second chapter begins")), 30000))
                 repeat(4) { device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 25) }
                 compose.waitUntil(20000) {

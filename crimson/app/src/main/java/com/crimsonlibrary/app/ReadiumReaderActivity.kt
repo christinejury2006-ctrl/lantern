@@ -164,7 +164,7 @@ class ReadiumReaderActivity : FragmentActivity() {
             gravity = Gravity.CENTER
         }
         header.addView(bookTitle, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(chip("\u2661") { addBookmark() })
+        header.addView(chip("\u2661") { addBookmark() }.apply { contentDescription = "Add bookmark" })
         root.addView(header, LinearLayout.LayoutParams(-1, -2))
 
         // The navigator renders onto the parchment frame, inset so the painted border stays clear
@@ -250,31 +250,6 @@ class ReadiumReaderActivity : FragmentActivity() {
         tab("Bookmarks", android.R.drawable.btn_star_big_off) { showBookmarks() }
         root.addView(strip)
 
-        val footer = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(2.dp(), 2.dp(), 2.dp(), 2.dp())
-        }
-        fun footerButton(label: String, click: () -> Unit) {
-            footer.addView(TextView(this).apply {
-                text = label
-                setTextColor(CREAM)
-                textSize = 11.5f
-                gravity = Gravity.CENTER
-                setPadding(0, 4.dp(), 0, 4.dp())
-                minHeight = 48.dp()
-                isClickable = true
-                isFocusable = true
-                background = rounded(CHROME_CHIP, 10)
-                setOnClickListener { click() }
-            }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = 3.dp(); rightMargin = 3.dp() })
-        }
-        footerButton("Previous") { turnPage(forward = false) }
-        footerButton("Highlight") { saveHighlight() }
-        footerButton("Highlights") { showHighlights() }
-        footerButton("Bookmark") { addBookmark() }
-        footerButton("Next") { turnPage(forward = true) }
-        root.addView(footer, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
         val id = intent.getStringExtra("bookId") ?: run { finish(); return }
         readLease = com.crimsonlibrary.app.storage.BookAccess.read(applicationContext, id)
@@ -338,7 +313,7 @@ class ReadiumReaderActivity : FragmentActivity() {
                 lastAnchor = saved
                 val customSelectionActionModeCallback = object : ActionMode.Callback {
                     override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
-                        menu.add(Menu.NONE, 1001, 0, "Highlight")
+                        menu.add(Menu.NONE, 1001, 0, "Highlight").setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
                         return true
                     }
                     override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean = false
@@ -525,16 +500,19 @@ class ReadiumReaderActivity : FragmentActivity() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(20.dp(), 16.dp(), 20.dp(), 16.dp())
-            background = rounded(CHROME_SURFACE, 18)
+            background = rounded(CHROME_SURFACE, 4)
         }
         panel.addView(TextView(this).apply {
             text = title; textSize = 22f; typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
             setTextColor(CREAM); setPadding(4.dp(), 2.dp(), 4.dp(), 12.dp())
         })
         val compact = title == "Settings"
-        val shortChapters = title == "Chapters" && choices.size <= 2
+        // Short chapter titles share one compact row. Large text and long titles use
+        // the scrollable list, rather than truncating accessible chapter names.
+        val shortChapters = title == "Chapters" && choices.size in 1..2 &&
+            choices.all { it.length <= 24 } && resources.configuration.fontScale <= 1.3f
         val list = LinearLayout(this).apply {
-            orientation = if (compact) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            orientation = if (compact || shortChapters) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         }
         fun item(label: String, action: () -> Unit) = TextView(this).apply {
             text = label; textSize = 14f; setTextColor(CREAM); gravity = Gravity.CENTER
@@ -543,17 +521,28 @@ class ReadiumReaderActivity : FragmentActivity() {
             setOnClickListener { dialog.dismiss(); action() }
         }
         choices.forEachIndexed { index, label ->
-            list.addView(item(label) { onChoice(index) }, LinearLayout.LayoutParams(
-                if (compact) -2 else -1, -2
-            ).apply { if (compact) rightMargin = 6.dp() else bottomMargin = 6.dp() })
+            val choice = item(label) { onChoice(index) }
+            if (shortChapters) choice.setPadding(4.dp(), 8.dp(), 4.dp(), 8.dp())
+            list.addView(choice, if (shortChapters) {
+                LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = 6.dp() }
+            } else {
+                LinearLayout.LayoutParams(if (compact) -2 else -1, -2).apply {
+                    if (compact) rightMargin = 6.dp() else bottomMargin = 6.dp()
+                }
+            })
         }
-        if (compact) {
+        if (shortChapters) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            row.addView(list, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(item("Done") {}.apply { setPadding(8.dp(), 8.dp(), 8.dp(), 8.dp()) }, LinearLayout.LayoutParams(56.dp(), -2))
+            panel.addView(row, LinearLayout.LayoutParams(-1, -2))
+        } else if (compact) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             row.addView(HorizontalScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(item("Done") {}, LinearLayout.LayoutParams(-2, -2))
             panel.addView(row, LinearLayout.LayoutParams(-1, -2))
         } else {
-            panel.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, if (shortChapters) -2 else (resources.displayMetrics.heightPixels * 0.40f).toInt().coerceAtMost((choices.size * 54).dp())))
+            panel.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * (if (title == "Navigate") 0.50f else 0.40f)).toInt().coerceAtMost((choices.size * 54).dp())))
             panel.addView(item("Done") {}, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 6.dp() })
         }
         dialog.setContentView(panel)
@@ -582,7 +571,15 @@ class ReadiumReaderActivity : FragmentActivity() {
     }
 
     private fun showNavigation() {
-        showReaderSheet("Navigate", listOf("Previous", "Next")) { turnPage(forward = it == 1) }
+        showReaderSheet("Navigate", listOf("Previous", "Next", "Highlight", "Highlights", "Bookmark")) { index ->
+            when (index) {
+                0 -> turnPage(forward = false)
+                1 -> turnPage(forward = true)
+                2 -> saveHighlight()
+                3 -> showHighlights()
+                4 -> addBookmark()
+            }
+        }
     }
 
     private fun turnPage(forward: Boolean) {

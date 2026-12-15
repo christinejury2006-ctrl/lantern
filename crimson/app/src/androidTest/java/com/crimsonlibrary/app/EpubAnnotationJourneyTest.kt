@@ -127,7 +127,10 @@ class EpubAnnotationJourneyTest {
             val storedQuote = stored.single().quote.replace(Regex("\\s+"), " ").take(100)
             ActivityScenario.launch<ReadiumReaderActivity>(intent).use {
                 assertTrue("Reopened EPUB did not render", device.wait(Until.hasObject(By.textContains("first story opens")), 30000))
-                val highlightsButton = device.findObject(By.text("Highlights"))
+                val navigate = device.wait(Until.findObject(By.text("Navigate")), 15000)
+                    ?: error("Navigate action is missing")
+                navigate.click()
+                val highlightsButton = device.wait(Until.findObject(By.text("Highlights")), 15000)
                     ?: error("Highlights list action is missing")
                 highlightsButton.click()
                 assertTrue(

@@ -1,6 +1,7 @@
 package com.crimsonlibrary.app
 
 import android.app.Instrumentation
+import androidx.activity.ComponentActivity
 import android.content.Intent
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -9,11 +10,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
@@ -51,7 +53,7 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class AdaptiveLayoutAndSemanticsTest {
-    @get:Rule val compose = createEmptyComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val instrumentation: Instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private val device: UiDevice get() = UiDevice.getInstance(instrumentation)
@@ -140,7 +142,7 @@ class AdaptiveLayoutAndSemanticsTest {
     /** 320x568 (small phone window) at 1.5x fonts: the reader tabs and sheets must stay operable. */
     @Test fun readerRemainsUsableOnSmallScreensWithLargeFonts() {
         assumeTrue("Runs in its dedicated adaptive workflow",
-            instrumentation.arguments.getString("broadFoundation") != "true")
+            InstrumentationRegistry.getArguments().getString("broadFoundation") != "true")
         val id = seedReaderBook()
         try {
             shell("wm size 320x568")
@@ -181,7 +183,7 @@ class AdaptiveLayoutAndSemanticsTest {
      */
     @Test fun readerChromeExposesAccessibilitySemantics() {
         assumeTrue("Runs in its dedicated adaptive workflow",
-            instrumentation.arguments.getString("broadFoundation") != "true")
+            InstrumentationRegistry.getArguments().getString("broadFoundation") != "true")
         val id = seedReaderBook()
         try {
             launchReader(id) {

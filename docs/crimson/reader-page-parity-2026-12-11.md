@@ -283,3 +283,15 @@ actions reachable and clickable, with a screencap as evidence); and the reader c
 contentDescriptions, tab labels and ≥ 48 dp targets. **TalkBack itself — announcements, focus
 order, touch exploration — cannot be exercised here and needs a physical phone**, as do
 physical-device rendering, motion and the production signing key.
+
+### Final verification — run 49554849361 (`fb1ed1ad`), 13/13 green
+
+The parity-pass head passes every CI job, including the adaptive stage ("OK (3 tests)") and the
+broad suite. Petal drift now measures 70 visible flecks below the toolbar versus the reference's
+49 real petal glyphs (137 counting video specks) — visually matched in style, size and colour.
+Reader chrome verified pixel-wise against the walkthrough frames (light track, solid rose thumb,
+transparent chips with 1dp #353240 edges). One-off and unexplained CI failures from this pass
+(sigkill exit 137 twice, one "Position quote not visible" restore miss) are recorded with their
+evidence in docs/crimson/investigation/pr20-followup-2026-12-14.md and are not claimed fixed.
+The faint rounded-rect shading in empty grid cells is a screencap-only artifact for the
+physical-phone checklist.

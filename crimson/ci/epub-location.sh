@@ -88,3 +88,6 @@ adb shell am force-stop com.crimsonlibrary.app
 adb shell wm size reset || true
 adb shell wm density reset || true
 adb pull /sdcard/adaptive-smallfont.png crimson/epub-evidence/adaptive-smallfont.png || true
+if test -s crimson/epub-evidence/adaptive-smallfont.png; then
+  python3 crimson/ci/emit-evidence.py --max-width 360 --quality 50 crimson/epub-evidence/adaptive-smallfont.png || true
+fi

@@ -94,8 +94,14 @@ exist — it previously showed permanent top/bottom control bars, the opposite o
   detail panel, applicationId `com.crimsonlibrary.app`, in-place-update signing hooks,
   `allowBackup="false"`, schema version unchanged, no `com.lantern.library` references, no committed
   `google-services.json`).
-- Not run in this environment: Gradle compile/unit tests and emulator instrumentation (no JDK 17 /
-  Android SDK 34 in this sandbox). Run before merging:
-  `./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :focus-fixture:assembleDebug`
-  plus the emulator suites in `.github/workflows/crimson-ci.yml`.
-- Not merged: left on `arena/26a6227c-lantern` for your approval.
+- Local (this sandbox, no JDK/SDK): `python3 -m unittest discover -s crimson/tests -p 'check_*.py'` → 46 OK.
+- PR #23 CI (runs 49651193407 / 49651193647, head `6ec3101`): **all 13 checks pass** — the build
+  artifact gate plus the integrated emulator suites (foundation-build, foundation-instrumentation,
+  pdf, mobi, comics, epub-location, audio-api29, audio-api33, audio-expansion, shelf-layout,
+  splash-offline, storage-inventory). Earlier iterations of this branch caught and fixed three real
+  compile errors and three journey regressions (PDF HUD reveal in the HeavyPdf/Library journeys;
+  header scroll for the collections action).
+- Not merged: PR #23 left OPEN on `arena/26a6227c-lantern` for your approval.
+- Still needs your phone/console (see `google-cloud-requirements-2026-12-15.md`): real Google
+  sign-in / OAuth client registration, Books/Drive API enablement and key restrictions, live
+  FCM/Firestore behaviour, on-device visual comparison against the boards, and 60 fps measurement.

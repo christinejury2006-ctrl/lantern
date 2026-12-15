@@ -122,7 +122,8 @@ fun GoogleBooksDiscoveryDialog(
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
-    val client = remember { GoogleBooksClient() }
+    val appContext = remember { context.applicationContext }
+    val client = remember { GoogleBooksClient(androidHeaders = { googleBooksAndroidHeaders(appContext) }) }
     val scope = rememberCoroutineScope()
     fun persistDecision(decision: RecommendationDecision) {
         scope.launch {

@@ -46,7 +46,26 @@ class GoogleBooksClientTest {
         assertFalse(quota.retryable)
         assertTrue("A 403 must point at the OAuth/API configuration, not the connection",
             quota.userFacingNote.contains("OAuth"))
+        assertTrue("A 403 can be a refused API key as well as a missing OAuth scope",
+            quota.userFacingNote.contains("API key"))
+        val unauthorized = GoogleBooksException("Google Books request failed (HTTP 401).", status = 401)
+        assertTrue("A 401 is a credentials problem; name the OAuth scope",
+            unauthorized.userFacingNote.contains("OAuth"))
         val server = GoogleBooksException("Google Books request failed (HTTP 503).", status = 503, retryable = true)
         assertTrue(server.userFacingNote.contains("temporary"))
+    }
+
+    @Test fun androidKeyRestrictionHeadersCarryPackageAndCert() {
+        val headers = androidAttestationHeaders("com.crimsonlibrary.app", "ab:cd:ef:01")
+        assertEquals("com.crimsonlibrary.app", headers["X-Android-Package"])
+        assertEquals("ABCDEF01", headers["X-Android-Cert"])
+    }
+
+    @Test fun androidKeyRestrictionHeadersSkipBlankValues() {
+        assertTrue(androidAttestationHeaders("", "").isEmpty())
+        assertEquals(
+            mapOf("X-Android-Package" to "com.crimsonlibrary.app"),
+            androidAttestationHeaders("com.crimsonlibrary.app", "")
+        )
     }
 }

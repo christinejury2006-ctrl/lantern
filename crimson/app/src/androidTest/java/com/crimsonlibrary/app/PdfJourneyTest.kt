@@ -87,6 +87,12 @@ class PdfJourneyTest {
                 compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithTag("pdf-viewport").fetchSemanticsNodes().isNotEmpty() }
+                // Design Part 3 View 1: the reader must open with the HUD collapsed —
+                // no top bar, no bottom controls, only the corner Tools cue.
+                assertTrue("PDF top bar must be hidden before the first reveal", compose.onAllNodesWithTag("pdf-topbar").fetchSemanticsNodes().isEmpty())
+                assertTrue("PDF bottom HUD must be hidden before the first reveal", compose.onAllNodesWithTag("pdf-hud").fetchSemanticsNodes().isEmpty())
+                assertTrue("Collapsed corner Tools cue must be present", compose.onAllNodesWithTag("pdf-hud-show").fetchSemanticsNodes().isNotEmpty())
+                ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment08g-pdf-collapsed.png")).use { it.readBytes() }
                 compose.revealPdfHud()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("1 / 4").fetchSemanticsNodes().isNotEmpty() }
                 visiblePage(1, "assignment08g-pdf-first.png")

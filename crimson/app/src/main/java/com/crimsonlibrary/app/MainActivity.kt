@@ -1720,8 +1720,8 @@ class MainActivity : ComponentActivity() {
                     AlertDialog(onDismissRequest = { selected = null },
                         modifier = Modifier.heightIn(max = detailDialogMaxHeight).testTag("book-detail-dialog"),
                         title = { Text(book.title) },
-                        // Keep the title and fixed action rows inside the available window height;
-                        // only the metadata/cover body scrolls when a short screen needs the room.
+                        // Keep the title and fixed Read/Close actions inside the available window;
+                        // metadata and secondary actions scroll together on short screens.
                         text = { Column(Modifier.heightIn(max = detailBodyMaxHeight).verticalScroll(rememberScrollState())) {
                             Cover(book, filesDir, Modifier.width(120.dp).height(160.dp))
                             Spacer(Modifier.height(8.dp))

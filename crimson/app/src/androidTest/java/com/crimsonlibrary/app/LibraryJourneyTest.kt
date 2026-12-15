@@ -148,10 +148,11 @@ class LibraryJourneyTest {
                     compose.onAllNodesWithTag("book-detail-dialog").fetchSemanticsNodes().isNotEmpty()
                 }
                 compose.onNodeWithTag("book-detail-dialog").assertIsDisplayed()
+                compose.onNodeWithText("Read").assertIsDisplayed()
                 compose.onNodeWithText("Close").assertIsDisplayed()
                 compose.waitForIdle()
                 instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-detail.png").close()
-                compose.onNodeWithText("Edit details").performClick()
+                compose.onNodeWithText("Edit details").performScrollTo().performClick()
                 compose.onNodeWithTag("edit-title").performTextReplacement("Petal Library")
                 compose.onNodeWithTag("edit-author").performTextReplacement("Zeta Author")
                 compose.onNodeWithText("Save").performClick()

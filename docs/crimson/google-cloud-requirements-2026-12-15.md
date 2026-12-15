@@ -10,11 +10,14 @@ should be pasted into chat.
 
 ### Project and app identity
 
-- The root `.firebaserc` defaults Firebase CLI to **`lore-digital-library`**. `docs/crimson/firebase-setup.md`
-  documents a separate Android app registration for Crimson in that Firebase project. This only
-  records the repository's intended Firebase target; it does **not** prove which project currently
-  owns the OAuth client, enabled APIs, Books key, or any CI secret. Confirm the intended project
-  before making console changes.
+- The root `.firebaserc` defaults Firebase CLI to **`lore-digital-library`** and
+  `docs/crimson/firebase-setup.md` documents a separate Crimson app registration there. However,
+  `docs/crimson/investigation/google-auth-review-and-phone-test-2026-12-15.md` says to use a
+  Crimson-owned project, not Lore's Firebase project. Those instructions conflict. The actual
+  approved Google Cloud project is therefore **unverified**; `.firebaserc` is only a Firebase CLI
+  target and does not prove which project owns the OAuth client, APIs, Books key, or CI secret.
+  Resolve the project choice before changing any console settings; do not copy or alter Lore's
+  credentials.
 - Crimson's immutable installed package is **`com.crimsonlibrary.app`** (`crimson/app/build.gradle.kts`).
   The Storage dialog now shows this build's package and signing-certificate SHA-1 under
   **“Google Cloud app identity (this install)”**. It is computed from the installed APK; the
@@ -89,10 +92,11 @@ search from the OAuth-only personalized feed before changing credentials.
 ## Phone-only Google Cloud checks
 
 Use the Firebase/Google Cloud console in the phone browser. These are checks and optional
-configuration steps; they do not require sharing secrets. Before editing, confirm the intended
-project. This repo defaults Firebase CLI to `lore-digital-library`, but that is not proof of the
-OAuth/API configuration. If using the documented shared-project setup, add/verify a **separate
-Crimson app/client** and leave Lore's Android app, credentials, data, and deployed rules untouched.
+configuration steps; they do not require sharing secrets. First resolve the conflicting project
+instructions noted above. Select the project explicitly approved for Crimson; do not assume the
+`.firebaserc` default is correct and do not copy or modify Lore's credentials. If the chosen
+project is shared, add/verify a **separate Crimson app/client** and leave Lore's Android app,
+credentials, data, and deployed rules untouched.
 
 1. **Read the installed identity.** In Crimson open **Storage → Google Cloud app identity (this
    install)**. Note `com.crimsonlibrary.app` and the displayed signing-cert SHA-1. These are

@@ -1741,10 +1741,10 @@ class MainActivity : ComponentActivity() {
                             val names = collections.filter { collection -> memberships.any { it.collectionId == collection.id && it.bookId == book.id } }.joinToString { it.name }
                             if (names.isNotBlank()) Text("Collections: $names", style = MaterialTheme.typography.bodySmall)
                              Text("Reading progress: ${book.progressPercent}%", style = MaterialTheme.typography.bodySmall)
-                        } },
-                        confirmButton = { TextButton(onClick = { openBook(book, false) }, modifier = Modifier.testTag("book-detail-primary-action"), enabled = (book.id !in damaged || cloudCopies.any { it.bookId == book.id && it.verified }) && !cloudOpenBusy) { Text(if (cloudOpenBusy) "Opening…" else if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) "Listen" else "Read") } },
-                        dismissButton = { Column {
-                            Row(horizontalArrangement = Arrangement.End) {
+                            Spacer(Modifier.height(8.dp))
+                            // Secondary actions live in the scrollable panel body and wrap to the
+                            // phone width. Keep only Read/Listen and Close in the fixed dialog row.
+                            ActionFlow(Modifier.fillMaxWidth()) {
                                 if (driveAccessToken != null && shelfView != "Trash") {
                                     val hasLocalPayload = File(filesDir, "originals/" + book.relativePath).isFile
                                     if (hasLocalPayload) {
@@ -1771,7 +1771,7 @@ class MainActivity : ComponentActivity() {
                                         modifier = Modifier.testTag("book-delete-permanently")) { Text("Delete permanently") }
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.End) {
+                            ActionFlow(Modifier.fillMaxWidth()) {
                                 if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) TextButton(onClick = {
                                     selected = null
                                     if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -1780,9 +1780,10 @@ class MainActivity : ComponentActivity() {
                                 TextButton(onClick = { coverTarget = book; coverPicker.launch("image/*") }) { Text("Change cover") }
                                 TextButton(onClick = { selected = null; collectionBook = book; showCollections = true }, modifier = Modifier.testTag("book-detail-collections")) { Text("Collections") }
                                 TextButton(onClick = { selected = null; editing = book }) { Text("Edit details") }
-                                TextButton(onClick = { selected = null }) { Text("Close") }
                             }
-                        } })
+                        } },
+                        confirmButton = { TextButton(onClick = { openBook(book, false) }, modifier = Modifier.testTag("book-detail-primary-action"), enabled = (book.id !in damaged || cloudCopies.any { it.bookId == book.id && it.verified }) && !cloudOpenBusy) { Text(if (cloudOpenBusy) "Opening…" else if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) "Listen" else "Read") } },
+                        dismissButton = { TextButton(onClick = { selected = null }) { Text("Close") } })
                 }
                 if (showingOtherEditions) selected?.let { book ->
                     val editionCandidates = (books.orEmpty() + archivedBooks.orEmpty() + trashedBooks.orEmpty()).distinctBy { it.id }

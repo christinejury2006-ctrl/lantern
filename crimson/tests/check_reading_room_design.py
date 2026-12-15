@@ -94,11 +94,16 @@ class ReadingRoomDesignWiring(unittest.TestCase):
         # actions reachable on short screens.
         idx = self.main.find("val detailDialogMaxHeight")
         self.assertGreater(idx, 0)
-        window = self.main[idx:idx + 2200]
+        end = self.main.find("if (showingOtherEditions)", idx)
+        self.assertGreater(end, idx)
+        window = self.main[idx:end]
         self.assertIn("screenHeightDp - 48", window)
         self.assertIn("val detailBodyMaxHeight", window)
         self.assertIn("Modifier.heightIn(max = detailDialogMaxHeight).testTag(\"book-detail-dialog\")", window)
         self.assertIn("Modifier.heightIn(max = detailBodyMaxHeight).verticalScroll(rememberScrollState())", window)
+        self.assertIn("ActionFlow(Modifier.fillMaxWidth())", window)
+        self.assertIn('Modifier.testTag("book-detail-collections")', window)
+        self.assertIn('dismissButton = { TextButton(onClick = { selected = null }) { Text("Close") } }', window)
 
     def test_visual_review_emits_all_five_captures_in_separate_steps(self):
         workflow = WORKFLOW.read_text()

@@ -88,10 +88,13 @@ class EpubReaderJourneyTest {
                 if (InstrumentationRegistry.getArguments().getString("retainReaderForRestart") == "true") {
                     click("Chapters")
                     assertNotNull("Chapter sheet is missing", device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Second Chapter")), 15000))
+                    // Let window enter animation settle before evidence is captured.
+                    android.os.SystemClock.sleep(600)
                     ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/crimson-reader-chapters.png")).use { it.readBytes() }
                     click("Done")
                     click("Settings")
                     assertNotNull("Settings sheet is missing", device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("A+")), 15000))
+                    android.os.SystemClock.sleep(600)
                     ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/crimson-reader-settings.png")).use { it.readBytes() }
                     click("Done")
                 }

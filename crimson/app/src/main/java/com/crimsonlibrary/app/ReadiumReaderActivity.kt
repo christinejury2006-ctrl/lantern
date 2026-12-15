@@ -507,6 +507,10 @@ class ReadiumReaderActivity : FragmentActivity() {
             setTextColor(CREAM); setPadding(4.dp(), 2.dp(), 4.dp(), 12.dp())
         })
         val compact = title == "Settings"
+        if (compact) panel.addView(TextView(this).apply {
+            text = "Text size"; textSize = 11f; setTextColor(MUTED_TEXT)
+            setPadding(4.dp(), 0, 4.dp(), 6.dp())
+        })
         // Short chapter titles share one compact row. Large text and long titles use
         // the scrollable list, rather than truncating accessible chapter names.
         val shortChapters = title == "Chapters" && choices.size in 1..2 &&
@@ -516,7 +520,7 @@ class ReadiumReaderActivity : FragmentActivity() {
         }
         fun item(label: String, action: () -> Unit) = TextView(this).apply {
             text = label; textSize = 14f; setTextColor(CREAM); gravity = Gravity.CENTER
-            setPadding(14.dp(), 8.dp(), 14.dp(), 8.dp()); minHeight = 48.dp()
+            setPadding(14.dp(), 8.dp(), 14.dp(), 8.dp()); minHeight = 48.dp(); minWidth = 48.dp()
             background = rounded(CHROME_CHIP, 6); isClickable = true; isFocusable = true
             setOnClickListener { dialog.dismiss(); action() }
         }
@@ -538,9 +542,9 @@ class ReadiumReaderActivity : FragmentActivity() {
             panel.addView(row, LinearLayout.LayoutParams(-1, -2))
         } else if (compact) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(HorizontalScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(list, LinearLayout.LayoutParams(-2, -2))
             row.addView(item("Done") {}, LinearLayout.LayoutParams(-2, -2))
-            panel.addView(row, LinearLayout.LayoutParams(-1, -2))
+            panel.addView(HorizontalScrollView(this).apply { addView(row) }, LinearLayout.LayoutParams(-1, -2))
         } else {
             panel.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * (if (title == "Navigate") 0.50f else 0.40f)).toInt().coerceAtMost((choices.size * 54).dp())))
             panel.addView(item("Done") {}, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 6.dp() })

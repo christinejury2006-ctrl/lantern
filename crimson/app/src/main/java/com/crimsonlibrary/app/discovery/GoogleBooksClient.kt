@@ -50,8 +50,10 @@ class GoogleBooksException(
         get() = when {
             status == 429 -> "Google Books is rate-limiting searches right now."
             status != null && status in 500..599 -> "Google Books returned a temporary server error."
-            status == 401 || status == 403 ->
-                "Google Books rejected the request; the Books OAuth scope is not available to this build."
+            status == 401 ->
+                "Google Books rejected the request credentials. Personalized recommendations need the Books OAuth scope; reconnect Google Books and try again."
+            status == 403 ->
+                "Google Books rejected the request. Check this build's Google Books configuration: an API key can be refused by key restrictions, and personalized recommendations need the Books OAuth scope."
             else -> message ?: "A Google Books search could not be completed."
         }
 }
@@ -131,6 +133,54 @@ internal fun googleBooksRecommendationRatingUrl(volumeId: String, rating: String
 internal fun apiKeyParameter(apiKey: String): String =
     if (apiKey.isBlank()) "" else "&key=" + URLEncoder.encode(apiKey, Charsets.UTF_8.name())
 
+/**
+ * Headers that let a Google API key restricted to Android applications work with this client.
+ *
+ * Restricting an API key to an Android app requires every request to carry `X-Android-Package`
+ * and `X-Android-Cert` (the signing certificate's SHA-1, uppercase hex without separators).
+ * Google's client libraries add them automatically; this client talks to the Books API over
+ * plain HttpURLConnection, so it must add them itself — without them a correctly restricted
+ * key is refused no matter how the key is configured. These headers are self-asserted: key
+ * restrictions are deterrence, not cryptographic proof of the calling app.
+ */
+internal fun androidAttestationHeaders(packageName: String, certSha1Hex: String): Map<String, String> {
+    val headers = mutableMapOf<String, String>()
+    if (packageName.isNotBlank()) headers["X-Android-Package"] = packageName.trim()
+    if (certSha1Hex.isNotBlank()) {
+        headers["X-Android-Cert"] = certSha1Hex.trim().replace(":", "").uppercase()
+    }
+    return headers
+}
+
+/** Package name and signing-certificate SHA-1 for [androidAttestationHeaders], from the live install. */
+fun googleBooksAndroidHeaders(context: android.content.Context): Map<String, String> {
+    val packageInfo = runCatching {
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            context.packageManager.getPackageInfo(
+                context.packageName,
+                android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(
+                context.packageName,
+                android.content.pm.PackageManager.GET_SIGNATURES
+            )
+        }
+    }.getOrNull()
+    val signatures = if (android.os.Build.VERSION.SDK_INT >= 28) {
+        packageInfo?.signingInfo?.apkContentsSigners
+    } else {
+        @Suppress("DEPRECATION")
+        packageInfo?.signatures
+    }
+    val sha1 = signatures?.firstOrNull()?.let { signature ->
+        java.security.MessageDigest.getInstance("SHA-1").digest(signature.toByteArray())
+            .joinToString("") { "%02X".format(it) }
+    }.orEmpty()
+    return androidAttestationHeaders(context.packageName, sha1)
+}
+
 /** Public metadata discovery. It does not require Drive authorization or upload private reading data. */
 class GoogleBooksClient(
     private val connectTimeoutMillis: Int = 8_000,
@@ -143,7 +193,12 @@ class GoogleBooksClient(
      */
     private val apiKey: String = defaultGoogleBooksApiKey(),
     /** 429/5xx retries. Three attempts with backoff avoids showing a transient failure. */
-    private val maxAttempts: Int = 3
+    private val maxAttempts: Int = 3,
+    /**
+     * Android key-restriction headers applied to every request (see [androidAttestationHeaders]).
+     * Defaults to none for plain-JVM callers; production passes [googleBooksAndroidHeaders].
+     */
+    private val androidHeaders: () -> Map<String, String> = { emptyMap() }
 ) {
     companion object {
         fun defaultGoogleBooksApiKey(): String =
@@ -228,12 +283,14 @@ class GoogleBooksClient(
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Authorization", "Bearer " + accessToken)
             setRequestProperty("User-Agent", "CrimsonLibrary/1.0")
+            androidHeaders().forEach { (name, value) -> setRequestProperty(name, value) }
         }
         try {
             val status = connection.responseCode
             if (status !in 200..299) {
                 val message = connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                throw GoogleBooksException("Google Books feedback failed (HTTP " + status + "). " + message.take(240))
+                throw GoogleBooksException("Google Books feedback failed (HTTP " + status + "). " + message.take(240),
+                    null, status, retryable = status == 429 || status in 500..599)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -314,6 +371,7 @@ class GoogleBooksClient(
             setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", "CrimsonLibrary/1.0")
             bearerToken?.let { setRequestProperty("Authorization", "Bearer " + it) }
+            androidHeaders().forEach { (name, value) -> setRequestProperty(name, value) }
         }
         return try {
             val status = connection.responseCode

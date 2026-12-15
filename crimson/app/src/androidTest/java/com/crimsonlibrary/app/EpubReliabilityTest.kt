@@ -109,9 +109,9 @@ BookFile(UUID.randomUUID().toString(), id, "EPUB", relative, file.length(), hash
             }
             ActivityScenario.launch<ReadiumReaderActivity>(Intent(app, ReadiumReaderActivity::class.java).putExtra("bookId", id)).use {
                 assertTrue(device.wait(Until.hasObject(By.textContains("first story opens")), 30000))
-                click("Contents"); click("Second Chapter")
+                click("Chapters"); click("Second Chapter")
                 assertTrue(device.wait(Until.hasObject(By.textContains("second chapter begins")), 30000))
-                click("Contents"); click("First Chapter")
+                click("Chapters"); click("First Chapter")
                 assertTrue(device.wait(Until.hasObject(By.textContains("first story opens")), 30000))
                 val deadline = android.os.SystemClock.uptimeMillis() + 30000
                 var raw: String? = null

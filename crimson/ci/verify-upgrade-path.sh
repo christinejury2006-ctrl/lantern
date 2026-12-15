@@ -13,7 +13,9 @@ candidate_apk=$2
 application_id=com.crimsonlibrary.app
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
+echo "Upgrade check: verifying baseline signature and application ID."
 "$script_dir/verify-signed-apk.sh" "$baseline_apk"
+echo "Upgrade check: verifying candidate signature and application ID."
 "$script_dir/verify-signed-apk.sh" "$candidate_apk"
 
 find_aapt() {
@@ -53,12 +55,14 @@ if [ "$candidate_version" -le "$baseline_version" ]; then
   exit 1
 fi
 
+echo "Upgrade check: version ordering validated; waiting for emulator."
 adb wait-for-device
 if adb shell pm path "$application_id" 2>/dev/null | grep -q '^package:'; then
   echo "Upgrade verification requires a clean emulator with no Crimson package installed." >&2
   exit 1
 fi
 
+echo "Upgrade check: installing baseline."
 install_result=$(adb install "$baseline_apk")
 if ! grep -qx 'Success' <<<"$install_result"; then
   echo "Android rejected the signed baseline APK." >&2
@@ -85,6 +89,7 @@ adb shell mkdir -p "$external_dir"
 printf '%s' "$marker" | adb shell "cat > '$marker_path'"
 sleep 2
 
+echo "Upgrade check: installing candidate over baseline."
 upgrade_result=$(adb install -r "$candidate_apk")
 if ! grep -qx 'Success' <<<"$upgrade_result"; then
   echo "Android rejected the in-place Crimson update." >&2
@@ -92,6 +97,7 @@ if ! grep -qx 'Success' <<<"$upgrade_result"; then
 fi
 unset upgrade_result
 
+echo "Upgrade check: validating identity, version and package-scoped marker."
 package_report=$(adb shell dumpsys package "$application_id")
 after_uid=$(printf '%s\n' "$package_report" | sed -n 's/^[[:space:]]*userId=\([0-9][0-9]*\).*/\1/p' | head -1)
 after_first_install=$(printf '%s\n' "$package_report" | sed -n 's/^[[:space:]]*firstInstallTime=//p' | head -1 | tr -d '\r')

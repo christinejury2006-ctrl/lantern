@@ -4,8 +4,17 @@ set -euo pipefail
 log_file="${RUNNER_TEMP:-/tmp}/crimson-storage-inventory.log"
 logcat_file="${RUNNER_TEMP:-/tmp}/crimson-storage-inventory-logcat.txt"
 
-adb install -r crimson/app/build/outputs/apk/debug/app-debug.apk
-adb install -r crimson/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+fail() { echo "::error::storage-inventory: $1"; exit 1; }
+
+# First-failure evidence. Two runs failed this job silently (exit 1, no instrumentation
+# output); these notices localize the failing command for the next occurrence.
+echo '::notice::storage-inventory: journey script started'
+adb devices | sed 's/^/::notice::storage-inventory adb devices: /' || fail "adb devices failed"
+adb shell getprop sys.boot_completed | sed 's/^/::notice::storage-inventory sys.boot_completed: /' || fail "emulator not booted"
+
+adb install -r crimson/app/build/outputs/apk/debug/app-debug.apk || fail "debug APK install failed"
+adb install -r crimson/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk || fail "androidTest APK install failed"
+echo '::notice::storage-inventory: APKs installed; starting instrumentation'
 
 set +e
 adb shell am instrument -w -r \

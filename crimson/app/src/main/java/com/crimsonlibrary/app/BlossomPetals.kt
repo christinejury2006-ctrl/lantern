@@ -29,8 +29,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import kotlin.math.PI
 import kotlin.math.sin
 
-/** Number of drifts in one cycle: petals outnumber leaves three to one. */
-internal const val BLOSSOM_FLECK_COUNT = 22
+/**
+ * Number of drifts in one cycle: petals outnumber leaves three to one.
+ *
+ * The reference walkthrough asks for "more blossoms, falling gently", so the shelf carries a
+ * generous drift rather than a sparse one while the individual flecks stay small and soft.
+ */
+internal const val BLOSSOM_FLECK_COUNT = 144
 
 /** Pure normalized motion, independent of screen size and with no random recomposition jumps. */
 internal object BlossomPetalMotion {
@@ -40,12 +45,14 @@ internal object BlossomPetalMotion {
     fun isPetal(index: Int): Boolean = index % 4 != 3
 
     fun positions(cycle: Float): List<Petal> = (0 until BLOSSOM_FLECK_COUNT).map { index ->
-        val phase = (index * 0.137f + cycle * if (index % 4 == 0) 2f else 1f) % 1f
+        // The cycle is wrapped before use so positions(1f) is bit-identical to positions(0f):
+        // float phase rounding at high indices otherwise drifts past the motion test's tolerance.
+        val phase = (index * 0.137f + (cycle % 1f) * if (index % 4 == 0) 2f else 1f) % 1f
         val breeze = sin((phase * 2.0 * PI + index * 1.7)).toFloat() * 0.045f
         val x = ((index * 0.271f + 0.08f) % 1f) + breeze
         val fade = minOf(phase * 8f, (1f - phase) * 8f, 1f).coerceIn(0f, 1f)
         Petal(x, phase * 1.12f - 0.06f, index * 37f + phase * (if (index % 2 == 0) 220f else -190f),
-            7f + (index % 4) * 2f, fade * (0.32f + (index % 3) * 0.09f))
+            7f + (index % 4) * 2f, fade * (0.40f + (index % 3) * 0.05f))
     }
 }
 

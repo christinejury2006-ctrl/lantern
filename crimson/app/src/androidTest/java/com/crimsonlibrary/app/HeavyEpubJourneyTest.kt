@@ -155,7 +155,7 @@ class HeavyEpubJourneyTest {
                         ReadiumTestProbe.heavyChapterDiagnostics(instrumentation))
                 }
 
-                val contents = device.wait(Until.findObject(By.text("Contents")), 15000)
+                val contents = device.wait(Until.findObject(By.text("Chapters")), 15000)
                 assertNotNull("Contents navigation is unavailable", contents)
                 contents.click()
                 val tocList = UiScrollable(UiSelector().scrollable(true))

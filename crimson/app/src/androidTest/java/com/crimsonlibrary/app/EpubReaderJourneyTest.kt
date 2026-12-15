@@ -58,6 +58,10 @@ class EpubReaderJourneyTest {
         fun click(text: String) {
             val target = device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(text)), 15000)
             assertNotNull("Missing control: $text", target)
+            if (text == "Next" && InstrumentationRegistry.getArguments().getString("animationEvidence") == "true") {
+                val time = android.os.SystemClock.elapsedRealtime()
+                instrumentation.uiAutomation.executeShellCommand("echo $time > /sdcard/crimson-transition-marker.txt").close()
+            }
             target.click()
         }
         fun scrollToAppearance(text: String) {
@@ -86,6 +90,7 @@ class EpubReaderJourneyTest {
                     assertNotNull("Missing reader tab: $label", device.findObject(androidx.test.uiautomator.By.text(label)))
                 }
                 if (InstrumentationRegistry.getArguments().getString("retainReaderForRestart") == "true") {
+                    ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/crimson-reader-page.png")).use { it.readBytes() }
                     click("Chapters")
                     assertNotNull("Chapter sheet is missing", device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text("Second Chapter")), 15000))
                     // Let window enter animation settle before evidence is captured.
@@ -98,7 +103,20 @@ class EpubReaderJourneyTest {
                     ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/crimson-reader-settings.png")).use { it.readBytes() }
                     click("Done")
                 }
-                click("Navigate"); click("Done")
+                click("Navigate")
+                if (InstrumentationRegistry.getArguments().getString("retainReaderForRestart") == "true") {
+                    android.os.SystemClock.sleep(600)
+                    ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/crimson-reader-navigate.png")).use { it.readBytes() }
+                }
+                val navigationList = androidx.test.uiautomator.UiScrollable(androidx.test.uiautomator.UiSelector().className("android.widget.ScrollView"))
+                listOf("Previous", "Next", "Highlight", "Highlights", "Bookmark").forEach { action ->
+                    assertTrue("Navigate action is not reachable: $action", navigationList.scrollIntoView(androidx.test.uiautomator.UiSelector().text(action)))
+                    val node = device.findObject(androidx.test.uiautomator.By.text(action))
+                    assertNotNull("Navigate action missing: $action", node)
+                    assertTrue("Navigate action is not clickable: $action", node.isClickable)
+                    assertTrue("Navigate action is not focusable: $action", node.isFocusable)
+                }
+                click("Done")
                 click("Navigate"); click("Next")
                 assertTrue("Next spine item did not render", device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("second chapter begins")), 30000))
                 assertTrue("Table, list, link or headings missing", ReadiumTestProbe.waitForScript(instrumentation, "(() => !!document.querySelector('table td') && !!document.querySelector('ul li') && !!document.querySelector('h2') && !!document.querySelector('a[href]') && !!document.querySelector('em'))()"))

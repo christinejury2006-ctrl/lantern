@@ -15,12 +15,16 @@ adb shell am force-stop com.crimsonlibrary.app
 adb shell settings put global animator_duration_scale 1
 adb shell settings put global transition_animation_scale 1
 adb shell settings put global window_animation_scale 1
+# /proc/uptime and elapsedRealtime use the same device clock. The start is
+# sampled just before launching screenrecord, so frame offsets are approximate.
+adb shell cat /proc/uptime | awk '{printf "%.0f\n", $1 * 1000}' > crimson/epub-evidence/recording-start-ms.txt
 adb shell screenrecord --time-limit 120 /sdcard/crimson-reader-transition.mp4 > /dev/null 2>&1 &
 record_pid=$!
 adb shell am instrument -w -r -e animationEvidence true -e retainReaderForRestart true -e class com.crimsonlibrary.app.EpubReaderJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > crimson/epub-evidence/generated.log 2>&1 || true
 adb shell 'pidof screenrecord | xargs -r kill -2' || true
 wait "$record_pid" || true
 adb pull /sdcard/crimson-reader-transition.mp4 crimson/epub-evidence/transition.mp4 || echo '::warning::Animation recording unavailable'
+adb pull /sdcard/crimson-transition-marker.txt crimson/epub-evidence/transition-marker-ms.txt || echo '::warning::Transition time marker unavailable'
 if test -s crimson/epub-evidence/transition.mp4; then
   echo "::notice::Animation-enabled synthetic reader video captured ($(wc -c < crimson/epub-evidence/transition.mp4) bytes)"
 else
@@ -30,6 +34,8 @@ adb shell settings put global animator_duration_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global window_animation_scale 0
 # Preserve synthetic fixture screenshots even when a later journey assertion fails.
+adb pull /sdcard/crimson-reader-page.png crimson/epub-evidence/page.png || true
+adb pull /sdcard/crimson-reader-navigate.png crimson/epub-evidence/navigate.png || true
 adb pull /sdcard/crimson-reader-chapters.png crimson/epub-evidence/chapters.png || true
 adb pull /sdcard/crimson-reader-settings.png crimson/epub-evidence/settings.png || true
 adb pull /sdcard/crimson-reader-scroll-failure.png crimson/epub-evidence/scroll-failure.png || true

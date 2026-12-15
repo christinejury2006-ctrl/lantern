@@ -45,7 +45,7 @@ test -s crimson/epub-evidence/settings.png
 # Stress a large chapter, large decoded illustration and 120-item spine offline.
 adb shell am force-stop com.crimsonlibrary.app
 adb shell am instrument -w -r -e class com.crimsonlibrary.app.HeavyEpubJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > crimson/epub-evidence/heavy-book.log 2>&1 || true
-grep -q 'OK (1 test)' crimson/epub-evidence/heavy-book.log || { tail -120 crimson/epub-evidence/heavy-book.log | tail -c 10000 | sed ':a;N;$!ba;s/%/%25/g;s/\\r/%0D/g;s/\\n/%0A/g;s/^/::error::Heavy EPUB journey: /'; exit 1; }
+grep -q 'OK (1 test)' crimson/epub-evidence/heavy-book.log || { tail -120 crimson/epub-evidence/heavy-book.log | tail -c 10000 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Heavy EPUB journey: /'; exit 1; }
 echo '::notice::Large EPUB chapter, illustration and 120-item spine journey passed'
 for attempt in 1 2 3; do
   adb shell am force-stop com.crimsonlibrary.app
@@ -79,10 +79,12 @@ done
 # the device geometry and font scale itself; real TalkBack behaviour needs a device.
 adb shell am force-stop com.crimsonlibrary.app
 adb shell wm size reset || true
+adb shell wm density reset || true
 adb shell settings put system font_scale 1.0
 adb shell am instrument -w -r -e class com.crimsonlibrary.app.AdaptiveLayoutAndSemanticsTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > crimson/epub-evidence/adaptive.log 2>&1 || true
-grep -q 'OK (3 tests)' crimson/epub-evidence/adaptive.log || { tail -120 crimson/epub-evidence/adaptive.log | tail -c 10000 | sed ':a;N;$!ba;s/%/%25/g;s/\\r/%0D/g;s/\\n/%0A/g;s/^/::error::Adaptive layout and semantics: /'; exit 1; }
+grep -q 'OK (3 tests)' crimson/epub-evidence/adaptive.log || { tail -120 crimson/epub-evidence/adaptive.log | tail -c 10000 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Adaptive layout and semantics: /'; exit 1; }
 echo '::notice::Small-screen/large-font reader and accessibility semantics passed'
 adb shell am force-stop com.crimsonlibrary.app
 adb shell wm size reset || true
+adb shell wm density reset || true
 adb pull /sdcard/adaptive-smallfont.png crimson/epub-evidence/adaptive-smallfont.png || true

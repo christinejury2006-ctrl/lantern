@@ -3,7 +3,6 @@ package com.crimsonlibrary.app
 import android.app.Instrumentation
 import androidx.activity.ComponentActivity
 import android.content.Intent
-import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.compose.foundation.layout.Column
@@ -32,7 +31,6 @@ import java.io.File
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -58,8 +56,6 @@ class AdaptiveLayoutAndSemanticsTest {
     private val instrumentation: Instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private val device: UiDevice get() = UiDevice.getInstance(instrumentation)
     private val app get() = instrumentation.targetContext
-
-    private fun uri(name: String) = Uri.parse("content://com.crimsonlibrary.app.test.fixtures/$name")
 
     private fun shell(command: String) {
         ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
@@ -88,12 +84,22 @@ class AdaptiveLayoutAndSemanticsTest {
     }
 
     private fun seedReaderBook(): String {
-        fixture(File(app.cacheDir, "adaptive.epub"), "Adaptive Journey")
+        // Seeded directly like EpubAnnotationJourneyTest: a fresh book id per call, so the
+        // test never depends on importer de-duplication when two methods both seed.
+        val bookId = java.util.UUID.randomUUID().toString()
+        val fileId = java.util.UUID.randomUUID().toString()
+        val file = File(app.filesDir, "originals/$bookId.epub").apply { parentFile!!.mkdirs() }
+        fixture(file, "Adaptive Journey")
         val dao = LibraryDatabase.get(app).library()
-        val importer = LocalImporter(app, dao)
-        assertTrue(runBlocking { importer.importFile(uri("adaptive.epub")) }.startsWith("Imported:"))
-        val book = runBlocking { dao.shelf().first().first { it.title == "Adaptive Journey" } }
-        return book.id
+        val hash = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(file.readBytes()).joinToString("") { "%02x".format(it.toInt() and 255) }
+        runBlocking {
+            dao.add(
+                Book(bookId, "Adaptive Journey", "Crimson test"),
+                BookFile(fileId, bookId, "EPUB", "$bookId.epub", file.length(), hash)
+            )
+        }
+        return bookId
     }
 
     private fun launchReader(bookId: String, block: () -> Unit) {
@@ -145,6 +151,7 @@ class AdaptiveLayoutAndSemanticsTest {
             InstrumentationRegistry.getArguments().getString("broadFoundation") != "true")
         val id = seedReaderBook()
         try {
+            shell("wm density 160")
             shell("wm size 320x568")
             shell("settings put system font_scale 1.5")
             SystemClock.sleep(700)
@@ -172,6 +179,7 @@ class AdaptiveLayoutAndSemanticsTest {
         } finally {
             shell("am force-stop com.crimsonlibrary.app")
             shell("wm size reset")
+            shell("wm density reset")
             shell("settings put system font_scale 1.0")
         }
     }

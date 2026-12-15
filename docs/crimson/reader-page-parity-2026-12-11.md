@@ -231,3 +231,47 @@ exit 224 (`712e421`) and the library edit/save timeout (`2bc007b`) are unchanged
 by any later pass. At `e40f04c` the pdf job failed once with an emulator `System has crashed`
 abort (infrastructure, not an assertion) and the run could not be re-run; the final
 documentation head must show that job green before the branch is considered check-clean.
+
+## Second parity pass — 2026-12-15 (`abe7d66` → `8d07db4`): both videos, shelf and chrome
+
+Sources re-fetched from Drive and verified byte-identical to the recorded digests:
+**Crimson - full phone and reader page.mp4** (`08fcd9f76d4259c7bb99e28d5eaeb368`) and
+**Crimson - portrait concept walkthrough.mp4** (`6fd05300dce8c91df85e3c0fbf19b238`), plus the
+web-concept walkthroughs **Crimson Library walkthrough.mp4** and **Crimson concept - reader and
+ambience.mp4** as supplements. The videos were decoded (PyAV) and sampled at 2 fps; targeted
+frames were extracted at full resolution for measurement. The downloads live outside the repo.
+
+### Shelf vs the references
+
+| Item | Reference says | Change |
+| --- | --- | --- |
+| Cards | "Hardback books with page edges and glass covers… cards float above the blossom backdrop" (both videos); the web concept adds a thin progress line with an "In progress · 68%" label | Glass cards (85 % surface over the backdrop, soft outline): 132×188 dp hardback cover (aspect 0.70 like the reference cover) with a cream page-edge strip on the right, diagonal glass sheen, soft shadow, one-line serif title with ellipsis, author, 2 dp rose progress line and the progress label. The wooden board under each row is removed; two cards per row now fill the row (the leftover third slot is gone). |
+| Progress lines | A thin rose line beneath the cover metadata (phone reference y 851–852) with the label below | 2 dp track with a rose fill at `progressPercent` and the existing label text below. |
+| Tree placement | Blossom canopy hangs from the top-left ("More blossoms, falling gently") | `crimson_rich_blossoms.png` is a top-left canopy; it was mirrored to the bottom edge before. Now un-mirrored, top-left anchored, cut by the screen edge, untinted, behind the cards. |
+| Petal density | Falling blossoms drift across the whole screen (reference petal pixels ~25 K incl. art vs ~2.7 K in the app capture) | Drift raised from 22 to 36 flecks (3:1 petals to leaves, same bounds and reduced-motion behaviour). |
+
+### Reader chrome vs both videos
+
+Both videos agree on the reader chrome, so the remaining differences were fixable without
+conflicts:
+
+- The progress track is a light `#EFEFF0` capsule (measured 8 px ≈ 6 dp, rounded) with a solid
+  rose `#BF6477` thumb (~12–14 px) — the app previously drew a rose track with a ringed thumb.
+- The header buttons are transparent rounded chips with a 1 dp `#353240` edge (measured), not
+  filled chips. The back arrow, book title and heart bookmark all remain, with their
+  contentDescriptions (`Library`, `Add bookmark`) and 48 dp targets unchanged.
+- Tabs (Chapters, Navigate, Appearance, Settings, Bookmarks), sheets, pills, the floral page
+  frame and every tested string are untouched; highlights, navigation and saved position keep
+  their journeys. The portrait concept's plain cream page and its "CHAPTER ONE" eyebrow remain
+  content-dependent differences: the approved full-phone walkthrough (the "exact interface")
+  uses the floral frame, and the eyebrow is that concept book's own content styling.
+
+### Adaptive layouts and accessibility semantics (what this environment can test)
+
+A new instrumented class `AdaptiveLayoutAndSemanticsTest` runs in the epub job and in the broad
+suite: the shelf keeps controls, count row and grid separated at 1.6× font scale; the real
+reader stays operable in a 320×568 window at 1.5× fonts (tabs, book title and the Navigate
+actions reachable and clickable, with a screencap as evidence); and the reader chrome exposes
+contentDescriptions, tab labels and ≥ 48 dp targets. **TalkBack itself — announcements, focus
+order, touch exploration — cannot be exercised here and needs a physical phone**, as do
+physical-device rendering, motion and the production signing key.

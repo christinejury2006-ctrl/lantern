@@ -149,7 +149,16 @@ class LibraryJourneyTest {
                 compose.onNodeWithTag("edit-title").performTextReplacement("Petal Library")
                 compose.onNodeWithTag("edit-author").performTextReplacement("Zeta Author")
                 compose.onNodeWithText("Save").performClick()
-                compose.waitUntil(10000) { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() }
+                try {
+                    compose.waitUntil(10000) { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() }
+                } catch (failure: Throwable) {
+                    // Fixture-only evidence: avoid dumping the complete UI tree or user data.
+                    runCatching { instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-edit-failure.png").close() }
+                    val saved = runCatching { runBlocking { dao.shelf().first().firstOrNull { it.id == epub.id } } }.getOrNull()
+                    val dialogVisible = runCatching { compose.onAllNodesWithText("Edit book details").fetchSemanticsNodes().isNotEmpty() }.getOrNull()
+                    val expectedVisible = runCatching { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() }.getOrNull()
+                    throw AssertionError("Edited title not observed; expectedTitleSaved=${saved?.title == "Petal Library"}; editDialogVisible=$dialogVisible; expectedTitleVisible=$expectedVisible", failure)
+                }
                 try {
                     compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of Petal Library").fetchSemanticsNodes().isNotEmpty() }
                 } catch (failure: Throwable) {
@@ -166,6 +175,13 @@ class LibraryJourneyTest {
                         "supported=${isSupportedOwnedCoverPath(saved?.coverPath)}; fileExists=${coverFile != null}; " +
                         "imageBounds=${bounds.outWidth}x${bounds.outHeight}; cards=$cards; unmergedCovers=$unmergedCovers; " +
                         "editDialog=$editDialog; card=$card", failure)
+                }
+                // The edit dialog closes on the save coroutine's resume, which can land after
+                // the shelf has already recomposed with the new title. Wait for the close
+                // explicitly so later single-node matches cannot race an open dialog (this was
+                // the intermittent "Expected exactly 1 node but found 2" edit/save failure).
+                compose.waitUntil(10000) {
+                    compose.onAllNodesWithText("Edit book details").fetchSemanticsNodes().isEmpty()
                 }
                 compose.waitForIdle()
                 instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-shelf.png").close()
@@ -304,7 +320,7 @@ class LibraryJourneyTest {
                 compose.waitUntil(15000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Petal Library"))
                 try { compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of Petal Library").fetchSemanticsNodes().isNotEmpty() } }
-                catch (e: Throwable) { throw AssertionError("EPUB cover not visible after relaunch", e) }
+                catch (e: Throwable) { throw AssertionError("EPUB cover not visible after relaunch; ${compose.shelfDiagnostics()}", e) }
                 compose.onNodeWithContentDescription("Cover of Petal Library").assertExists()
             }
             runBlocking {

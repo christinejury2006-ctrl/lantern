@@ -30,4 +30,20 @@ object GoogleDriveAuthorization {
     fun accessToken(result: AuthorizationResult): String =
         result.accessToken?.takeIf { it.isNotBlank() }
             ?: error("Google authorization did not return an access token.")
+
+    /**
+     * Human-readable cause for a failed authorization step.
+     *
+     * Play services distinguishes "no resolution available", "developer error" (an OAuth
+     * client whose package/signing certificate is not registered), "network error" and so on.
+     * Reporting the status code lets the user (and the log) tell a configuration problem apart
+     * from a genuine dismissal, instead of claiming they cancelled.
+     */
+    fun describe(error: Throwable): String {
+        if (error is com.google.android.gms.common.api.ApiException) {
+            val message = error.status?.statusMessage?.takeIf { it.isNotBlank() }?.take(160)
+            return "Google Play services status " + error.statusCode + (message?.let { " (" + it + ")" } ?: "")
+        }
+        return error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
+    }
 }

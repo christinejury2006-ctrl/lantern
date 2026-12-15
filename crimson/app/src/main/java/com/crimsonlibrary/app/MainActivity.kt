@@ -38,6 +38,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -89,8 +92,7 @@ class MainActivity : ComponentActivity() {
         val dao = LibraryDatabase.get(applicationContext).library()
         val importer = LocalImporter(applicationContext, dao)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFDF929C),
-                background = Color(0xFF0E101D), surface = Color(0xFF211925))) {
+            MaterialTheme(colorScheme = crimsonDarkColorScheme()) {
                 var showSplash by rememberSaveable { mutableStateOf(!notificationCenterRequested) }
                 LaunchedEffect(notificationCenterRequested) {
                     if (notificationCenterRequested) showSplash = false
@@ -106,14 +108,17 @@ class MainActivity : ComponentActivity() {
                 var coverTarget by remember { mutableStateOf<ShelfItem?>(null) }
                 var driveAccessToken by remember { mutableStateOf<String?>(null) }
                 var booksAccessToken by remember { mutableStateOf<String?>(null) }
-                var booksStatus by remember { mutableStateOf("Not connected") }
-                var driveStatus by remember { mutableStateOf("Not authorized") }
+                // Survive rotation/recreation so a connection result is not replaced by a
+                // stale default while the Google consent screen is in front of the app.
+                var booksStatus by rememberSaveable { mutableStateOf("Not connected") }
+                var driveStatus by rememberSaveable { mutableStateOf("Not authorized") }
                 var driveUploadBusy by remember { mutableStateOf(false) }
                 var driveDiscoveryBusy by remember { mutableStateOf(false) }
                 var driveRemoteObjects by remember { mutableStateOf<List<RemoteObject>>(emptyList()) }
                 var pendingRemoteRestore by remember { mutableStateOf<RemoteObject?>(null) }
                 var driveRestoreBusy by remember { mutableStateOf(false) }
-                val driveAuthorizationClient = remember { GoogleDriveAuthorization.client(this@MainActivity) }
+                fun googleAuthorizationDetail(error: Throwable): String =
+                    com.crimsonlibrary.app.storage.GoogleDriveAuthorization.describe(error)
                 val driveAuthorizationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
                     if (result.resultCode == android.app.Activity.RESULT_OK && result.data != null) {
                         runCatching { GoogleDriveAuthorization.accessToken(GoogleDriveAuthorization.resultFromIntent(this@MainActivity, result.data!!)) }
@@ -123,29 +128,52 @@ class MainActivity : ComponentActivity() {
                                 CrimsonNotificationStore.record(applicationContext, CrimsonNotificationCategory.ACCOUNT,
                                     "Google Drive connected", "Crimson can now discover and verify your cloud library.")
                             }
-                            .onFailure { error -> driveStatus = "Google Drive authorization failed: " + (error.message ?: "unknown error") }
+                            .onFailure { error -> driveStatus = "Google Drive authorization failed: " + googleAuthorizationDetail(error) }
                     } else {
-                        driveStatus = "Google Drive authorization was cancelled."
+                        // RESULT_CANCELED is also returned for a resolution that never reached
+                        // the consent screen (recreated activity, unregistered OAuth client or
+                        // signing certificate, disabled API). Never report it as a user choice.
+                        android.util.Log.w("CrimsonGoogleAuth",
+                            "Drive authorization resultCode=" + result.resultCode + " data=" + (result.data != null))
+                        driveStatus = "Google Drive connection didn't finish. Checking existing access…"
+                        runCatching { GoogleDriveAuthorization.client(this@MainActivity).authorize(GoogleDriveAuthorization.request()) }
+                            .onSuccess { task ->
+                                task.addOnSuccessListener { authorization ->
+                                    if (authorization.hasResolution()) {
+                                        driveStatus = "Google Drive connection didn't finish. Google returned no authorization; this is not the same as declining. Tap Connect Drive to try again."
+                                    } else {
+                                        runCatching { GoogleDriveAuthorization.accessToken(authorization) }
+                                            .onSuccess { token ->
+                                                driveAccessToken = token
+                                                driveStatus = "Drive permission granted for this session. Verified backups are ready."
+                                            }
+                                            .onFailure { error -> driveStatus = "Drive authorization failed: " + googleAuthorizationDetail(error) }
+                                    }
+                                }.addOnFailureListener { error -> driveStatus = "Drive authorization failed: " + googleAuthorizationDetail(error) }
+                            }
+                            .onFailure { error -> driveStatus = "Drive authorization failed: " + googleAuthorizationDetail(error) }
                     }
                 }
                 val requestDriveAuthorization: () -> Unit = {
                     driveStatus = "Requesting Google Drive access…"
-                    driveAuthorizationClient.authorize(GoogleDriveAuthorization.request())
-                        .addOnSuccessListener { authorization ->
-                            if (authorization.hasResolution()) {
-                                val pendingIntent = authorization.pendingIntent
-                                if (pendingIntent == null) driveStatus = "Google Drive authorization needs another attempt."
-                                else driveAuthorizationLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
-                            } else {
-                                runCatching { GoogleDriveAuthorization.accessToken(authorization) }
-                                    .onSuccess { token ->
-                                        driveAccessToken = token
-                                        driveStatus = "Drive permission granted for this session. Transfers are not connected yet."
-                                    }
-                                    .onFailure { error -> driveStatus = "Google Drive authorization failed: " + (error.message ?: "unknown error") }
-                            }
+                    runCatching { GoogleDriveAuthorization.client(this@MainActivity).authorize(GoogleDriveAuthorization.request()) }
+                        .onSuccess { task ->
+                            task.addOnSuccessListener { authorization ->
+                                if (authorization.hasResolution()) {
+                                    val pendingIntent = authorization.pendingIntent
+                                    if (pendingIntent == null) driveStatus = "Google Drive authorization needs another attempt."
+                                    else driveAuthorizationLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+                                } else {
+                                    runCatching { GoogleDriveAuthorization.accessToken(authorization) }
+                                        .onSuccess { token ->
+                                            driveAccessToken = token
+                                            driveStatus = "Drive permission granted for this session. Transfers are not connected yet."
+                                        }
+                                        .onFailure { error -> driveStatus = "Google Drive authorization failed: " + googleAuthorizationDetail(error) }
+                                }
+                            }.addOnFailureListener { error -> driveStatus = "Google Drive authorization failed: " + googleAuthorizationDetail(error) }
                         }
-                        .addOnFailureListener { error -> driveStatus = "Google Drive authorization failed: " + (error.message ?: "unknown error") }
+                        .onFailure { error -> driveStatus = "Google Drive authorization failed: " + googleAuthorizationDetail(error) }
                 }
 
                 val booksAuthorizationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
@@ -155,29 +183,51 @@ class MainActivity : ComponentActivity() {
                                 booksAccessToken = token
                                 booksStatus = "Personalized Google Books recommendations connected for this session."
                             }
-                            .onFailure { error -> booksStatus = "Google Books authorization failed: " + (error.message ?: "unknown error") }
+                            .onFailure { error -> booksStatus = "Google Books authorization failed: " + googleAuthorizationDetail(error) }
                     } else {
-                        booksStatus = "Google Books authorization was cancelled."
+                        android.util.Log.w("CrimsonGoogleAuth",
+                            "Books authorization resultCode=" + result.resultCode + " data=" + (result.data != null))
+                        booksStatus = "Google Books connection didn't finish. Checking existing access…"
+                        // A lost resolution must not be reported as a cancellation. If Google
+                        // already granted the scope it returns a token here without a prompt.
+                        runCatching { GoogleDriveAuthorization.client(this@MainActivity).authorize(GoogleDriveAuthorization.booksRequest()) }
+                            .onSuccess { task ->
+                                task.addOnSuccessListener { authorization ->
+                                    if (authorization.hasResolution()) {
+                                        booksStatus = "Google Books connection didn't finish. Google returned no authorization; this is not the same as declining. Tap Connect Google Books to try again."
+                                    } else {
+                                        runCatching { GoogleDriveAuthorization.accessToken(authorization) }
+                                            .onSuccess { token ->
+                                                booksAccessToken = token
+                                                booksStatus = "Personalized Google Books recommendations connected for this session."
+                                            }
+                                            .onFailure { error -> booksStatus = "Google Books authorization failed: " + googleAuthorizationDetail(error) }
+                                    }
+                                }.addOnFailureListener { error -> booksStatus = "Google Books authorization failed: " + googleAuthorizationDetail(error) }
+                            }
+                            .onFailure { error -> booksStatus = "Google Books authorization failed: " + googleAuthorizationDetail(error) }
                     }
                 }
                 val requestBooksAuthorization: () -> Unit = {
                     booksStatus = "Requesting Google Books access…"
-                    driveAuthorizationClient.authorize(GoogleDriveAuthorization.booksRequest())
-                        .addOnSuccessListener { authorization ->
-                            if (authorization.hasResolution()) {
-                                val pendingIntent = authorization.pendingIntent
-                                if (pendingIntent == null) booksStatus = "Google Books authorization needs another attempt."
-                                else booksAuthorizationLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
-                            } else {
-                                runCatching { GoogleDriveAuthorization.accessToken(authorization) }
-                                    .onSuccess { token ->
-                                        booksAccessToken = token
-                                        booksStatus = "Personalized Google Books recommendations connected for this session."
-                                    }
-                                    .onFailure { error -> booksStatus = "Google Books authorization failed: " + (error.message ?: "unknown error") }
-                            }
+                    runCatching { GoogleDriveAuthorization.client(this@MainActivity).authorize(GoogleDriveAuthorization.booksRequest()) }
+                        .onSuccess { task ->
+                            task.addOnSuccessListener { authorization ->
+                                if (authorization.hasResolution()) {
+                                    val pendingIntent = authorization.pendingIntent
+                                    if (pendingIntent == null) booksStatus = "Google Books authorization needs another attempt."
+                                    else booksAuthorizationLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+                                } else {
+                                    runCatching { GoogleDriveAuthorization.accessToken(authorization) }
+                                        .onSuccess { token ->
+                                            booksAccessToken = token
+                                            booksStatus = "Personalized Google Books recommendations connected for this session."
+                                        }
+                                        .onFailure { error -> booksStatus = "Google Books authorization failed: " + googleAuthorizationDetail(error) }
+                                }
+                            }.addOnFailureListener { error -> booksStatus = "Google Books authorization failed: " + googleAuthorizationDetail(error) }
                         }
-                        .addOnFailureListener { error -> booksStatus = "Google Books authorization failed: " + (error.message ?: "unknown error") }
+                        .onFailure { error -> booksStatus = "Google Books authorization failed: " + googleAuthorizationDetail(error) }
                 }
                 val books by dao.shelf().collectAsState(initial = null)
                 val archivedBooks by dao.archivedShelf().collectAsState(initial = null)
@@ -1521,51 +1571,52 @@ class MainActivity : ComponentActivity() {
                             // Cap the header and let it scroll, always keeping room for books.
                             val headerMax = if (maxHeight > 320.dp) maxHeight - 220.dp else maxHeight * 0.5f
                             Column(Modifier.fillMaxWidth().heightIn(max = headerMax).verticalScroll(rememberScrollState())) {
-                            Text("CRIMSON", style = MaterialTheme.typography.headlineMedium, fontFamily = FontFamily.Serif)
+                            Text("CRIMSON", style = MaterialTheme.typography.headlineMedium,
+                                fontFamily = FontFamily.Serif, letterSpacing = 1.sp)
                             AudioNowPlaying(audioClient, audioExpanded, onExpand = { audioExpanded = true }, onClose = { audioExpanded = false })
-                            Text("YOUR PRIVATE LIBRARY", style = MaterialTheme.typography.labelSmall, color = Color(0xFFDA9AA3))
-                            Spacer(Modifier.height(20.dp))
-                            Text(when (shelfView) { "Archive" -> "Your Archive"; "Trash" -> "Your Trash"; else -> "Your reading shelf" }, style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif)
+                            Text("YOUR PRIVATE LIBRARY", style = MaterialTheme.typography.labelSmall,
+                                color = Color(CrimsonPalette.ROSE), letterSpacing = 1.5.sp)
+                            Spacer(Modifier.height(22.dp))
+                            Text(when (shelfView) { "Archive" -> "Your Archive"; "Trash" -> "Your Trash"; else -> "Your reading shelf" },
+                                style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif)
+                            Spacer(Modifier.height(14.dp))
                             OutlinedTextField(query, { query = it }, label = { Text("Search titles, authors, series or details") },
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("shelf-search"), singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("shelf-search"), singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                 keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }))
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "application/octet-stream", "application/zip", "application/x-mobipocket-ebook", "application/vnd.comicbook+zip", "application/x-cbr", "application/x-rar-compressed", "application/vnd.comicbook-rar", "application/vnd.rar", "audio/*")) }, enabled = !importing && recoveryComplete) {
-                                        Text(if (importing) "Importing…" else "Import books")
-                                    }
-                                    if (!driveAccessToken.isNullOrBlank()) {
-                                        TextButton(onClick = {
-                                            cloudFirstImportMode = true
-                                            picker.launch(arrayOf("application/pdf", "application/epub+zip", "application/octet-stream", "application/zip", "application/vnd.comicbook+zip", "application/x-cbr", "application/x-rar-compressed", "application/vnd.comicbook-rar", "application/vnd.rar"))
-                                        }, enabled = !importing && recoveryComplete && !driveUploadBusy && !driveRestoreBusy) {
-                                            Text("Import to Drive")
-                                        }
-                                    }
-                                    TextButton(onClick = { collectionBook = null; showCollections = true }, modifier = Modifier.testTag("manage-collections")) { Text("✿ Collections") }
+                            Spacer(Modifier.height(10.dp))
+                            ActionFlow(Modifier.fillMaxWidth().testTag("shelf-actions")) {
+                                Button(onClick = { picker.launch(arrayOf("application/pdf", "application/epub+zip", "application/octet-stream", "application/zip", "application/x-mobipocket-ebook", "application/vnd.comicbook+zip", "application/x-cbr", "application/x-rar-compressed", "application/vnd.comicbook-rar", "application/vnd.rar", "audio/*")) }, enabled = !importing && recoveryComplete) {
+                                    Text(if (importing) "Importing…" else "Import books")
                                 }
-                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    TextButton(onClick = { showDiscovery = true }, modifier = Modifier.testTag("open-reading-nook")) { Text("Reading Nook") }
+                                if (!driveAccessToken.isNullOrBlank()) {
                                     TextButton(onClick = {
-                                        notificationItems = CrimsonNotificationStore.all(applicationContext)
-                                        showNotifications = true
-                                        notificationCenterRequested = true
-                                        if (android.os.Build.VERSION.SDK_INT >= 33 &&
-                                            androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                                            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                                        }
-                                    }, modifier = Modifier.semantics { contentDescription = "Notifications" }.testTag("open-notifications")) {
-                                        val unread = notificationItems.count { !it.read }
-                                        Text(if (unread == 0) "🔔" else "🔔 $unread")
+                                        cloudFirstImportMode = true
+                                        picker.launch(arrayOf("application/pdf", "application/epub+zip", "application/octet-stream", "application/zip", "application/vnd.comicbook+zip", "application/x-cbr", "application/x-rar-compressed", "application/vnd.comicbook-rar", "application/vnd.rar"))
+                                    }, enabled = !importing && recoveryComplete && !driveUploadBusy && !driveRestoreBusy) {
+                                        Text("Import to Drive")
                                     }
-                                    TextButton(onClick = { showStorage = true }, modifier = Modifier.testTag("manage-storage")) { Text("Storage") }
-                                    TextButton(onClick = { showStorageInventory = true }, modifier = Modifier.testTag("storage-inventory")) { Text("Local files") }
-                                    TextButton(onClick = { showLicenses = true }, modifier = Modifier.testTag("open-licenses").semantics { contentDescription = "Licences and notices" }) { Text("Licences") }
                                 }
+                                TextButton(onClick = { collectionBook = null; showCollections = true }, modifier = Modifier.testTag("manage-collections")) { Text("✿ Collections") }
+                                TextButton(onClick = { showDiscovery = true }, modifier = Modifier.testTag("open-reading-nook")) { Text("Reading Nook") }
+                                TextButton(onClick = {
+                                    notificationItems = CrimsonNotificationStore.all(applicationContext)
+                                    showNotifications = true
+                                    notificationCenterRequested = true
+                                    if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                                        androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                        notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                }, modifier = Modifier.semantics { contentDescription = "Notifications" }.testTag("open-notifications")) {
+                                    val unread = notificationItems.count { !it.read }
+                                    Text(if (unread == 0) "🔔" else "🔔 $unread")
+                                }
+                                TextButton(onClick = { showStorage = true }, modifier = Modifier.testTag("manage-storage")) { Text("Storage") }
+                                TextButton(onClick = { showStorageInventory = true }, modifier = Modifier.testTag("storage-inventory")) { Text("Local files") }
+                                TextButton(onClick = { showLicenses = true }, modifier = Modifier.testTag("open-licenses").semantics { contentDescription = "Licences and notices" }) { Text("Licences") }
                             }
+                            Spacer(Modifier.height(12.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("Library", "Archive", "Trash").forEach { destination ->
                                     FilterChip(selected = shelfView == destination, onClick = { shelfView = destination; query = "" }, label = { Text(destination) }, modifier = Modifier.testTag("shelf-view-" + destination.lowercase()))
@@ -1611,6 +1662,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 selected?.takeIf { !showingOtherEditions }?.let { book ->
+                    androidx.compose.runtime.LaunchedEffect(book.id) {
+                        android.util.Log.i("CrimsonShelf", "detail dialog composed for ${book.id}")
+                    }
                     val editionCandidates = (books.orEmpty() + archivedBooks.orEmpty() + trashedBooks.orEmpty()).distinctBy { it.id }
                     val workId = workEditionLinks.firstOrNull { it.bookId == book.id }?.workId
                     val linkedIds = workEditionLinks.filter { it.workId == workId && workId != null }.map { it.bookId }.toSet()
@@ -2032,4 +2086,24 @@ private fun UnsupportedFormatReader(book: ShelfItem, onBack: () -> Unit) {
         Text("${book.format} files are outside the current library format set. Your stored original has not been deleted.", modifier = Modifier.padding(vertical = 12.dp))
         TextButton(onClick = onBack) { Text("← Back to library") }
     }
+}
+
+/**
+ * Header actions wrap onto a second line on a phone instead of being clipped by a
+ * horizontally scrolling row. Kept as a small wrapper so the single opt-in for
+ * [FlowRow] does not spread across MainActivity.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ActionFlow(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    // FlowRowScope stays internal to this helper so callers do not have to opt in to the
+    // experimental layout API themselves.
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) { content() }
 }

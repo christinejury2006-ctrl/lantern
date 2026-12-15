@@ -13,11 +13,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
@@ -79,6 +81,20 @@ class SplashVerificationTest {
         assertNoInternetNetwork(compose.activity)
         assertTrue("Splash video did not advance", position.get() >= 300)
         assertTrue(UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).takeScreenshot(File(evidenceDir(), "splash-playing.png")))
+        // The skip control stays out of the painting: its bottom edge must not reach the frame.
+        // When the frame leaves a top band, the control must live inside that band and never on
+        // the painting. A 16:9 window has almost no band, so the corner is all it can use.
+        val skipBounds = compose.onNodeWithTag("skip-splash").getUnclippedBoundsInRoot()
+        val frameBounds = compose.onNodeWithTag("crimson-splash-video").getUnclippedBoundsInRoot()
+        if (frameBounds.top >= 60.dp) {
+            assertTrue("Skip control must sit above the artwork: skip=$skipBounds frame=$frameBounds",
+                skipBounds.bottom <= frameBounds.top + 1.dp)
+        }
+        // Let the control finish fading in, then capture the settled splash as evidence.
+        android.os.SystemClock.sleep(2_200)
+        compose.waitForIdle()
+        assertTrue(UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+            .takeScreenshot(File(evidenceDir(), "splash-skip-visible.png")))
         compose.onNodeWithTag("skip-splash").performClick()
         compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithText("Splash finished").assertIsDisplayed()

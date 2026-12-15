@@ -481,7 +481,35 @@ jobs:
               if len(chunks) > 10: raise RuntimeError('Screenshot exceeds annotation limit')
               for i, chunk in enumerate(chunks): print(f'::notice title=Screenshot restored.jpg {i+1}/{len(chunks)}::{chunk}')
           PYIMAGE
-      - name: Emit immersive-PDF-collapsed and book-detail screenshots for visual review
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crimson-pending-write-evidence
+          path: crimson/pending-write-evidence/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crimson-library-screenshot
+          path: crimson/screenshots/*.png
+          if-no-files-found: warn
+
+  # Emits the immersive (collapsed-HUD) PDF reader and book-detail captures as check-run
+  # annotations from a dedicated job: a check run keeps only its first ~50 annotations, so
+  # images emitted after the existing PDF/reader ones would be silently dropped.
+  visual-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: foundation-instrumentation
+    if: always()
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        if: always()
+        with:
+          name: crimson-library-screenshot
+          path: crimson/screenshots
+      - name: Emit collapsed-PDF and book-detail screenshots for visual review
         if: always()
         shell: bash
         run: |
@@ -491,6 +519,7 @@ jobs:
           from PIL import Image
           shots = [
               ('crimson/screenshots/assignment08g-pdf-collapsed.png', 'Screenshot pdf-collapsed.jpg'),
+              ('crimson/screenshots/assignment08g-pdf-first.png', 'Screenshot pdf-revealed.jpg'),
               ('crimson/screenshots/assignment07-detail.png', 'Screenshot detail.jpg'),
               ('crimson/screenshots/assignment07-restart-detail.png', 'Screenshot detail-restart.jpg'),
               ('crimson/screenshots/assignment07-shelf.png', 'Screenshot shelf.jpg'),
@@ -509,18 +538,6 @@ jobs:
               if len(chunks) > 10: raise RuntimeError('Screenshot exceeds annotation limit')
               for i, chunk in enumerate(chunks): print(f'::notice title={title} {i+1}/{len(chunks)}::{chunk}')
           PYIMAGE
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: crimson-pending-write-evidence
-          path: crimson/pending-write-evidence/
-          if-no-files-found: warn
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: crimson-library-screenshot
-          path: crimson/screenshots/*.png
-          if-no-files-found: warn
 
   storage-inventory:
     runs-on: ubuntu-latest

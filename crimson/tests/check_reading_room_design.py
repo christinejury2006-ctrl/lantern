@@ -123,6 +123,27 @@ class IdentityAndSeparationPreserved(unittest.TestCase):
         self.assertEqual(app.get(ANDROID + "allowBackup"), "false")
         self.assertEqual(app.get(ANDROID + "usesCleartextTraffic"), "false")
 
+    def test_storage_dialog_shows_google_cloud_app_identity(self):
+        # The Storage overview must expose the read-only package + signing-cert SHA-1 of the
+        # installed build, so the Android OAuth client / Android-restricted API key can be
+        # registered from the phone without keytool. Values are computed at runtime, never stored.
+        storage = (CRIMSON / "app/src/main/java/com/crimsonlibrary/app/StorageOverview.kt").read_text()
+        self.assertIn("Google Cloud app identity (this install)", storage)
+        self.assertIn("googleBooksAndroidHeaders", storage)
+        self.assertIn('identity["X-Android-Cert"]', storage)
+        # The helper derives package + SHA-1 from the live install, not from any constant.
+        books = (CRIMSON / "app/src/main/java/com/crimsonlibrary/app/discovery/GoogleBooksClient.kt").read_text()
+        self.assertIn("GET_SIGNING_CERTIFICATES", books)
+        self.assertIn('X-Android-Package', books)
+        self.assertIn('X-Android-Cert', books)
+        # Google endpoints the app actually calls, with the scopes that must exist in the console.
+        drive_auth = (CRIMSON / "app/src/main/java/com/crimsonlibrary/app/storage/GoogleDriveAuthorization.kt").read_text()
+        self.assertIn("https://www.googleapis.com/auth/drive.file", drive_auth)
+        self.assertIn("https://www.googleapis.com/auth/books", drive_auth)
+        drive = (CRIMSON / "app/src/main/java/com/crimsonlibrary/app/storage/GoogleDriveV3Gateway.kt").read_text()
+        self.assertIn("https://www.googleapis.com/drive/v3", drive)
+        self.assertIn("https://www.googleapis.com/books/v1/", books)
+
     def test_database_schema_version_unchanged(self):
         # The Audiobooks tab is a pure UI filter over existing rows; the Room schema version
         # must be identical to the base commit so existing installs migrate nothing.

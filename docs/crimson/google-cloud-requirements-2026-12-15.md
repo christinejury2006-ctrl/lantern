@@ -74,26 +74,99 @@ selected in `.firebaserc` (**`lore-digital-library`**) and the already-installed
 
 ## Phone-only instructions (if console changes are needed)
 
-On your phone, open **Firebase console** (or Google Cloud console) in the browser:
-1. Select project **lore-digital-library** → **Project settings (⚙) → Your apps** → select the
-   Android app with package **com.crimsonlibrary.app** (if missing: **Add app → Android**, enter
-   `com.crimsonlibrary.app`, nickname "Crimson").
-2. Under **SHA certificate fingerprints → Add fingerprint**, paste the **SHA-1** of Crimson's
-   signing key (and SHA-256). The app can print its own current SHA-1 in the authorization error
-   detail; or use `keytool` on the keystore on a computer.
-3. **Download `google-services.json`** on that page and move it to the Crimson project at
-   `crimson/app/google-services.json` on your computer (it is gitignored; do not paste it anywhere).
-4. Rebuild/install with the same signing key: `./gradlew :app:assembleDebug` (debug picks up the
-   installed keystore via `crimsonStoreFile`… properties), then `adb install -r` — **never
-   uninstall**, because `allowBackup=false` would delete the imported library.
-5. In **Google Cloud console → APIs & Services → Library**, enable **Google Books API** and
-   **Google Drive API** for `lore-digital-library`.
-6. In **APIs & Services → Credentials**, check the Android OAuth client for
-   `com.crimsonlibrary.app`; optionally create an API key restricted to the Books API and to the
-   Android app (package + SHA-1), and pass it to the build via `CRIMSON_GOOGLE_BOOKS_API_KEY`.
-7. In **Firebase → Authentication → Sign-in method**, enable **Anonymous**.
-8. In **Cloud Messaging**, confirm FCM is enabled; in **Firestore → Rules**, compare the deployed
-   rules with the repo's `firestore.rules` before deploying anything.
+Everything below is doable in the phone browser (console.firebase.google.com and
+console.cloud.google.com both work on mobile). **Never paste passwords, tokens, private keys, the
+keystore, or `google-services.json` contents into chat** — the app now shows you the two
+non-secret values you need (package + SHA-1) directly on screen.
+
+1. Open the **Firebase console** on the phone → select project **`lore-digital-library`**
+   (from this repo's `.firebaserc`; confirm the project name/number there, not from memory) →
+   **Project settings (⚙) → Your apps**. If there is no Android app for **`com.crimsonlibrary.app`**,
+   **Add app → Android**, package `com.crimsonlibrary.app`, nickname "Crimson", register.
+2. On that app's page → **SHA certificate fingerprints → Add fingerprint**: open Crimson on the
+   phone → **Storage dialog → "Google Cloud app identity"** → copy the **Package** and
+   **Signing cert SHA-1** shown there (this is the SHA-1 of the permanent key currently signing
+   the installed APK) → paste both fingerprints (SHA-1 and SHA-256 if offered).
+3. Still on that page, **download `google-services.json`** (phone download is fine). Then on a
+   computer, move it to `crimson/app/google-services.json` in the Crimson checkout — it is
+   gitignored (`**/google-services.json`) and must stay local; never commit or paste it. Rebuild
+   and reinstall in place with your permanent key (`adb install -r`, never uninstall —
+   `allowBackup=false` means uninstall deletes the imported library).
+4. In **Google Cloud console → APIs & Services → Enabled APIs**, confirm for
+   `lore-digital-library`: **Google Books API** and **Google Drive API** are enabled
+   (enable from **Library** if missing); Firebase/FCM/Firestore/Auth are managed under Firebase.
+5. **APIs & Services → OAuth consent screen**: add scopes
+   `https://www.googleapis.com/auth/drive.file` and `https://www.googleapis.com/auth/books`;
+   while "External", add your Google account as a **test user** (these scopes need verification
+   before going public — test users work without it).
+6. **APIs & Services → Credentials**: verify an **Android OAuth client** exists for
+   `com.crimsonlibrary.app` + your SHA-1 (step 2 usually creates it; otherwise **Create
+   credentials → OAuth client ID → Android** with the values from the app screen).
+7. Optional, to stop the anonymous-quota 429s on Books search: **Create credentials → API key** →
+   restrict to **Google Books API** and to **Android apps** (package + SHA-1 from the app screen) →
+   at build time only: `CRIMSON_GOOGLE_BOOKS_API_KEY=<key> ./gradlew :app:assembleDebug` (or
+   `-PcrimsonGoogleBooksApiKey=…`). Never commit it, never paste it in chat.
+8. **Firebase → Authentication → Sign-in method** → enable **Anonymous**; **Cloud Messaging**
+   is on by default with the json present; in **Firestore → Rules**, compare deployed rules with the
+   repo's `firestore.rules` before any deploy (deploying replaces the whole ruleset — Lore's
+   `/users` rules must be preserved).
+
+After steps 1–6, the real test is on the phone: open Crimson → Storage → **Authorize Google
+Drive** (consent screen appears, grant `drive.file`) → **Discover cloud library**; and in the
+Reading Nook → **Connect Google Books** → `volumes/recommended` loads personalized recs. Until
+then, none of this is claimed to work — see testing status below.
+
+## Connection failure diagnosis (code audit, 2026-12-15)
+
+What fails **today, in the current tree**, and why — all verifiable from source:
+
+1. **Connect Drive / Connect Google Books fail deterministically right now.**
+   `crimson/app/google-services.json` is absent (gitignored), so the google-services Gradle
+   plugin is skipped (`crimson/app/build.gradle.kts:11`) and no `default_web_client_id` /
+   OAuth client resource is generated. `Identity.getAuthorizationClient(...).authorize(...)`
+   (`storage/GoogleDriveAuthorization.kt:16-27`) then fails with a Play services `ApiException`,
+   typically **status 10 (DEVELOPER_ERROR)** — no registered Android OAuth client for
+   `com.crimsonlibrary.app` + signing-cert SHA-1, or the wrong project. The app surfaces this
+   verbatim in the Storage dialog (`MainActivity.kt:125-230`, `GoogleDriveAuthorization.describe`)
+   as e.g. "Google Drive authorization failed: Google Play services status 10 (…)". Fix path is
+   console step 1–3 below — no code change needed.
+2. **Public Books search works today** (`GoogleBooksClient` → `GET books/v1/volumes`, no auth), but
+   the build has **no API key** (`GOOGLE_BOOKS_API_KEY` empty unless
+   `CRIMSON_GOOGLE_BOOKS_API_KEY` / `-PcrimsonGoogleBooksApiKey` is supplied at build time), so
+   it uses the **anonymous per-IP quota** → intermittent **HTTP 429** on mobile networks (client
+   retries 3× with backoff + Retry-After; then shows "Google Books is rate-limiting…").
+3. **Personalized recommendations are blocked** behind the same missing OAuth client:
+   `volumes/recommended` needs a Bearer token with scope `auth/books`
+   (`GoogleBooksClient.personalizedRecommendations`); without consent-screen scope + Android
+   client you get 401/403.
+4. **Drive REST never runs without a token** — the UI gates every backup/discovery/restore on
+   `driveAuthorized` (`MainActivity.kt:296,480` → `GoogleDriveV3Gateway`), and the gateway calls
+   `drive/v3` + `upload/drive/v3` (`GoogleDriveV3Gateway.kt:603-604`) with `drive.file` scope.
+   With Drive API disabled in the project you'd see 403 "API has not been used…"; with the scope
+   not granted, 403 PERMISSION_DENIED; with a bad/expired token, 401.
+5. **Firebase features (anonymous Auth, Firestore `/crimsonUsers`, FCM) silently no-op** when
+   `google-services.json` is missing: `CrimsonFirebase.appOrNull()` returns null and token
+   registration is skipped — by design, no crash.
+
+Error → cause cheat sheet (watch the Storage dialog text or `logcat | grep CrimsonGoogleAuth`):
+
+| Symptom | Meaning | Fix |
+|---|---|---|
+| Play services status 10 / DEVELOPER_ERROR | No Android OAuth client for package `com.crimsonlibrary.app` + cert SHA-1, wrong project, or missing `google-services.json` (no `default_web_client_id`) | console steps 1–3 |
+| Play services status 7 / NETWORK_ERROR | No connectivity — not a config problem | reconnect |
+| Play services status 12501 | User actually cancelled (app already distinguishes a lost resolution from a cancel) | retry |
+| Books 403 "API key not valid" / Android-key restriction | API key restricted to Android apps but package/SHA-1 not listed (app auto-sends `X-Android-Package`/`X-Android-Cert`, `GoogleBooksClient.androidAttestationHeaders`) | add package+SHA-1 to the key's restriction |
+| Books 403 "SERVICE_DISABLED / not been used" | Books API not enabled in the project | enable Google Books API |
+| Books 429 | anonymous per-IP quota exhausted | supply `CRIMSON_GOOGLE_BOOKS_API_KEY` at build time (never commit) or retry later |
+| Books `recommended` 401/403 | no/expired token, or `auth/books` scope not granted/in consent screen | steps 1–4 |
+| Drive 401 | token invalid/expired | re-authorize |
+| Drive 403 PERMISSION_DENIED / SERVICE_DISABLED | `drive.file` not granted, or Drive API not enabled | steps 2–4 |
+| Drive 404 on a file id | object gone or wrong folder | rediscover |
+
+**New in-app aid (this branch):** the Storage dialog now shows a read-only
+"Google Cloud app identity (this install)" block — package name and signing-cert SHA-1 of the
+currently installed build (`StorageOverview.kt`, via `discovery.googleBooksAndroidHeaders`) — so
+you can read the exact values to register **on the phone** without any keytool command.
 
 ## Real-flow testing status (2026-12-15)
 

@@ -69,7 +69,8 @@ class FullScreenShelfEvidenceTest {
             titles.forEachIndexed { index, title ->
                 val fixtureFile = File(app.cacheDir, "shelf-full-$index.epub")
                 fixture(fixtureFile, title)
-                assertTrue("Fixture import failed for $title", runBlocking { importer.importFile(uri("shelf-full-$index.epub")) }.startsWith("Imported:"))
+                val result = runBlocking { importer.importFile(uri("shelf-full-$index.epub")) }
+                assertTrue("Fixture import failed for $title: $result", result.startsWith("Imported:"))
             }
             created += runBlocking { dao.shelf().first() }.filter { it.title in titles }
             assertTrue("Seeded shelf books are missing", created.size == titles.size)

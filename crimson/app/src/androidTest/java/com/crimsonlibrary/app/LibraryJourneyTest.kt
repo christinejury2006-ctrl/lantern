@@ -144,6 +144,12 @@ class LibraryJourneyTest {
                 } finally { instrumentation.removeMonitor(retryMonitor) }
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Blossom Stories"))
                 compose.onNodeWithText("Blossom Stories").performScrollTo().performClick()
+                compose.waitUntil(10000) {
+                    compose.onAllNodesWithTag("book-detail-dialog").fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithTag("book-detail-dialog").assertIsDisplayed()
+                compose.onNodeWithText("Close").assertIsDisplayed()
+                compose.waitForIdle()
                 instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-detail.png").close()
                 compose.onNodeWithText("Edit details").performClick()
                 compose.onNodeWithTag("edit-title").performTextReplacement("Petal Library")
@@ -305,6 +311,7 @@ class LibraryJourneyTest {
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Petal Library"))
                 compose.onNodeWithText("Petal Library").assertExists()
                 compose.onNodeWithText("Shelf").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+                compose.onNodeWithText("CRIMSON").performScrollTo().assertIsDisplayed()
                 compose.waitForIdle()
                 instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-shelf.png").close()
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasTestTag("book-card-${pdf.id}"))

@@ -1714,10 +1714,15 @@ class MainActivity : ComponentActivity() {
                     val otherEditions = remember(book, editionCandidates, linkedIds) {
                         (editionCandidates.filter { it.id != book.id && it.id in linkedIds } + LibraryCatalogue.possibleOtherEditions(book, editionCandidates)).distinctBy { it.id }
                     }
-                    AlertDialog(onDismissRequest = { selected = null }, modifier = Modifier.testTag("book-detail-dialog"), title = { Text(book.title) },
-                        // The panel must never clip on a short screen: cover + metadata + actions
-                        // scroll inside a capped height (same pattern as the edit-details dialog).
-                        text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    val screenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+                    val detailDialogMaxHeight = (screenHeightDp - 48).coerceAtLeast(320).dp
+                    val detailBodyMaxHeight = (screenHeightDp - 260).coerceIn(160, 420).dp
+                    AlertDialog(onDismissRequest = { selected = null },
+                        modifier = Modifier.heightIn(max = detailDialogMaxHeight).testTag("book-detail-dialog"),
+                        title = { Text(book.title) },
+                        // Keep the title and fixed action rows inside the available window height;
+                        // only the metadata/cover body scrolls when a short screen needs the room.
+                        text = { Column(Modifier.heightIn(max = detailBodyMaxHeight).verticalScroll(rememberScrollState())) {
                             Cover(book, filesDir, Modifier.width(120.dp).height(160.dp))
                             Spacer(Modifier.height(8.dp))
                             Text("${book.author}\n${book.format} · ${book.bytes} bytes\n\n${book.description}")

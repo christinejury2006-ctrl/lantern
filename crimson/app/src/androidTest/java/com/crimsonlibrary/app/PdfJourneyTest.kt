@@ -92,6 +92,8 @@ class PdfJourneyTest {
                 assertTrue("PDF top bar must be hidden before the first reveal", compose.onAllNodesWithTag("pdf-topbar").fetchSemanticsNodes().isEmpty())
                 assertTrue("PDF bottom HUD must be hidden before the first reveal", compose.onAllNodesWithTag("pdf-hud").fetchSemanticsNodes().isEmpty())
                 assertTrue("Collapsed corner Tools cue must be present", compose.onAllNodesWithTag("pdf-hud-show").fetchSemanticsNodes().isNotEmpty())
+                assertTrue("Save feedback must stay inside the revealed HUD", compose.onAllNodesWithTag("pdf-save-status").fetchSemanticsNodes().isEmpty())
+                compose.waitForIdle()
                 ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment08g-pdf-collapsed.png")).use { it.readBytes() }
                 compose.revealPdfHud()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("1 / 4").fetchSemanticsNodes().isNotEmpty() }

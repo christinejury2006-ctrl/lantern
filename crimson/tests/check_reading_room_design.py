@@ -79,6 +79,7 @@ class ReadingRoomDesignWiring(unittest.TestCase):
         self.assertIn('testTag("pdf-topbar")', pdf)
         self.assertIn('testTag("pdf-hud")', pdf)
         self.assertIn('testTag("pdf-hud-show")', pdf)
+        self.assertIn("if (hudVisible && message.isNotBlank())", pdf)
         for tag in ('testTag("pdf-viewport")', 'testTag("pdf-zoom")', 'testTag("pdf-retry")', 'testTag("pdf-page-input")', 'testTag("pdf-save-status")'):
             self.assertIn(tag, pdf)
         # Instrumentation journeys reveal the HUD before clicking reader controls.
@@ -89,11 +90,15 @@ class ReadingRoomDesignWiring(unittest.TestCase):
             self.assertIn("revealPdfHud()", journey, name)
 
     def test_book_detail_panel_scrolls_instead_of_clipping(self):
-        # The detail dialog must not clip on short screens: capped, scrollable content.
-        idx = self.main.find('testTag("book-detail-dialog")')
+        # The whole alert is constrained to the window; only its body scrolls, leaving fixed
+        # actions reachable on short screens.
+        idx = self.main.find("val detailDialogMaxHeight")
         self.assertGreater(idx, 0)
-        window = self.main[idx:idx + 1200]
-        self.assertIn("heightIn(max = 420.dp).verticalScroll(rememberScrollState())", window)
+        window = self.main[idx:idx + 2200]
+        self.assertIn("screenHeightDp - 48", window)
+        self.assertIn("val detailBodyMaxHeight", window)
+        self.assertIn("Modifier.heightIn(max = detailDialogMaxHeight).testTag(\"book-detail-dialog\")", window)
+        self.assertIn("Modifier.heightIn(max = detailBodyMaxHeight).verticalScroll(rememberScrollState())", window)
 
     def test_visual_review_emits_all_five_captures_in_separate_steps(self):
         workflow = WORKFLOW.read_text()

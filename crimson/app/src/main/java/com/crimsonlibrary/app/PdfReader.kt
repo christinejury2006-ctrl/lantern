@@ -206,7 +206,9 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
                 TextButton(onClick = { marks = true }) { Text("Marks") }
             }
         }
-        if (message.isNotBlank()) Text(message, Modifier.padding(horizontal = 12.dp).testTag("pdf-save-status"))
+        // Save feedback belongs to the revealed HUD; the collapsed immersive view keeps only
+        // the page and the corner Tools cue visible.
+        if (hudVisible && message.isNotBlank()) Text(message, Modifier.padding(horizontal = 12.dp).testTag("pdf-save-status"))
         when {
             error != null -> Column(Modifier.padding(20.dp)) {
                 Text(error.orEmpty())

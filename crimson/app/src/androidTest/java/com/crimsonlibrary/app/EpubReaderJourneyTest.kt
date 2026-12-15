@@ -111,6 +111,7 @@ class EpubReaderJourneyTest {
                             locator.getJSONObject("text").optString("highlight").isNotBlank()
                     }.getOrDefault(false)
                 } } catch (e: Throwable) {
+                    runCatching { instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/crimson-reader-scroll-failure.png").close() }
                     throw AssertionError("No expected passage quote after scrolling; saved=" + runBlocking { dao.getBook(book.id)?.epubLocator }, e)
                 }
                 val savedLocator = org.json.JSONObject(runBlocking { dao.getBook(book.id)!!.epubLocator!! })

@@ -9,19 +9,20 @@ bash crimson/ci/disable-emulator-network.sh
 adb install -r crimson/app/build/outputs/apk/debug/app-debug.apk
 adb install -r crimson/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 # Exercise the generated, passage-level fixture and persist an acknowledged position.
-# Stress a large chapter, large decoded illustration and 120-item spine offline.
-adb shell am force-stop com.crimsonlibrary.app
-adb shell am instrument -w -r -e class com.crimsonlibrary.app.HeavyEpubJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > crimson/epub-evidence/heavy-book.log 2>&1 || true
-grep -q 'OK (1 test)' crimson/epub-evidence/heavy-book.log || { tail -120 crimson/epub-evidence/heavy-book.log | tail -c 10000 | sed ':a;N;$!ba;s/%/%25/g;s/\\r/%0D/g;s/\\n/%0A/g;s/^/::error::Heavy EPUB journey: /'; exit 1; }
-echo '::notice::Large EPUB chapter, illustration and 120-item spine journey passed'
 adb shell am force-stop com.crimsonlibrary.app
 adb shell am instrument -w -r -e retainReaderForRestart true -e class com.crimsonlibrary.app.EpubReaderJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > crimson/epub-evidence/generated.log 2>&1 || true
 # Preserve synthetic fixture screenshots even when a later journey assertion fails.
 adb pull /sdcard/crimson-reader-chapters.png crimson/epub-evidence/chapters.png || true
 adb pull /sdcard/crimson-reader-settings.png crimson/epub-evidence/settings.png || true
+adb pull /sdcard/crimson-reader-scroll-failure.png crimson/epub-evidence/scroll-failure.png || true
 grep -q 'OK (1 test)' crimson/epub-evidence/generated.log || { tail -100 crimson/epub-evidence/generated.log | tail -c 10000 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Generated EPUB journey: /'; exit 1; }
 test -s crimson/epub-evidence/chapters.png
 test -s crimson/epub-evidence/settings.png
+# Stress a large chapter, large decoded illustration and 120-item spine offline.
+adb shell am force-stop com.crimsonlibrary.app
+adb shell am instrument -w -r -e class com.crimsonlibrary.app.HeavyEpubJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > crimson/epub-evidence/heavy-book.log 2>&1 || true
+grep -q 'OK (1 test)' crimson/epub-evidence/heavy-book.log || { tail -120 crimson/epub-evidence/heavy-book.log | tail -c 10000 | sed ':a;N;$!ba;s/%/%25/g;s/\\r/%0D/g;s/\\n/%0A/g;s/^/::error::Heavy EPUB journey: /'; exit 1; }
+echo '::notice::Large EPUB chapter, illustration and 120-item spine journey passed'
 for attempt in 1 2 3; do
   adb shell am force-stop com.crimsonlibrary.app
   adb shell am instrument -w -r -e verifyReaderAfterStop true -e retainReaderForRestart true -e class com.crimsonlibrary.app.EpubRestartTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > crimson/epub-evidence/restart-$attempt.log 2>&1 || true

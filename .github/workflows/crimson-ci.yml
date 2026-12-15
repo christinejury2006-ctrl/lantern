@@ -494,9 +494,9 @@ jobs:
           path: crimson/screenshots/*.png
           if-no-files-found: warn
 
-  # Emits the immersive (collapsed-HUD) PDF reader and book-detail captures as check-run
-  # annotations from a dedicated job: a check run keeps only its first ~50 annotations, so
-  # images emitted after the existing PDF/reader ones would be silently dropped.
+  # A separate check run keeps visual evidence out of foundation-instrumentation's existing
+  # annotation budget. Emit one image per step because large batches from a single step are
+  # truncated by GitHub Actions before the check-run annotation limit is reached.
   visual-review:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -509,35 +509,24 @@ jobs:
         with:
           name: crimson-library-screenshot
           path: crimson/screenshots
-      - name: Emit collapsed-PDF and book-detail screenshots for visual review
+      - name: Install screenshot encoder
         if: always()
-        shell: bash
-        run: |
-          python3 -m pip install --user pillow
-          python3 - <<'PYIMAGE'
-          import base64, io, pathlib
-          from PIL import Image
-          shots = [
-              ('crimson/screenshots/assignment08g-pdf-collapsed.png', 'Screenshot pdf-collapsed.jpg'),
-              ('crimson/screenshots/assignment08g-pdf-first.png', 'Screenshot pdf-revealed.jpg'),
-              ('crimson/screenshots/assignment07-detail.png', 'Screenshot detail.jpg'),
-              ('crimson/screenshots/assignment07-restart-detail.png', 'Screenshot detail-restart.jpg'),
-              ('crimson/screenshots/assignment07-shelf.png', 'Screenshot shelf.jpg'),
-          ]
-          for raw_path, title in shots:
-              path = pathlib.Path(raw_path)
-              if not path.exists():
-                  continue
-              image = Image.open(path).convert('RGB')
-              image.thumbnail((320, 640))
-              for quality in (40, 25, 15, 8):
-                  data = io.BytesIO(); image.save(data, format='JPEG', quality=quality, optimize=True)
-                  payload = base64.b64encode(data.getvalue()).decode('ascii')
-                  if len(payload) <= 35000: break
-              chunks = [payload[i:i+3500] for i in range(0, len(payload), 3500)]
-              if len(chunks) > 10: raise RuntimeError('Screenshot exceeds annotation limit')
-              for i, chunk in enumerate(chunks): print(f'::notice title={title} {i+1}/{len(chunks)}::{chunk}')
-          PYIMAGE
+        run: python3 -m pip install --user pillow
+      - name: Emit collapsed PDF screenshot
+        if: always()
+        run: python3 crimson/ci/emit-review-screenshot.py crimson/screenshots/assignment08g-pdf-collapsed.png 'Screenshot pdf-collapsed.jpg'
+      - name: Emit revealed PDF screenshot
+        if: always()
+        run: python3 crimson/ci/emit-review-screenshot.py crimson/screenshots/assignment08g-pdf-first.png 'Screenshot pdf-revealed.jpg'
+      - name: Emit current book-detail screenshot
+        if: always()
+        run: python3 crimson/ci/emit-review-screenshot.py crimson/screenshots/assignment07-detail.png 'Screenshot detail.jpg'
+      - name: Emit post-restart book-detail screenshot
+        if: always()
+        run: python3 crimson/ci/emit-review-screenshot.py crimson/screenshots/assignment07-restart-detail.png 'Screenshot detail-restart.jpg'
+      - name: Emit shelf screenshot
+        if: always()
+        run: python3 crimson/ci/emit-review-screenshot.py crimson/screenshots/assignment07-shelf.png 'Screenshot shelf.jpg'
 
   storage-inventory:
     runs-on: ubuntu-latest

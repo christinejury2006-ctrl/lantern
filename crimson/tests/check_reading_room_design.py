@@ -16,6 +16,7 @@ SHELF = CRIMSON / "app/src/main/java/com/crimsonlibrary/app/Bookshelf.kt"
 REC_SHELF = CRIMSON / "app/src/main/java/com/crimsonlibrary/app/discovery/RecommendationShelf.kt"
 PDF = CRIMSON / "app/src/main/java/com/crimsonlibrary/app/PdfReader.kt"
 SETUP = CRIMSON / "app/src/androidTest/java/com/crimsonlibrary/app/ShelfJourneySetup.kt"
+WORKFLOW = ROOT / ".github/workflows/crimson-ci.yml"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 
 
@@ -93,6 +94,25 @@ class ReadingRoomDesignWiring(unittest.TestCase):
         self.assertGreater(idx, 0)
         window = self.main[idx:idx + 1200]
         self.assertIn("heightIn(max = 420.dp).verticalScroll(rememberScrollState())", window)
+
+    def test_visual_review_emits_all_five_captures_in_separate_steps(self):
+        workflow = WORKFLOW.read_text()
+        start = workflow.index("  visual-review:")
+        end = workflow.index("\n  storage-inventory:", start)
+        visual = workflow[start:end]
+        expected = (
+            "assignment08g-pdf-collapsed.png",
+            "assignment08g-pdf-first.png",
+            "assignment07-detail.png",
+            "assignment07-restart-detail.png",
+            "assignment07-shelf.png",
+        )
+        for name in expected:
+            self.assertIn(name, visual)
+        self.assertEqual(visual.count("run: python3 crimson/ci/emit-review-screenshot.py"), 5)
+        helper = (ROOT / "crimson/ci/emit-review-screenshot.py").read_text()
+        self.assertIn("::notice title=", helper)
+        self.assertIn("chunks =", helper)
 
 
 class IdentityAndSeparationPreserved(unittest.TestCase):

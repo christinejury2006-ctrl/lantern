@@ -168,3 +168,66 @@ The latest rendered full reader and open Navigate panel from `a08bdca` are `evid
 The animation-enabled reader journey at `4b52b0e` extracted six low-resolution frames, available as `evidence/epub-transition-4b52b0e-{1..6}.jpg` and in [CI job 152235747803](https://github.com/christinejury2006-ctrl/lantern/actions/runs/49454434503/job/152235747803). Frames 1–2 show the Navigate sheet, frame 3 the first page after dismissal, frame 4 a rigid page card rotated nearly edge-on, and frames 5–6 the second chapter. Capture offsets are approximate because the encoder starts after the device-clock sample; stills are not a frame-accurate timing measurement. The reference PR #21 video cuts directly between still chapter states at 20.958/21.000 s and does not demonstrate a physical page curl. The app's rigid-card rotation is visibly different from that cut; no page-flip match is claimed. Swipe scrolling, reduced motion and physical-device timing are separate from this sequence.
 
 On the same code head, the generated EPUB journey passed assertions that each Navigate item can be scrolled to, is clickable and focusable, and still performs Previous, Next and Bookmark. The separately required highlight journey saves a selected passage and finds the saved quote via Navigate after reopening. These are synthetic UI and persistence checks, not proof of TalkBack announcements, touch exploration, all font scales, or selection survival through the Navigate dialog's Highlight shortcut.
+
+## Reader parity pass — 2026-12-14/15 (`25f9cf5` → `e40f04c`)
+
+The remaining reader differences were addressed against measured reference values, verified from
+CI captures rather than source claims.
+
+### What changed, with the measured basis
+
+| Difference | Measured reference | Change | Verified in |
+| --- | --- | --- | --- |
+| Tab icons | list, search, moon, gear, outline-heart | five custom vectors `ic_crimson_{list,search,moon,gear,heart}` with the existing labels | `epub-page-e40f04c.jpg` (strip labels unchanged) |
+| Library control | back arrow, not a text chip | icon button, contentDescription `Library`, 48 dp target | same capture; journeys keep passing |
+| Progress styling | rose track with a round thumb | SeekBar styled with a 4 dp rose track and a 14 dp round thumb; `n / m` and `NN %` retained | same capture |
+| Page proportions | 390×721 in the frame = aspect **0.541**, square corners | card fits aspect 0.541 inside the available box (aspect measured **0.540** in capture), square corners; width fraction follows screen shape: **73 %** of screen on the 2:1 emulator capture (height-constrained), up to ~95 % on 19.5:9+ phones like the reference | `epub-page-e40f04c.jpg`, transition frames |
+| Floral edging | painted border, gold double rule, rose hairline, text clear of the rule | asset reshaped 848×1264→848×1568 by band-preserving 9-patch (corner florals bit-identical; only the clean interior stretches), so the border is undistorted at 0.541; insets 8.5 % width / 5.5 % top / 9 % bottom keep text inside the rule and above the dense bottom florals | asset ink-band map; capture |
+| Chapter wrapping | title on one line | injected `h1 { font-size: 1.75em; line-height: 1.18 }`; body `line-height: 1.6` | transition frames 5–6 (`epub-transition-e40f04c-{5,6}.jpg`) show one heading band where `4b52b0e` wrapped two |
+| Sheet placement | panel inset inside the page, flush to screen bottom | window width = 93.4 % of page width (reference measured 364/390), anchored to the screen bottom (covers progress row and strip while raised, as in the reference stills) | `epub-sheet-chapters-e40f04c.jpg` (panel x[51,270] of 320 within page x[42,276]) |
+| Sheet/button styling | warm plum panel `#271F2C→#18121C`, pills `#462D39` with pale rose edge, square panel corners | sampled gradient, pill fill `#462D39`, 2 dp `#C9A5AD` stroke, 24 dp pill radius, 2 dp panel corners | same capture (pill row fills sampled `(70,53,72)` on panel `(26,24,38)`) |
+| Chapter labels | one line per pill | short-chapter pills are single-line (`maxLines = 1`, auto-size 10–14 sp) with the full name kept as the accessibility text | code-constrained; `epub-sheet-chapters-e40f04c.jpg` |
+
+The reference was not redrawn: the tab glyphs are standard icon shapes chosen to match the
+reference's set, not pixel copies of the concept's art. On the CI emulator's 2:1 screen the page
+is narrower than the reference's 95.6 % width because the 0.541 aspect is height-constrained;
+the aspect itself now matches (0.540 measured vs 0.541).
+
+### Selection through the Navigate sheet
+
+A new journey, `EpubAnnotationJourneyTest.selectedPassageSurvivesOpeningNavigateAndUsingHighlight`
+(passing in foundation instrumentation at `25f9cf5` and `e40f04c`), selects a passage with a
+physical long press, opens **Navigate**, presses its **Highlight** pill and asserts that exactly
+one record is stored with the selected fixture line as its quote, that the saved locator's
+cssSelector and quote are byte-identical to the pre-flow checkpoint, and that the highlight
+survives a reopen and is listed from **Highlights**. The reader now captures an
+`EpubHighlightDraft` the moment the selection action mode starts and falls back to it when the
+live selection is gone by the time the sheet's Highlight runs. The test proves the passage
+survives the interaction functionally; it does not observe whether the DOM selection itself
+remains visually selected under the sheet.
+
+### Full-screen shelf capture and the two-column decision
+
+`FullScreenShelfEvidenceTest` seeds three real imported books and captures the complete screen.
+The capture at `a83d3d6` (`shelf-fullscreen-a83d3d6.jpg`) shows the full library screen — controls,
+count row, grid, background art — with the covers in **three** columns (cover bands x[44,92],
+x[156,204], x[268,317] in one row). The three-column look was therefore real app layout, not a
+fixture artefact, so the grid now renders `chunked(2)`. The capture at `e40f04c`
+(`shelf-fullscreen-e40f04c.jpg`) shows two columns (x[44,92], x[156,204]) with the third book on
+the next row. Card cover proportions, the control panel and the count row remain the app's own
+design and are not pixel-identical to the concept's cards with progress lines.
+
+Tree and petals: both the full-screen capture and the reference contain blossom and wood tones
+across the shelf region (app: ~2,700 petal-ish and ~13,500 wood-ish sampled pixels; reference:
+~5,500 and ~4,300). Both show a tree with falling petals and wooden planks; placement and
+density differ between the approved app art and the concept frame. **No shelf art was changed.**
+
+### Still unverified
+
+TalkBack announcements, touch exploration, large-font and split-screen layouts, physical-device
+rendering and motion, and the production signing key remain unverified. The captured transitions
+are synthetic emulator evidence with approximate timing. The earlier unexplained shelf-layout
+exit 224 (`712e421`) and the library edit/save timeout (`2bc007b`) are unchanged and unexplained
+by any later pass. At `e40f04c` the pdf job failed once with an emulator `System has crashed`
+abort (infrastructure, not an assertion) and the run could not be re-run; the final
+documentation head must show that job green before the branch is considered check-clean.

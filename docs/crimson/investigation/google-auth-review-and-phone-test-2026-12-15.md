@@ -14,132 +14,160 @@ and may be recorded. The controlling runbooks stay
 | **B. Backup** | The app produced verified snapshots/manifests in Drive (independently verified messages) | Nothing about whether any of it can be restored |
 | **C. Restore / recovery** | A separate install can discover and restore the backed-up book, queue, and state | Nothing about the health of the original install's local data |
 
-A successful sign-in alone earns none of B or C. Each verdict is recorded separately below.
+A successful sign-in alone earns none of B or C.
 
-## 1. How the app's Google flows actually work (code review)
+## 1. Configuration reality check — verified in repository vs unverified
 
-- **Drive sign-in** (`storage/GoogleDriveAuthorization.kt`, `MainActivity.kt` ~125–175):
-  Google Identity `AuthorizationClient.authorize()` with a scoped request for
-  `https://www.googleapis.com/auth/drive.file` **only**. There is no client ID in code — Play
-  services resolves the OAuth client from the calling package + signing certificate. If a
-  resolution is returned, the consent screen runs through an `ActivityResultLauncher`; on
-  success the access token is held **in memory for the session only** ("Drive permission granted
-  for this session"), and a relaunch re-checks existing access silently. Failure handling
-  explicitly refuses to call `RESULT_CANCELED` a user decision: an unregistered OAuth client or
-  signing certificate, or a disabled API, surfaces as a connection that "didn't finish", logs
-  `CrimsonGoogleAuth`, and `GoogleDriveAuthorization.describe()` reports the Play services status
-  code so a configuration error is distinguishable from a genuine dismissal.
-- **Google Books** (`discovery/GoogleBooksClient.kt`): two independent paths.
-  1. API key `key=` query parameter from `BuildConfig.GOOGLE_BOOKS_API_KEY`
-     (`-PcrimsonGoogleBooksApiKey=…` or `CRIMSON_GOOGLE_BOOKS_API_KEY` at build time; never
-     stored in Git).
-  2. OAuth `https://www.googleapis.com/auth/books` scope, requested only when the user opts into
-     personalized recommendations (the **Reading Nook** dialog), sent as `Authorization: Bearer`.
-     Without the scope the client fails softly: "Google Books rejected the request; the Books
-     OAuth scope is not available to this build."
-- **Storage dialog actions** (`StorageOverview.kt`): Authorize/Refresh Google Drive, Back up
-  library organization, Back up listening queue, Restore listening queue, Discover cloud
-  library, per-book Back up to Drive, and per-book remote restore. Drive REST calls
-  (`GoogleDriveV3Gateway.kt`) run off the session token and refuse with "Reconnect Google Drive
-  to continue." when it is absent.
-- `google-services.json` is optional (the Gradle plugin applies only if the file exists).
+**Verified in this repository (code, build files, workflows):**
 
-## 2. Google configuration needed for the new permanent signing certificate
+- Drive sign-in (`storage/GoogleDriveAuthorization.kt`, `MainActivity.kt` ~125–175) uses Google
+  Identity `AuthorizationClient.authorize()` with the `drive.file` scope **only**. No OAuth
+  client ID appears anywhere in code or resources; Play services resolves the client from the
+  package name + signing certificate. The token is held in memory for the session; a relaunch
+  silently re-checks existing access. Failure handling reports the Play services status code
+  and explicitly never reports an unregistered client/certificate or disabled API as a user
+  cancellation.
+- Google Books (`discovery/GoogleBooksClient.kt`) has **three distinct things** (see section 2).
+- The Books API key is a build-time value only: `-PcrimsonGoogleBooksApiKey=…` or
+  `CRIMSON_GOOGLE_BOOKS_API_KEY` → `BuildConfig.GOOGLE_BOOKS_API_KEY`. No workflow in
+  `.github/workflows/` passes it — CI builds carry an empty Books key.
+- `google-services.json` is not in the repository (correctly). CI decodes it from the
+  `CRIMSON_GOOGLE_SERVICES_JSON_BASE64` secret **if that secret is set** and tolerates its
+  absence; the Gradle plugin applies only when the file exists.
 
-Anchored to `docs/crimson/android-signing.md`: "Google authorization also binds an Android OAuth
-client to the package name and signing-certificate fingerprint… register that certificate for
-`com.crimsonlibrary.app` in the applicable Google/Firebase configuration. Never remove the old
-client until the old install's migration is complete."
+**NOT verified from this environment — every Google Cloud console and secret claim below is a
+requirement to confirm, not a confirmed fact:**
 
-All of this happens in **Crimson's own Google Cloud project** (never Lore's Firebase project).
-Console steps, to be done by you (I only read public fingerprint metadata; I never handle
-credentials or key material):
+- Whether the `CRIMSON_GOOGLE_SERVICES_JSON_BASE64` secret exists, or which Google Cloud
+  project/Firebase app it points to (listing repository secrets returns 403 to this token — a
+  permission boundary, not an authentication failure).
+- Whether an Android OAuth client is registered for `com.crimsonlibrary.app`, with which
+  certificate fingerprints; whether Drive API / Books API are enabled; the consent screen's
+  scopes, publishing status, and test-user list; whether the Books API key exists and how it is
+  restricted.
 
-1. **Fingerprints**: record the SHA-1 **and** SHA-256 of the permanent certificate from a signed
-   APK via `apksigner verify --print-certs` (or `crimson/ci/verify-signed-apk.sh`). Public
-   metadata; safe to keep in the runbook.
-2. **Credentials → OAuth client (Android)**: for package `com.crimsonlibrary.app`, register the
-   new permanent certificate's SHA-1. The app passes no client ID; if this registration is
-   missing, authorization fails as a Play services developer error exactly as the code comments
-   describe. **Keep the previous certificate's client registered** until the old install's
-   migration is complete.
-3. **Credentials → API key** (Google Books): if the key is Android-restricted, add the new
-   SHA-1 + package to its application restrictions. A side-by-side clone build (different
-   package, test certificate) is rejected by such a key — the clone needs its own restricted
-   test key, or the Books test runs only on the real package.
-4. **APIs & services**: enable **Google Drive API** and **Books API** for the project.
-5. **OAuth consent screen**: scopes `drive.file` and `books`. While the app's publishing status
-   is **Testing**, add the disposable account as a **test user** — external accounts cannot
-   complete consent otherwise, and the "Google hasn't verified this app" screen is expected and
-   acceptable for a disposable account. Production verification for `drive.file` (a sensitive
-   scope) is a later, separate decision; not needed for this test.
+## 2. Google Books: authorization ≠ public search ≠ recommendations
 
-Optional, but it is what makes the zero-risk route below possible: register the **clone**
-package (e.g. `com.crimsonlibrary.app.phonetest`) + its test certificate as its own Android
-OAuth client, and give it its own Books test key. That registration touches nothing about the
-production package.
+| Path | Endpoint(s) | Needs OAuth `books` scope? | Needs API key? |
+| --- | --- | --- | --- |
+| Public volume search/discovery | `books/v1/volumes` | **No** — this is not authorization | Optional (keyless works at lower project-less quota; the key raises quota and binds the project) |
+| Personalized recommendations (Reading Nook opt-in) | `books/v1/volumes/recommended` | **Yes** (sent as `Authorization: Bearer`) | No (key may be appended but does not grant this) |
+| Recommendation ratings | `books/v1/volumes/recommended/rate` | **Yes** | No |
 
-## 3. The safe phone test (disposable account + test book)
+Consequences for testing and for claims: the API key is **not** an authorization and proves
+nothing about the `books` scope; the `books` scope is needed **only** for personalized
+recommendations and ratings; public search working (or failing) says nothing about either. The
+app degrades softly without the scope ("Google Books rejected the request; the Books OAuth
+scope is not available to this build.") and without the key.
+
+## 3. Google configuration the permanent certificate requires (to confirm, not confirmed)
+
+In **Crimson's own** Google Cloud project (never Lore's Firebase project). Console actions are
+yours; I only read public fingerprint metadata:
+
+1. **Fingerprints**: record the permanent certificate's SHA-1 and SHA-256 from a signed APK via
+   `apksigner verify --print-certs` (or `crimson/ci/verify-signed-apk.sh`).
+2. **OAuth client (Android)** for `com.crimsonlibrary.app` with the permanent certificate's
+   SHA-1 — the thing Drive sign-in binds to. Per `docs/crimson/android-signing.md`: keep the
+   previous certificate's client registered until the old install's migration is complete.
+3. **Books API key**: if Android-restricted, the permanent SHA-1 + package must be among its
+   restrictions (a restricted key rejects any other package/certificate — including a clone).
+4. **APIs & services**: Google Drive API and Books API enabled for the project.
+5. **Consent screen**: `drive.file` and `books` scopes; while publishing status is *Testing*,
+   the disposable account must be a listed **test user**; the "unverified app" screen is
+   expected and acceptable for a test account. Production verification (`drive.file` is a
+   sensitive scope) is a later decision.
+6. **Clone registration (for the clone route)**: a separate Android OAuth client for the clone
+   package + test-certificate SHA-1, and a Books key that accepts it (or accept that Books is
+   untestable in the clone). This registration exists **because** the clone is a different
+   package-and-certificate pair; it does not make the clone isolated from shared services —
+   see section 4.
+
+## 4. Clone route: what is isolated, what is shared (no "zero-risk" claim)
+
+- **Isolated**: app-private data between the two packages. The clone cannot touch the real
+  app's Room database, files, or preferences; removing the clone deletes only its own sandbox.
+- **Shared — the residual exposure that keeps this from being zero-risk**:
+  - The **device Google account picker** (Play services) shows all signed-in accounts. Choosing
+    the real account by mistake is the primary hazard.
+  - The **same Google Cloud project**: `drive.file` visibility covers objects created through
+    the project's clients. A clone signed in to the **real** account can see or act on
+    project-created backup objects (the production `Crimson Library` folder) — including
+    destructive actions from its own UI.
+  - Device-level surfaces: notifications, clipboard, network conditions, shared storage.
+- **Mitigations (deliberate safeguards, not automatic isolation)**: the disposable account for
+  every Google step; the test book as the only content; the no-deletion rule; and the test-user
+  listing on the consent screen. If the account picker offers the real account, stop and
+  re-select — do not proceed on the assumption that the clone "can't reach" shared services.
+
+## 5. The safe phone test (disposable account + test book)
 
 Preconditions (all user actions; no credentials shared with me):
 
 - A **disposable Google account** you create and control, added as a **test user** on the
-  consent screen (step 5 above).
-- A **test book**: one small synthetic EPUB imported on-device (content is throwaway; use a
-  known title/quote so verification is objective).
-- Install: the **Phase-1 clone** from the phone-test plan, with its own Google registration
-  (section 2, optional step). The real install is untouched. Running any of this on the real
-  app instead requires the Phase-2 approval from the phone-test plan first.
+  consent screen (section 3, step 5).
+- A **test book**: one small synthetic EPUB imported on-device (throwaway content; a known
+  title/quote makes verification objective).
+- Install: the **Phase-1 clone** (phone-test plan, approval gate 1) with its own Google
+  registration — or the real app only under the phone-test plan's gates 2 and 3. The
+  disposable-account rules apply in **both** cases; they are what makes the exercise acceptably
+  safe, not the clone by itself.
 
 **Step A — Authorization (verdict A only)**
-1. Open Storage → **Authorize Google Drive** → account picker → choose the disposable account →
-   accept the `drive.file` consent (expect the "unverified app" screen).
+1. Storage → **Authorize Google Drive** → account picker → select the **disposable** account
+   (verify the address before accepting) → accept the `drive.file` consent (the "unverified
+   app" screen is expected).
 2. Expect **"Google Drive permission granted"** and "Drive permission granted for this session."
-3. Tap **Refresh Google Drive permission** (must succeed), then force-stop and relaunch the
-   app: existing access should resolve **without** a new consent screen.
-4. Record the exact status text on any failure — the app distinguishes a user decline from a
-   configuration error; a developer error (unregistered client/cert, disabled API) is a
-   configuration finding, not a user action.
+3. Tap **Refresh Google Drive permission**, then force-stop and relaunch: existing access should
+   resolve without a new consent screen.
+4. Record exact status text on any failure — the app distinguishes a decline from a
+   configuration error (developer error = unregistered client/certificate or disabled API).
 
 **Step B — Backup (verdict B only; run after A passes)**
-1. Test book details → **Back up to Drive** → must end with exactly
-   "Verified book and catalogue manifest backed up to Google Drive: _title_. Local original
-   retained."
+1. Test book details → **Back up to Drive** → must end with exactly "Verified book and
+   catalogue manifest backed up to Google Drive: _title_. Local original retained."
 2. **Back up library organization** → "Library organization backed up and independently
    verified in Google Drive."; **Back up listening queue** → "Listening queue backed up to
-   Google Drive." Re-run both after any book-level change.
-3. **Discover cloud library** → the test book appears with no unexplained ambiguous or rejected
+   Google Drive."
+3. **Discover cloud library** → the test book appears, no unexplained ambiguous/rejected
    objects.
-4. Secondary check in the Drive app (same account): a `Crimson Library` folder,
-   `crimson-library-state.json`, `crimson-listening-queue.json`, and the book/manifest objects.
+4. Secondary check in the Drive app on the **same disposable** account: `Crimson Library`
+   folder, `crimson-library-state.json`, `crimson-listening-queue.json`, book/manifest objects.
 
 **Step C — Restore / recovery (verdict C only; the sole recovery evidence)**
-1. On a **separate, isolated install** (the clone removed and reinstalled fresh, or an
-   emulator) with the same disposable account and its own Google registration.
-2. Authorize (verdict A again), **Discover cloud library**, then restore the test book payload
-   and **Restore listening queue**.
-3. Verify title, content, saved reading position, bookmarks/annotations match the Step B state.
-4. Per the runbook: **never** rehearse recovery by deleting local copies on the only current
-   install.
+1. A **separate, isolated install** (clone reinstalled fresh, or an emulator) with the same
+   disposable account and its own registration.
+2. Authorize (verdict A again), **Discover cloud library**, restore the test book payload and
+   **Restore listening queue**.
+3. Verify title, content, saved position, bookmarks/annotations match the Step B state.
+4. Never rehearse recovery by deleting local copies on the only current install (runbook rule).
 
-**Step D — Google Books / Reading Nook (independent of Drive)**
-1. Opt into personalized recommendations in Reading Nook → accept the `books` consent.
-2. Expect recommendations to load (proves Books API enabled + OAuth client + scope; with the
-   API-key path also configured, search-backed calls work too).
-3. Also record the no-key/no-scope behavior: the app must degrade softly, not crash.
+**Step D — Google Books (each path checked separately)**
+1. Public search (no OAuth): verify volume search works — proves only the `volumes` path (and,
+   if a key is present at build time, the key's project/restriction state).
+2. Reading Nook opt-in → `books` consent → recommendations load — proves the `books` OAuth
+   path (OAuth client + scope + Books API). Ratings send as Bearer on the same scope.
+3. Record the soft-degradation behaviors (no scope, no key) — the app must degrade, not crash.
 
 **Step E — Teardown: nothing is deleted**
 Drive files, the test book, and the account grants all remain in place. Deleting Drive objects,
-removing the book from the library, removing the account, or changing consent-screen entries
-each requires your **separate** explicit approval.
+removing the book, removing the account, or changing consent-screen entries each requires your
+**separate** explicit approval.
 
-## 4. What this test does not cover
+## 6. What is verified vs what still needs a real-account test
 
-- The production library's Drive checkpoint (runbook section 1) remains the protection for your
-  real data; a disposable-account test does not substitute for it.
-- CI exercises none of these Google services — its 13/13 green state says nothing about
-  authorization, backup, or restore. The unexplained CI failures remain documented in
-  `docs/crimson/investigation/pr20-followup-2026-12-14.md` and none involves Google services.
-- OAuth scope verification for production users, Play App Signing implications
-  (`android-signing.md` §"Existing debug installs, Google OAuth, and Google Play"), and API-key
-  hardening are later decisions.
+| Claim | Status |
+| --- | --- |
+| Code paths, scopes requested, error taxonomy, session-only token | **Verified** (repository) |
+| Books split: public search vs `books`-scope recommendations/ratings | **Verified** (repository, endpoint mapping) |
+| CI exercises no live Google services; its green state proves none of A/B/C | **Verified** (workflows) |
+| Google Cloud registration for the permanent certificate (OAuth client, key restrictions, APIs, consent screen) | **Unverified** — console inspection required |
+| `CRIMSON_GOOGLE_SERVICES_JSON_BASE64` secret presence/project binding | **Unverified** (403 on secret listing) |
+| Verdict A (sign-in), B (backup), C (restore) | **Unverified** — need the real-account phone test (section 5) |
+| Books key present and valid at release build time | **Unverified** — build-time property, supplied locally |
+
+The production library's Drive checkpoint (runbook section 1) remains the protection for real
+data; this disposable-account test does not substitute for it. The unexplained CI failures
+remain documented in `docs/crimson/investigation/pr20-followup-2026-12-14.md`; none involves
+Google services. Approval gates for clone testing, any replacement build, installation, and
+merges are separate and all currently withheld (phone-test plan, section 4).

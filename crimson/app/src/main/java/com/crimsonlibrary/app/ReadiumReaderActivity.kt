@@ -181,7 +181,7 @@ class ReadiumReaderActivity : FragmentActivity() {
         }, FrameLayout.LayoutParams(-1, -1))
         val inset = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(22.dp(), 26.dp(), 22.dp(), 22.dp())
+            setPadding(22.dp(), 26.dp(), 22.dp(), 2.dp())
         }
         val container = FragmentContainerView(this).apply {
             id = View.generateViewId()

@@ -74,8 +74,8 @@ exist — it previously showed permanent top/bottom control bars, the opposite o
 
 ## Rendered comparison against all five attached boards
 
-I reviewed the **actual Android emulator renders**, not just hidden-control assertions. Latest integrated CI
-run `49674474684` emitted five complete JPEG captures from its `visual-review` check (`153011977973`);
+I reviewed the **actual Android emulator renders**, not just hidden-control assertions. Integrated CI
+run `49676205782` emitted five complete JPEG captures from its `visual-review` check (`153018861464`);
 each was scaled to **320 × 640** for the GitHub annotation. They are emulator screenshots with
 synthetic books/PDF data, not your phone or live Google services, and are not committed as image
 assets. The screenshots were surfaced for review as `shelf.jpg`, `detail.jpg`, `detail-restart.jpg`,
@@ -85,7 +85,7 @@ assets. The screenshots were surfaced for review as `shelf.jpg`, `detail.jpg`, `
 |---|---|---|
 | Overview / brand and reader/detail callouts | `shelf.jpg`, `detail.jpg`, `pdf-collapsed.jpg` | **Partial brand direction only:** the rendered home has the CRIMSON serif wordmark, serif tagline, dark surface and rose accents. It does not render the board's emblem, richly illustrated cover art or floral/ornamental system. The sample PDF is a white page with “PDF TEST PAGE 1” and a red rectangle, not the board's parchment page. Not a visual match. |
 | Part 1 — desktop architecture | `shelf.jpg` (phone viewport) | The Android version has no desktop sticky 72 px header or collapsible 240/64 px sidebar; navigation is the app's actions and tab chips. This capture shows the wordmark, search/actions, tabs, a filter panel and only the tops of shelf cards; the recommendation shelf is below this 640 px viewport. The screenshot does **not** prove the full desktop layout, 3D shelf, footer, or recommendation carousel matches. |
-| Part 2 — mobile home, drawer, 3D book/detail sheet | `shelf.jpg`, `detail.jpg`, `detail-restart.jpg` | Home/controls are visible, but no drawer-open state was captured. The detail is a rounded dark AlertDialog with a small left-aligned cover, metadata, and fixed **Close / Read** buttons. The secondary action area is scrollable; in the latest top-of-panel captures its first row is only partly visible at the scroll boundary (the journey separately scrolls to and uses **Edit details**). This is not the board's blurred-backdrop bottom sheet with a large centered cover, reading summary, and full-width Read Now/Close layout. Not a visual match. |
+| Part 2 — mobile home, drawer, 3D book/detail sheet | `shelf.jpg`, `detail.jpg`, `detail-restart.jpg` | Home/controls are visible, but no drawer-open state was captured. The latest detail is a rounded dark AlertDialog with a small left-aligned cover and metadata; all secondary operations are visible in wrapping rows, with fixed **Close / Read** buttons. The journey also scrolls to and uses **Edit details**. This is not the board's blurred-backdrop bottom sheet with a large centered cover, reading summary, and full-width Read Now/Close layout. Not a visual match. |
 | Part 3 — immersive reader and expanded controls | `pdf-collapsed.jpg`, `pdf-revealed.jpg` | **Behavioral state is evidenced:** collapsed capture has the rendered page and `✿ Tools` cue without the app's save-status text or reader HUD; revealed capture shows Library/title/Contents/Marks, page/zoom/navigation/bookmark controls and save feedback. The Android status bar is still visible. The generated fixture page is plain white/red, unlike the floral parchment/serif design, and this is not OS-level fullscreen. Controls-hidden alone is not being treated as visual parity. |
 | Part 4 — physical 3D books, recommendation pipeline, performance | `shelf.jpg` plus source paths in `discovery/` | The actual shelf capture shows the top of the book cards under the filter panel; it does not show physical 3D perspective, a shelf ledge, hover/tilt states, or the recommendations carousel in this viewport. Recommendation data/cache wiring exists in code, but this render does not establish live Google Books results. **60 fps has not been measured.** |
 
@@ -94,19 +94,23 @@ assets. The screenshots were surfaced for review as `shelf.jpg`, `detail.jpg`, `
 - Local gate: `python3 -m unittest discover -s crimson/tests -p 'check_*.py'` → **48 tests OK**.
 - Last fully green integrated run: code head `b459f2f`, run `49672202342` (**13/13 jobs passed**);
   build-artifact run `49672202346` passed too.
-- Run `49674474684` at head `aa78172` had **12/13 integrated jobs passed**. The
-  `visual-review` job succeeded and emitted all five complete captures, but
-  `foundation-instrumentation` later failed in
-  `EpubReaderJourneyTest.opensNavigatesBookmarksAndRestoresImportedEpub` while waiting for the
-  shelf after recovery (`shelfCount=0`, `checking=1`). The separate build-artifact run
-  `49674474658` passed. This is not a Google-service result; it remains unresolved and no test was
-  weakened. A rerun request was rejected by GitHub; run `49672202342` is the prior all-green
-  baseline, not a pass on `aa78172`.
+- At code head `aa78172`, integrated run `49674474684` passed **12/13** jobs: visual review
+  succeeded, but the EPUB recovery journey failed while waiting for the shelf
+  (`shelfCount=0`, `checking=1`). The separate build-artifact run `49674474658` passed.
+- At docs-only head `1df7281`, integrated run `49676205782` also passed **12/13** jobs. Crucially,
+  `foundation-instrumentation` (including the EPUB recovery journey) passed on this run; the lone
+  failure was `shelf-layout`. APK compilation succeeded, then the emulator step failed after 32
+  seconds. GitHub's annotations report no test assertion and no shelf screenshots were emitted or
+  uploaded, so the cause is **undetermined**; this is not evidence of a shelf assertion failure.
+  Visual review emitted all five captures (check `153018861464`), and build-artifact run
+  `49676205786` passed. A manual workflow-dispatch retry was denied by GitHub with HTTP 403, so
+  there is no rerun result for the shelf job. No assertion was weakened; the EPUB position-quote
+  check remains intact. Neither CI run is a Google-service result.
 - The screenshot work caught and fixed two earlier issues: the first `detail.jpg` was taken before
   the dialog finished drawing, and the `Close` action had been pushed off-screen. The journey now
-  asserts visible **Read** and **Close** and captures the real open dialog. Secondary operations
-  wrap and scroll; their partially clipped appearance at the top scroll position is called out
-  above rather than described as a visual match.
+  asserts visible **Read** and **Close** and captures the real open dialog. The latest capture shows
+  all secondary actions in wrapping rows; journeys exercise scrolling and the detail remains unlike
+  the design board's bottom sheet.
 - PR #23 remains **OPEN / unmerged** on `arena/26a6227c-lantern`; no merge without your approval.
 - Still requires your phone/console: live Drive/Books authorization and requests, Firebase/FCM
   behavior, a visual review on your phone against the five boards, and a performance measurement.

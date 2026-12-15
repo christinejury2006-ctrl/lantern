@@ -45,7 +45,9 @@ internal object BlossomPetalMotion {
     fun isPetal(index: Int): Boolean = index % 4 != 3
 
     fun positions(cycle: Float): List<Petal> = (0 until BLOSSOM_FLECK_COUNT).map { index ->
-        val phase = (index * 0.137f + cycle * if (index % 4 == 0) 2f else 1f) % 1f
+        // The cycle is wrapped before use so positions(1f) is bit-identical to positions(0f):
+        // float phase rounding at high indices otherwise drifts past the motion test's tolerance.
+        val phase = (index * 0.137f + (cycle % 1f) * if (index % 4 == 0) 2f else 1f) % 1f
         val breeze = sin((phase * 2.0 * PI + index * 1.7)).toFloat() * 0.045f
         val x = ((index * 0.271f + 0.08f) % 1f) + breeze
         val fade = minOf(phase * 8f, (1f - phase) * 8f, 1f).coerceIn(0f, 1f)

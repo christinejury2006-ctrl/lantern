@@ -10,7 +10,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performTap
 import androidx.test.platform.app.InstrumentationRegistry
 
 /** Complete the real first-run dialog when present; these journeys exercise the shelf, not discovery. */
@@ -154,12 +153,11 @@ internal fun ComposeTestRule.shelfDiagnostics(): String = runCatching {
  * clicks any reader control, then wait for the top bar so the controls are really mounted.
  */
 internal fun ComposeTestRule.revealPdfHud() {
+    // The corner "✿ Tools" cue is a real button, so a semantics click reliably reveals the HUD
+    // (a raw center-tap gesture needs performTouchInput symbols that vary across ui-test versions).
     if (onAllNodesWithTag("pdf-topbar").fetchSemanticsNodes().isEmpty()) {
-        if (onAllNodesWithTag("pdf-hud-show").fetchSemanticsNodes().isNotEmpty()) {
-            onNodeWithTag("pdf-hud-show").performClick()
-        } else {
-            onNodeWithTag("pdf-viewport").performTap()
-        }
+        waitUntil(10000) { onAllNodesWithTag("pdf-hud-show").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("pdf-hud-show").performClick()
         waitUntil(10000) { onAllNodesWithTag("pdf-topbar").fetchSemanticsNodes().isNotEmpty() }
     }
     waitForIdle()

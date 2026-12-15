@@ -177,7 +177,9 @@ class AdaptiveLayoutAndSemanticsTest {
                 ).use { it.readBytes() }
             }
         } finally {
-            shell("am force-stop com.crimsonlibrary.app")
+            // Never force-stop the app from inside instrumentation: it kills this very
+            // process and the runner reports "Process crashed". The scenario closes the
+            // activity; the CI script force-stops between instrumentation runs.
             shell("wm size reset")
             shell("wm density reset")
             shell("settings put system font_scale 1.0")
@@ -218,7 +220,7 @@ class AdaptiveLayoutAndSemanticsTest {
                 }
             }
         } finally {
-            shell("am force-stop com.crimsonlibrary.app")
+            // Cleanup only: no force-stop (it would kill the instrumentation process).
         }
     }
 }

@@ -176,6 +176,13 @@ class LibraryJourneyTest {
                         "imageBounds=${bounds.outWidth}x${bounds.outHeight}; cards=$cards; unmergedCovers=$unmergedCovers; " +
                         "editDialog=$editDialog; card=$card", failure)
                 }
+                // The edit dialog closes on the save coroutine's resume, which can land after
+                // the shelf has already recomposed with the new title. Wait for the close
+                // explicitly so later single-node matches cannot race an open dialog (this was
+                // the intermittent "Expected exactly 1 node but found 2" edit/save failure).
+                compose.waitUntil(10000) {
+                    compose.onAllNodesWithText("Edit book details").fetchSemanticsNodes().isEmpty()
+                }
                 compose.waitForIdle()
                 instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-shelf.png").close()
                 compose.onNodeWithTag("shelf-search").performTextInput("Blossom Stories")

@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -96,19 +97,18 @@ fun ColumnScope.LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set
     val visible = if (duplicatesOnly) catalogued.filter { it.id in duplicateIds } else catalogued
 
     Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(Color(CrimsonPalette.BACKGROUND))) {
-        // The realistic crimson tree is rooted at the bottom edge: mirrored, oversized and cut by
-        // the screen so it grows out of the app rather than sitting on it as a picture. It is
-        // never tinted - no plum wash - and because the painting's own empty navy ends up at the
-        // top after the mirror, the artwork meets the app's navy without a visible edge.
+        // The crimson blossom tree hangs from the top of the shelf exactly like the reference
+        // walkthrough: the painting's canopy is anchored to the top-left and cut by the screen
+        // edge so the branches drift in from off-screen, with its empty navy meeting the app
+        // background below. It is never tinted - no plum wash - and stays behind the cards.
         Image(painter = painterResource(R.drawable.crimson_rich_blossoms), contentDescription = null,
             contentScale = ContentScale.Crop,
-            alignment = Alignment.BottomStart,
+            alignment = Alignment.TopStart,
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth(1.32f)
-                .fillMaxHeight(0.88f)
-                .offset(x = 16.dp, y = 12.dp)
-                .graphicsLayer { scaleY = -1f }
+                .align(Alignment.TopCenter)
+                .fillMaxWidth(1.12f)
+                .fillMaxHeight(0.52f)
+                .offset(x = (-12).dp, y = (-18).dp)
                 .testTag("shelf-tree"))
         Column(Modifier.fillMaxSize().padding(horizontal = 6.dp, vertical = 8.dp)) {
             Surface(
@@ -249,67 +249,69 @@ fun ColumnScope.LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set
                             verticalArrangement = Arrangement.spacedBy(18.dp)) {
                             items(shelves.size, key = { shelves[it].first().id }) { shelfIndex ->
                                 val shelfBooks = shelves[shelfIndex]
-                                Box(Modifier.fillMaxWidth().height(250.dp)) {
-                                    Canvas(Modifier.fillMaxWidth().height(30.dp).align(Alignment.BottomCenter)) {
-                                        val board = Path().apply {
-                                            moveTo(0f, size.height * 0.22f)
-                                            quadraticBezierTo(size.width * 0.5f, -size.height * 0.12f, size.width, size.height * 0.22f)
-                                            lineTo(size.width, size.height * 0.78f)
-                                            quadraticBezierTo(size.width * 0.5f, size.height * 1.12f, 0f, size.height * 0.78f)
-                                            close()
-                                        }
-                                        drawPath(board, Brush.verticalGradient(listOf(Color(0xFF9A6847), Color(0xFF573426))))
-                                        drawLine(Color(0xFFD6A078), Offset(0f, size.height * 0.24f),
-                                            Offset(size.width, size.height * 0.24f), strokeWidth = 2.dp.toPx())
-                                        drawLine(Color(0xFF321E1A), Offset(0f, size.height * 0.82f),
-                                            Offset(size.width, size.height * 0.82f), strokeWidth = 2.dp.toPx())
-                                    }
-                                    Row(Modifier.fillMaxSize().padding(bottom = 20.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        verticalAlignment = Alignment.Bottom) {
-                                        shelfBooks.forEachIndexed { bookIndex, book ->
-                                            val isSelected = book.id in selectedIds
-                                            Column(Modifier.weight(1f).fillMaxHeight()
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(Color(0xE6141827))
-                                                .clickable {
-                                                    if (selectionMode) selectedIds = if (isSelected) selectedIds - book.id else selectedIds + book.id
-                                                    else onSelect(book)
-                                                }.testTag("book-card-${book.id}")
-                                                .padding(horizontal = 6.dp, vertical = 8.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.Bottom) {
-                                                if (selectionMode) Checkbox(checked = isSelected,
-                                                    onCheckedChange = { checked -> selectedIds = if (checked) selectedIds + book.id else selectedIds - book.id })
-                                                Cover(book, filesDir, Modifier.widthIn(max = 96.dp).fillMaxWidth().height(128.dp)
-                                                    .graphicsLayer(rotationZ = when (bookIndex % 2) { 0 -> -1.2f; else -> 0.8f })
-                                                    .shadow(7.dp, RoundedCornerShape(3.dp)))
-                                                Spacer(Modifier.height(5.dp))
-                                                // A fixed text block keeps every cover on the same line and
-                                                // stops long titles from pushing the details off the card.
-                                                Column(Modifier.fillMaxWidth().height(66.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                                    Text(book.title, modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp),
-                                                        style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Serif,
-                                                        color = shelfInk, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                                                        textAlign = TextAlign.Center)
-                                                    Text(book.author, modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp),
-                                                        style = MaterialTheme.typography.labelSmall, maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                                                        color = shelfInkMuted)
-                                                    val progressLabel = when {
-                                                        book.id in damaged -> "Missing"
-                                                        book.format in listOf("AUDIO", "AUDIO_BUNDLE") -> "${book.progressPercent}% listened"
-                                                        book.progressPercent >= 100 -> "Finished"
-                                                        book.status == "READING" -> "${book.progressPercent}% read"
-                                                        else -> "Unread"
-                                                    }
-                                                    Text(progressLabel, style = MaterialTheme.typography.labelSmall,
-                                                        color = strongRose, maxLines = 1)
+                                Row(Modifier.fillMaxWidth().height(288.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.Bottom) {
+                                    shelfBooks.forEach { book ->
+                                        val isSelected = book.id in selectedIds
+                                        // A glass-like card floats above the blossom backdrop like the
+                                        // reference shelf: hardback cover with page edges and glass sheen,
+                                        // serif title and author, then a thin rose progress line.
+                                        Column(Modifier.weight(1f).fillMaxHeight()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Color(CrimsonPalette.SURFACE_HIGH).copy(alpha = 0.85f))
+                                            .border(1.dp, Color(CrimsonPalette.OUTLINE_SOFT), RoundedCornerShape(14.dp))
+                                            .clickable {
+                                                if (selectionMode) selectedIds = if (isSelected) selectedIds - book.id else selectedIds + book.id
+                                                else onSelect(book)
+                                            }.testTag("book-card-${book.id}")
+                                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Bottom) {
+                                            if (selectionMode) Checkbox(checked = isSelected,
+                                                onCheckedChange = { checked -> selectedIds = if (checked) selectedIds + book.id else selectedIds - book.id })
+                                            Box(Modifier.widthIn(max = 132.dp).fillMaxWidth().height(188.dp)
+                                                .shadow(8.dp, RoundedCornerShape(4.dp))
+                                                .clip(RoundedCornerShape(4.dp))) {
+                                                Cover(book, filesDir, Modifier.fillMaxSize())
+                                                Box(Modifier.align(Alignment.CenterEnd).width(6.dp).fillMaxHeight()
+                                                    .background(Brush.horizontalGradient(listOf(Color(0xFFD9C9AC), Color(0xFFB6A284)))))
+                                                Box(Modifier.fillMaxSize().background(Brush.linearGradient(
+                                                    listOf(Color(0x24FFFFFF), Color(0x00FFFFFF), Color(0x10FFFFFF)))))
+                                            }
+                                            Spacer(Modifier.height(8.dp))
+                                            // A fixed text block keeps every cover on the same line and
+                                            // stops long titles from pushing the details off the card.
+                                            Column(Modifier.fillMaxWidth().height(62.dp)) {
+                                                Text(book.title, modifier = Modifier.fillMaxWidth(),
+                                                    style = MaterialTheme.typography.titleSmall, fontFamily = FontFamily.Serif,
+                                                    color = shelfInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                Text(book.author, modifier = Modifier.fillMaxWidth().padding(top = 1.dp),
+                                                    style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis, color = shelfInkMuted)
+                                                Spacer(Modifier.height(4.dp))
+                                                val progressLabel = when {
+                                                    book.id in damaged -> "Missing"
+                                                    book.format in listOf("AUDIO", "AUDIO_BUNDLE") -> "${book.progressPercent}% listened"
+                                                    book.progressPercent >= 100 -> "Finished"
+                                                    book.status == "READING" -> "${book.progressPercent}% read"
+                                                    else -> "Unread"
                                                 }
+                                                val progressFraction = (book.progressPercent.coerceIn(0, 100)) / 100f
+                                                Box(Modifier.fillMaxWidth().height(2.dp)
+                                                    .clip(RoundedCornerShape(1.dp))
+                                                    .background(Color(0x33C9A5AD))) {
+                                                    Box(Modifier.fillMaxHeight()
+                                                        .fillMaxWidth(progressFraction.coerceAtLeast(0.02f))
+                                                        .background(strongRose))
+                                                }
+                                                Spacer(Modifier.height(3.dp))
+                                                Text(progressLabel, style = MaterialTheme.typography.labelSmall,
+                                                    color = strongRose, maxLines = 1)
                                             }
                                         }
-                                        repeat(3 - shelfBooks.size) { Spacer(Modifier.weight(1f)) }
                                     }
+                                    repeat(2 - shelfBooks.size) { Spacer(Modifier.weight(1f)) }
                                 }
                             }
                         }

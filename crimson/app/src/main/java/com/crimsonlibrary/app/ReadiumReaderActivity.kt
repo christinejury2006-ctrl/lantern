@@ -72,6 +72,8 @@ private val PAGE_FALLBACK: Int = 0xFFF4E3CB.toInt()
 private val CREAM: Int = 0xFFF6EBEE.toInt()
 private val MUTED_TEXT: Int = 0xFFC9B6BE.toInt()
 private val ROSE_ACCENT: Int = 0xFFBF6477.toInt()
+private val TRACK_LIGHT: Int = 0xFFEFEFF0.toInt()
+private val CHIP_EDGE: Int = 0xFF353240.toInt()
 // Sheet surface and pill colours sampled from the approved walkthrough frames: a warm plum
 // panel (top #271F2C fading to #18121C) carrying lighter warm-plum pills with a pale rose edge.
 private val PANEL_TOP: Int = 0xFF2A2132.toInt()
@@ -155,7 +157,7 @@ class ReadiumReaderActivity : FragmentActivity() {
         fun iconButton(icon: Int, desc: String, click: () -> Unit): View = FrameLayout(this).apply {
             minimumWidth = 48.dp()
             minimumHeight = 48.dp()
-            background = rounded(CHROME_CHIP, 10)
+            background = roundedStroke(Color.TRANSPARENT, CHIP_EDGE, 10)
             isClickable = true
             isFocusable = true
             contentDescription = desc
@@ -248,23 +250,23 @@ class ReadiumReaderActivity : FragmentActivity() {
         }
         progressChapter = TextView(this).apply { text = ""; setTextColor(MUTED_TEXT); textSize = 10f }
         progressPercent = TextView(this).apply { text = ""; setTextColor(CREAM); textSize = 10f; gravity = Gravity.END }
-        val trackFill = GradientDrawable().apply { setColor(ROSE_ACCENT); cornerRadius = 2.dp().toFloat() }
-        val trackBase = GradientDrawable().apply { setColor(CHROME_CHIP); cornerRadius = 2.dp().toFloat() }
+        val trackFill = GradientDrawable().apply { setColor(TRACK_LIGHT); cornerRadius = 3.dp().toFloat() }
+        val trackBase = GradientDrawable().apply { setColor(TRACK_LIGHT); cornerRadius = 3.dp().toFloat() }
         progressBar = android.widget.SeekBar(this).apply {
             max = 100; progress = 0
             splitTrack = false
             thumb = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(ROSE_ACCENT)
-                setSize(14.dp(), 14.dp())
+                setSize(13.dp(), 13.dp())
             }
             progressDrawable = android.graphics.drawable.LayerDrawable(
                 arrayOf(trackBase, ClipDrawable(trackFill, Gravity.LEFT, ClipDrawable.HORIZONTAL))
             ).apply {
                 setId(0, android.R.id.background)
                 setId(1, android.R.id.progress)
-                setLayerHeight(0, 4.dp()); setLayerGravity(0, Gravity.CENTER_VERTICAL)
-                setLayerHeight(1, 4.dp()); setLayerGravity(1, Gravity.CENTER_VERTICAL)
+                setLayerHeight(0, 6.dp()); setLayerGravity(0, Gravity.CENTER_VERTICAL)
+                setLayerHeight(1, 6.dp()); setLayerGravity(1, Gravity.CENTER_VERTICAL)
             }
             contentDescription = "Reading progress"
             // Presentation only: the reader scrolls by gesture, the bar reflects progression.
@@ -503,6 +505,12 @@ class ReadiumReaderActivity : FragmentActivity() {
     private fun rounded(fill: Int, radius: Int): GradientDrawable = GradientDrawable().apply {
         setColor(fill)
         cornerRadius = radius.dp().toFloat()
+    }
+
+    private fun roundedStroke(fill: Int, stroke: Int, radius: Int): GradientDrawable = GradientDrawable().apply {
+        setColor(fill)
+        cornerRadius = radius.dp().toFloat()
+        setStroke(1.dp(), stroke)
     }
 
     private fun webViewUnder(view: View?): android.webkit.WebView? = when (view) {

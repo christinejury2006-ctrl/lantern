@@ -1,6 +1,7 @@
 """Fast resource checks, not a substitute for Android/device testing."""
 import hashlib
 import pathlib
+import re
 import struct
 import unittest
 import xml.etree.ElementTree as ET
@@ -55,7 +56,11 @@ class SplashResources(unittest.TestCase):
         self.assertIn("crimson_falling_petal", petals)
         # Petals outnumber leaves, on the shelf and in the shared motion.
         self.assertIn("index % 4 != 3", petals)
-        self.assertIn("BLOSSOM_FLECK_COUNT = 22", petals)
+        # The reference walkthrough asks for "more blossoms, falling gently": the drift must
+        # stay generous. The count is a design constant, so assert its floor, not a literal.
+        count = re.search(r"BLOSSOM_FLECK_COUNT = (\d+)", petals)
+        self.assertIsNotNone(count, "BLOSSOM_FLECK_COUNT must be a numeric constant")
+        self.assertGreaterEqual(int(count.group(1)), 30)
         self.assertIn("0 until BLOSSOM_FLECK_COUNT", petals)
         self.assertIn("shelf-tree", (RES.parent / "java/com/crimsonlibrary/app/Bookshelf.kt").read_text())
         shelf = (RES.parent / "java/com/crimsonlibrary/app/Bookshelf.kt").read_text()

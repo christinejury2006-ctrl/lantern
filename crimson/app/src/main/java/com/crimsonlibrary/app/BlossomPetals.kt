@@ -29,8 +29,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import kotlin.math.PI
 import kotlin.math.sin
 
-/** Number of drifts in one cycle: petals outnumber leaves three to one. */
-internal const val BLOSSOM_FLECK_COUNT = 22
+/**
+ * Number of drifts in one cycle: petals outnumber leaves three to one.
+ *
+ * The reference walkthrough asks for "more blossoms, falling gently", so the shelf carries a
+ * generous drift rather than a sparse one while the individual flecks stay small and soft.
+ */
+internal const val BLOSSOM_FLECK_COUNT = 36
 
 /** Pure normalized motion, independent of screen size and with no random recomposition jumps. */
 internal object BlossomPetalMotion {

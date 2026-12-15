@@ -74,3 +74,15 @@ for attempt in 1 2 3 4 5 6 7 8; do
   grep -q 'OK (1 test)' crimson/epub-evidence/location-$attempt.log || { tail -100 crimson/epub-evidence/location-$attempt.log | tail -c 3500 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::EPUB location: /'; exit 1; }
   echo "::notice::Real EPUB location navigation iteration $attempt passed"
 done
+# Adaptive layouts and accessibility semantics: the reader must stay operable in a
+# small window at 1.5x fonts and expose the semantics TalkBack needs. The test restores
+# the device geometry and font scale itself; real TalkBack behaviour needs a device.
+adb shell am force-stop com.crimsonlibrary.app
+adb shell wm size reset || true
+adb shell settings put system font_scale 1.0
+adb shell am instrument -w -r -e class com.crimsonlibrary.app.AdaptiveLayoutAndSemanticsTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > crimson/epub-evidence/adaptive.log 2>&1 || true
+grep -q 'OK (3 tests)' crimson/epub-evidence/adaptive.log || { tail -120 crimson/epub-evidence/adaptive.log | tail -c 10000 | sed ':a;N;$!ba;s/%/%25/g;s/\\r/%0D/g;s/\\n/%0A/g;s/^/::error::Adaptive layout and semantics: /'; exit 1; }
+echo '::notice::Small-screen/large-font reader and accessibility semantics passed'
+adb shell am force-stop com.crimsonlibrary.app
+adb shell wm size reset || true
+adb pull /sdcard/adaptive-smallfont.png crimson/epub-evidence/adaptive-smallfont.png || true

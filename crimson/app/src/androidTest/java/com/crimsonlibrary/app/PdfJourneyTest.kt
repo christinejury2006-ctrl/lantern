@@ -86,6 +86,8 @@ class PdfJourneyTest {
                 compose.onNodeWithText("multipage").performScrollTo().performClick()
                 compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
+                compose.waitUntil(30000) { compose.onAllNodesWithTag("pdf-viewport").fetchSemanticsNodes().isNotEmpty() }
+                compose.revealPdfHud()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("1 / 4").fetchSemanticsNodes().isNotEmpty() }
                 visiblePage(1, "assignment08g-pdf-first.png")
                 compose.onNodeWithText("Zoom +").performClick()
@@ -130,6 +132,8 @@ class PdfJourneyTest {
                 compose.onNodeWithText("multipage").performScrollTo().performClick()
                 compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
+                compose.waitUntil(30000) { compose.onAllNodesWithTag("pdf-viewport").fetchSemanticsNodes().isNotEmpty() }
+                compose.revealPdfHud()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("3 / 4").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithContentDescription("PDF page 3").assertIsDisplayed()
                 visiblePage(3, "assignment08f-pdf.png")
@@ -168,6 +172,8 @@ class PdfJourneyTest {
                 compose.onNodeWithText("long").performScrollTo().performClick()
                 compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
+                compose.waitUntil(30000) { compose.onAllNodesWithTag("pdf-viewport").fetchSemanticsNodes().isNotEmpty() }
+                compose.revealPdfHud()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("1 / 40").fetchSemanticsNodes().isNotEmpty() }
                 visiblePage(1)
                 compose.onNodeWithText("1 / 40").performClick()
@@ -209,6 +215,8 @@ class PdfJourneyTest {
                 compose.onNodeWithText("android-sample").performScrollTo().performClick()
                 compose.waitForBookAction("Read")
                 compose.onNodeWithText("Read").performClick()
+                compose.waitUntil(30000) { compose.onAllNodesWithTag("pdf-viewport").fetchSemanticsNodes().isNotEmpty() }
+                compose.revealPdfHud()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("1 / 10").fetchSemanticsNodes().isNotEmpty() }
                 // Assert pixels from the displayed Image, not merely its semantics or toolbar.
                 compose.waitUntil(15000) {

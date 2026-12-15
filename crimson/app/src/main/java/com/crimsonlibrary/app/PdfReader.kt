@@ -21,6 +21,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
@@ -63,6 +64,9 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
     var outline by remember(book.id, file.absolutePath) { mutableStateOf<List<PdfOutlineEntry>>(emptyList()) }
     var pageInput by remember(book.id) { mutableStateOf("") }
     var markBusy by remember(book.id) { mutableStateOf(false) }
+    // Reading Room Part 3: the reader opens immersive — 100% focused page, every control
+    // collapsed. A single center tap toggles the HUD; double-tap bookmarks the page.
+    var hudVisible by remember(book.id) { mutableStateOf(false) }
     val viewPrefs = remember(context) {
         context.applicationContext.getSharedPreferences(PdfZoomPrefs, android.content.Context.MODE_PRIVATE)
     }
@@ -180,13 +184,27 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
             error = "Unable to open PDF: ${e.message ?: "invalid or unsupported file"}"
         }
     }
+    fun bookmarkCurrentPage() {
+        if (markBusy) return
+        markBusy = true
+        val savedPage = page
+        scope.launch {
+            try { dao.addBookmark(Bookmark(UUID.randomUUID().toString(), book.id, savedPage, "Page ${savedPage + 1}")); message = "Bookmark saved" }
+            catch (e: Exception) { message = "Could not save bookmark" }
+            finally { markBusy = false }
+        }
+    }
     BackHandler(onBack = onBack)
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = onBack) { Text("← Library") }
-            Text(book.title, Modifier.weight(1f).padding(top = 12.dp), maxLines = 1)
-            TextButton(onClick = { contents = true }) { Text("Contents") }
-            TextButton(onClick = { marks = true }) { Text("Marks") }
+        // Collapsible top HUD (design Part 3, View 2): back, title, Contents, Marks.
+        if (hudVisible) {
+            Row(Modifier.fillMaxWidth().padding(8.dp).testTag("pdf-topbar"), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = onBack) { Text("← Library") }
+                Text(book.title, Modifier.weight(1f).padding(top = 12.dp), maxLines = 1)
+                TextButton(onClick = { contents = true }) { Text("Contents") }
+                TextButton(onClick = { marks = true }) { Text("Marks") }
+            }
         }
         if (message.isNotBlank()) Text(message, Modifier.padding(horizontal = 12.dp).testTag("pdf-save-status"))
         when {
@@ -196,6 +214,15 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
             }
             bitmap != null && renderedPage == page -> {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds().testTag("pdf-viewport")
+                    .pointerInput(book.id) {
+                        // Single center tap toggles the HUD; double-tap bookmarks the page.
+                        // The pinch handler below only consumes multi-touch, so taps and
+                        // single-finger drags still reach this detector and the scroll containers.
+                        detectTapGestures(
+                            onTap = { hudVisible = !hudVisible },
+                            onDoubleTap = { bookmarkCurrentPage() }
+                        )
+                    }
                     .pointerInput(book.id) {
                         // Pinch to magnify. Only multi-touch is consumed so that a single
                         // finger still drags the page inside the scroll containers.
@@ -228,29 +255,31 @@ fun PdfReader(book: ShelfItem, file: File, dao: LibraryDao, onBack: () -> Unit) 
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { zoom = (zoom - 0.5f).coerceAtLeast(PdfMinZoom) }, enabled = zoom > PdfMinZoom) { Text("Zoom −") }
-                    Text("${(zoom * 100).toInt()}%", modifier = Modifier.testTag("pdf-zoom"))
-                    TextButton(onClick = { zoom = (zoom + 0.5f).coerceAtMost(PdfMaxZoom) }, enabled = zoom < PdfMaxZoom) { Text("Zoom +") }
-                    if (zoom > PdfMinZoom) TextButton(onClick = { zoom = PdfMinZoom }, modifier = Modifier.testTag("pdf-zoom-reset")) { Text("Reset zoom") }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    TextButton(onClick = { page-- }, enabled = page > 0) { Text("Previous") }
-                    TextButton(onClick = { pageInput = (page + 1).toString(); jump = true }) { Text("${page + 1} / $count") }
-                    TextButton(onClick = { page++ }, enabled = page + 1 < count) { Text("Next") }
-                }
-                TextButton(enabled = !markBusy, onClick = {
-                    markBusy = true
-                    val savedPage = page
-                    scope.launch {
-                        try { dao.addBookmark(Bookmark(UUID.randomUUID().toString(), book.id, savedPage, "Page ${savedPage + 1}")); message = "Bookmark saved" }
-                        catch (e: Exception) { message = "Could not save bookmark" }
-                        finally { markBusy = false }
+                // Collapsible bottom HUD (design Part 3): zoom, page navigation, bookmark.
+                if (hudVisible) {
+                    Row(Modifier.fillMaxWidth().testTag("pdf-hud"), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { zoom = (zoom - 0.5f).coerceAtLeast(PdfMinZoom) }, enabled = zoom > PdfMinZoom) { Text("Zoom −") }
+                        Text("${(zoom * 100).toInt()}%", modifier = Modifier.testTag("pdf-zoom"))
+                        TextButton(onClick = { zoom = (zoom + 0.5f).coerceAtMost(PdfMaxZoom) }, enabled = zoom < PdfMaxZoom) { Text("Zoom +") }
+                        if (zoom > PdfMinZoom) TextButton(onClick = { zoom = PdfMinZoom }, modifier = Modifier.testTag("pdf-zoom-reset")) { Text("Reset zoom") }
                     }
-                }, modifier = Modifier.fillMaxWidth()) { Text("Bookmark page") }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        TextButton(onClick = { page-- }, enabled = page > 0) { Text("Previous") }
+                        TextButton(onClick = { pageInput = (page + 1).toString(); jump = true }) { Text("${page + 1} / $count") }
+                        TextButton(onClick = { page++ }, enabled = page + 1 < count) { Text("Next") }
+                    }
+                    TextButton(enabled = !markBusy, onClick = { bookmarkCurrentPage() }, modifier = Modifier.fillMaxWidth()) { Text("Bookmark page") }
+                }
             }
             else -> Text("Opening page…", Modifier.padding(20.dp))
         }
+    }
+    // Immersive mode cue (design Part 3, View 1): a single tiny corner button is the only
+    // visible chrome while the HUD is collapsed; tapping the page also reveals the HUD.
+    if (!hudVisible) {
+        TextButton(onClick = { hudVisible = true },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).testTag("pdf-hud-show")) { Text("✿ Tools") }
+    }
     }
     if (jump) AlertDialog(onDismissRequest = { jump = false }, title = { Text("Go to page") }, text = {
         Column {

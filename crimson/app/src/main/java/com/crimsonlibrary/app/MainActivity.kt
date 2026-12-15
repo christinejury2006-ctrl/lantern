@@ -28,11 +28,13 @@ import com.crimsonlibrary.app.storage.RemoteObject
 import com.crimsonlibrary.app.storage.StorageBudgetPolicy
 import com.crimsonlibrary.app.discovery.GoogleBooksDiscoveryDialog
 import com.crimsonlibrary.app.discovery.GenreCatalog
+import com.crimsonlibrary.app.discovery.RecommendationShelf
 import com.crimsonlibrary.app.notifications.CrimsonNotificationStore
 import com.crimsonlibrary.app.notifications.CrimsonNotificationCategory
 import com.crimsonlibrary.app.notifications.CrimsonNotificationChannels
 import com.crimsonlibrary.app.notifications.CrimsonFirebase
 import com.crimsonlibrary.app.notifications.NotificationCenterDialog
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
@@ -1573,11 +1575,18 @@ class MainActivity : ComponentActivity() {
                             Column(Modifier.fillMaxWidth().heightIn(max = headerMax).verticalScroll(rememberScrollState())) {
                             Text("CRIMSON", style = MaterialTheme.typography.headlineMedium,
                                 fontFamily = FontFamily.Serif, letterSpacing = 1.sp)
+                            // Reading Room hero (design parts 1–2): the serif tagline sits directly
+                            // under the wordmark, above the private-library eyebrow and shelf title.
+                            Text("Where stories come alive.", style = MaterialTheme.typography.titleMedium,
+                                fontFamily = FontFamily.Serif, color = Color(CrimsonPalette.ROSE),
+                                modifier = Modifier.testTag("reading-room-hero"))
+                            Text("Step into your own little world.", style = MaterialTheme.typography.bodySmall,
+                                color = Color(CrimsonPalette.ON_SURFACE_MUTED))
                             AudioNowPlaying(audioClient, audioExpanded, onExpand = { audioExpanded = true }, onClose = { audioExpanded = false })
                             Text("YOUR PRIVATE LIBRARY", style = MaterialTheme.typography.labelSmall,
                                 color = Color(CrimsonPalette.ROSE), letterSpacing = 1.5.sp)
                             Spacer(Modifier.height(22.dp))
-                            Text(when (shelfView) { "Archive" -> "Your Archive"; "Trash" -> "Your Trash"; else -> "Your reading shelf" },
+                            Text(when (shelfView) { "Archive" -> "Your Archive"; "Trash" -> "Your Trash"; "Audiobooks" -> "Your audiobook shelf"; else -> "Your reading shelf" },
                                 style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif)
                             Spacer(Modifier.height(14.dp))
                             OutlinedTextField(query, { query = it }, label = { Text("Search titles, authors, series or details") },
@@ -1617,10 +1626,35 @@ class MainActivity : ComponentActivity() {
                                 TextButton(onClick = { showLicenses = true }, modifier = Modifier.testTag("open-licenses").semantics { contentDescription = "Licences and notices" }) { Text("Licences") }
                             }
                             Spacer(Modifier.height(12.dp))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("Library", "Archive", "Trash").forEach { destination ->
+                            Row(Modifier.fillMaxWidth(), horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("Library", "Audiobooks", "Archive", "Trash").forEach { destination ->
                                     FilterChip(selected = shelfView == destination, onClick = { shelfView = destination; query = "" }, label = { Text(destination) }, modifier = Modifier.testTag("shelf-view-" + destination.lowercase()))
                                 }
+                            }
+
+                            // Audiobooks tab (Reading Room design): a "Continue listening" strip of
+                            // in-progress audiobooks with one-tap resume sits above the audiobook shelf.
+                            if (shelfView == "Audiobooks") {
+                                val inProgress = (books.orEmpty())
+                                    .filter { it.format == "AUDIO" || it.format == "AUDIO_BUNDLE" }
+                                    .filter { it.progressPercent in 1..99 }
+                                    .sortedByDescending { it.lastOpened }
+                                if (inProgress.isNotEmpty()) {
+                                    ContinueListeningRow(inProgress, filesDir, onListen = { openBook(it, false) })
+                                }
+                            }
+                            // "Recommended for you" shelf on the home view (design parts 1–2): Google
+                            // Books cards rendered inline under the shelf header; cache-first and
+                            // offline-safe, so it never blocks the private library below.
+                            if (shelfView == "Library" && recoveryComplete) {
+                                RecommendationShelf(
+                                    dao = dao,
+                                    libraryBooks = (books.orEmpty() + archivedBooks.orEmpty() + trashedBooks.orEmpty()).distinctBy { it.id },
+                                    excludedTitles = allBookTitles,
+                                    personalizedAccessToken = booksAccessToken,
+                                    onOpenReadingNook = { showDiscovery = true },
+                                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+                                )
                             }
 
                             if (importing) {
@@ -1638,7 +1672,14 @@ class MainActivity : ComponentActivity() {
                             }
                             }
                             }
-                            val shelf = when (shelfView) { "Archive" -> archivedBooks; "Trash" -> trashedBooks; else -> books }
+                            val shelf = when (shelfView) {
+                                "Archive" -> archivedBooks
+                                "Trash" -> trashedBooks
+                                // The Audiobooks tab is a dedicated shelf over the same ACTIVE
+                                // catalogue rows: audio files and audiobook bundles only.
+                                "Audiobooks" -> books?.filter { it.format == "AUDIO" || it.format == "AUDIO_BUNDLE" }
+                                else -> books
+                            }
                             if (!recoveryComplete || shelf == null) Text("Checking library and retained imports…", modifier = Modifier.padding(top = 20.dp))
                             else LibraryShelf(shelf, query, damaged, filesDir, collections, memberships, onSelect = { selected = it }, shelfView = shelfView, onBulkAction = { selectedBooks, action ->
                                 if (action == "COLLECTIONS") {
@@ -1656,7 +1697,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                     message = "$changed of ${selectedBooks.size} book(s) updated."
                                 }
-                            }, emptyMessage = when (shelfView) { "Archive" -> "Your Archive is empty."; "Trash" -> "Your Trash is empty."; else -> "Your shelf is empty. Import books from your device to begin." })
+                            }, emptyMessage = when (shelfView) { "Archive" -> "Your Archive is empty."; "Trash" -> "Your Trash is empty."; "Audiobooks" -> "Your audiobook shelf is empty. Import audio files (MP3, M4A, M4B, OGG) or audiobook bundles and they will appear here to listen."; else -> "Your shelf is empty. Import books from your device to begin." })
                         }
                         }
                     }
@@ -1672,7 +1713,9 @@ class MainActivity : ComponentActivity() {
                         (editionCandidates.filter { it.id != book.id && it.id in linkedIds } + LibraryCatalogue.possibleOtherEditions(book, editionCandidates)).distinctBy { it.id }
                     }
                     AlertDialog(onDismissRequest = { selected = null }, modifier = Modifier.testTag("book-detail-dialog"), title = { Text(book.title) },
-                        text = { Column {
+                        // The panel must never clip on a short screen: cover + metadata + actions
+                        // scroll inside a capped height (same pattern as the edit-details dialog).
+                        text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                             Cover(book, filesDir, Modifier.width(120.dp).height(160.dp))
                             Spacer(Modifier.height(8.dp))
                             Text("${book.author}\n${book.format} · ${book.bytes} bytes\n\n${book.description}")
@@ -2106,4 +2149,53 @@ private fun ActionFlow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) { content() }
+}
+
+/**
+ * "Continue listening" strip for the Audiobooks tab: in-progress audiobooks in a touch-sized
+ * horizontal row, each with its cover, listening progress and a one-tap resume button that goes
+ * through the same verified open path as the book detail dialog (cloud check, budget admission).
+ */
+@Composable
+private fun ContinueListeningRow(
+    books: List<ShelfItem>,
+    filesDir: File,
+    onListen: (ShelfItem) -> Unit
+) {
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Text("CONTINUE LISTENING", style = MaterialTheme.typography.labelSmall,
+            color = Color(CrimsonPalette.ROSE), letterSpacing = 1.5.sp)
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+            .testTag("continue-listening"), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            books.forEach { book ->
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(CrimsonPalette.SURFACE_HIGH),
+                    border = BorderStroke(1.dp, Color(CrimsonPalette.OUTLINE_SOFT)),
+                    modifier = Modifier.width(248.dp).testTag("continue-listening-" + book.id)
+                ) {
+                    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Cover(book, filesDir, Modifier.width(44.dp).height(62.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(book.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelLarge, fontFamily = FontFamily.Serif,
+                                color = Color(CrimsonPalette.ON_SURFACE))
+                            Text("${book.progressPercent}% listened", style = MaterialTheme.typography.labelSmall,
+                                color = Color(CrimsonPalette.ROSE_STRONG))
+                            LinearProgressIndicator(
+                                progress = { (book.progressPercent.coerceIn(0, 100)) / 100f },
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Button(onClick = { onListen(book) },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.testTag("listen-" + book.id)) { Text("▶") }
+                    }
+                }
+            }
+        }
+    }
 }

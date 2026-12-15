@@ -71,7 +71,8 @@ fun ColumnScope.LibraryShelf(books: List<ShelfItem>, query: String, damaged: Set
     emptyMessage: String = "Your shelf is empty. Import books from your device to begin.") {
     var listMode by rememberSaveable { mutableStateOf(false) }
     var sorting by rememberSaveable { mutableStateOf("Recent") }
-    var filter by rememberSaveable { mutableStateOf("All") }
+    // The Audiobooks tab arrives pre-filtered to audio; other tabs keep the neutral default.
+    var filter by rememberSaveable { mutableStateOf(if (shelfView == "Audiobooks") "AUDIO" else "All") }
     var readingState by rememberSaveable { mutableStateOf("All") }
     var collectionId by rememberSaveable { mutableStateOf("") }
     var duplicatesOnly by rememberSaveable { mutableStateOf(false) }

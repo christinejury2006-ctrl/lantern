@@ -77,6 +77,8 @@ class HeavyPdfJourneyTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 compose.awaitShelfAfterOnboarding()
                 open()
+                compose.waitUntil(30000) { compose.onAllNodesWithTag("pdf-viewport").fetchSemanticsNodes().isNotEmpty() }
+                compose.revealPdfHud()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("1 / 1000").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("1 / 1000").performClick()
                 compose.onNodeWithTag("pdf-page-input").performTextClearance()
@@ -145,6 +147,7 @@ class HeavyPdfJourneyTest {
                     compose.onAllNodesWithContentDescription("PDF page 1").fetchSemanticsNodes().isNotEmpty()
                 }
                 compose.onNodeWithContentDescription("PDF page 1").assertExists()
+                compose.revealPdfHud()
                 compose.onNodeWithTag("pdf-zoom").assertExists()
             }
         } finally {

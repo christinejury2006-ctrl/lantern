@@ -10,6 +10,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.tap
 import androidx.test.platform.app.InstrumentationRegistry
 
 /** Complete the real first-run dialog when present; these journeys exercise the shelf, not discovery. */
@@ -146,6 +148,23 @@ internal fun ComposeTestRule.shelfDiagnostics(): String = runCatching {
         .filter { it.isNotBlank() }.take(40).joinToString(" | ")
     "tags[$tags] dialogs=$dialogs collections=$collectionsOpen texts[$texts] log[${crimsonLogTail()}]".take(3500)
 }.getOrElse { "<diagnostics unavailable: ${it.javaClass.simpleName}: ${it.message}>" }
+
+/**
+ * Reading Room Part 3: the PDF reader opens immersive with all controls collapsed.
+ * Reveal the HUD via the corner Tools cue (or a center tap on the page) before a journey
+ * clicks any reader control, then wait for the top bar so the controls are really mounted.
+ */
+internal fun ComposeTestRule.revealPdfHud() {
+    if (onAllNodesWithTag("pdf-topbar").fetchSemanticsNodes().isEmpty()) {
+        if (onAllNodesWithTag("pdf-hud-show").fetchSemanticsNodes().isNotEmpty()) {
+            onNodeWithTag("pdf-hud-show").performClick()
+        } else {
+            onNodeWithTag("pdf-viewport").performTouchInput { tap() }
+        }
+        waitUntil(10000) { onAllNodesWithTag("pdf-topbar").fetchSemanticsNodes().isNotEmpty() }
+    }
+    waitForIdle()
+}
 
 /** Wait for the selected book detail dialog to finish entering the semantics tree. */
 internal fun ComposeTestRule.waitForBookAction(action: String = "Read") {

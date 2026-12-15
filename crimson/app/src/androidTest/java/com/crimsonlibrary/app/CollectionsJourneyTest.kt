@@ -35,7 +35,8 @@ class CollectionsJourneyTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithTag("manage-collections").performClick()
+                // The header scrolls on short screens; bring the action into view before tapping it.
+                compose.onNodeWithTag("manage-collections").performScrollTo().performClick()
                 compose.waitUntil(10000) { compose.onAllNodesWithTag("collection-name").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("collection-name").performTextInput("Blossom shelf")
                 compose.onNodeWithText("Create collection").performClick()

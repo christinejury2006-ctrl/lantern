@@ -54,6 +54,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -61,6 +62,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CoroutineScope
@@ -1626,7 +1628,7 @@ class MainActivity : ComponentActivity() {
                                 TextButton(onClick = { showLicenses = true }, modifier = Modifier.testTag("open-licenses").semantics { contentDescription = "Licences and notices" }) { Text("Licences") }
                             }
                             Spacer(Modifier.height(12.dp))
-                            Row(Modifier.fillMaxWidth(), horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("Library", "Audiobooks", "Archive", "Trash").forEach { destination ->
                                     FilterChip(selected = shelfView == destination, onClick = { shelfView = destination; query = "" }, label = { Text(destination) }, modifier = Modifier.testTag("shelf-view-" + destination.lowercase()))
                                 }

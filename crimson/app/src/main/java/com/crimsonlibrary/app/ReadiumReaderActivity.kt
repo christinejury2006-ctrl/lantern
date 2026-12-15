@@ -181,7 +181,7 @@ class ReadiumReaderActivity : FragmentActivity() {
         }, FrameLayout.LayoutParams(-1, -1))
         val inset = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(26.dp(), 30.dp(), 26.dp(), 26.dp())
+            setPadding(22.dp(), 26.dp(), 22.dp(), 22.dp())
         }
         val container = FragmentContainerView(this).apply {
             id = View.generateViewId()
@@ -225,23 +225,29 @@ class ReadiumReaderActivity : FragmentActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        fun tab(label: String, click: () -> Unit) {
+        fun tab(label: String, icon: Int, click: () -> Unit) {
             strip.addView(TextView(this).apply {
                 text = label
                 setTextColor(MUTED_TEXT)
                 textSize = 10.5f
                 gravity = Gravity.CENTER
-                setPadding(0, 10.dp(), 0, 10.dp())
+                setPadding(0, 4.dp(), 0, 4.dp())
+                minHeight = 48.dp()
+                val drawable = getDrawable(icon)?.mutate()
+                drawable?.setTint(MUTED_TEXT)
+                drawable?.setBounds(0, 0, 16.dp(), 16.dp())
+                setCompoundDrawables(null, drawable, null, null)
+                compoundDrawablePadding = 2.dp()
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { click() }
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }
-        tab("Chapters") { showContents() }
-        tab("Navigate") { showNavigation() }
-        tab("Appearance") { showSettings(appearance = true) }
-        tab("Settings") { showSettings() }
-        tab("Bookmarks") { showBookmarks() }
+        tab("Chapters", android.R.drawable.ic_menu_sort_by_size) { showContents() }
+        tab("Navigate", android.R.drawable.ic_menu_directions) { showNavigation() }
+        tab("Appearance", android.R.drawable.ic_menu_day) { showSettings(appearance = true) }
+        tab("Settings", android.R.drawable.ic_menu_preferences) { showSettings() }
+        tab("Bookmarks", android.R.drawable.btn_star_big_off) { showBookmarks() }
         root.addView(strip)
 
         val footer = LinearLayout(this).apply {
@@ -255,7 +261,8 @@ class ReadiumReaderActivity : FragmentActivity() {
                 setTextColor(CREAM)
                 textSize = 11.5f
                 gravity = Gravity.CENTER
-                setPadding(0, 9.dp(), 0, 9.dp())
+                setPadding(0, 4.dp(), 0, 4.dp())
+                minHeight = 48.dp()
                 isClickable = true
                 isFocusable = true
                 background = rounded(CHROME_CHIP, 10)
@@ -267,7 +274,7 @@ class ReadiumReaderActivity : FragmentActivity() {
         footerButton("Highlights") { showHighlights() }
         footerButton("Bookmark") { addBookmark() }
         footerButton("Next") { turnPage(forward = true) }
-        root.addView(footer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 4.dp() })
+        root.addView(footer, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
         val id = intent.getStringExtra("bookId") ?: run { finish(); return }
         readLease = com.crimsonlibrary.app.storage.BookAccess.read(applicationContext, id)
@@ -524,7 +531,8 @@ class ReadiumReaderActivity : FragmentActivity() {
             text = title; textSize = 22f; typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
             setTextColor(CREAM); setPadding(4.dp(), 2.dp(), 4.dp(), 12.dp())
         })
-        val compact = title == "Settings" || (title == "Chapters" && choices.size <= 2)
+        val compact = title == "Settings"
+        val shortChapters = title == "Chapters" && choices.size <= 2
         val list = LinearLayout(this).apply {
             orientation = if (compact) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         }
@@ -545,7 +553,7 @@ class ReadiumReaderActivity : FragmentActivity() {
             row.addView(item("Done") {}, LinearLayout.LayoutParams(-2, -2))
             panel.addView(row, LinearLayout.LayoutParams(-1, -2))
         } else {
-            panel.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.40f).toInt().coerceAtMost((choices.size * 54).dp())))
+            panel.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, if (shortChapters) -2 else (resources.displayMetrics.heightPixels * 0.40f).toInt().coerceAtMost((choices.size * 54).dp())))
             panel.addView(item("Done") {}, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 6.dp() })
         }
         dialog.setContentView(panel)

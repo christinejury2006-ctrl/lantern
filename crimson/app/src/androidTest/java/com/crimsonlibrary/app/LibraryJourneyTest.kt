@@ -149,7 +149,16 @@ class LibraryJourneyTest {
                 compose.onNodeWithTag("edit-title").performTextReplacement("Petal Library")
                 compose.onNodeWithTag("edit-author").performTextReplacement("Zeta Author")
                 compose.onNodeWithText("Save").performClick()
-                compose.waitUntil(10000) { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() }
+                try {
+                    compose.waitUntil(10000) { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() }
+                } catch (failure: Throwable) {
+                    // Fixture-only evidence: avoid dumping the complete UI tree or user data.
+                    runCatching { instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-edit-failure.png").close() }
+                    val saved = runCatching { runBlocking { dao.shelf().first().firstOrNull { it.id == epub.id } } }.getOrNull()
+                    val dialogVisible = runCatching { compose.onAllNodesWithText("Edit book details").fetchSemanticsNodes().isNotEmpty() }.getOrNull()
+                    val expectedVisible = runCatching { compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().isNotEmpty() }.getOrNull()
+                    throw AssertionError("Edited title not observed; expectedTitleSaved=${saved?.title == "Petal Library"}; editDialogVisible=$dialogVisible; expectedTitleVisible=$expectedVisible", failure)
+                }
                 try {
                     compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of Petal Library").fetchSemanticsNodes().isNotEmpty() }
                 } catch (failure: Throwable) {

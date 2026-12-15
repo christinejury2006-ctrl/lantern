@@ -51,6 +51,7 @@ class EpubReaderJourneyTest {
         val app = instrumentation.targetContext
         if (InstrumentationRegistry.getArguments().getString("animationEvidence") == "true") {
             assertTrue("Animation capture requires enabled animators", android.animation.ValueAnimator.areAnimatorsEnabled())
+            File(checkNotNull(app.getExternalFilesDir(null)), "crimson-transition-marker.txt").delete()
         }
         if (InstrumentationRegistry.getArguments().getString("retainReaderForRestart") == "true") assertNoInternetNetwork(app)
         File(app.filesDir, "assignment08g-epub-anchor.json").delete()
@@ -60,7 +61,7 @@ class EpubReaderJourneyTest {
             assertNotNull("Missing control: $text", target)
             if (text == "Next" && InstrumentationRegistry.getArguments().getString("animationEvidence") == "true") {
                 val time = android.os.SystemClock.elapsedRealtime()
-                instrumentation.uiAutomation.executeShellCommand("echo $time > /sdcard/crimson-transition-marker.txt").close()
+                File(checkNotNull(app.getExternalFilesDir(null)), "crimson-transition-marker.txt").writeText(time.toString())
             }
             target.click()
         }

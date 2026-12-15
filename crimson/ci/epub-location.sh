@@ -24,7 +24,7 @@ adb shell am instrument -w -r -e animationEvidence true -e retainReaderForRestar
 adb shell 'pidof screenrecord | xargs -r kill -2' || true
 wait "$record_pid" || true
 adb pull /sdcard/crimson-reader-transition.mp4 crimson/epub-evidence/transition.mp4 || echo '::warning::Animation recording unavailable'
-adb pull /sdcard/crimson-transition-marker.txt crimson/epub-evidence/transition-marker-ms.txt || echo '::warning::Transition time marker unavailable'
+adb pull /sdcard/Android/data/com.crimsonlibrary.app/files/crimson-transition-marker.txt crimson/epub-evidence/transition-marker-ms.txt || echo '::warning::Transition time marker unavailable'
 if test -s crimson/epub-evidence/transition.mp4; then
   echo "::notice::Animation-enabled synthetic reader video captured ($(wc -c < crimson/epub-evidence/transition.mp4) bytes)"
 else

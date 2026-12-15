@@ -70,8 +70,15 @@ yours; I only read public fingerprint metadata:
 2. **OAuth client (Android)** for `com.crimsonlibrary.app` with the permanent certificate's
    SHA-1 — the thing Drive sign-in binds to. Per `docs/crimson/android-signing.md`: keep the
    previous certificate's client registered until the old install's migration is complete.
-3. **Books API key**: if Android-restricted, the permanent SHA-1 + package must be among its
-   restrictions (a restricted key rejects any other package/certificate — including a clone).
+3. **Books API key**: restrictions are not satisfied by the key alone. A key restricted to
+   Android apps requires every request to carry `X-Android-Package` and `X-Android-Cert`
+   headers; Google's client libraries add them automatically, but this app's hand-rolled
+   `HttpURLConnection` client did not — a correctly restricted key would have been refused no
+   matter the console state. The client now sends both headers (computed from the live signing
+   certificate; see the follow-up report). Restriction headers are self-asserted: they are
+   deterrence, not cryptographic proof, and the permanent SHA-1 + package must still be among
+   the key's registered restrictions (a restricted key rejects any other package/certificate —
+   including a clone).
 4. **APIs & services**: Google Drive API and Books API enabled for the project.
 5. **Consent screen**: `drive.file` and `books` scopes; while publishing status is *Testing*,
    the disposable account must be a listed **test user**; the "unverified app" screen is
@@ -165,6 +172,7 @@ removing the book, removing the account, or changing consent-screen entries each
 | `CRIMSON_GOOGLE_SERVICES_JSON_BASE64` secret presence/project binding | **Unverified** (403 on secret listing) |
 | Verdict A (sign-in), B (backup), C (restore) | **Unverified** — need the real-account phone test (section 5) |
 | Books key present and valid at release build time | **Unverified** — build-time property, supplied locally |
+| API-key restriction compatibility of the client (attestation headers sent) | **Verified** (code + unit tests); server-side acceptance needs a live call |
 
 The production library's Drive checkpoint (runbook section 1) remains the protection for real
 data; this disposable-account test does not substitute for it. The unexplained CI failures

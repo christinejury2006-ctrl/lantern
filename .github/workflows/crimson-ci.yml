@@ -540,7 +540,9 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
+            echo '::notice::storage-inventory: starting disable-emulator-network.sh'
             bash crimson/ci/disable-emulator-network.sh
+            echo '::notice::storage-inventory: starting run-storage-inventory-journey.sh'
             bash crimson/ci/run-storage-inventory-journey.sh
 
   audio-api29:

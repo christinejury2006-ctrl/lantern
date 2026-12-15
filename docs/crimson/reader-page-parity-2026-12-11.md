@@ -248,7 +248,7 @@ frames were extracted at full resolution for measurement. The downloads live out
 | Cards | "Hardback books with page edges and glass covers… cards float above the blossom backdrop" (both videos); the web concept adds a thin progress line with an "In progress · 68%" label | Glass cards (85 % surface over the backdrop, soft outline): 132×188 dp hardback cover (aspect 0.70 like the reference cover) with a cream page-edge strip on the right, diagonal glass sheen, soft shadow, one-line serif title with ellipsis, author, 2 dp rose progress line and the progress label. The wooden board under each row is removed; two cards per row now fill the row (the leftover third slot is gone). |
 | Progress lines | A thin rose line beneath the cover metadata (phone reference y 851–852) with the label below | 2 dp track with a rose fill at `progressPercent` and the existing label text below. |
 | Tree placement | Blossom canopy hangs from the top-left ("More blossoms, falling gently") | `crimson_rich_blossoms.png` is a top-left canopy; it was mirrored to the bottom edge before. Now un-mirrored, top-left anchored, cut by the screen edge, untinted, behind the cards. |
-| Petal density | Falling blossoms drift across the whole screen (reference petal pixels ~25 K incl. art vs ~2.7 K in the app capture) | Drift raised from 22 to 36 flecks (3:1 petals to leaves, same bounds and reduced-motion behaviour). |
+| Petal density | Falling blossoms drift across the whole screen: the reference shelf frame carries ~49 real petal glyphs below the canopy (pink blobs >= 60 px on the 540x1120 frame) at pale-blossom colour (mean R ~144) | Drift raised from 22 to 88 flecks (3:1 petals to leaves, same bounds, sizes, opacity cap and reduced-motion behaviour), and the petal/leaf sprites recoloured from dark crimson to pale blossom pink / deeper rose so they read like the reference at the <= 0.51 opacity the motion test pins. |
 
 ### Reader chrome vs both videos
 
@@ -265,6 +265,14 @@ conflicts:
   their journeys. The portrait concept's plain cream page and its "CHAPTER ONE" eyebrow remain
   content-dependent differences: the approved full-phone walkthrough (the "exact interface")
   uses the floral frame, and the eyebrow is that concept book's own content styling.
+
+### Residual observation for the physical-phone list
+
+The emulator screencaps show faint rounded-rect shading in *empty* grid cells (the cell a card
+would occupy when a row has only one book). All visible cards render correctly — covers,
+page-edges, sheen, titles, progress lines and labels — and every layout assertion passes; code
+review finds nothing drawn in those cells (only an unstyled Spacer). It is reported as a
+rendering artifact to re-check on a physical phone rather than claimed understood.
 
 ### Adaptive layouts and accessibility semantics (what this environment can test)
 

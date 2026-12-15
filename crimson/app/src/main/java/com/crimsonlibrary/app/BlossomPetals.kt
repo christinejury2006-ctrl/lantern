@@ -35,7 +35,7 @@ import kotlin.math.sin
  * The reference walkthrough asks for "more blossoms, falling gently", so the shelf carries a
  * generous drift rather than a sparse one while the individual flecks stay small and soft.
  */
-internal const val BLOSSOM_FLECK_COUNT = 36
+internal const val BLOSSOM_FLECK_COUNT = 88
 
 /** Pure normalized motion, independent of screen size and with no random recomposition jumps. */
 internal object BlossomPetalMotion {

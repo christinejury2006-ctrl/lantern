@@ -1195,6 +1195,18 @@ jobs:
         run: |
           pip install --quiet pillow || true
           python3 crimson/ci/emit-evidence.py --max-width 220 --quality 45 crimson/shelf-evidence/shelf-phone-empty.png || true
+      - name: Publish full-screen shelf evidence as annotations (part 1)
+        if: always()
+        shell: bash
+        run: |
+          pip install --quiet pillow || true
+          python3 crimson/ci/emit-evidence.py --max-width 360 --quality 50 --last 8 crimson/shelf-evidence/fullscreen-shelf.png || true
+      - name: Publish full-screen shelf evidence as annotations (part 2)
+        if: always()
+        shell: bash
+        run: |
+          pip install --quiet pillow || true
+          python3 crimson/ci/emit-evidence.py --max-width 360 --quality 50 --first 9 crimson/shelf-evidence/fullscreen-shelf.png || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

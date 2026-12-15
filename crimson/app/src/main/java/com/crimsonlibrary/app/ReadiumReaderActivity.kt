@@ -3,6 +3,8 @@ package com.crimsonlibrary.app
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.ClipDrawable
+import android.util.TypedValue
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.ActionMode
@@ -23,7 +25,6 @@ import android.graphics.drawable.ColorDrawable
 import android.view.WindowManager
 import android.widget.ScrollView
 import android.widget.HorizontalScrollView
-import android.graphics.Rect
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentContainerView
 import androidx.lifecycle.lifecycleScope
@@ -71,6 +72,12 @@ private val PAGE_FALLBACK: Int = 0xFFF4E3CB.toInt()
 private val CREAM: Int = 0xFFF6EBEE.toInt()
 private val MUTED_TEXT: Int = 0xFFC9B6BE.toInt()
 private val ROSE_ACCENT: Int = 0xFFBF6477.toInt()
+// Sheet surface and pill colours sampled from the approved walkthrough frames: a warm plum
+// panel (top #271F2C fading to #18121C) carrying lighter warm-plum pills with a pale rose edge.
+private val PANEL_TOP: Int = 0xFF2A2132.toInt()
+private val PANEL_BOTTOM: Int = 0xFF18121C.toInt()
+private val BUTTON_FILL: Int = 0xFF462D39.toInt()
+private val BUTTON_STROKE: Int = 0xFFC9A5AD.toInt()
 
 // The page art is the bundled parchment frame. Readium paints its own page background, so the
 // frame only shows through when the document is made transparent and re-set to the serif face
@@ -88,8 +95,9 @@ private val PAGE_STYLE_SCRIPT: String = """
     'html, body { background: transparent !important; }',
     'body { font-family: Georgia, "Noto Serif", serif !important; color: #3B2C26 !important; }',
     'p, li, div, td, span { font-family: inherit !important; }',
-    'p { line-height: 1.55 !important; text-align: left !important; }',
-    'h1, h2, h3, h4 { font-family: Georgia, serif !important; color: #2E2029 !important; line-height: 1.2 !important; }',
+    'p { line-height: 1.6 !important; text-align: left !important; }',
+    'h1, h2, h3, h4 { font-family: Georgia, serif !important; color: #2E2029 !important; line-height: 1.18 !important; }',
+    'h1 { font-size: 1.75em !important; }',
     'img { max-width: 100% !important; height: auto !important; }'
   ].join('\n');
   return 'ok';
@@ -121,6 +129,9 @@ class ReadiumReaderActivity : FragmentActivity() {
     private var settingsJob: Job? = null
     private var pageTurning = false
     private var pageCard: FrameLayout? = null
+    // Captured the moment the selection action mode starts, so the passage can still be
+    // highlighted after the selection has been dismissed by opening the Navigate sheet.
+    private var pendingSelectionDraft: EpubHighlightDraft? = null
     private var readLease: com.crimsonlibrary.app.storage.StorageCoordinator.Lease? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -141,18 +152,20 @@ class ReadiumReaderActivity : FragmentActivity() {
             background = rounded(CHROME_SURFACE, 14)
             setPadding(4.dp(), 4.dp(), 4.dp(), 4.dp())
         }
-        fun chip(label: String, click: () -> Unit): TextView = TextView(this).apply {
-            text = label
-            setTextColor(CREAM)
-            textSize = 12.5f
-            gravity = Gravity.CENTER
-            setPadding(16.dp(), 12.dp(), 16.dp(), 12.dp())
+        fun iconButton(icon: Int, desc: String, click: () -> Unit): View = FrameLayout(this).apply {
+            minimumWidth = 48.dp()
+            minimumHeight = 48.dp()
+            background = rounded(CHROME_CHIP, 10)
             isClickable = true
             isFocusable = true
-            background = rounded(CHROME_CHIP, 10)
+            contentDescription = desc
+            addView(ImageView(this@ReadiumReaderActivity).apply {
+                setImageResource(icon)
+                imageTintList = ColorStateList.valueOf(CREAM)
+            }, FrameLayout.LayoutParams(22.dp(), 22.dp(), Gravity.CENTER))
             setOnClickListener { click() }
         }
-        header.addView(chip("Library") { finish() })
+        header.addView(iconButton(R.drawable.ic_crimson_back, "Library") { finish() })
         bookTitle = TextView(this).apply {
             text = "Crimson"
             setTextColor(CREAM)
@@ -164,14 +177,15 @@ class ReadiumReaderActivity : FragmentActivity() {
             gravity = Gravity.CENTER
         }
         header.addView(bookTitle, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(chip("\u2661") { addBookmark() }.apply { contentDescription = "Add bookmark" })
+        header.addView(iconButton(R.drawable.ic_crimson_heart, "Add bookmark") { addBookmark() })
         root.addView(header, LinearLayout.LayoutParams(-1, -2))
 
         // The navigator renders onto the parchment frame, inset so the painted border stays clear
-        // of the text column. The card clips to its corners; the WebView itself is transparent.
+        // of the text column. The card keeps the walkthrough page's 0.541 width/height proportion
+        // with square corners; the reshaped parchment asset supplies the botanical edge at the
+        // same proportion, so the floral border is not stretched.
         val pageCard = FrameLayout(this).apply {
-            background = rounded(PAGE_FALLBACK, 16)
-            clipToOutline = true
+            setBackgroundColor(PAGE_FALLBACK)
         }
         this.pageCard = pageCard
         pageCard.addView(ImageView(this).apply {
@@ -190,7 +204,32 @@ class ReadiumReaderActivity : FragmentActivity() {
         }
         inset.addView(container, LinearLayout.LayoutParams(-1, 0, 1f))
         pageCard.addView(inset, FrameLayout.LayoutParams(-1, -1))
-        root.addView(pageCard, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 8.dp(); bottomMargin = 6.dp() })
+        val pageFrame = FrameLayout(this)
+        root.addView(pageFrame, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = 8.dp(); bottomMargin = 6.dp() })
+        pageFrame.addView(pageCard, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        // Fit the reference 0.541 aspect inside the available box, capped at the box: on tall
+        // phones the page is ~95% of the screen width exactly like the walkthrough frame; on
+        // squat 16:9 screens it shrinks proportionally instead of stretching.
+        pageFrame.addOnLayoutChangeListener { frame, _, _, _, _, _, _, _, _ ->
+            val boxW = frame.width
+            val boxH = frame.height
+            if (boxW <= 0 || boxH <= 0) return@addOnLayoutChangeListener
+            val h = minOf(boxH, (boxW / 0.541).toInt())
+            val w = (h * 0.541).toInt()
+            val params = pageCard.layoutParams
+            if (params.width != w || params.height != h) {
+                params.width = w
+                params.height = h
+                pageCard.layoutParams = params
+            }
+            // Text stays inside the gold rule and above the dense bottom florals.
+            val padH = (w * 0.085).toInt()
+            val padTop = (h * 0.055).toInt()
+            val padBottom = (h * 0.09).toInt()
+            if (inset.paddingLeft != padH || inset.paddingTop != padTop || inset.paddingBottom != padBottom) {
+                inset.setPadding(padH, padTop, padH, padBottom)
+            }
+        }
 
         status = TextView(this).apply { text = "Opening EPUB\u2026"; setTextColor(MUTED_TEXT); textSize = 11f; setPadding(6.dp(), 2.dp(), 6.dp(), 2.dp()) }
         val legacyWarning = TextView(this).apply {
@@ -209,14 +248,30 @@ class ReadiumReaderActivity : FragmentActivity() {
         }
         progressChapter = TextView(this).apply { text = ""; setTextColor(MUTED_TEXT); textSize = 10f }
         progressPercent = TextView(this).apply { text = ""; setTextColor(CREAM); textSize = 10f; gravity = Gravity.END }
-        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+        val trackFill = GradientDrawable().apply { setColor(ROSE_ACCENT); cornerRadius = 2.dp().toFloat() }
+        val trackBase = GradientDrawable().apply { setColor(CHROME_CHIP); cornerRadius = 2.dp().toFloat() }
+        progressBar = android.widget.SeekBar(this).apply {
             max = 100; progress = 0
-            progressTintList = ColorStateList.valueOf(ROSE_ACCENT)
-            progressBackgroundTintList = ColorStateList.valueOf(0xFF2A2130.toInt())
-            minimumHeight = 2.dp()
+            splitTrack = false
+            thumb = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(ROSE_ACCENT)
+                setSize(14.dp(), 14.dp())
+            }
+            progressDrawable = android.graphics.drawable.LayerDrawable(
+                arrayOf(trackBase, ClipDrawable(trackFill, Gravity.LEFT, ClipDrawable.HORIZONTAL))
+            ).apply {
+                setId(0, android.R.id.background)
+                setId(1, android.R.id.progress)
+                setLayerHeight(0, 4.dp()); setLayerGravity(0, Gravity.CENTER_VERTICAL)
+                setLayerHeight(1, 4.dp()); setLayerGravity(1, Gravity.CENTER_VERTICAL)
+            }
+            contentDescription = "Reading progress"
+            // Presentation only: the reader scrolls by gesture, the bar reflects progression.
+            setOnTouchListener { _, _ -> true }
         }
         progressRow.addView(progressChapter, LinearLayout.LayoutParams(-2, -2))
-        progressRow.addView(progressBar, LinearLayout.LayoutParams(0, 3.dp(), 1f).apply { leftMargin = 10.dp(); rightMargin = 10.dp() })
+        progressRow.addView(progressBar, LinearLayout.LayoutParams(0, 20.dp(), 1f).apply { leftMargin = 10.dp(); rightMargin = 10.dp() })
         progressRow.addView(progressPercent, LinearLayout.LayoutParams(-2, -2))
         root.addView(progressRow)
         root.addView(status)
@@ -243,11 +298,11 @@ class ReadiumReaderActivity : FragmentActivity() {
                 setOnClickListener { click() }
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }
-        tab("Chapters", android.R.drawable.ic_menu_sort_by_size) { showContents() }
-        tab("Navigate", android.R.drawable.ic_menu_directions) { showNavigation() }
-        tab("Appearance", android.R.drawable.ic_menu_day) { showSettings(appearance = true) }
-        tab("Settings", android.R.drawable.ic_menu_preferences) { showSettings() }
-        tab("Bookmarks", android.R.drawable.btn_star_big_off) { showBookmarks() }
+        tab("Chapters", R.drawable.ic_crimson_list) { showContents() }
+        tab("Navigate", R.drawable.ic_crimson_search) { showNavigation() }
+        tab("Appearance", R.drawable.ic_crimson_moon) { showSettings(appearance = true) }
+        tab("Settings", R.drawable.ic_crimson_gear) { showSettings() }
+        tab("Bookmarks", R.drawable.ic_crimson_heart) { showBookmarks() }
         root.addView(strip)
 
         setContentView(root)
@@ -314,6 +369,13 @@ class ReadiumReaderActivity : FragmentActivity() {
                 val customSelectionActionModeCallback = object : ActionMode.Callback {
                     override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
                         menu.add(Menu.NONE, 1001, 0, "Highlight").setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+                        val bridgeAtSelection = annotationBridge
+                        if (bridgeAtSelection != null) {
+                            lifecycleScope.launch {
+                                runCatching { bridgeAtSelection.captureSelection() }.getOrNull()
+                                    ?.let { pendingSelectionDraft = it }
+                            }
+                        }
                         return true
                     }
                     override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean = false
@@ -500,7 +562,11 @@ class ReadiumReaderActivity : FragmentActivity() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(20.dp(), 16.dp(), 20.dp(), 16.dp())
-            background = rounded(CHROME_SURFACE, 4)
+            background = GradientDrawable().apply {
+                colors = intArrayOf(PANEL_TOP, PANEL_BOTTOM)
+                orientation = GradientDrawable.Orientation.TOP_BOTTOM
+                cornerRadius = 2.dp().toFloat()
+            }
         }
         panel.addView(TextView(this).apply {
             text = title; textSize = 22f; typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
@@ -521,12 +587,26 @@ class ReadiumReaderActivity : FragmentActivity() {
         fun item(label: String, action: () -> Unit) = TextView(this).apply {
             text = label; textSize = 14f; setTextColor(CREAM); gravity = Gravity.CENTER
             setPadding(14.dp(), 8.dp(), 14.dp(), 8.dp()); minHeight = 48.dp(); minWidth = 48.dp()
-            background = rounded(CHROME_CHIP, 6); isClickable = true; isFocusable = true
+            background = GradientDrawable().apply {
+                setColor(BUTTON_FILL)
+                setStroke(2.dp(), BUTTON_STROKE)
+                cornerRadius = 24.dp().toFloat()
+            }
+            isClickable = true; isFocusable = true
             setOnClickListener { dialog.dismiss(); action() }
         }
         choices.forEachIndexed { index, label ->
             val choice = item(label) { onChoice(index) }
-            if (shortChapters) choice.setPadding(4.dp(), 8.dp(), 4.dp(), 8.dp())
+            if (shortChapters) {
+                // One line like the walkthrough pills; the full chapter name stays the
+                // accessibility text even when the label shrinks to fit.
+                choice.setPadding(4.dp(), 8.dp(), 4.dp(), 8.dp())
+                choice.maxLines = 1
+                choice.ellipsize = TextUtils.TruncateAt.END
+                choice.setAutoSizeTextTypeUniformWithConfiguration(
+                    10, 14, 1, TypedValue.COMPLEX_UNIT_SP
+                )
+            }
             list.addView(choice, if (shortChapters) {
                 LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = 6.dp() }
             } else {
@@ -556,19 +636,15 @@ class ReadiumReaderActivity : FragmentActivity() {
             setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
         }
         dialog.show()
-        // Anchor the bottom of the sheet to the bottom of the page, not the
-        // bottom of the screen. This keeps the progress and controls visible.
+        // The walkthrough panel sits inside the page edges and runs to the bottom of the
+        // screen, covering the progress row and control strip while it is raised.
         val card = pageCard
         if (card != null) {
-            val location = IntArray(2)
-            card.getLocationOnScreen(location)
-            val visible = Rect()
-            card.getWindowVisibleDisplayFrame(visible)
             dialog.window?.let { window ->
                 val params = window.attributes
-                params.width = card.width
+                params.width = (card.width * 0.934).toInt()
                 params.height = WindowManager.LayoutParams.WRAP_CONTENT
-                params.y = (visible.bottom - (location[1] + card.height)).coerceAtLeast(0)
+                params.y = 0
                 window.attributes = params
             }
         }
@@ -590,6 +666,7 @@ class ReadiumReaderActivity : FragmentActivity() {
         val nav = navigator ?: return
         val card = pageCard ?: return
         if (pageTurning) return
+        pendingSelectionDraft = null
         fun move() { if (forward) nav.goForward() else nav.goBackward() }
         if (!ValueAnimator.areAnimatorsEnabled()) { move(); return }
         pageTurning = true
@@ -634,7 +711,7 @@ class ReadiumReaderActivity : FragmentActivity() {
                         if (captured == null) delay(100)
                     }
                 }
-                val draft = captured
+                val draft = captured ?: pendingSelectionDraft
                 if (draft == null) {
                     status.text = "Select a passage first, then choose Highlight"
                     return@launch
@@ -658,6 +735,7 @@ class ReadiumReaderActivity : FragmentActivity() {
                 val currentRecords = withContext(Dispatchers.IO) { annotationRepository.read(expectedFileId) }
                 val result = bridge.render(currentRecords)
                 bridge.clearSelection()
+                pendingSelectionDraft = null
                 status.text = if (draft.id in result.appliedIds) {
                     "Highlight saved"
                 } else {

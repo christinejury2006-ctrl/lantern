@@ -30,8 +30,14 @@ stage=instrumentation
 echo "::notice::Shelf stage: $stage"
 adb shell am instrument -w -r -e class 'com.crimsonlibrary.app.ShelfPhoneLayoutTest' com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/shelf-layout.log
 grep -q 'OK (3 tests)' /tmp/shelf-layout.log || { tail -100 /tmp/shelf-layout.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Shelf layout: /'; exit 1; }
+stage=full-screen-evidence
+echo "::notice::Shelf stage: $stage"
+# Real library activity with seeded books: full-screen shelf capture for reference comparison.
+adb shell am force-stop com.crimsonlibrary.app
+adb shell am instrument -w -r -e class 'com.crimsonlibrary.app.FullScreenShelfEvidenceTest' com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/shelf-fullscreen.log
+grep -q 'OK (1 test)' /tmp/shelf-fullscreen.log || { tail -100 /tmp/shelf-fullscreen.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Full-screen shelf evidence: /'; exit 1; }
 stage=collect-evidence
 echo "::notice::Shelf stage: $stage"
 adb pull /sdcard/Android/data/com.crimsonlibrary.app/files/shelf-evidence/. crimson/shelf-evidence/ || true
-for shot in shelf-phone-populated.png shelf-phone-empty.png; do test -s "crimson/shelf-evidence/$shot" || { echo "::error::Missing $shot"; exit 1; }; done
-echo '::notice::Phone-sized shelf layout and splash framing passed on a 1080x2400 emulator'
+for shot in shelf-phone-populated.png shelf-phone-empty.png fullscreen-shelf.png; do test -s "crimson/shelf-evidence/$shot" || { echo "::error::Missing $shot"; exit 1; }; done
+echo '::notice::Phone-sized shelf layout, splash framing and full-screen shelf capture passed on a 1080x2400 emulator'

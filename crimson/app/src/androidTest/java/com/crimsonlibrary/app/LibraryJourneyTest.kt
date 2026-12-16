@@ -187,8 +187,39 @@ class LibraryJourneyTest {
                 // the shelf has already recomposed with the new title. Wait for the close
                 // explicitly so later single-node matches cannot race an open dialog (this was
                 // the intermittent "Expected exactly 1 node but found 2" edit/save failure).
-                compose.waitUntil(10000) {
-                    compose.onAllNodesWithText("Edit book details").fetchSemanticsNodes().isEmpty()
+                try {
+                    compose.waitUntil(10000) {
+                        compose.onAllNodesWithText("Edit book details").fetchSemanticsNodes().isEmpty()
+                    }
+                } catch (failure: Throwable) {
+                    // Preserve the strict close assertion, but distinguish a save that is still
+                    // running/failed from a dismissed window whose semantics root lingers.
+                    val saved = runCatching {
+                        runBlocking { dao.shelf().first().firstOrNull { it.id == epub.id } }
+                    }.getOrNull()
+                    val dialogNodes = runCatching {
+                        compose.onAllNodesWithText("Edit book details").fetchSemanticsNodes().size
+                    }.getOrNull()
+                    val titleNodes = runCatching {
+                        compose.onAllNodesWithText("Petal Library").fetchSemanticsNodes().size
+                    }.getOrNull()
+                    val savingLabels = runCatching {
+                        compose.onAllNodesWithText("Saving…").fetchSemanticsNodes().size
+                    }.getOrNull()
+                    val saveErrors = runCatching {
+                        compose.onAllNodesWithText("Could not save details. Please try again.").fetchSemanticsNodes().size
+                    }.getOrNull()
+                    runCatching {
+                        instrumentation.uiAutomation.executeShellCommand(
+                            "screencap -p /sdcard/assignment07-edit-failure.png"
+                        ).close()
+                    }
+                    throw AssertionError(
+                        "Edit dialog did not close after save; savedTitle=${saved?.title}; " +
+                            "editDialogNodes=$dialogNodes; petalTitleNodes=$titleNodes; " +
+                            "savingLabels=$savingLabels; saveErrors=$saveErrors",
+                        failure
+                    )
                 }
                 compose.waitForIdle()
                 instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-shelf.png").close()

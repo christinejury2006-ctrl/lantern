@@ -80,7 +80,24 @@ class ReadingRoomDesignWiring(unittest.TestCase):
         self.assertIn('testTag("pdf-hud")', pdf)
         self.assertIn('testTag("pdf-hud-show")', pdf)
         self.assertIn("if (hudVisible && message.isNotBlank())", pdf)
-        for tag in ('testTag("pdf-viewport")', 'testTag("pdf-zoom")', 'testTag("pdf-retry")', 'testTag("pdf-page-input")', 'testTag("pdf-save-status")'):
+        # Part 3 edge-to-edge floral presentation: the parchment is an optional outer frame,
+        # while each document page is still drawn from PdfRenderer's untouched bitmap.
+        self.assertIn("WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE", pdf)
+        self.assertIn("WindowInsetsCompat.Type.systemBars()", pdf)
+        self.assertIn("painterResource(R.drawable.reader_parchment)", pdf)
+        self.assertIn('viewPrefs.getBoolean("frame:${book.id}", true)', pdf)
+        self.assertIn('putBoolean("frame:${book.id}", it)', pdf)
+        self.assertIn('testTag("pdf-page-frame")', pdf)
+        self.assertIn('p.render(image, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)', pdf)
+        self.assertIn('current.asImageBitmap()', pdf)
+        # Collapsible control sheet retains all functional panels and navigation semantics.
+        self.assertIn('val panels = listOf("Chapters", "Navigate", "Appearance", "Settings", "Bookmark")', pdf)
+        self.assertIn('modifier = Modifier.testTag("pdf-panel-tab-${panel.lowercase()}")', pdf)
+        for tag in ('testTag("pdf-chapters-panel")', 'testTag("pdf-navigation-panel")',
+                    'testTag("pdf-appearance-panel")', 'testTag("pdf-settings-panel")',
+                    'testTag("pdf-bookmarks-panel")', 'testTag("pdf-viewport")',
+                    'testTag("pdf-zoom")', 'testTag("pdf-retry")',
+                    'testTag("pdf-page-input")', 'testTag("pdf-save-status")'):
             self.assertIn(tag, pdf)
         # Instrumentation journeys reveal the HUD before clicking reader controls.
         setup = SETUP.read_text()
@@ -89,21 +106,40 @@ class ReadingRoomDesignWiring(unittest.TestCase):
             journey = (CRIMSON / f"app/src/androidTest/java/com/crimsonlibrary/app/{name}").read_text()
             self.assertIn("revealPdfHud()", journey, name)
 
-    def test_book_detail_panel_scrolls_instead_of_clipping(self):
-        # The whole alert is constrained to the window; only its body scrolls, leaving fixed
-        # actions reachable on short screens.
-        idx = self.main.find("val detailDialogMaxHeight")
+    def test_book_detail_is_a_modal_bottom_sheet_with_pinned_actions(self):
+        # The phone detail is anchored to the bottom, rounded, dimmed and swipe/back dismissible.
+        # Its long metadata/action body scrolls independently of the always-visible Read/Close row.
+        idx = self.main.find('selected?.takeIf { !showingOtherEditions }?.let { book ->')
         self.assertGreater(idx, 0)
         end = self.main.find("if (showingOtherEditions)", idx)
         self.assertGreater(end, idx)
-        window = self.main[idx:end]
-        self.assertIn("screenHeightDp - 48", window)
-        self.assertIn("val detailBodyMaxHeight", window)
-        self.assertIn("Modifier.heightIn(max = detailDialogMaxHeight).testTag(\"book-detail-dialog\")", window)
-        self.assertIn("Modifier.heightIn(max = detailBodyMaxHeight).verticalScroll(rememberScrollState())", window)
-        self.assertIn("ActionFlow(Modifier.fillMaxWidth())", window)
-        self.assertIn('Modifier.testTag("book-detail-collections")', window)
-        self.assertIn('dismissButton = { TextButton(onClick = { selected = null }) { Text("Close") } }', window)
+        sheet = self.main[idx:end]
+        self.assertIn("ModalBottomSheet(", sheet)
+        self.assertNotIn("AlertDialog(", sheet)
+        self.assertIn("rememberModalBottomSheetState(skipPartiallyExpanded = true)", sheet)
+        self.assertIn('onDismissRequest = { selected = null }', sheet)
+        self.assertIn("RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)", sheet)
+        self.assertIn("scrimColor = Color.Black.copy(alpha = 0.74f)", sheet)
+        self.assertIn('testTag("book-detail-sheet")', sheet)
+        self.assertIn("Modifier.weight(1f, fill = false).fillMaxWidth()", sheet)
+        self.assertIn(".verticalScroll(detailScrollState)", sheet)
+        self.assertIn("Cover(book, filesDir", sheet)
+        for element in ("book.title", "book.author", "book.description", "LinearProgressIndicator"):
+            self.assertIn(element, sheet)
+        self.assertIn('testTag("book-detail-primary-action")', sheet)
+        self.assertIn('testTag("book-detail-close")', sheet)
+        self.assertIn('onClick = { openBook(book, false) }', sheet)
+        self.assertIn('onClick = { selected = null }', sheet)
+        # All previous secondary actions remain mounted in the scrollable part of the sheet.
+        for preserved in (
+            'testTag("other-editions")', 'testTag("book-detail-collections")',
+            'uploadBookToDrive(book)', 'pendingOffload = book', 'lifecycleConfirmation = book to "ARCHIVE"',
+            'lifecycleConfirmation = book to "TRASH"', 'lifecycleConfirmation = book to "RESTORE_ARCHIVE"',
+            'lifecycleConfirmation = book to "RESTORE_TRASH"', 'lifecycleConfirmation = book to "PURGE"',
+            'coverPicker.launch("image/*")', 'editing = book', 'audioClient.enqueue(book)',
+        ):
+            self.assertIn(preserved, sheet)
+        self.assertIn('if (selected != null && reading == null) Modifier.blur(8.dp)', self.main)
 
     def test_visual_review_emits_all_five_captures_in_separate_steps(self):
         workflow = WORKFLOW.read_text()

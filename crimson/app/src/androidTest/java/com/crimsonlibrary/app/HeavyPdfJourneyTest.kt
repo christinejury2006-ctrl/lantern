@@ -150,6 +150,7 @@ class HeavyPdfJourneyTest {
                 }
                 compose.onNodeWithContentDescription("PDF page 1").assertExists()
                 compose.revealPdfHud()
+                compose.onNodeWithTag("pdf-panel-tab-appearance").performScrollTo().performClick()
                 compose.onNodeWithTag("pdf-zoom").assertExists()
             }
         } finally {

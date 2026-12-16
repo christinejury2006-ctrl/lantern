@@ -46,7 +46,7 @@ class PdfRestartTest {
                 ParcelFileDescriptor.AutoCloseInputStream(
                     instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment08g-pdf-restored.png")
                 ).use { it.readBytes() }
-                compose.onNodeWithText("Marks").performClick()
+                compose.onNodeWithTag("pdf-panel-tab-bookmark").performScrollTo().performClick()
                 compose.onNodeWithText("Page 3").assertIsDisplayed()
             }
         } finally {

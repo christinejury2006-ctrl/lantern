@@ -142,6 +142,18 @@ class ReadingRoomDesignWiring(unittest.TestCase):
             self.assertIn(preserved, sheet)
         self.assertIn('if (selected != null && reading == null) Modifier.blur(8.dp)', self.main)
 
+    def test_reboot_smoke_waits_for_unlock_and_app_process(self):
+        workflow = WORKFLOW.read_text()
+        start = workflow.index("# sys.boot_completed may precede user-unlock on API 29")
+        end = workflow.index("# Run isolated cover journeys on the same emulator", start)
+        reboot = workflow[start:end]
+        self.assertIn("dumpsys user", reboot)
+        self.assertIn("RUNNING_UNLOCKED", reboot)
+        self.assertIn('app_started=false', reboot)
+        self.assertIn('adb shell pidof com.crimsonlibrary.app', reboot)
+        self.assertIn("Runtime exceptions:", reboot)
+        self.assertNotIn("cmd user is-user-unlocked", reboot)
+
     def test_visual_review_emits_all_five_captures_in_separate_steps(self):
         workflow = WORKFLOW.read_text()
         start = workflow.index("  visual-review:")
@@ -160,8 +172,11 @@ class ReadingRoomDesignWiring(unittest.TestCase):
         restart = (CRIMSON / "app/src/androidTest/java/com/crimsonlibrary/app/RestartVerificationTest.kt").read_text()
         self.assertIn('compose.waitForBookAction("Read")', restart)
         self.assertIn('compose.onNodeWithTag("book-detail-dialog").assertIsDisplayed()', restart)
-        self.assertLess(restart.index('compose.onNodeWithTag("book-detail-dialog").assertIsDisplayed()'),
+        self.assertIn('compose.onNodeWithText("Zeta Author").assertIsDisplayed()', restart)
+        self.assertIn("compose.waitForIdle()", restart)
+        self.assertLess(restart.index('compose.onNodeWithText("Zeta Author").assertIsDisplayed()'),
                         restart.index('assignment07-restart-detail.png'))
+        self.assertLess(restart.index("compose.waitForIdle()"), restart.index('assignment07-restart-detail.png'))
         helper = (ROOT / "crimson/ci/emit-review-screenshot.py").read_text()
         self.assertIn("::notice title=", helper)
         self.assertIn("chunks =", helper)

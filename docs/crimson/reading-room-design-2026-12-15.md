@@ -12,8 +12,8 @@ tools, audio playback) is unchanged and still reachable.
 | Design board | Crimson screen | What was done |
 |---|---|---|
 | Part 1 — desktop architecture: sticky header, collapsible nav, hero "Where stories come alive.", "Your reading shelf" with 3D hardcovers + progress, "Recommended for you — based on your reading" shelf, footer | `MainActivity` home / `LibraryShelf` in `Bookshelf.kt` | Hero tagline added under the CRIMSON wordmark (`testTag "reading-room-hero"`); shelf keeps the existing hardback-style cards with page-edge strip, shadow and per-book progress bar; new inline `RecommendationShelf` section rendered on the Library view (see below). Android has no desktop sidebar; the equivalent navigation is the shelf-tab chip row, which now also scrolls horizontally on narrow screens so no tab is clipped. |
-| Part 2 — mobile: full-bleed home, off-screen drawer, 3D book bottom sheet, breakpoints | `MainActivity` home + book detail dialog | Book tap still opens the detail/expansion sheet (title, author, description, progress, Listen/Read, Queue, editions, Drive actions) — the Android equivalent of the bottom-sheet modal. Shelf tabs (Library / **Audiobooks** / Archive / Trash) act as the collapsible navigation; all previous actions (Import, Collections, Reading Nook, notifications, storage, licences) remain in the header action flow. |
-| Part 3 — immersive reader, collapsible HUD, chapters drawer, text customization | EPUB (Readium) / PDF / MOBI / comic readers | EPUB/MOBI/comic readers kept as-is; PDF in-app HUD now collapses by default, toggles by tap, and keeps save feedback inside the revealed HUD. The OS status bar remains visible (see rendered comparison below). |
+| Part 2 — mobile: full-bleed home, off-screen drawer, 3D book bottom sheet, breakpoints | `MainActivity` home + book detail sheet | Book tap now opens a real Material 3 `ModalBottomSheet`, bottom-anchored with rounded upper corners, a dimmed/blurred backdrop, drag/back dismissal, a scrollable details/actions body, and pinned Read/Listen + Close actions. The phone sheet is capped at 84% of the screen height. Shelf tabs (Library / **Audiobooks** / Archive / Trash) act as the collapsible navigation; all previous actions (Import, Collections, Reading Nook, notifications, storage, licences) remain in the header action flow. |
+| Part 3 — immersive reader, collapsible HUD, chapters drawer, text customization | EPUB (Readium) / PDF / MOBI / comic readers | EPUB/MOBI/comic readers kept as-is; PDF opens with both its app HUD and Android system bars hidden, toggles the HUD by tap, and keeps save feedback inside the revealed controls. The original `PdfRenderer` page is retained; only an optional floral parchment frame is drawn around it. |
 | Part 4 — 3D book engine states, recommendations data pipeline, tech stack, launch checklist | Shelf cards + `discovery/` package | The shelf card rendering (cover, spine/page-edge strip, shadow, shelf ledge feel, progress overlay) is the Android analogue of the CSS-3D book; interaction states map to shelf card → detail sheet → reader. The recommendations pipeline reuses the existing `GoogleBooksClient` + Lore-adapted `RecommendationEngine`; the new home shelf adds the `volumes/recommended` personalized feed when connected (locale `en_NG`) on top of subject-based queries, exactly like the Reading Nook dialog. |
 
 ## New: Audiobooks tab and shelf (explicit request)
@@ -51,49 +51,50 @@ tools, audio playback) is unchanged and still reachable.
   stays and a one-line note is shown. No private library data is uploaded — the shelf file contains
   no Drive code (asserted by the check script).
 
-## Round 2 (same day): PDF in-app HUD collapsed by default + detail actions kept on-screen
+## Round 2 (same day): immersive PDF chrome + true phone detail sheet
 
 Per review feedback, the PDF reader was **not** treated as complete just because EPUB controls
-exist — it previously showed permanent top/bottom control bars, the opposite of the design.
+exist — it previously showed permanent top/bottom bars, opposite to the requested reader.
 
-- `PdfReader.kt` opens with its **in-app HUD collapsed** (`hudVisible = false`): the top bar
-  (`pdf-topbar`: ← Library, title, Contents, Marks) and bottom HUD (`pdf-hud`: zoom, page
-  navigation, bookmark) render only when revealed. A single page tap toggles the HUD and a
-  double-tap bookmarks; pinch zoom and single-finger pan remain. The corner `✿ Tools` cue is the
-  only *in-app* chrome in the collapsed state; save feedback now appears only when the HUD is
-  revealed. The CI capture still shows the Android system status bar, so this is **not** claimed
-  as OS-level immersive/fullscreen. Contents/Marks remain modal overlays and Go-to-page is
-  unchanged. Existing test tags are preserved; journeys reveal the HUD before using controls.
-- **Book-details actions made reachable on short phones**: the screenshot review exposed that
-  putting every action in AlertDialog's fixed button area pushed `Close` below the visible
-  viewport. The dialog is now capped to the available screen height; its cover, metadata and
-  secondary actions live in a vertically scrollable body, with secondary actions wrapped to the
-  phone width. Only **Read/Listen** and **Close** remain fixed in the bottom action row. The
-  instrumentation journey asserts both fixed actions are actually displayed and captures the
-  open dialog after it has entered the UI tree.
+- `PdfReader.kt` opens with its **in-app HUD collapsed** (`hudVisible = false`) and hides Android
+  system bars while active, configured to show them transiently by swipe. The top bar (`pdf-topbar`:
+  Library, title, Contents, Marks) and bottom HUD (`pdf-hud`: zoom, page navigation, bookmark) render
+  when revealed. A page tap toggles the HUD and double-tap bookmarks; pinch zoom and single-finger
+  pan remain. The corner `✿ Tools` cue is the only app chrome in the collapsed render; save feedback
+  stays inside the revealed HUD. Contents/Marks remain modal overlays and Go-to-page is unchanged.
+  The ornamental parchment is only an outer frame: page pixels still come from the source PDF via
+  `PdfRenderer`, so arbitrary page content is not replaced or restyled. Journeys reveal the HUD
+  before using its controls.
+- **The phone detail surface is now a genuine Material 3 `ModalBottomSheet`, not an AlertDialog.**
+  It is anchored to the bottom, rounded at the top, dim/blur backed, dismissible by drag/back, and
+  capped at 84% of screen height. The cover, title, author, description, progress and all secondary
+  operations stay in its scrollable body; Read/Listen and Close stay pinned. The test asserts the
+  primary action and persisted author are displayed and waits for Compose to idle before screenshot.
+  This keeps the existing editions, collection, Drive, lifecycle, edit-cover and audio-queue actions.
 
 ## Rendered comparison against all five attached boards
 
-I reviewed the **actual Android emulator renders**, not just hidden-control assertions. The complete
-five-image set compared below came from integrated CI run `49680185927` at code head `35f1063`; its
-`visual-review` check was `153034182398`. Each JPEG was scaled to **320 × 640** for the GitHub
-annotation. They are emulator screenshots with synthetic books/PDF data, not your phone or live
-Google services, and are not committed as image assets. The screenshots were surfaced for review as
-`shelf.jpg`, `detail.jpg`, `detail-restart.jpg`, `pdf-collapsed.jpg`, and `pdf-revealed.jpg`.
+I reviewed the **actual Android emulator renders**, not just hidden-control assertions. The latest
+five-image set is from integrated CI run `49696497660` at code head `2984bea`; its separate
+`visual-review` check `153087656053` passed and emitted all five screenshots. Each JPEG was scaled to
+**320 × 640** for the GitHub annotation. They are emulator screenshots with synthetic books/PDF data,
+not your phone or live Google services, and are surfaced in the check annotations rather than
+committed as image assets. The integrated run itself later failed in the reboot smoke, described
+below. The screenshots were `shelf.jpg`, `detail.jpg`, `detail-restart.jpg`, `pdf-collapsed.jpg`, and
+`pdf-revealed.jpg`; note the restart image is **not** a valid open-sheet capture in that run.
 
 | Attached board | Actual render reviewed | Honest comparison |
 |---|---|---|
-| Overview / brand and reader/detail callouts | `shelf.jpg`, `detail.jpg`, `pdf-collapsed.jpg` | **Partial brand direction only:** the rendered home has the CRIMSON serif wordmark, serif tagline, dark surface and rose accents. It does not render the board's emblem, richly illustrated cover art or floral/ornamental system. The sample PDF is a white page with “PDF TEST PAGE 1” and a red rectangle, not the board's parchment page. Not a visual match. |
-| Part 1 — desktop architecture | `shelf.jpg` (phone viewport) | The Android version has no desktop sticky 72 px header or collapsible 240/64 px sidebar; navigation is the app's actions and tab chips. This capture shows the wordmark, search/actions, tabs, a filter panel and only the tops of shelf cards; the recommendation shelf is below this 640 px viewport. The screenshot does **not** prove the full desktop layout, 3D shelf, footer, or recommendation carousel matches. |
-| Part 2 — mobile home, drawer, 3D book/detail sheet | `shelf.jpg`, `detail.jpg`, `detail-restart.jpg` | Home/controls are visible, but no drawer-open state was captured. The latest detail is a rounded dark AlertDialog with a small left-aligned cover and metadata; all secondary operations are visible in wrapping rows, with fixed **Close / Read** buttons. The journey also scrolls to and uses **Edit details**. This is not the board's blurred-backdrop bottom sheet with a large centered cover, reading summary, and full-width Read Now/Close layout. Not a visual match. |
-| Part 3 — immersive reader and expanded controls | `pdf-collapsed.jpg`, `pdf-revealed.jpg` | **Behavioral state is evidenced:** collapsed capture has the rendered page and `✿ Tools` cue without the app's save-status text or reader HUD; revealed capture shows Library/title/Contents/Marks, page/zoom/navigation/bookmark controls and save feedback. The Android status bar is still visible. The generated fixture page is plain white/red, unlike the floral parchment/serif design, and this is not OS-level fullscreen. Controls-hidden alone is not being treated as visual parity. |
-| Part 4 — physical 3D books, recommendation pipeline, performance | `shelf.jpg` plus source paths in `discovery/` | The actual shelf capture shows the top of the book cards under the filter panel; it does not show physical 3D perspective, a shelf ledge, hover/tilt states, or the recommendations carousel in this viewport. Recommendation data/cache wiring exists in code, but this render does not establish live Google Books results. **60 fps has not been measured.** |
+| Overview / brand and reader/detail callouts | `shelf.jpg`, `detail.jpg`, `pdf-collapsed.jpg` | **Partial brand direction only:** the home shows a CRIMSON serif wordmark, serif tagline, dark surface and rose accents. It does not reproduce the board's richly illustrated hero/emblem, cover art, or full ornamental system. The PDF fixture has an outer floral parchment frame, but the page inside remains white with “PDF TEST PAGE 1” and a red rectangle, not the board's finished page styling. Not a full visual match. |
+| Part 1 — desktop architecture | `shelf.jpg` (phone viewport) | There is no desktop sticky 72 px header or collapsible 240/64 px sidebar in this phone app; navigation is the existing actions and tab chips. This 320 × 640 capture shows the wordmark, search/actions, tabs, a filter panel and only the tops of shelf cards; the recommendation shelf is below the viewport. It does **not** evidence the full desktop layout, footer or recommendation carousel. |
+| Part 2 — mobile home, drawer, 3D book/detail sheet | `shelf.jpg`, `detail.jpg`; restart capture pending | The current `detail.jpg` shows the actual bottom sheet: rounded top, drag handle, dimmed/blurred background, centered cover, title/author/description/progress and full-width pinned Read/Close buttons. At this phone size it reaches the 84% cap (about 540 px of the 640 px render), leaving roughly 100 px of the underlying screen visible; secondary operations require scrolling. No drawer-open state was captured. The fixture cover is a flat red test cover rather than the board's 3D/illustrated book. `detail-restart.jpg` from run `49696497660` unexpectedly shows the shelf rather than the sheet even though the instrumentation passed; a persisted-author assertion plus `waitForIdle()` was added before the next capture, so that screenshot still needs re-verification. |
+| Part 3 — immersive reader and expanded controls | `pdf-collapsed.jpg`, `pdf-revealed.jpg` | **Both states are visibly rendered:** the collapsed capture has the source PDF page inside the floral parchment frame and only the `✿ Tools` cue; the revealed capture shows Library/title, Contents/Marks, page/zoom/navigation/bookmark controls and save feedback. The fixture's white page and red rectangle are intentionally preserved, so the reader is not transformed into the board's designed page artwork. No text/art is injected into the PDF itself. Controls and frame are closer to the requested direction, but the actual fixture still does not visually match the board's custom page illustration/typography. |
+| Part 4 — physical 3D books, recommendation pipeline, performance | `shelf.jpg` plus source paths in `discovery/` | The shelf capture shows only card tops below the filter panel; it does not show physical 3D perspective, a shelf ledge, hover/tilt states, or recommendations in this viewport. Recommendation cache/data wiring exists, but this render does not establish live Google Books results. **60 fps has not been measured.** |
 
 ## Verification status
 
-- Local gate: `python3 -m unittest discover -s crimson/tests -p 'check_*.py'` → **48 tests OK**.
-- Last fully green integrated run: code head `b459f2f`, run `49672202342` (**13/13 jobs passed**);
-  build-artifact run `49672202346` passed too.
+- Local Python gate: `python3 -m unittest discover -s crimson/tests -p 'check_*.py'` → **49 tests OK**; workflow YAML parsed, the instrumentation script passed `bash -n`, and `git diff --check` passed.
+- Last fully green integrated run before the phone-sheet/PDF work: code head `b459f2f`, run `49672202342` (**13/13 jobs passed**); build-artifact run `49672202346` passed too.
 - At code head `aa78172`, integrated run `49674474684` passed **12/13** jobs: visual review
   succeeded, but the EPUB recovery journey failed while waiting for the shelf
   (`shelfCount=0`, `checking=1`). The separate build-artifact run `49674474658` passed.
@@ -115,11 +116,28 @@ Google services, and are not committed as image assets. The screenshots were sur
   persisted-title, dialog, save-in-progress, and save-error state if the same wait expires again.
   That diagnostic was not triggered in the green run. The EPUB position-quote assertion was not
   changed, and none of these CI runs establish live Google Books/Drive behavior.
-- The screenshot work caught and fixed two earlier issues: the first `detail.jpg` was taken before
-  the dialog finished drawing, and the `Close` action had been pushed off-screen. The journey now
-  asserts visible **Read** and **Close** and captures the real open dialog. The latest capture shows
-  all secondary actions in wrapping rows; journeys exercise scrolling and the detail remains unlike
-  the design board's bottom sheet.
+- At `1b1ba36`, the build-artifact run `49696400048` passed, but integrated run `49696400064` was
+  cancelled when the next commit superseded it. At `2984bea`, build-artifact run `49696497584`
+  passed and the five-image `visual-review` check `153087656053` passed. The integrated run
+  `49696497660` failed only in the long `foundation-instrumentation` step at its final
+  empty-library reboot smoke: the emulator reported `sys.boot_completed=1` and the same installed
+  package path before/after reboot, but `cmd user is-user-unlocked` was unsupported by that API 29
+  image, `am start` reported the launcher as the resumed Activity, and `pidof` then found no app
+  process. The root cause is not established; a boot/user-unlock timing race is plausible but not
+  proven, and this was not an assertion failure in the sheet/PDF journeys. The workflow now polls
+  API 29's `dumpsys user` state for `RUNNING_UNLOCKED`, waits up to 15 seconds for the app process,
+  and will emit focused runtime/activity logs if it still fails. The restart metadata/cover
+  verification emitted its success notice, but its `detail-restart.jpg` unexpectedly shows the
+  shelf rather than the open sheet. To strengthen that evidence, the test now also asserts the
+  persisted author is displayed and calls `waitForIdle()` before capture; the next CI screenshot is
+  still pending.
+- The first detail capture had been taken before the sheet finished drawing, and earlier fixed
+  actions had fallen below the viewport. The current `detail.jpg` now visibly shows the rounded,
+  bottom-anchored sheet with centered cover and pinned Read/Close actions; the 84% cap still occupies
+  most of a 320 × 640 screen, while secondary actions remain reachable by scrolling. The restart
+  screenshot must be recaptured before claiming post-restart visual parity. The strict edit-dialog
+  close assertion and EPUB position-quote assertion remain unchanged; no CI run establishes live
+  Google Books/Drive behavior.
 - PR #23 remains **OPEN / unmerged** on `arena/26a6227c-lantern`; no merge without your approval.
 - Still requires your phone/console: live Drive/Books authorization and requests, Firebase/FCM
   behavior, a visual review on your phone against the five boards, and a performance measurement.

@@ -39,6 +39,8 @@ class RestartVerificationTest {
                 compose.onNodeWithText("Petal Library").performClick()
                 compose.waitForBookAction("Read")
                 compose.onNodeWithTag("book-detail-dialog").assertIsDisplayed()
+                compose.onNodeWithText("Zeta Author").assertIsDisplayed()
+                compose.waitForIdle()
                 ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-restart-detail.png")).use { it.readBytes() }
             }
         } finally {

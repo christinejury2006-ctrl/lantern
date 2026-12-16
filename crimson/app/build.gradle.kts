@@ -78,9 +78,9 @@ android {
         versionCode = crimsonVersionCode
         versionName = crimsonVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Optional project API key for Google Books discovery. Empty keeps anonymous
-        // requests working; supplying a key removes the shared per-IP quota that caused
-        // intermittent HTTP 429 waves in Reading Nook. Never committed.
+        // Optional project API key for Google Books discovery. Empty sends anonymous
+        // public-search requests; a key changes quota attribution but does not guarantee
+        // relief from a project quota, API restriction, or burst limit. Never committed.
         buildConfigField("String", "GOOGLE_BOOKS_API_KEY", "\"$googleBooksApiKey\"")
     }
 

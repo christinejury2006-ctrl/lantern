@@ -182,26 +182,50 @@ fun RecommendationShelf(
     var loading by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     var source by remember { mutableStateOf("Based on your reading") }
+    var retryGeneration by remember { mutableStateOf(0) }
 
-    LaunchedEffect(genreKey, personalizedAccessToken != null) {
+    LaunchedEffect(genreKey, personalizedAccessToken != null, retryGeneration) {
         // Cache-first: the offline shelf keeps working and a failed refresh never empties it.
-        cards = loadShelfCache(prefs)
-        if (cards.isNotEmpty() && !cacheIsStale(prefs)) return@LaunchedEffect
+        // Keep any partial cards already on screen when Retry starts; they are deliberately
+        // not written to the completed-result cache, but should not disappear on a failed retry.
+        val previouslyShown = cards
+        val cached = loadShelfCache(prefs)
+        cards = (previouslyShown + cached).distinctBy { it.id }.take(SHELF_CARDS)
+        if (cards.isNotEmpty() && !cacheIsStale(prefs) && retryGeneration == 0) return@LaunchedEffect
         loading = true
         note = null
         try {
+            var personalizedFailure: Exception? = null
             val personalized = if (personalizedAccessToken != null) {
                 try {
                     client.personalizedRecommendations(personalizedAccessToken, locale = "en_NG")
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (_: Exception) {
+                } catch (failure: Exception) {
+                    personalizedFailure = failure
                     emptyList()
                 }
             } else emptyList()
-            val fetched = client.searchQueries(queries, maxResultsPerQuery = 20)
+
+            var queryFailure: Exception? = null
+            val queryPage = try {
+                client.searchQueryPage(queries, maxResultsPerQuery = 20)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                queryFailure = failure
+                QueryWaveResult(
+                    books = emptyList(),
+                    complete = false,
+                    failedQueries = 1,
+                    failureNote = (failure as? GoogleBooksException)?.userFacingNote
+                        ?: "A Google Books search could not be completed."
+                )
+            }
+            val complete = queryFailure == null && queryPage.complete
+            val previousCards = if (complete) emptyList() else cards
             val ranked = RecommendationEngine.filterAndRank(
-                candidates = personalized + fetched,
+                candidates = personalized + queryPage.books + previousCards,
                 subjects = subjects.ifEmpty { listOf("Fiction") },
                 library = libraryIdentity,
                 excludedTitles = excludedTitles,
@@ -212,17 +236,28 @@ fun RecommendationShelf(
                 dismissedWorks = decisions.filter { it.decision == "DISMISSED" }.map(::decisionBook),
                 ownedWorks = decisions.filter { it.decision == "OWNED" }.map(::decisionBook)
             )
-            if (ranked.isEmpty() && cards.isEmpty()) note = "No new discoveries right now — try again later."
-            cards = ranked
             source = if (personalized.isNotEmpty()) "Your genres + Google Books personalized recommendations" else "Based on your reading"
-            saveShelfCache(prefs, ranked)
+            if (complete) {
+                cards = ranked
+                saveShelfCache(prefs, ranked)
+                note = if (ranked.isEmpty()) {
+                    (personalizedFailure as? GoogleBooksException)?.userFacingNote
+                        ?: "No new discoveries right now — try again later."
+                } else null
+            } else {
+                // Show partial results and keep stale, previously good cards. Never publish
+                // an incomplete wave as a fresh 24-hour cache.
+                if (ranked.isNotEmpty()) cards = ranked
+                note = queryPage.failureNote
+                    ?: (queryFailure as? GoogleBooksException)?.userFacingNote
+                    ?: (personalizedFailure as? GoogleBooksException)?.userFacingNote
+                    ?: "Some Google Books searches failed. Retry to continue discovery."
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            if (cards.isEmpty()) {
-                note = (failure as? GoogleBooksException)?.userFacingNote
-                    ?: "Recommendations need an internet connection. Your library works offline."
-            }
+            note = (failure as? GoogleBooksException)?.userFacingNote
+                ?: "Recommendations need an internet connection. Your library works offline."
         } finally {
             loading = false
         }
@@ -261,6 +296,12 @@ fun RecommendationShelf(
             else -> Text(note ?: "Recommendations appear here when Google Books is reachable.",
                 style = MaterialTheme.typography.bodySmall, color = muted,
                 modifier = Modifier.testTag("recommendation-empty"))
+        }
+        note?.takeIf { !loading }?.let { currentNote ->
+            if (cards.isNotEmpty()) Text(currentNote, style = MaterialTheme.typography.bodySmall, color = muted)
+            TextButton(onClick = { retryGeneration += 1 }, modifier = Modifier.testTag("recommendation-retry")) {
+                Text("Retry")
+            }
         }
         if (cards.isNotEmpty()) {
             Text(source, style = MaterialTheme.typography.labelSmall, color = muted.copy(alpha = 0.8f),

@@ -42,15 +42,41 @@ class GoogleBooksClientTest {
         assertTrue(rateLimited.retryable)
         assertTrue("Rate limiting must not be described as a user cancellation",
             rateLimited.userFacingNote.contains("rate-limiting"))
-        val quota = GoogleBooksException("Google Books request failed (HTTP 403).", status = 403)
-        assertFalse(quota.retryable)
-        assertTrue("A 403 must point at the OAuth/API configuration, not the connection",
-            quota.userFacingNote.contains("OAuth"))
-        assertTrue("A 403 can be a refused API key as well as a missing OAuth scope",
-            quota.userFacingNote.contains("API key"))
-        val unauthorized = GoogleBooksException("Google Books request failed (HTTP 401).", status = 401)
-        assertTrue("A 401 is a credentials problem; name the OAuth scope",
-            unauthorized.userFacingNote.contains("OAuth"))
+        val oauthForbidden = GoogleBooksException(
+            "Google Books request failed (HTTP 403).", status = 403, booksOAuthUsed = true
+        )
+        assertFalse(oauthForbidden.retryable)
+        assertTrue("A 403 on the personalized feed must mention its OAuth scope",
+            oauthForbidden.userFacingNote.contains("OAuth"))
+        assertTrue("A 403 can also be a refused API key",
+            oauthForbidden.userFacingNote.contains("API key"))
+
+        val publicForbidden = GoogleBooksException(
+            "Google Books request failed (HTTP 403).", status = 403, apiKeyConfigured = true
+        )
+        assertTrue(publicForbidden.userFacingNote.contains("public volume search"))
+        assertTrue(publicForbidden.userFacingNote.contains("API key"))
+        assertFalse("Public search does not use the Books OAuth scope", publicForbidden.userFacingNote.contains("OAuth scope"))
+
+        val dailyQuota = GoogleBooksException(
+            "Google Books request failed (HTTP 403, reason=dailyLimitExceeded).",
+            status = 403,
+            apiReason = "dailyLimitExceeded",
+            apiKeyConfigured = true
+        )
+        assertTrue(dailyQuota.userFacingNote.contains("API quota limit"))
+        assertTrue(dailyQuota.userFacingNote.contains("new key is not a guaranteed fix"))
+
+        val oauthUnauthorized = GoogleBooksException(
+            "Google Books request failed (HTTP 401).", status = 401, booksOAuthUsed = true
+        )
+        assertTrue("A personalized 401 is an OAuth credential problem",
+            oauthUnauthorized.userFacingNote.contains("OAuth scope"))
+        val publicUnauthorized = GoogleBooksException(
+            "Google Books request failed (HTTP 401).", status = 401
+        )
+        assertFalse("A public-search 401 should not suggest reconnecting OAuth",
+            publicUnauthorized.userFacingNote.contains("OAuth scope"))
         val server = GoogleBooksException("Google Books request failed (HTTP 503).", status = 503, retryable = true)
         assertTrue(server.userFacingNote.contains("temporary"))
     }

@@ -59,9 +59,9 @@ internal fun validateDownloadedOriginal(discovered: RemoteObject, downloaded: Re
     }
 }
 
-/** Metadata/cover downloads must still be the exact objects seen during listing. */
+/** Metadata, cover, and global-state downloads must still be the exact objects seen during listing. */
 internal fun validateDownloadedAuxiliary(expected: RemoteObject, actual: RemoteObject, type: String) {
-    require(type == "manifest" || type == "cover")
+    require(type == "manifest" || type == "cover" || type == GoogleDriveStorageProvider.LIBRARY_STATE_TYPE)
     require(expected.objectType == type && actual.objectType == type && actual.verified &&
         expected.providerId == actual.providerId && expected.objectId == actual.objectId &&
         expected.objectKey == actual.objectKey && expected.sizeBytes == actual.sizeBytes &&

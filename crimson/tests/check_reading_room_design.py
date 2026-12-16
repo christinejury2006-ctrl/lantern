@@ -49,9 +49,23 @@ class ReadingRoomDesignWiring(unittest.TestCase):
         self.assertIn("GoogleBooksClient(", self.rec)
         self.assertIn("RecommendationEngine.filterAndRank(", self.rec)
         self.assertIn("client.personalizedRecommendations(personalizedAccessToken, locale = \"en_NG\")", self.rec)
-        # Cache-first: seeds from cache before any network call and never clears it on failure.
-        self.assertIn("cards = loadShelfCache(prefs)", self.rec)
-        self.assertIn("saveShelfCache(prefs, ranked)", self.rec)
+        # Cache-first: preserve previously displayed partial cards plus the last complete
+        # cache before making any network request. Only a complete query wave refreshes cache.
+        self.assertIn("val previouslyShown = cards", self.rec)
+        self.assertIn("val cached = loadShelfCache(prefs)", self.rec)
+        self.assertIn("cards = (previouslyShown + cached).distinctBy { it.id }.take(SHELF_CARDS)", self.rec)
+        self.assertLess(self.rec.index("val cached = loadShelfCache(prefs)"),
+                        self.rec.index("client.personalizedRecommendations("))
+        self.assertIn("client.searchQueryPage(queries, maxResultsPerQuery = 20)", self.rec)
+        complete_start = self.rec.index("if (complete) {")
+        else_start = self.rec.index("} else {", complete_start)
+        catch_start = self.rec.index("\n        } catch (cancelled: CancellationException)", else_start)
+        complete_branch = self.rec[complete_start:else_start]
+        incomplete_branch = self.rec[else_start:catch_start]
+        self.assertIn("saveShelfCache(prefs, ranked)", complete_branch)
+        self.assertNotIn("saveShelfCache(prefs, ranked)", incomplete_branch)
+        self.assertIn("if (ranked.isNotEmpty()) cards = ranked", incomplete_branch)
+        self.assertIn('testTag("recommendation-retry")', self.rec)
         self.assertIn("Your library works offline", self.rec)
         # Exclusions cover active/archived/trashed works plus saved/dismissed/owned decisions.
         self.assertIn("libraryBooks", self.rec)

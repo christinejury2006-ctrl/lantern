@@ -36,6 +36,7 @@ import com.crimsonlibrary.app.notifications.CrimsonFirebase
 import com.crimsonlibrary.app.notifications.NotificationCenterDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.clickable

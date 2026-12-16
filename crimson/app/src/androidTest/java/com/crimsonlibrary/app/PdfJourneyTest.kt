@@ -251,6 +251,9 @@ class PdfJourneyTest {
                 ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment08g-pdf-android.png")).use { it.readBytes() }
                 compose.onNodeWithText("Next").performClick()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("2 / 10").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitUntil(15000) {
+                    compose.onAllNodesWithContentDescription("PDF page 2").fetchSemanticsNodes().isNotEmpty()
+                }
                 compose.onNodeWithContentDescription("PDF page 2").assertIsDisplayed()
             }
         } finally {

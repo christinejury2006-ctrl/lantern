@@ -147,11 +147,13 @@ class ReadingRoomDesignWiring(unittest.TestCase):
         instrumentation_start = workflow.index("      - name: Execute Room and recovery instrumentation tests")
         instrumentation_end = workflow.index("      - name: Verify instrumentation results are nonempty and passing", instrumentation_start)
         instrumentation_step = workflow[instrumentation_start:instrumentation_end]
-        self.assertIn("bash -Ee <<'CRIMSON_INSTRUMENTATION'", instrumentation_step)
-        self.assertIn("Foundation instrumentation command failed", instrumentation_step)
-        start = workflow.index("# sys.boot_completed may precede user-unlock on API 29")
-        end = workflow.index("# Run isolated cover journeys on the same emulator", start)
-        reboot = workflow[start:end]
+        self.assertIn("script: bash crimson/ci/foundation-instrumentation.sh", instrumentation_step)
+        instrumentation_script = (ROOT / "crimson/ci/foundation-instrumentation.sh").read_text()
+        self.assertIn("Foundation instrumentation command failed", instrumentation_script)
+        self.assertIn("bash crimson/ci/disable-emulator-network.sh", instrumentation_script)
+        start = instrumentation_script.index("# sys.boot_completed may precede user-unlock on API 29")
+        end = instrumentation_script.index("# Run isolated cover journeys on the same emulator", start)
+        reboot = instrumentation_script[start:end]
         self.assertIn("dumpsys user", reboot)
         self.assertIn("RUNNING_UNLOCKED", reboot)
         self.assertIn('app_started=false', reboot)
@@ -188,9 +190,9 @@ class ReadingRoomDesignWiring(unittest.TestCase):
         self.assertIn('File(app.cacheDir, "assignment07-restart-detail.png")', restart)
         self.assertIn("UiDevice.getInstance(instrumentation)", restart)
         self.assertIn("compose.mainClock.advanceTimeBy(1_000)", restart)
-        workflow = WORKFLOW.read_text()
-        self.assertIn("adb exec-out run-as com.crimsonlibrary.app cat cache/assignment07-restart-shelf.png", workflow)
-        self.assertIn("adb exec-out run-as com.crimsonlibrary.app cat cache/assignment07-restart-detail.png", workflow)
+        instrumentation_script = (ROOT / "crimson/ci/foundation-instrumentation.sh").read_text()
+        self.assertIn("adb exec-out run-as com.crimsonlibrary.app cat cache/assignment07-restart-shelf.png", instrumentation_script)
+        self.assertIn("adb exec-out run-as com.crimsonlibrary.app cat cache/assignment07-restart-detail.png", instrumentation_script)
         self.assertLess(restart.index("compose.waitForIdle()"),
                         restart.index('compose.onNodeWithTag("book-detail-sheet").assertIsDisplayed()'))
         self.assertLess(restart.index('compose.onNodeWithText("Zeta Author").assertIsDisplayed()'),

@@ -143,9 +143,13 @@ instrumentation step, described below. The screenshots were `shelf.jpg`, `detail
   the open detail sheet and pinned Read/Close actions. `foundation-instrumentation` still exited
   code 2 later in the long step. Paginated annotations expose only the generic `/usr/bin/sh` exit-2
   error, and both full-log and instrumentation-artifact downloads returned EOF, so the failing
-  later command remains unknown. The current local revision wraps the emulator script in Bash with
-  an `ERR` diagnostic reporting the failing line and command; this diagnostic revision has not yet
-  run in CI.
+  later command remains unknown. At `b5d9635`, integrated run `49787073450` failed within 78 seconds
+  of the instrumentation step starting, before any screenshot artifact was produced; the later
+  `visual-review` job consequently could not download its input. The build-artifact run
+  `49787073296` passed. The check reports only a generic exit 1, and the inline Bash-wrapper attempt
+  did not surface a command-level diagnostic. The current local revision moves the instrumentation
+  body into `crimson/ci/foundation-instrumentation.sh` and invokes it directly, retaining the Bash
+  `ERR` trap without the inline heredoc; this diagnostic revision has not yet run in CI.
 - The latest `detail.jpg` and post-restart `detail-restart.jpg` visibly show the rounded,
   bottom-anchored sheet and pinned Read/Close actions. The 84% cap still occupies most of a
   320 × 640 screen, while secondary actions remain reachable by scrolling. The strict edit-dialog

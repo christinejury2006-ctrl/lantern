@@ -33,10 +33,16 @@ class PdfJourneyTest {
     fun visiblePage(page: Int, screenshot: String? = null) {
         val inst = InstrumentationRegistry.getInstrumentation()
         val target = colorFor(page)
+        val description = "PDF page $page"
         val until = SystemClock.uptimeMillis() + 15000
         var matched = false
         while (SystemClock.uptimeMillis() < until && !matched) {
-            val frame = compose.onNodeWithContentDescription("PDF page $page").captureToImage().asAndroidBitmap()
+            // Page position semantics update before a newly selected PDF raster is always ready.
+            if (compose.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isEmpty()) {
+                SystemClock.sleep(100)
+                continue
+            }
+            val frame = compose.onNodeWithContentDescription(description).captureToImage().asAndroidBitmap()
             var count = 0
             for (y in 0 until frame.height step 3) for (x in 0 until frame.width step 3) {
                 val pixel = frame.getPixel(x, y)

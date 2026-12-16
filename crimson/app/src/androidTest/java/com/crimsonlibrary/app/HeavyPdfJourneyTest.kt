@@ -31,6 +31,12 @@ class HeavyPdfJourneyTest {
         val until = SystemClock.uptimeMillis() + 15000
         var matched = false
         while (SystemClock.uptimeMillis() < until && !matched) {
+            // The page counter can update before the new PDF raster finishes. Wait for the
+            // rendered image semantics instead of treating that normal gap as a test failure.
+            if (compose.onAllNodesWithContentDescription("PDF page 1000").fetchSemanticsNodes().isEmpty()) {
+                SystemClock.sleep(100)
+                continue
+            }
             val frame = compose.onNodeWithContentDescription("PDF page 1000").captureToImage().asAndroidBitmap()
             try {
                 var count = 0

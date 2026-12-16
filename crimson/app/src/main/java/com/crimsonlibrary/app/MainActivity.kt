@@ -1871,7 +1871,7 @@ class MainActivity : ComponentActivity() {
                                 ) { Text("Close") }
                             }
                         }
-                    )
+                    }
                 }
                 if (showingOtherEditions) selected?.let { book ->
                     val editionCandidates = (books.orEmpty() + archivedBooks.orEmpty() + trashedBooks.orEmpty()).distinctBy { it.id }

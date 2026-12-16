@@ -177,6 +177,13 @@ class ReadingRoomDesignWiring(unittest.TestCase):
         self.assertIn('compose.onNodeWithTag("book-detail-close").assertIsDisplayed()', restart)
         self.assertIn('compose.onNodeWithText("Zeta Author").assertIsDisplayed()', restart)
         self.assertIn("compose.waitForIdle()", restart)
+        self.assertIn("changedPixelFraction(shelfFrame, detailFrame)", restart)
+        self.assertIn("changedFraction >= 0.12f", restart)
+        self.assertIn('File(app.cacheDir, "assignment07-restart-detail.png")', restart)
+        self.assertIn("detailFrame.compress(Bitmap.CompressFormat.PNG, 100, it)", restart)
+        self.assertIn("adb exec-out run-as com.crimsonlibrary.app cat cache/assignment07-restart-detail.png", WORKFLOW.read_text())
+        self.assertLess(restart.index("compose.waitForIdle()"),
+                        restart.index('compose.onNodeWithTag("book-detail-sheet").assertIsDisplayed()'))
         self.assertLess(restart.index('compose.onNodeWithText("Zeta Author").assertIsDisplayed()'),
                         restart.index('assignment07-restart-detail.png'))
         self.assertLess(restart.index("compose.waitForIdle()"), restart.index('assignment07-restart-detail.png'))

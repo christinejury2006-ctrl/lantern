@@ -74,14 +74,12 @@ exist — it previously showed permanent top/bottom control bars, the opposite o
 
 ## Rendered comparison against all five attached boards
 
-I reviewed the **actual Android emulator renders**, not just hidden-control assertions. The latest
-complete five-image set came from integrated CI run `49676205782` at code head `1df7281`; its
-`visual-review` check was `153018861464`. Each JPEG was scaled to **320 × 640** for the GitHub
+I reviewed the **actual Android emulator renders**, not just hidden-control assertions. The complete
+five-image set compared below came from integrated CI run `49680185927` at code head `35f1063`; its
+`visual-review` check was `153034182398`. Each JPEG was scaled to **320 × 640** for the GitHub
 annotation. They are emulator screenshots with synthetic books/PDF data, not your phone or live
 Google services, and are not committed as image assets. The screenshots were surfaced for review as
-`shelf.jpg`, `detail.jpg`, `detail-restart.jpg`, `pdf-collapsed.jpg`, and `pdf-revealed.jpg`. The
-later `8faf1ab` run did not produce a complete capture set because instrumentation failed before
-its remaining screenshots were taken.
+`shelf.jpg`, `detail.jpg`, `detail-restart.jpg`, `pdf-collapsed.jpg`, and `pdf-revealed.jpg`.
 
 | Attached board | Actual render reviewed | Honest comparison |
 |---|---|---|
@@ -103,18 +101,20 @@ its remaining screenshots were taken.
   foundation-instrumentation job passed; the lone failure was `shelf-layout`. APK compilation
   succeeded, then the emulator step failed after 32 seconds. GitHub's annotations reported no
   test assertion and no shelf screenshots were emitted or uploaded, so the cause was **undetermined**.
-  That run did emit the complete five-image set (visual-review check `153018861464`), and
-  build-artifact run `49676205786` passed.
-- At code head `8faf1ab`, integrated run `49678163301` had **11/13** jobs pass and build-artifact
-  run `49678163319` succeeded. `shelf-layout` passed this time. The instrumentation job failed one
-  `LibraryJourneyTest.importsBooksEditsSearchesAndRestoresCovers` test at line 190: after the title
-  and cover checks had passed, the test timed out waiting for the **Edit book details** dialog to
-  disappear. The unresolved observation is dialog dismissal, not an EPUB position-quote failure; no
-  assertion was weakened. `visual-review` consequently could not emit the collapsed/revealed PDF,
-  post-restart detail, or shelf images because instrumentation stopped before those captures. Treat
-  that as incomplete screenshot evidence, not as a visual mismatch. This update adds failure-only
-  screenshot and save/dialog-state diagnostics while preserving the same strict close wait. Current
-  Google Books/Drive behavior is not established by these CI runs.
+  That run did emit a complete five-image set (check `153018861464`), and build-artifact run
+  `49676205786` passed.
+- At docs-only head `8faf1ab`, integrated run `49678163301` passed **11/13** jobs; build-artifact
+  run `49678163319` succeeded. `shelf-layout` passed. `LibraryJourneyTest.importsBooksEditsSearchesAndRestoresCovers`
+  timed out at line 190 waiting for **Edit book details** to disappear after the title and cover
+  checks had passed. The `visual-review` job could not emit the collapsed/revealed PDF,
+  post-restart detail, or shelf images because instrumentation stopped before those captures.
+- At code head `35f1063`, **all 13 integrated CI jobs** passed in run `49680185927`, including the
+  strict detail-dialog close wait, shelf-layout, and complete visual-review capture. The separate
+  build-artifact run `49680185929` also succeeded. To investigate the previous timeout without
+  weakening it, `LibraryJourneyTest` now captures a failure-only emulator screenshot and reports
+  persisted-title, dialog, save-in-progress, and save-error state if the same wait expires again.
+  That diagnostic was not triggered in the green run. The EPUB position-quote assertion was not
+  changed, and none of these CI runs establish live Google Books/Drive behavior.
 - The screenshot work caught and fixed two earlier issues: the first `detail.jpg` was taken before
   the dialog finished drawing, and the `Close` action had been pushed off-screen. The journey now
   asserts visible **Read** and **Close** and captures the real open dialog. The latest capture shows

@@ -144,6 +144,11 @@ class ReadingRoomDesignWiring(unittest.TestCase):
 
     def test_reboot_smoke_waits_for_unlock_and_app_process(self):
         workflow = WORKFLOW.read_text()
+        instrumentation_start = workflow.index("      - name: Execute Room and recovery instrumentation tests")
+        instrumentation_end = workflow.index("      - name: Verify instrumentation results are nonempty and passing", instrumentation_start)
+        instrumentation_step = workflow[instrumentation_start:instrumentation_end]
+        self.assertIn("bash -Ee <<'CRIMSON_INSTRUMENTATION'", instrumentation_step)
+        self.assertIn("Foundation instrumentation command failed", instrumentation_step)
         start = workflow.index("# sys.boot_completed may precede user-unlock on API 29")
         end = workflow.index("# Run isolated cover journeys on the same emulator", start)
         reboot = workflow[start:end]

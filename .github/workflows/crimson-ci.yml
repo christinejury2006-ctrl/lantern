@@ -279,23 +279,30 @@ jobs:
             echo '::notice::Reboot diagnostic: package state AFTER reboot'
             adb shell pm path com.crimsonlibrary.app | tee /tmp/crimson-package-after.log
             # sys.boot_completed may precede user-unlock on API 29; do not race app launch against CE unlock.
+            user_unlocked=false
             for attempt in $(seq 1 30); do
-              adb shell dumpsys user > /tmp/crimson-user-state.log
-              if grep -q 'RUNNING_UNLOCKED' /tmp/crimson-user-state.log; then break; fi
+              if adb shell dumpsys user > /tmp/crimson-user-state.log 2>&1 && grep -q 'RUNNING_UNLOCKED' /tmp/crimson-user-state.log; then
+                user_unlocked=true
+                break
+              fi
               sleep 1
             done
             adb shell cmd package resolve-activity --brief --user 0 -n com.crimsonlibrary.app/.MainActivity > /tmp/crimson-activity-resolve.log 2>&1 || true
-            adb shell getprop sys.boot_completed > /tmp/crimson-boot-completed.log
-            adb shell getprop init.svc.bootanim > /tmp/crimson-boot-animation.log
-            adb shell dumpsys package com.crimsonlibrary.app > /tmp/crimson-package-dump.log
-            adb shell am start -W -n com.crimsonlibrary.app/.MainActivity > /tmp/crimson-reboot-start.log
+            adb shell getprop sys.boot_completed > /tmp/crimson-boot-completed.log 2>&1 || true
+            adb shell getprop init.svc.bootanim > /tmp/crimson-boot-animation.log 2>&1 || true
+            adb shell dumpsys package com.crimsonlibrary.app > /tmp/crimson-package-dump.log 2>&1 || true
+            if adb shell am start -W -n com.crimsonlibrary.app/.MainActivity > /tmp/crimson-reboot-start.log 2>&1; then
+              echo 'am start returned success' > /tmp/crimson-reboot-start-status.log
+            else
+              echo "am start exit code $?" > /tmp/crimson-reboot-start-status.log
+            fi
             app_started=false
             for attempt in $(seq 1 15); do
               if adb shell pidof com.crimsonlibrary.app > /tmp/crimson-app-pid.log 2>&1; then app_started=true; break; fi
               sleep 1
             done
             if [ "$app_started" != true ]; then
-              { echo 'Package path before reboot:'; cat /tmp/crimson-package-before.log; echo 'Package path after reboot:'; cat /tmp/crimson-package-after.log; echo 'User state after reboot:'; cat /tmp/crimson-user-state.log; echo 'Resolve activity:'; cat /tmp/crimson-activity-resolve.log; echo 'Boot completed:'; cat /tmp/crimson-boot-completed.log; echo 'Boot animation:'; cat /tmp/crimson-boot-animation.log; echo 'App PID:'; cat /tmp/crimson-app-pid.log; echo 'Package state:'; grep -E 'MainActivity|versionCode=|userId=|installed=|enabled=' /tmp/crimson-package-dump.log | head -20; cat /tmp/crimson-reboot-start.log; echo 'Runtime exceptions:'; adb logcat -d -s AndroidRuntime:E | grep -E -A 18 'FATAL EXCEPTION|Process: com.crimsonlibrary.app|Caused by:' | tail -45; echo 'Activity manager events:'; adb logcat -d -s ActivityManager:I ActivityTaskManager:I | grep -E -A 3 'com\.crimsonlibrary\.app|Unable to start|Killing .*crimson' | tail -24; } | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Empty-library reboot smoke failed: /'
+              { echo 'Package path before reboot:'; cat /tmp/crimson-package-before.log; echo 'Package path after reboot:'; cat /tmp/crimson-package-after.log; echo "User unlocked observed: $user_unlocked"; echo 'User state after reboot:'; cat /tmp/crimson-user-state.log; echo 'Resolve activity:'; cat /tmp/crimson-activity-resolve.log; echo 'Boot completed:'; cat /tmp/crimson-boot-completed.log; echo 'Boot animation:'; cat /tmp/crimson-boot-animation.log; echo 'App PID:'; cat /tmp/crimson-app-pid.log; echo 'Package state:'; grep -E 'MainActivity|versionCode=|userId=|installed=|enabled=' /tmp/crimson-package-dump.log | head -20; echo 'Activity launch:'; cat /tmp/crimson-reboot-start.log; cat /tmp/crimson-reboot-start-status.log; echo 'Runtime exceptions:'; adb logcat -d -s AndroidRuntime:E | grep -E -A 18 'FATAL EXCEPTION|Process: com.crimsonlibrary.app|Caused by:' | tail -45; echo 'Activity manager events:'; adb logcat -d -s ActivityManager:I ActivityTaskManager:I | grep -E -A 3 'com\.crimsonlibrary\.app|Unable to start|Killing .*crimson' | tail -24; } | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Empty-library reboot smoke failed: /'
               exit 1
             fi
             cat /tmp/crimson-app-pid.log

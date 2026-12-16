@@ -68,26 +68,27 @@ exist — it previously showed permanent top/bottom bars, opposite to the reques
 - **The phone detail surface is now a genuine Material 3 `ModalBottomSheet`, not an AlertDialog.**
   It is anchored to the bottom, rounded at the top, dim/blur backed, dismissible by drag/back, and
   capped at 84% of screen height. The cover, title, author, description, progress and all secondary
-  operations stay in its scrollable body; Read/Listen and Close stay pinned. The test asserts the
-  primary action and persisted author are displayed and waits for Compose to idle before screenshot.
-  This keeps the existing editions, collection, Drive, lifecycle, edit-cover and audio-queue actions.
+  operations stay in its scrollable body; Read/Listen and Close stay pinned. The restart test asserts
+  the sheet body, persisted author, and both pinned actions are displayed, then waits for Compose to
+  idle before screenshot. This keeps the existing editions, collection, Drive, lifecycle, edit-cover
+  and audio-queue actions.
 
 ## Rendered comparison against all five attached boards
 
 I reviewed the **actual Android emulator renders**, not just hidden-control assertions. The latest
-five-image set is from integrated CI run `49696497660` at code head `2984bea`; its separate
-`visual-review` check `153087656053` passed and emitted all five screenshots. Each JPEG was scaled to
+five-image set is from integrated CI run `49698760081` at code head `2afd3df`; its separate
+`visual-review` check `153096550257` passed and emitted all five screenshots. Each JPEG was scaled to
 **320 × 640** for the GitHub annotation. They are emulator screenshots with synthetic books/PDF data,
 not your phone or live Google services, and are surfaced in the check annotations rather than
-committed as image assets. The integrated run itself later failed in the reboot smoke, described
-below. The screenshots were `shelf.jpg`, `detail.jpg`, `detail-restart.jpg`, `pdf-collapsed.jpg`, and
-`pdf-revealed.jpg`; note the restart image is **not** a valid open-sheet capture in that run.
+committed as image assets. The integrated run later failed in the reboot smoke, described below.
+The screenshots were `shelf.jpg`, `detail.jpg`, `detail-restart.jpg`, `pdf-collapsed.jpg`, and
+`pdf-revealed.jpg`; note the restart image is **not** a valid open-sheet capture in this run.
 
 | Attached board | Actual render reviewed | Honest comparison |
 |---|---|---|
 | Overview / brand and reader/detail callouts | `shelf.jpg`, `detail.jpg`, `pdf-collapsed.jpg` | **Partial brand direction only:** the home shows a CRIMSON serif wordmark, serif tagline, dark surface and rose accents. It does not reproduce the board's richly illustrated hero/emblem, cover art, or full ornamental system. The PDF fixture has an outer floral parchment frame, but the page inside remains white with “PDF TEST PAGE 1” and a red rectangle, not the board's finished page styling. Not a full visual match. |
 | Part 1 — desktop architecture | `shelf.jpg` (phone viewport) | There is no desktop sticky 72 px header or collapsible 240/64 px sidebar in this phone app; navigation is the existing actions and tab chips. This 320 × 640 capture shows the wordmark, search/actions, tabs, a filter panel and only the tops of shelf cards; the recommendation shelf is below the viewport. It does **not** evidence the full desktop layout, footer or recommendation carousel. |
-| Part 2 — mobile home, drawer, 3D book/detail sheet | `shelf.jpg`, `detail.jpg`; restart capture pending | The current `detail.jpg` shows the actual bottom sheet: rounded top, drag handle, dimmed/blurred background, centered cover, title/author/description/progress and full-width pinned Read/Close buttons. At this phone size it reaches the 84% cap (about 540 px of the 640 px render), leaving roughly 100 px of the underlying screen visible; secondary operations require scrolling. No drawer-open state was captured. The fixture cover is a flat red test cover rather than the board's 3D/illustrated book. `detail-restart.jpg` from run `49696497660` unexpectedly shows the shelf rather than the sheet even though the instrumentation passed; a persisted-author assertion plus `waitForIdle()` was added before the next capture, so that screenshot still needs re-verification. |
+| Part 2 — mobile home, drawer, 3D book/detail sheet | `shelf.jpg`, `detail.jpg`; restart capture pending | The current `detail.jpg` shows the actual bottom sheet: rounded top, drag handle, dimmed/blurred background, title/author/description/progress, secondary actions and full-width pinned Read/Close buttons. In this capture the scroll body is already below the cover, so the cover and all secondary actions are not visible together. At this phone size the sheet reaches the 84% cap (about 540 px of the 640 px render), leaving roughly 100 px of the underlying screen visible. No drawer-open state was captured. The fixture cover is a flat red test cover rather than the board's 3D/illustrated book. `detail-restart.jpg` from run `49698760081` unexpectedly shows the shelf rather than the sheet even though the instrumentation passed; the next local revision adds direct visibility assertions for the sheet body and pinned actions before capture, so that screenshot still needs re-verification. |
 | Part 3 — immersive reader and expanded controls | `pdf-collapsed.jpg`, `pdf-revealed.jpg` | **Both states are visibly rendered:** the collapsed capture has the source PDF page inside the floral parchment frame and only the `✿ Tools` cue; the revealed capture shows Library/title, Contents/Marks, page/zoom/navigation/bookmark controls and save feedback. The fixture's white page and red rectangle are intentionally preserved, so the reader is not transformed into the board's designed page artwork. No text/art is injected into the PDF itself. Controls and frame are closer to the requested direction, but the actual fixture still does not visually match the board's custom page illustration/typography. |
 | Part 4 — physical 3D books, recommendation pipeline, performance | `shelf.jpg` plus source paths in `discovery/` | The shelf capture shows only card tops below the filter panel; it does not show physical 3D perspective, a shelf ledge, hover/tilt states, or recommendations in this viewport. Recommendation cache/data wiring exists, but this render does not establish live Google Books results. **60 fps has not been measured.** |
 
@@ -124,20 +125,21 @@ below. The screenshots were `shelf.jpg`, `detail.jpg`, `detail-restart.jpg`, `pd
   package path before/after reboot, but `cmd user is-user-unlocked` was unsupported by that API 29
   image, `am start` reported the launcher as the resumed Activity, and `pidof` then found no app
   process. The root cause is not established; a boot/user-unlock timing race is plausible but not
-  proven, and this was not an assertion failure in the sheet/PDF journeys. The workflow now polls
-  API 29's `dumpsys user` state for `RUNNING_UNLOCKED`, waits up to 15 seconds for the app process,
-  and will emit focused runtime/activity logs if it still fails. The restart metadata/cover
-  verification emitted its success notice, but its `detail-restart.jpg` unexpectedly shows the
-  shelf rather than the open sheet. To strengthen that evidence, the test now also asserts the
-  persisted author is displayed and calls `waitForIdle()` before capture; the next CI screenshot is
-  still pending.
+  proven, and this was not an assertion failure in the sheet/PDF journeys. The follow-up at
+  `2afd3df` added API 29 `dumpsys user` polling and a 15-second process wait, but integrated run
+  `49698760081` still exited code 2 in that long step without emitting focused failure diagnostics.
+  The restart metadata/cover verification emitted its success notice, yet `detail-restart.jpg`
+  still shows the shelf rather than the sheet. The next local revision guards post-reboot probe and
+  launch commands against premature `set -e` exits, records their statuses, and adds direct visible
+  assertions for the sheet body and pinned actions before capture; this revision has not yet run in
+  CI.
 - The first detail capture had been taken before the sheet finished drawing, and earlier fixed
-  actions had fallen below the viewport. The current `detail.jpg` now visibly shows the rounded,
-  bottom-anchored sheet with centered cover and pinned Read/Close actions; the 84% cap still occupies
-  most of a 320 × 640 screen, while secondary actions remain reachable by scrolling. The restart
-  screenshot must be recaptured before claiming post-restart visual parity. The strict edit-dialog
-  close assertion and EPUB position-quote assertion remain unchanged; no CI run establishes live
-  Google Books/Drive behavior.
+  actions had fallen below the viewport. The latest `detail.jpg` visibly shows the rounded,
+  bottom-anchored sheet and pinned Read/Close actions; its scroll position puts the cover above the
+  captured area. The 84% cap still occupies most of a 320 × 640 screen, while secondary actions
+  remain reachable by scrolling. The restart screenshot must be recaptured before claiming
+  post-restart visual parity. The strict edit-dialog close assertion and EPUB position-quote
+  assertion remain unchanged; no CI run establishes live Google Books/Drive behavior.
 - PR #23 remains **OPEN / unmerged** on `arena/26a6227c-lantern`; no merge without your approval.
 - Still requires your phone/console: live Drive/Books authorization and requests, Firebase/FCM
   behavior, a visual review on your phone against the five boards, and a performance measurement.

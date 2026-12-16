@@ -172,6 +172,9 @@ class ReadingRoomDesignWiring(unittest.TestCase):
         restart = (CRIMSON / "app/src/androidTest/java/com/crimsonlibrary/app/RestartVerificationTest.kt").read_text()
         self.assertIn('compose.waitForBookAction("Read")', restart)
         self.assertIn('compose.onNodeWithTag("book-detail-dialog").assertIsDisplayed()', restart)
+        self.assertIn('compose.onNodeWithTag("book-detail-sheet").assertIsDisplayed()', restart)
+        self.assertIn('compose.onNodeWithTag("book-detail-primary-action").assertIsDisplayed()', restart)
+        self.assertIn('compose.onNodeWithTag("book-detail-close").assertIsDisplayed()', restart)
         self.assertIn('compose.onNodeWithText("Zeta Author").assertIsDisplayed()', restart)
         self.assertIn("compose.waitForIdle()", restart)
         self.assertLess(restart.index('compose.onNodeWithText("Zeta Author").assertIsDisplayed()'),

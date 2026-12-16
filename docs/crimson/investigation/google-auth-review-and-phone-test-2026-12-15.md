@@ -50,15 +50,17 @@ requirement to confirm, not a confirmed fact:**
 
 | Path | Endpoint(s) | Needs OAuth `books` scope? | Needs API key? |
 | --- | --- | --- | --- |
-| Public volume search/discovery | `books/v1/volumes` | **No** — this is not authorization | Optional (keyless works at lower project-less quota; the key raises quota and binds the project) |
+| Public volume search/discovery | `books/v1/volumes` | **No** — this is not authorization | Optional in the client/build; absent a key, the request is anonymous. A key changes quota attribution, but its effect depends on project quota and key restrictions and is not guaranteed. |
 | Personalized recommendations (Reading Nook opt-in) | `books/v1/volumes/recommended` | **Yes** (sent as `Authorization: Bearer`) | No (key may be appended but does not grant this) |
 | Recommendation ratings | `books/v1/volumes/recommended/rate` | **Yes** | No |
 
-Consequences for testing and for claims: the API key is **not** an authorization and proves
-nothing about the `books` scope; the `books` scope is needed **only** for personalized
-recommendations and ratings; public search working (or failing) says nothing about either. The
-app degrades softly without the scope ("Google Books rejected the request; the Books OAuth
-scope is not available to this build.") and without the key.
+The API key is **not** an authorization and proves nothing about the `books` scope; the `books`
+scope is needed **only** for personalized recommendations and ratings. Public search working
+(or failing) says nothing about that OAuth scope. No Books key is needed to build or sign this
+release: Gradle defaults it to empty, while release signing is gated separately on the configured
+permanent signing key. Without a Books key, public search is sent anonymously; success and quota
+behavior still require a live test. A key may help attribute traffic to a project, but a new key
+is not a guaranteed fix for rate limiting.
 
 ## 3. Google configuration the permanent certificate requires (to confirm, not confirmed)
 

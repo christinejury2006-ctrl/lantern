@@ -60,6 +60,8 @@ class GoogleBooksHttpFlowTest {
         assertFalse(failure.booksOAuthUsed)
         assertTrue(failure.userFacingNote.contains("request-rate limit"))
         assertTrue(failure.userFacingNote.contains("anonymous public search"))
+        assertTrue(failure.userFacingNote.contains("does not confirm the limiting quota scope"))
+        assertFalse(failure.userFacingNote.contains("network/IP"))
         assertTrue(failure.userFacingNote.contains("public search did not use a Books OAuth token"))
     }
 

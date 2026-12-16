@@ -62,10 +62,12 @@ should be pasted into chat.
 - The client sends `X-Android-Package` and `X-Android-Cert` on Books requests, deriving the
   package and signing SHA-1 from the installed app. This supports an Android-restricted Books
   key; it does not authenticate the user or repair an OAuth registration.
-- HTTP 429 and 5xx responses are retried (up to three attempts). A 429 after retries is evidence
-  of rate limiting, not proof by itself that the missing API key is the cause. HTTP 401/403
-  responses include server detail in the exception, while the shelf may show a shorter
-  user-facing note.
+- Network/5xx failures use the bounded retry budget. HTTP 429 is retried at most once, and only
+  when Google supplies a short explicit `Retry-After`; otherwise the client stops the remaining
+  query wave and surfaces the failure. It parses Google's stable reason code and bounded
+  `Retry-After` without retaining raw response bodies or API-key values. A 429 or quota-related
+  403 identifies a rate/quota condition, not proof that a missing key caused it. Live project
+  quota and key restrictions remain unverified.
 
 ### Firebase is a separate path
 

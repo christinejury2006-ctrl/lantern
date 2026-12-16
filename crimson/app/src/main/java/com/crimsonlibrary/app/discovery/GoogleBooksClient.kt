@@ -79,7 +79,7 @@ class GoogleBooksException(
         val attribution = when {
             apiKeyConfigured -> "This request sent a Books API key; check that project's Books API quota and key restrictions."
             booksOAuthUsed -> "This request used Books sign-in OAuth and sent no Books API key."
-            else -> "This request used anonymous public search, whose quota may be shared by network/IP."
+            else -> "This request used anonymous public search; this response alone does not confirm the limiting quota scope."
         }
         val flow = if (booksOAuthUsed) {
             "This Books recommendation request used OAuth; public volume searches do not use that bearer token."
@@ -250,11 +250,12 @@ class GoogleBooksClient(
     private val connectTimeoutMillis: Int = 8_000,
     private val readTimeoutMillis: Int = 12_000,
     /**
-     * Optional Google Books API key. Empty means anonymous public-search requests, whose
-     * quota may be shared by a network/IP. A key changes attribution, but cannot fix a
-     * project quota, disabled API, bad restriction, or request burst by itself. Supply it
-     * with -PcrimsonGoogleBooksApiKey=... or CRIMSON_GOOGLE_BOOKS_API_KEY; it is never stored
-     * in the repository and its value is never shown in diagnostics.
+     * Optional Google Books API key. Empty means anonymous public-search requests without
+     * project-key attribution; the limiting quota scope cannot be inferred from the client
+     * alone. A valid key attributes requests to a project, but cannot override that project's
+     * quota, a disabled API, bad restrictions, or request-rate limits. Supply it with
+     * -PcrimsonGoogleBooksApiKey=... or CRIMSON_GOOGLE_BOOKS_API_KEY; it is never stored in
+     * the repository and its value is never shown in diagnostics.
      */
     private val apiKey: String = defaultGoogleBooksApiKey(),
     /** Transient network/5xx retry budget. A 429 is retried at most once, only with a short Retry-After. */

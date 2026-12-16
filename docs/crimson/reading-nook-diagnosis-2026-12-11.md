@@ -2,6 +2,14 @@
 
 Date: 2026-12-11. Scope: `discovery/` and the authorization callbacks in `MainActivity`.
 
+> **Current status:** This document preserves an earlier diagnosis, not a confirmed root cause.
+> Its original shared-IP/burst explanation for HTTP 429 was a hypothesis; no phone response,
+> Google error reason, project usage data, or signed-release request was captured. The client and
+> retry behavior described below have since changed. A Books API key is optional for building and
+> signing, and adding one is not a guaranteed rate-limit fix. See the current Books client and
+> `docs/crimson/google-cloud-requirements-2026-12-15.md` for the request-path details and live-test
+> limits.
+
 ## Symptom A — "Google Books authorization was cancelled."
 
 ### Where the text comes from
@@ -82,51 +90,53 @@ therefore looked like a broken feature.
 
 ### Why queries fail
 
-The client sends public volume searches with **no API key**, three concurrent queries per wave,
-280 ms apart, and `loadRecommendationPages` can run six pages per refresh (up to 24 requests).
-With the three selected genres (Fantasy, Romance, Romantasy) that is four query recipes per page:
-`subject:Fantasy`, `subject:Romance`, `romantasy`, `subject:Fantasy subject:Romance`.
+At the time of the original investigation, the public volume search sent no API key and the
+client issued concurrent genre queries. The code was described as running up to 24 requests per
+refresh. That request pattern was subsequently changed, so it is not a description of the current
+client.
 
-Anonymous Google Books traffic is quota'd **per client IP**. On a mobile network (shared carrier
-NAT address) a burst of 3 concurrent requests every ~300 ms is very likely to hit HTTP 429 or a
-transient 5xx. The client had:
+The original report attributed intermittent HTTP 429s to anonymous requests sharing a client-IP
+quota and a burst of concurrent requests. **That was an unverified hypothesis, not an observed
+Google diagnosis.** No live response reason, signed-app request, or Google Cloud quota/usage record
+was captured. A 429 alone cannot establish whether the limiting dimension was request rate,
+project quota, a key restriction, or another service-side condition. The earlier report also
+incorrectly implied that adding a key would leave the project quota as the remaining explanation;
+that conclusion was not supported by evidence.
 
-- no API key (so the quota is not attributed to Crimson's project),
-- no retry or backoff,
-- no distinction between 429 / 5xx / 403 / offline,
-- and it discarded the response body that names the cause.
+The historical client had no bounded retry/backoff or useful error classification and discarded
+the response detail, so a partial search failure was shown generically.
 
-So the banner was reporting rate limiting or a transient server error as "searches failed".
+### Current behavior in code (supersedes the historical rollout notes)
 
-### Fixes in this change
+- The optional project key can be supplied with `-PcrimsonGoogleBooksApiKey=…` or
+  `CRIMSON_GOOGLE_BOOKS_API_KEY`; it is compiled into `BuildConfig.GOOGLE_BOOKS_API_KEY` and
+  never committed. It defaults to empty and is **not required to build or sign a release**;
+  permanent release signing is checked separately. A key changes request attribution but does
+  not guarantee relief from quotas, restrictions, or rate limits.
+- Search queries are sent serially with 750 ms spacing. If a query returns an HTTP 4xx, the
+  remaining queries in that wave stop, while successful results already collected are retained.
+- Network and 5xx failures use the bounded retry budget (three attempts by default), with
+  backoff and bounded `Retry-After` handling. A 429 is retried at most once and only when Google
+  supplies an explicit short `Retry-After`; otherwise the client surfaces the failure instead
+  of retrying against a rate-limited service.
+- Errors expose the HTTP status and Google's stable reason code when present; raw response text
+  and API-key values are not retained in the error message. The shelf can keep partial results
+  and show an actionable failure note.
 
-- Optional project key: `-PcrimsonGoogleBooksApiKey=…` or `CRIMSON_GOOGLE_BOOKS_API_KEY` becomes
-  `BuildConfig.GOOGLE_BOOKS_API_KEY` and is appended as `&key=…`. It is never committed, and an
-  empty key keeps anonymous requests working.
-- Two queries per wave, 350 ms apart.
-- Retry (up to three attempts) for 429/5xx and I/O failures, with exponential backoff and
-  `Retry-After` honoured (capped at 3 s).
-- Failures now carry the HTTP status and the start of Google's error body, exposed as a short
-  user-facing note:
-  - 429 → "Google Books is rate-limiting searches right now."
-  - 5xx → "Google Books returned a temporary server error."
-  - 401/403 → "Google Books rejected the request; the Books OAuth scope is not available to this
-    build."
-  - otherwise → "A Google Books search could not be completed."
-- `RecommendationPageLoader` carries the first note, and Reading Nook shows it followed by
-  *"Showing the discoveries that loaded; retry to fetch the rest."* instead of a generic failure.
+### Regression coverage
 
-### Unit coverage added
-
-`GoogleBooksClientTest` now asserts that a 429 is described as rate limiting (not a cancellation),
-that a 403 points at OAuth/API configuration, that 5xx is described as temporary, and that the
-optional key is appended without changing anonymous URLs.
+Client tests cover anonymous and keyed URL construction, Android key-restriction headers,
+OAuth-versus-public-search separation, quota reason handling, bounded retry behavior, and
+ensuring diagnostics do not echo key values or raw server response text. These are deterministic
+unit tests; they do not call Google's live service.
 
 ## Honest limits of this investigation
 
-- No live Google Books or consent-screen traffic was possible from this sandbox: the app's network
-  path, the account, and the Google Cloud project are not reachable here. The fixes are
-  defensive and diagnosable, not proof that the account-level cause is resolved.
-- The PR includes emulator instrumentation only; it does not sign in to Google.
-- If the 429s persist after adding a key, the remaining cause is the account/project quota, which
-  must be checked in the Google Cloud console.
+- No live Google Books or consent-screen traffic was captured: the actual signed-app request,
+  account, and Google Cloud project are not verified here. The original shared-IP explanation
+  remains a hypothesis, not a confirmed root cause.
+- CI emulator instrumentation does not sign in to Google or verify real Books search,
+  recommendations, or rate-limit behavior.
+- If a live 429 occurs, use its non-secret status/reason/`Retry-After` and the corresponding
+  Google Cloud usage/quota and key-restriction details to diagnose it. Do not infer that a
+  missing key caused it or that a new key will fix it.

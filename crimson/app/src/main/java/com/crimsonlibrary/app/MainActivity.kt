@@ -1789,7 +1789,8 @@ class MainActivity : ComponentActivity() {
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
                                 }
                                 Spacer(Modifier.height(12.dp))
-                                Text("${book.progressPercent.coerceIn(0, 100)}% read · ${book.format}",
+                                val progressVerb = if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) "listened" else "read"
+                                Text("${book.progressPercent.coerceIn(0, 100)}% $progressVerb · ${book.format}",
                                     Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelMedium,
                                     color = Color(CrimsonPalette.ON_SURFACE_MUTED), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 LinearProgressIndicator(

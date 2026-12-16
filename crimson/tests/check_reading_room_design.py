@@ -117,6 +117,7 @@ class ReadingRoomDesignWiring(unittest.TestCase):
         self.assertIn("ModalBottomSheet(", sheet)
         self.assertNotIn("AlertDialog(", sheet)
         self.assertIn("rememberModalBottomSheetState(skipPartiallyExpanded = true)", sheet)
+        self.assertIn("screenHeightDp * 0.84f", sheet)
         self.assertIn('onDismissRequest = { selected = null }', sheet)
         self.assertIn("RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)", sheet)
         self.assertIn("scrimColor = Color.Black.copy(alpha = 0.74f)", sheet)

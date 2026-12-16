@@ -1725,7 +1725,7 @@ class MainActivity : ComponentActivity() {
                         (editionCandidates.filter { it.id != book.id && it.id in linkedIds } + LibraryCatalogue.possibleOtherEditions(book, editionCandidates)).distinctBy { it.id }
                     }
                     val screenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
-                    val detailSheetMaxHeight = (screenHeightDp * 0.92f).dp
+                    val detailSheetMaxHeight = (screenHeightDp * 0.84f).dp
                     val detailScrollState = rememberScrollState()
                     ModalBottomSheet(
                         onDismissRequest = { selected = null },

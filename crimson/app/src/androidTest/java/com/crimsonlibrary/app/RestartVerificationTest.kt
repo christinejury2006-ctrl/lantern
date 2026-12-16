@@ -37,7 +37,8 @@ class RestartVerificationTest {
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Petal Library"))
                 compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of Petal Library").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("Petal Library").performClick()
-                compose.onNodeWithText("Zeta Author").assertExists()
+                compose.waitForBookAction("Read")
+                compose.onNodeWithTag("book-detail-dialog").assertIsDisplayed()
                 ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/assignment07-restart-detail.png")).use { it.readBytes() }
             }
         } finally {

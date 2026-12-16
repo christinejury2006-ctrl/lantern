@@ -157,6 +157,11 @@ class ReadingRoomDesignWiring(unittest.TestCase):
         for name in expected:
             self.assertIn(name, visual)
         self.assertEqual(visual.count("run: python3 crimson/ci/emit-review-screenshot.py"), 5)
+        restart = (CRIMSON / "app/src/androidTest/java/com/crimsonlibrary/app/RestartVerificationTest.kt").read_text()
+        self.assertIn('compose.waitForBookAction("Read")', restart)
+        self.assertIn('compose.onNodeWithTag("book-detail-dialog").assertIsDisplayed()', restart)
+        self.assertLess(restart.index('compose.onNodeWithTag("book-detail-dialog").assertIsDisplayed()'),
+                        restart.index('assignment07-restart-detail.png'))
         helper = (ROOT / "crimson/ci/emit-review-screenshot.py").read_text()
         self.assertIn("::notice title=", helper)
         self.assertIn("chunks =", helper)

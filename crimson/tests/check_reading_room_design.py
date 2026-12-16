@@ -179,14 +179,19 @@ class ReadingRoomDesignWiring(unittest.TestCase):
         self.assertIn("compose.waitForIdle()", restart)
         self.assertIn("changedPixelFraction(shelfFrame, detailFrame)", restart)
         self.assertIn("changedFraction >= 0.12f", restart)
+        self.assertIn('File(app.cacheDir, "assignment07-restart-shelf.png")', restart)
         self.assertIn('File(app.cacheDir, "assignment07-restart-detail.png")', restart)
-        self.assertIn("detailFrame.compress(Bitmap.CompressFormat.PNG, 100, it)", restart)
-        self.assertIn("adb exec-out run-as com.crimsonlibrary.app cat cache/assignment07-restart-detail.png", WORKFLOW.read_text())
+        self.assertIn("UiDevice.getInstance(instrumentation)", restart)
+        self.assertIn("compose.mainClock.advanceTimeBy(1_000)", restart)
+        workflow = WORKFLOW.read_text()
+        self.assertIn("adb exec-out run-as com.crimsonlibrary.app cat cache/assignment07-restart-shelf.png", workflow)
+        self.assertIn("adb exec-out run-as com.crimsonlibrary.app cat cache/assignment07-restart-detail.png", workflow)
         self.assertLess(restart.index("compose.waitForIdle()"),
                         restart.index('compose.onNodeWithTag("book-detail-sheet").assertIsDisplayed()'))
         self.assertLess(restart.index('compose.onNodeWithText("Zeta Author").assertIsDisplayed()'),
-                        restart.index('assignment07-restart-detail.png'))
-        self.assertLess(restart.index("compose.waitForIdle()"), restart.index('assignment07-restart-detail.png'))
+                        restart.index('device.takeScreenshot(detailScreenshot)'))
+        self.assertLess(restart.index("compose.mainClock.advanceTimeBy(1_000)"),
+                        restart.index('device.takeScreenshot(detailScreenshot)'))
         helper = (ROOT / "crimson/ci/emit-review-screenshot.py").read_text()
         self.assertIn("::notice title=", helper)
         self.assertIn("chunks =", helper)

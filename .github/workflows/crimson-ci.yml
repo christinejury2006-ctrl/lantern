@@ -244,9 +244,12 @@ jobs:
             adb shell am instrument -w -r -e retainFixtureForRestart true -e class com.crimsonlibrary.app.LibraryJourneyTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/crimson-seed.log
             grep -q 'OK (1 test)' /tmp/crimson-seed.log || { tail -100 /tmp/crimson-seed.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Fixture journey failed: /'; exit 1; }
             adb shell am force-stop com.crimsonlibrary.app
-            adb shell am instrument -w -r -e verifyAfterForceStop true -e class com.crimsonlibrary.app.RestartVerificationTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/crimson-restart.log
+            adb shell am instrument -w -r -e verifyAfterForceStop true -e class com.crimsonlibrary.app.RestartVerificationTest com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee /tmp/crimson-restart.log || true
+            mkdir -p crimson/screenshots
+            # Export both frames even when the visual assertion fails, so CI preserves the evidence.
+            adb exec-out run-as com.crimsonlibrary.app cat cache/assignment07-restart-shelf.png > crimson/screenshots/assignment07-restart-shelf.png || rm -f crimson/screenshots/assignment07-restart-shelf.png
+            adb exec-out run-as com.crimsonlibrary.app cat cache/assignment07-restart-detail.png > crimson/screenshots/assignment07-restart-detail.png || rm -f crimson/screenshots/assignment07-restart-detail.png
             grep -q 'OK (1 test)' /tmp/crimson-restart.log || { tail -100 /tmp/crimson-restart.log | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g;s/^/::error::Post-force-stop verification failed: /'; exit 1; }
-            adb exec-out run-as com.crimsonlibrary.app cat cache/assignment07-restart-detail.png > crimson/screenshots/assignment07-restart-detail.png
             test -s crimson/screenshots/assignment07-restart-detail.png
             bash crimson/ci/disable-emulator-network.sh
             adb shell am instrument -w -r -e retainPdfForRestart true -e class 'com.crimsonlibrary.app.PdfJourneyTest#pdfPageJumpBookmarksAndProviderLoss' com.crimsonlibrary.app.test/androidx.test.runner.AndroidJUnitRunner > /tmp/crimson-pdf-seed.log 2>&1

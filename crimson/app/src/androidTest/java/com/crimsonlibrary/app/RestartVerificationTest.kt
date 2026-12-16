@@ -1,11 +1,14 @@
 package com.crimsonlibrary.app
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.SystemClock
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -38,25 +41,31 @@ class RestartVerificationTest {
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Petal Library"))
                 compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Cover of Petal Library").fetchSemanticsNodes().isNotEmpty() }
                 compose.waitForIdle()
-                val shelfFrame = requireNotNull(instrumentation.uiAutomation.takeScreenshot()) { "Shelf screenshot unavailable" }
+                val shelfScreenshot = File(app.cacheDir, "assignment07-restart-shelf.png")
+                val detailScreenshot = File(app.cacheDir, "assignment07-restart-detail.png")
+                val device = UiDevice.getInstance(instrumentation)
+                assertTrue("Could not write the pre-click screenshot", device.takeScreenshot(shelfScreenshot))
+                val shelfFrame = requireNotNull(BitmapFactory.decodeFile(shelfScreenshot.path)) { "Could not decode the pre-click screenshot" }
                 compose.onNodeWithText("Petal Library").performClick()
                 compose.waitForBookAction("Read")
                 compose.waitForIdle()
+                // Advance the Compose clock through the sheet's enter transition, then give the
+                // rendered frame a brief real-display settle before capturing pixels.
+                compose.mainClock.advanceTimeBy(1_000)
+                compose.waitForIdle()
+                instrumentation.waitForIdleSync()
+                SystemClock.sleep(250)
                 compose.onNodeWithTag("book-detail-dialog").assertIsDisplayed()
                 compose.onNodeWithTag("book-detail-sheet").assertIsDisplayed()
                 compose.onNodeWithTag("book-detail-primary-action").assertIsDisplayed()
                 compose.onNodeWithTag("book-detail-close").assertIsDisplayed()
                 compose.onNodeWithText("Zeta Author").assertIsDisplayed()
-                val detailFrame = requireNotNull(instrumentation.uiAutomation.takeScreenshot()) { "Detail screenshot unavailable" }
+                assertTrue("Could not write the post-restart detail screenshot", device.takeScreenshot(detailScreenshot))
+                val detailFrame = requireNotNull(BitmapFactory.decodeFile(detailScreenshot.path)) { "Could not decode the post-restart detail screenshot" }
                 val changedFraction = changedPixelFraction(shelfFrame, detailFrame)
-                assertTrue("Restart detail screenshot still matches the shelf; changedFraction=$changedFraction", changedFraction >= 0.12f)
-                val screenshotFile = File(app.cacheDir, "assignment07-restart-detail.png")
-                val encoded = screenshotFile.outputStream().use {
-                    detailFrame.compress(Bitmap.CompressFormat.PNG, 100, it)
-                }
                 shelfFrame.recycle()
                 detailFrame.recycle()
-                assertTrue("Could not encode the post-restart detail screenshot", encoded && screenshotFile.isFile)
+                assertTrue("Restart detail screenshot still matches the shelf; changedFraction=$changedFraction", changedFraction >= 0.12f)
             }
         } finally {
             listOf(epub, pdf, plain).forEach { book ->

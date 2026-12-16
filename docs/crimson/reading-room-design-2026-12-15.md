@@ -131,9 +131,16 @@ below. The screenshots were `shelf.jpg`, `detail.jpg`, `detail-restart.jpg`, `pd
   emitted its success notice. There was no `Empty-library reboot smoke failed` annotation, so the
   app-process gate appears to have passed; the exact failing helper command remains unknown. The
   restart verification emitted its success notice, but `detail-restart.jpg` still shows the shelf
-  despite the sheet/body/action semantics passing. The current local revision adds an `ERR` trap to
-  the offline helper and a before/after screenshot pixel-difference assertion, then writes that
-  verified `UiAutomation` bitmap to app cache for CI export; this revision has not yet run in CI.
+  despite the sheet/body/action semantics passing. At `e47cbff`, build-artifact run `49782226347`
+  passed; integrated run `49782226349` had 11 successful jobs and two failures. The restart test's
+  semantics passed, but its pre/post `UiAutomation` screenshots were pixel-identical
+  (`changedFraction=0.0`), so it failed before exporting the image; `visual-review` then failed
+  because that capture was missing. The check annotation confirms the assertion; GitHub's full log
+  download returned EOF. It remains unknown whether the sheet was not rendered or the screenshot
+  API returned stale frames, and the offline-helper `ERR` trap was not reached. The current local
+  revision advances the Compose clock and lets the display settle, captures both frames through
+  `UiDevice`, and exports them even on assertion failure so the next run can distinguish these
+  cases.
 - The first detail capture had been taken before the sheet finished drawing, and earlier fixed
   actions had fallen below the viewport. The latest `detail.jpg` visibly shows the rounded,
   bottom-anchored sheet and pinned Read/Close actions; its scroll position puts the cover above the

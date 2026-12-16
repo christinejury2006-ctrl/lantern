@@ -77,20 +77,19 @@ exist — it previously showed permanent top/bottom bars, opposite to the reques
 ## Rendered comparison against all five attached boards
 
 I reviewed the **actual Android emulator renders**, not just hidden-control assertions. The latest
-  complete five-image set is from integrated CI run `49784565568` at code head `3d2a0e5`; its
-separate `visual-review` check `153382162367` passed and emitted all five screenshots. Each JPEG was
+  complete five-image set is from integrated CI run `49789028356` at code head `e27d68f`; its
+separate `visual-review` check `153398661927` passed and emitted all five screenshots. Each JPEG was
 scaled to **320 × 640** for the GitHub annotation. They are emulator screenshots with synthetic
 books/PDF data, not your phone or live Google services, and are surfaced in the check annotations
-rather than committed as image assets. The integrated run later failed in the foundation
-instrumentation step, described below. The screenshots were `shelf.jpg`, `detail.jpg`,
-`detail-restart.jpg`, `pdf-collapsed.jpg`, and `pdf-revealed.jpg`; unlike the earlier run
-`49701022352`, the latest restart capture now visibly shows the open detail sheet.
+rather than committed as image assets. The integrated run passed all jobs. The screenshots were
+`shelf.jpg`, `detail.jpg`, `detail-restart.jpg`, `pdf-collapsed.jpg`, and `pdf-revealed.jpg`; unlike
+the earlier run `49701022352`, the latest restart capture visibly shows the open detail sheet.
 
 | Attached board | Actual render reviewed | Honest comparison |
 |---|---|---|
 | Overview / brand and reader/detail callouts | `shelf.jpg`, `detail.jpg`, `pdf-collapsed.jpg` | **Partial brand direction only:** the home shows a CRIMSON serif wordmark, serif tagline, dark surface and rose accents. It does not reproduce the board's richly illustrated hero/emblem, cover art, or full ornamental system. The PDF fixture has an outer floral parchment frame, but the page inside remains white with “PDF TEST PAGE 1” and a red rectangle, not the board's finished page styling. Not a full visual match. |
 | Part 1 — desktop architecture | `shelf.jpg` (phone viewport) | There is no desktop sticky 72 px header or collapsible 240/64 px sidebar in this phone app; navigation is the existing actions and tab chips. This 320 × 640 capture shows the wordmark, search/actions, tabs, a filter panel and only the tops of shelf cards; the recommendation shelf is below the viewport. It does **not** evidence the full desktop layout, footer or recommendation carousel. |
-| Part 2 — mobile home, drawer, 3D book/detail sheet | `shelf.jpg`, `detail.jpg`, `detail-restart.jpg` | Both detail captures show the actual bottom sheet: rounded top, drag handle, dimmed/blurred background, fixture cover, title/author/progress, and pinned Read/Close buttons. The restart capture from run `49784565568` now confirms the sheet is rendered after reopening the app; the earlier run `49701022352` had shown only the shelf. No drawer-open state was captured. The fixture cover is a flat red test cover rather than the board's 3D/illustrated book. In the separate `detail.jpg` capture the scroll body is below the cover, so the cover and all secondary actions are not visible together. At this phone size the sheet reaches the 84% cap (about 540 px of the 640 px render), leaving roughly 100 px of the underlying screen visible. |
+| Part 2 — mobile home, drawer, 3D book/detail sheet | `shelf.jpg`, `detail.jpg`, `detail-restart.jpg` | Both detail captures show the actual bottom sheet: rounded top, drag handle, dimmed/blurred background, fixture cover, title/author/progress, and pinned Read/Close buttons. The latest restart capture from run `49789028356` confirms the sheet is rendered after reopening the app; the earlier run `49701022352` had shown only the shelf. No drawer-open state was captured. The fixture cover is a flat red test cover rather than the board's 3D/illustrated book. In the separate `detail.jpg` capture the scroll body is below the cover, so the cover and all secondary actions are not visible together. At this phone size the sheet reaches the 84% cap (about 540 px of the 640 px render), leaving roughly 100 px of the underlying screen visible. |
 | Part 3 — immersive reader and expanded controls | `pdf-collapsed.jpg`, `pdf-revealed.jpg` | **Both states are visibly rendered:** the collapsed capture has the source PDF page inside the floral parchment frame and only the `✿ Tools` cue; the revealed capture shows Library/title, Contents/Marks, page/zoom/navigation/bookmark controls and save feedback. The fixture's white page and red rectangle are intentionally preserved, so the reader is not transformed into the board's designed page artwork. No text/art is injected into the PDF itself. Controls and frame are closer to the requested direction, but the actual fixture still does not visually match the board's custom page illustration/typography. |
 | Part 4 — physical 3D books, recommendation pipeline, performance | `shelf.jpg` plus source paths in `discovery/` | The shelf capture shows only card tops below the filter panel; it does not show physical 3D perspective, a shelf ledge, hover/tilt states, or recommendations in this viewport. Recommendation cache/data wiring exists, but this render does not establish live Google Books results. **60 fps has not been measured.** |
 
@@ -147,9 +146,12 @@ instrumentation step, described below. The screenshots were `shelf.jpg`, `detail
   of the instrumentation step starting, before any screenshot artifact was produced; the later
   `visual-review` job consequently could not download its input. The build-artifact run
   `49787073296` passed. The check reports only a generic exit 1, and the inline Bash-wrapper attempt
-  did not surface a command-level diagnostic. The current local revision moves the instrumentation
-  body into `crimson/ci/foundation-instrumentation.sh` and invokes it directly, retaining the Bash
-  `ERR` trap without the inline heredoc; this diagnostic revision has not yet run in CI.
+  did not surface a command-level diagnostic. At `e27d68f`, after moving the instrumentation body
+  into `crimson/ci/foundation-instrumentation.sh`, both build-artifact run `49789028302` and
+  integrated run `49789028356` passed; **all 13 integrated jobs**, including
+  `foundation-instrumentation` and `visual-review`, succeeded. The restart screenshot's visual
+  change assertion passed and the emitted image shows the open detail sheet after force-stop.
+  The Bash `ERR` trap remains in place for future diagnosis, but was not needed on the green run.
 - The latest `detail.jpg` and post-restart `detail-restart.jpg` visibly show the rounded,
   bottom-anchored sheet and pinned Read/Close actions. The 84% cap still occupies most of a
   320 × 640 screen, while secondary actions remain reachable by scrolling. The strict edit-dialog

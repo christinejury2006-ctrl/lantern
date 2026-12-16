@@ -1864,7 +1864,7 @@ class MainActivity : ComponentActivity() {
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE62443), contentColor = Color(0xFFFFF8F0))
                                 ) {
-                                    Text(if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) "Listen" else "Read")
+                                    Text(if (cloudOpenBusy) "Opening…" else if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) "Listen" else "Read")
                                 }
                                 OutlinedButton(
                                     onClick = { selected = null },

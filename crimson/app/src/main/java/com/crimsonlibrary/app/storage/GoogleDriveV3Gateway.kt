@@ -13,6 +13,32 @@ import java.net.URL
 import java.security.MessageDigest
 
 /**
+ * Versioned device-wide library snapshots are recovery points and must not be pruned by upload.
+ * Other object types retain their existing replacement cleanup behavior.
+ */
+internal fun shouldDeletePreviousDriveCopy(objectType: String): Boolean =
+    objectType != GoogleDriveStorageProvider.LIBRARY_STATE_TYPE
+
+/**
+ * The MainActivity restore flow selects state by Drive creation time. Use that same unambiguous
+ * head when deciding whether an upload is already represented; an older matching snapshot must
+ * not suppress a new backup when a newer snapshot contains different state.
+ */
+internal fun reusableLatestLibraryStateSnapshot(states: List<RemoteObject>): RemoteObject? {
+    val valid = states.filter {
+        it.objectKey == GoogleDriveStorageProvider.LIBRARY_STATE_KEY &&
+            it.objectType == GoogleDriveStorageProvider.LIBRARY_STATE_TYPE &&
+            it.sizeBytes in 1L..CloudLibraryState.MAX_BYTES &&
+            it.sha256?.matches(Regex("(?i)^[a-f0-9]{64}$")) == true
+    }
+    if (valid.isEmpty()) return null
+    val newestTime = valid.mapNotNull { it.createdAtEpochMillis }.maxOrNull()
+    val newest = if (newestTime == null) valid else valid.filter { it.createdAtEpochMillis == newestTime }
+    val payloads = newest.map { it.sizeBytes to requireNotNull(it.sha256).lowercase() }.distinct()
+    return newest.firstOrNull().takeIf { payloads.size == 1 }
+}
+
+/**
  * Drive v3 implementation using the narrow drive.file scope.
  * Resumable upload sessions are chunked and queried after interrupted chunks.
  * Access tokens are supplied by the activity and are never persisted here.
@@ -37,8 +63,15 @@ class GoogleDriveV3Gateway(
         val actual = sha256(file)
         require(actual.equals(expectedSha256, ignoreCase = true)) { "The local file changed before upload." }
         val folderId = ensureFolder()
-        val previousCopy = findByObjectKey(objectKey)
-        if (previousCopy != null && previousCopy.sizeBytes == file.length() && previousCopy.sha256.equals(actual, ignoreCase = true) && remoteSha256(previousCopy.objectId).equals(actual, ignoreCase = true)) {
+        val previousCopy = if (objectType == GoogleDriveStorageProvider.LIBRARY_STATE_TYPE &&
+            objectKey == GoogleDriveStorageProvider.LIBRARY_STATE_KEY) {
+            reusableLatestLibraryStateSnapshot(listLibraryStates())
+        } else {
+            findByObjectKey(objectKey)
+        }
+        if (previousCopy != null && previousCopy.sizeBytes == file.length() &&
+            previousCopy.sha256.equals(actual, ignoreCase = true) &&
+            remoteSha256(previousCopy.objectId).equals(actual, ignoreCase = true)) {
             return@withContext previousCopy.copy(verified = true)
         }
         val sessionKey = uploadSessionKey(objectKey, actual)
@@ -89,7 +122,8 @@ class GoogleDriveV3Gateway(
             "The uploaded copy failed SHA-256 verification. The local original has been retained."
         }
         preferences.edit().remove(sessionKey).apply()
-        if (previousCopy != null && previousCopy.objectId != remote.objectId) deleteRemote(previousCopy.objectId)
+        if (previousCopy != null && previousCopy.objectId != remote.objectId &&
+            shouldDeletePreviousDriveCopy(objectType)) deleteRemote(previousCopy.objectId)
         remote.copy(sha256 = actual, verified = true)
     }
 

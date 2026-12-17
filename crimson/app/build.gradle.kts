@@ -78,9 +78,9 @@ android {
         versionCode = crimsonVersionCode
         versionName = crimsonVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Optional project API key for Google Books discovery. Empty keeps anonymous
-        // requests working; supplying a key removes the shared per-IP quota that caused
-        // intermittent HTTP 429 waves in Reading Nook. Never committed.
+        // Optional project API key for Google Books discovery. Empty sends anonymous
+        // public-search requests; a key changes quota attribution but does not guarantee
+        // relief from a project quota, API restriction, or burst limit. Never committed.
         buildConfigField("String", "GOOGLE_BOOKS_API_KEY", "\"$googleBooksApiKey\"")
     }
 
@@ -154,6 +154,7 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
     implementation(platform("androidx.compose:compose-bom:2024.02.00"))
     implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.material3:material3")
     implementation("io.coil-kt:coil-compose:2.6.0")
     implementation("androidx.activity:activity-compose:1.8.2")

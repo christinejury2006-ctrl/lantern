@@ -35,8 +35,11 @@ class BoundedCloudDownloadTest {
     @Test fun objectTypesHaveDistinctSizeLimits() {
         val mib = 1024L * 1024L
         assertEquals(2 * mib, BoundedCloudDownload.validatedSize("manifest", 2 * mib))
+        assertEquals(2 * mib, BoundedCloudDownload.validatedSize("audio_queue", 2 * mib))
+        assertEquals(2 * mib, BoundedCloudDownload.validatedSize(GoogleDriveStorageProvider.LIBRARY_STATE_TYPE, 2 * mib))
         assertEquals(8 * mib, BoundedCloudDownload.validatedSize("cover", 8 * mib))
-        for ((type, size) in listOf("manifest" to 2 * mib + 1, "cover" to 8 * mib + 1,
+        for ((type, size) in listOf("manifest" to 2 * mib + 1, "audio_queue" to 2 * mib + 1,
+            GoogleDriveStorageProvider.LIBRARY_STATE_TYPE to 2 * mib + 1, "cover" to 8 * mib + 1,
             "original" to StorageBudgetPolicy.PROTECTION_THRESHOLD_BYTES, "original" to 0L)) {
             try {
                 BoundedCloudDownload.validatedSize(type, size)

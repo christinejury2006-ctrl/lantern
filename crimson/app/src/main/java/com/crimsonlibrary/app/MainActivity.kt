@@ -28,12 +28,15 @@ import com.crimsonlibrary.app.storage.RemoteObject
 import com.crimsonlibrary.app.storage.StorageBudgetPolicy
 import com.crimsonlibrary.app.discovery.GoogleBooksDiscoveryDialog
 import com.crimsonlibrary.app.discovery.GenreCatalog
+import com.crimsonlibrary.app.discovery.RecommendationShelf
 import com.crimsonlibrary.app.notifications.CrimsonNotificationStore
 import com.crimsonlibrary.app.notifications.CrimsonNotificationCategory
 import com.crimsonlibrary.app.notifications.CrimsonNotificationChannels
 import com.crimsonlibrary.app.notifications.CrimsonFirebase
 import com.crimsonlibrary.app.notifications.NotificationCenterDialog
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.clickable
@@ -52,6 +55,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -59,6 +66,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CoroutineScope
@@ -74,6 +82,7 @@ import java.util.UUID
 
 private val checkpointScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @androidx.media3.common.util.UnstableApi
 class MainActivity : ComponentActivity() {
     private var notificationCenterRequested by mutableStateOf(false)
@@ -1504,7 +1513,12 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                Surface(
+                    modifier = Modifier.fillMaxSize().then(
+                        if (selected != null && reading == null) Modifier.blur(8.dp) else Modifier
+                    ),
+                    color = MaterialTheme.colorScheme.background
+                ) {
                     val current = reading
                     if (current != null) {
                         if (current.format == "EPUB") {
@@ -1573,11 +1587,18 @@ class MainActivity : ComponentActivity() {
                             Column(Modifier.fillMaxWidth().heightIn(max = headerMax).verticalScroll(rememberScrollState())) {
                             Text("CRIMSON", style = MaterialTheme.typography.headlineMedium,
                                 fontFamily = FontFamily.Serif, letterSpacing = 1.sp)
+                            // Reading Room hero (design parts 1–2): the serif tagline sits directly
+                            // under the wordmark, above the private-library eyebrow and shelf title.
+                            Text("Where stories come alive.", style = MaterialTheme.typography.titleMedium,
+                                fontFamily = FontFamily.Serif, color = Color(CrimsonPalette.ROSE),
+                                modifier = Modifier.testTag("reading-room-hero"))
+                            Text("Step into your own little world.", style = MaterialTheme.typography.bodySmall,
+                                color = Color(CrimsonPalette.ON_SURFACE_MUTED))
                             AudioNowPlaying(audioClient, audioExpanded, onExpand = { audioExpanded = true }, onClose = { audioExpanded = false })
                             Text("YOUR PRIVATE LIBRARY", style = MaterialTheme.typography.labelSmall,
                                 color = Color(CrimsonPalette.ROSE), letterSpacing = 1.5.sp)
                             Spacer(Modifier.height(22.dp))
-                            Text(when (shelfView) { "Archive" -> "Your Archive"; "Trash" -> "Your Trash"; else -> "Your reading shelf" },
+                            Text(when (shelfView) { "Archive" -> "Your Archive"; "Trash" -> "Your Trash"; "Audiobooks" -> "Your audiobook shelf"; else -> "Your reading shelf" },
                                 style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Serif)
                             Spacer(Modifier.height(14.dp))
                             OutlinedTextField(query, { query = it }, label = { Text("Search titles, authors, series or details") },
@@ -1617,10 +1638,35 @@ class MainActivity : ComponentActivity() {
                                 TextButton(onClick = { showLicenses = true }, modifier = Modifier.testTag("open-licenses").semantics { contentDescription = "Licences and notices" }) { Text("Licences") }
                             }
                             Spacer(Modifier.height(12.dp))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("Library", "Archive", "Trash").forEach { destination ->
+                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("Library", "Audiobooks", "Archive", "Trash").forEach { destination ->
                                     FilterChip(selected = shelfView == destination, onClick = { shelfView = destination; query = "" }, label = { Text(destination) }, modifier = Modifier.testTag("shelf-view-" + destination.lowercase()))
                                 }
+                            }
+
+                            // Audiobooks tab (Reading Room design): a "Continue listening" strip of
+                            // in-progress audiobooks with one-tap resume sits above the audiobook shelf.
+                            if (shelfView == "Audiobooks") {
+                                val inProgress = (books.orEmpty())
+                                    .filter { it.format == "AUDIO" || it.format == "AUDIO_BUNDLE" }
+                                    .filter { it.progressPercent in 1..99 }
+                                    .sortedByDescending { it.lastOpened }
+                                if (inProgress.isNotEmpty()) {
+                                    ContinueListeningRow(inProgress, filesDir, onListen = { openBook(it, false) })
+                                }
+                            }
+                            // "Recommended for you" shelf on the home view (design parts 1–2): Google
+                            // Books cards rendered inline under the shelf header; cache-first and
+                            // offline-safe, so it never blocks the private library below.
+                            if (shelfView == "Library" && recoveryComplete) {
+                                RecommendationShelf(
+                                    dao = dao,
+                                    libraryBooks = (books.orEmpty() + archivedBooks.orEmpty() + trashedBooks.orEmpty()).distinctBy { it.id },
+                                    excludedTitles = allBookTitles,
+                                    personalizedAccessToken = booksAccessToken,
+                                    onOpenReadingNook = { showDiscovery = true },
+                                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+                                )
                             }
 
                             if (importing) {
@@ -1638,7 +1684,14 @@ class MainActivity : ComponentActivity() {
                             }
                             }
                             }
-                            val shelf = when (shelfView) { "Archive" -> archivedBooks; "Trash" -> trashedBooks; else -> books }
+                            val shelf = when (shelfView) {
+                                "Archive" -> archivedBooks
+                                "Trash" -> trashedBooks
+                                // The Audiobooks tab is a dedicated shelf over the same ACTIVE
+                                // catalogue rows: audio files and audiobook bundles only.
+                                "Audiobooks" -> books?.filter { it.format == "AUDIO" || it.format == "AUDIO_BUNDLE" }
+                                else -> books
+                            }
                             if (!recoveryComplete || shelf == null) Text("Checking library and retained imports…", modifier = Modifier.padding(top = 20.dp))
                             else LibraryShelf(shelf, query, damaged, filesDir, collections, memberships, onSelect = { selected = it }, shelfView = shelfView, onBulkAction = { selectedBooks, action ->
                                 if (action == "COLLECTIONS") {
@@ -1656,7 +1709,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                     message = "$changed of ${selectedBooks.size} book(s) updated."
                                 }
-                            }, emptyMessage = when (shelfView) { "Archive" -> "Your Archive is empty."; "Trash" -> "Your Trash is empty."; else -> "Your shelf is empty. Import books from your device to begin." })
+                            }, emptyMessage = when (shelfView) { "Archive" -> "Your Archive is empty."; "Trash" -> "Your Trash is empty."; "Audiobooks" -> "Your audiobook shelf is empty. Import audio files (MP3, M4A, M4B, OGG) or audiobook bundles and they will appear here to listen."; else -> "Your shelf is empty. Import books from your device to begin." })
                         }
                         }
                     }
@@ -1671,68 +1724,159 @@ class MainActivity : ComponentActivity() {
                     val otherEditions = remember(book, editionCandidates, linkedIds) {
                         (editionCandidates.filter { it.id != book.id && it.id in linkedIds } + LibraryCatalogue.possibleOtherEditions(book, editionCandidates)).distinctBy { it.id }
                     }
-                    AlertDialog(onDismissRequest = { selected = null }, modifier = Modifier.testTag("book-detail-dialog"), title = { Text(book.title) },
-                        text = { Column {
-                            Cover(book, filesDir, Modifier.width(120.dp).height(160.dp))
-                            Spacer(Modifier.height(8.dp))
-                            Text("${book.author}\n${book.format} · ${book.bytes} bytes\n\n${book.description}")
-                            if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) AudiobookDetails(book, dao, filesDir)
-                            val editionDetails = listOfNotNull(
-                                book.isbn?.let { "ISBN: $it" }, book.asin?.let { "ASIN: $it" },
-                                book.publisher?.let { "Publisher: $it" },
-                                book.publicationDate?.let { "Published: $it" },
-                                book.language?.let { "Language: $it" }
-                            )
-                            if (editionDetails.isNotEmpty()) Text(editionDetails.joinToString("\n"), style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = { editionNotice = null; showingOtherEditions = true }, modifier = Modifier.testTag("other-editions")) {
-                                Text("Editions (${otherEditions.size})")
+                    val screenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+                    val detailSheetMaxHeight = (screenHeightDp * 0.84f).dp
+                    val detailScrollState = rememberScrollState()
+                    ModalBottomSheet(
+                        onDismissRequest = { selected = null },
+                        modifier = Modifier.testTag("book-detail-dialog"),
+                        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+                        containerColor = Color(0xFF1B1119),
+                        contentColor = Color(CrimsonPalette.ON_SURFACE),
+                        scrimColor = Color.Black.copy(alpha = 0.74f),
+                        tonalElevation = 0.dp,
+                        dragHandle = {
+                            Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp).height(8.dp), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(width = 40.dp, height = 4.dp)
+                                    .background(Color(0xFF906976), RoundedCornerShape(50)))
                             }
-                            if (book.series.isNotBlank()) Text("Series: ${book.series}" + (book.seriesNumber?.let { " · #$it" } ?: ""))
-                            val names = collections.filter { collection -> memberships.any { it.collectionId == collection.id && it.bookId == book.id } }.joinToString { it.name }
-                            if (names.isNotBlank()) Text("Collections: $names", style = MaterialTheme.typography.bodySmall)
-                             Text("Reading progress: ${book.progressPercent}%", style = MaterialTheme.typography.bodySmall)
-                        } },
-                        confirmButton = { TextButton(onClick = { openBook(book, false) }, modifier = Modifier.testTag("book-detail-primary-action"), enabled = (book.id !in damaged || cloudCopies.any { it.bookId == book.id && it.verified }) && !cloudOpenBusy) { Text(if (cloudOpenBusy) "Opening…" else if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) "Listen" else "Read") } },
-                        dismissButton = { Column {
-                            Row(horizontalArrangement = Arrangement.End) {
-                                if (driveAccessToken != null && shelfView != "Trash") {
-                                    val hasLocalPayload = File(filesDir, "originals/" + book.relativePath).isFile
-                                    if (hasLocalPayload) {
-                                        TextButton(onClick = { uploadBookToDrive(book) }, enabled = !driveUploadBusy && !offloadBusy) {
-                                            Text(if (driveUploadBusy) "Backing up…" else "Back up to Drive")
+                        }
+                    ) {
+                        Column(Modifier.fillMaxWidth().heightIn(max = detailSheetMaxHeight).testTag("book-detail-sheet")) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("BOOK DETAILS", style = MaterialTheme.typography.labelSmall,
+                                        color = Color(CrimsonPalette.ROSE), letterSpacing = 1.6.sp)
+                                    Text("${book.format} · ${book.bytes} bytes", style = MaterialTheme.typography.bodySmall,
+                                        color = Color(CrimsonPalette.ON_SURFACE_MUTED))
+                                }
+                                IconButton(onClick = { selected = null }, modifier = Modifier.testTag("book-detail-dismiss")) {
+                                    Text("×", style = MaterialTheme.typography.headlineMedium, color = Color(CrimsonPalette.ON_SURFACE))
+                                }
+                            }
+                            Column(
+                                Modifier.weight(1f, fill = false).fillMaxWidth()
+                                    .verticalScroll(detailScrollState).padding(horizontal = 24.dp)
+                            ) {
+                                Spacer(Modifier.height(4.dp))
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    Box(
+                                        Modifier.width(138.dp).height(184.dp)
+                                            .shadow(18.dp, RoundedCornerShape(5.dp))
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(Color(0xFF35131C))
+                                    ) {
+                                        Cover(book, filesDir, Modifier.fillMaxSize().padding(start = 6.dp))
+                                        Box(Modifier.align(Alignment.CenterStart).width(6.dp).fillMaxHeight()
+                                            .background(Color(0x66510F1F)))
+                                    }
+                                }
+                                Spacer(Modifier.height(14.dp))
+                                Text(book.title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleLarge,
+                                    fontFamily = FontFamily.Serif, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text("by ${book.author}", Modifier.fillMaxWidth().padding(top = 2.dp),
+                                    style = MaterialTheme.typography.bodyMedium, color = Color(CrimsonPalette.ON_SURFACE_MUTED),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (book.description.isNotBlank()) {
+                                    Text(book.description, Modifier.fillMaxWidth().padding(top = 10.dp),
+                                        style = MaterialTheme.typography.bodySmall, color = Color(CrimsonPalette.ON_SURFACE_MUTED),
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                val progressVerb = if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) "listened" else "read"
+                                Text("${book.progressPercent.coerceIn(0, 100)}% $progressVerb · ${book.format}",
+                                    Modifier.fillMaxWidth(), style = MaterialTheme.typography.labelMedium,
+                                    color = Color(CrimsonPalette.ON_SURFACE_MUTED), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                LinearProgressIndicator(
+                                    progress = book.progressPercent.coerceIn(0, 100) / 100f,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 7.dp).height(3.dp),
+                                    color = Color(0xFFE62443), trackColor = Color(0xFF48232D)
+                                )
+                                Spacer(Modifier.height(14.dp))
+                                if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) AudiobookDetails(book, dao, filesDir)
+                                val editionDetails = listOfNotNull(
+                                    book.isbn?.let { "ISBN: $it" }, book.asin?.let { "ASIN: $it" },
+                                    book.publisher?.let { "Publisher: $it" },
+                                    book.publicationDate?.let { "Published: $it" },
+                                    book.language?.let { "Language: $it" }
+                                )
+                                if (editionDetails.isNotEmpty()) Text(editionDetails.joinToString(" · "),
+                                    Modifier.fillMaxWidth().padding(top = 8.dp), style = MaterialTheme.typography.bodySmall,
+                                    color = Color(CrimsonPalette.ON_SURFACE_MUTED))
+                                TextButton(onClick = { editionNotice = null; showingOtherEditions = true }, modifier = Modifier.testTag("other-editions")) {
+                                    Text("Editions (${otherEditions.size})")
+                                }
+                                if (book.series.isNotBlank()) Text("Series: ${book.series}" + (book.seriesNumber?.let { " · #$it" } ?: ""))
+                                val names = collections.filter { collection -> memberships.any { it.collectionId == collection.id && it.bookId == book.id } }.joinToString { it.name }
+                                if (names.isNotBlank()) Text("Collections: $names", style = MaterialTheme.typography.bodySmall)
+                                Spacer(Modifier.height(8.dp))
+                                // Secondary operations stay in the scrollable sheet body; the two
+                                // design-critical actions below remain pinned and visible.
+                                ActionFlow(Modifier.fillMaxWidth()) {
+                                    if (driveAccessToken != null && shelfView != "Trash") {
+                                        val hasLocalPayload = File(filesDir, "originals/" + book.relativePath).isFile
+                                        if (hasLocalPayload) {
+                                            TextButton(onClick = { uploadBookToDrive(book) }, enabled = !driveUploadBusy && !offloadBusy) {
+                                                Text(if (driveUploadBusy) "Backing up…" else "Back up to Drive")
+                                            }
+                                        }
+                                        if (cloudCopies.any { it.bookId == book.id && it.verified } && hasLocalPayload) {
+                                            TextButton(onClick = { pendingOffload = book; selected = null },
+                                                enabled = !offloadBusy && !cloudOpenBusy && !driveUploadBusy && !driveRestoreBusy && !queueBackupBusy && !audioClient.loading && audioClient.controller != null && !audioClient.queueRestoring && reading?.id != book.id) { Text("Remove local copy") }
+                                        } else if (cloudCopies.any { it.bookId == book.id && it.verified } && !hasLocalPayload) {
+                                            Text("Cloud-only copy", style = MaterialTheme.typography.labelSmall)
                                         }
                                     }
-                                    if (cloudCopies.any { it.bookId == book.id && it.verified } && hasLocalPayload) {
-                                        TextButton(onClick = { pendingOffload = book; selected = null },
-                                            enabled = !offloadBusy && !cloudOpenBusy && !driveUploadBusy && !driveRestoreBusy && !queueBackupBusy && !audioClient.loading && audioClient.controller != null && !audioClient.queueRestoring && reading?.id != book.id) { Text("Remove local copy") }
-                                    } else if (cloudCopies.any { it.bookId == book.id && it.verified } && !hasLocalPayload) {
-                                        Text("Cloud-only copy", style = MaterialTheme.typography.labelSmall)
+                                    if (shelfView == "Library") {
+                                        TextButton(onClick = { lifecycleConfirmation = book to "ARCHIVE"; selected = null }) { Text("Archive") }
+                                        TextButton(onClick = { lifecycleConfirmation = book to "TRASH"; selected = null }) { Text("Move to Trash") }
+                                    } else if (shelfView == "Archive") {
+                                        TextButton(onClick = { lifecycleConfirmation = book to "RESTORE_ARCHIVE"; selected = null }) { Text("Restore") }
+                                        TextButton(onClick = { lifecycleConfirmation = book to "TRASH"; selected = null }) { Text("Move to Trash") }
+                                    } else {
+                                        TextButton(onClick = { lifecycleConfirmation = book to "RESTORE_TRASH"; selected = null }) { Text("Restore") }
+                                        TextButton(onClick = { lifecycleConfirmation = book to "PURGE"; selected = null },
+                                            modifier = Modifier.testTag("book-delete-permanently")) { Text("Delete permanently") }
                                     }
                                 }
-                                if (shelfView == "Library") {
-                                    TextButton(onClick = { lifecycleConfirmation = book to "ARCHIVE"; selected = null }) { Text("Archive") }
-                                    TextButton(onClick = { lifecycleConfirmation = book to "TRASH"; selected = null }) { Text("Move to Trash") }
-                                } else if (shelfView == "Archive") {
-                                    TextButton(onClick = { lifecycleConfirmation = book to "RESTORE_ARCHIVE"; selected = null }) { Text("Restore") }
-                                    TextButton(onClick = { lifecycleConfirmation = book to "TRASH"; selected = null }) { Text("Move to Trash") }
-                                } else {
-                                    TextButton(onClick = { lifecycleConfirmation = book to "RESTORE_TRASH"; selected = null }) { Text("Restore") }
-                                    TextButton(onClick = { lifecycleConfirmation = book to "PURGE"; selected = null },
-                                        modifier = Modifier.testTag("book-delete-permanently")) { Text("Delete permanently") }
+                                ActionFlow(Modifier.fillMaxWidth()) {
+                                    if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) TextButton(onClick = {
+                                        selected = null
+                                        if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                        audioClient.enqueue(book); message = "Adding audiobook to queue from the beginning…"
+                                    }) { Text("Queue") }
+                                    TextButton(onClick = { coverTarget = book; coverPicker.launch("image/*") }) { Text("Change cover") }
+                                    TextButton(onClick = { selected = null; collectionBook = book; showCollections = true }, modifier = Modifier.testTag("book-detail-collections")) { Text("Collections") }
+                                    TextButton(onClick = { selected = null; editing = book }) { Text("Edit details") }
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.End) {
-                                if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) TextButton(onClick = {
-                                    selected = null
-                                    if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                                    audioClient.enqueue(book); message = "Adding audiobook to queue from the beginning…"
-                                }) { Text("Queue") }
-                                TextButton(onClick = { coverTarget = book; coverPicker.launch("image/*") }) { Text("Change cover") }
-                                TextButton(onClick = { selected = null; collectionBook = book; showCollections = true }, modifier = Modifier.testTag("book-detail-collections")) { Text("Collections") }
-                                TextButton(onClick = { selected = null; editing = book }) { Text("Edit details") }
-                                TextButton(onClick = { selected = null }) { Text("Close") }
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = { openBook(book, false) },
+                                    modifier = Modifier.fillMaxWidth().height(52.dp).testTag("book-detail-primary-action"),
+                                    enabled = (book.id !in damaged || cloudCopies.any { it.bookId == book.id && it.verified }) && !cloudOpenBusy,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE62443), contentColor = Color(0xFFFFF8F0))
+                                ) {
+                                    Text(if (cloudOpenBusy) "Opening…" else if (book.format in listOf("AUDIO", "AUDIO_BUNDLE")) "Listen" else "Read")
+                                }
+                                OutlinedButton(
+                                    onClick = { selected = null },
+                                    modifier = Modifier.fillMaxWidth().height(46.dp).testTag("book-detail-close"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, Color(0xFF684954)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(CrimsonPalette.ON_SURFACE))
+                                ) { Text("Close") }
                             }
-                        } })
+                        }
+                    }
                 }
                 if (showingOtherEditions) selected?.let { book ->
                     val editionCandidates = (books.orEmpty() + archivedBooks.orEmpty() + trashedBooks.orEmpty()).distinctBy { it.id }
@@ -2106,4 +2250,53 @@ private fun ActionFlow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) { content() }
+}
+
+/**
+ * "Continue listening" strip for the Audiobooks tab: in-progress audiobooks in a touch-sized
+ * horizontal row, each with its cover, listening progress and a one-tap resume button that goes
+ * through the same verified open path as the book detail dialog (cloud check, budget admission).
+ */
+@Composable
+private fun ContinueListeningRow(
+    books: List<ShelfItem>,
+    filesDir: File,
+    onListen: (ShelfItem) -> Unit
+) {
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Text("CONTINUE LISTENING", style = MaterialTheme.typography.labelSmall,
+            color = Color(CrimsonPalette.ROSE), letterSpacing = 1.5.sp)
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+            .testTag("continue-listening"), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            books.forEach { book ->
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(CrimsonPalette.SURFACE_HIGH),
+                    border = BorderStroke(1.dp, Color(CrimsonPalette.OUTLINE_SOFT)),
+                    modifier = Modifier.width(248.dp).testTag("continue-listening-" + book.id)
+                ) {
+                    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Cover(book, filesDir, Modifier.width(44.dp).height(62.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(book.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelLarge, fontFamily = FontFamily.Serif,
+                                color = Color(CrimsonPalette.ON_SURFACE))
+                            Text("${book.progressPercent}% listened", style = MaterialTheme.typography.labelSmall,
+                                color = Color(CrimsonPalette.ROSE_STRONG))
+                            LinearProgressIndicator(
+                                progress = { (book.progressPercent.coerceIn(0, 100)) / 100f },
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Button(onClick = { onListen(book) },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.testTag("listen-" + book.id)) { Text("▶") }
+                    }
+                }
+            }
+        }
+    }
 }

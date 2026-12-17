@@ -139,6 +139,18 @@ fun StorageOverviewDialog(snapshot: StorageSnapshot?, loading: Boolean, error: S
                         }
                     }
                 }
+                // Read-only identity of the installed build, so the exact values to register in
+                // Google Cloud (Android OAuth client / Android-restricted API key) can be read
+                // straight off this screen on the phone. Nothing here is secret or stored.
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val identity = androidx.compose.runtime.remember {
+                    runCatching { com.crimsonlibrary.app.discovery.googleBooksAndroidHeaders(context) }.getOrDefault(emptyMap())
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("Google Cloud app identity (this install)", style = MaterialTheme.typography.titleSmall)
+                Text("Package: ${context.packageName}", style = MaterialTheme.typography.bodySmall)
+                Text("Signing cert SHA-1: ${identity["X-Android-Cert"] ?: "unavailable"}", style = MaterialTheme.typography.bodySmall)
+                Text("Register package + SHA-1 in Google Cloud → APIs & Services → Credentials → Android OAuth client (project from .firebaserc).", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }

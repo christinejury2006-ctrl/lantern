@@ -31,6 +31,12 @@ class HeavyPdfJourneyTest {
         val until = SystemClock.uptimeMillis() + 15000
         var matched = false
         while (SystemClock.uptimeMillis() < until && !matched) {
+            // The page counter can update before the new PDF raster finishes. Wait for the
+            // rendered image semantics instead of treating that normal gap as a test failure.
+            if (compose.onAllNodesWithContentDescription("PDF page 1000").fetchSemanticsNodes().isEmpty()) {
+                SystemClock.sleep(100)
+                continue
+            }
             val frame = compose.onNodeWithContentDescription("PDF page 1000").captureToImage().asAndroidBitmap()
             try {
                 var count = 0
@@ -77,6 +83,8 @@ class HeavyPdfJourneyTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 compose.awaitShelfAfterOnboarding()
                 open()
+                compose.waitUntil(30000) { compose.onAllNodesWithTag("pdf-viewport").fetchSemanticsNodes().isNotEmpty() }
+                compose.revealPdfHud()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("1 / 1000").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithText("1 / 1000").performClick()
                 compose.onNodeWithTag("pdf-page-input").performTextClearance()
@@ -89,6 +97,8 @@ class HeavyPdfJourneyTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 compose.awaitShelfAfterOnboarding()
                 open()
+                compose.waitUntil(30000) { compose.onAllNodesWithTag("pdf-viewport").fetchSemanticsNodes().isNotEmpty() }
+                compose.revealPdfHud()
                 compose.waitUntil(30000) { compose.onAllNodesWithText("1000 / 1000").fetchSemanticsNodes().isNotEmpty() }
                 assertLastPagePixels()
                 assertEquals(999, runBlocking { dao.getBook(book.id)!!.position })
@@ -145,6 +155,8 @@ class HeavyPdfJourneyTest {
                     compose.onAllNodesWithContentDescription("PDF page 1").fetchSemanticsNodes().isNotEmpty()
                 }
                 compose.onNodeWithContentDescription("PDF page 1").assertExists()
+                compose.revealPdfHud()
+                compose.onNodeWithTag("pdf-panel-tab-appearance").performScrollTo().performClick()
                 compose.onNodeWithTag("pdf-zoom").assertExists()
             }
         } finally {

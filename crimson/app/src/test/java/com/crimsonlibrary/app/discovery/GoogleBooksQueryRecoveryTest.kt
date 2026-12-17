@@ -70,4 +70,77 @@ class GoogleBooksQueryRecoveryTest {
             assertEquals("cancelled", expected.message)
         }
     }
+
+    @Test fun rateLimitStopsLaterQueriesAndPreservesAlreadyFetchedBooks() = runBlocking {
+        val calls = mutableListOf<String>()
+        val result = searchQueryWavesDetailed(listOf("first", "limited", "must-not-run"), 0) { query ->
+            calls += query
+            when (query) {
+                "first" -> listOf(book("partial"))
+                else -> throw GoogleBooksException(
+                    "Google Books request failed (HTTP 429, reason=userRateLimitExceeded).",
+                    status = 429,
+                    retryable = true,
+                    apiReason = "userRateLimitExceeded",
+                    apiKeyConfigured = false
+                )
+            }
+        }
+
+        assertEquals(listOf("first", "limited"), calls)
+        assertEquals(listOf("partial"), result.books.map { it.id })
+        assertFalse(result.complete)
+        assertTrue(result.failureNote.orEmpty().contains("request-rate limit"))
+    }
+
+    @Test fun quotaReasonTakesPrecedenceOverAnEarlierTemporaryFailure() = runBlocking {
+        val calls = mutableListOf<String>()
+        try {
+            searchQueryWavesDetailed(listOf("temporary", "quota", "must-not-run"), 0) { query ->
+                calls += query
+                if (query == "temporary") {
+                    throw GoogleBooksException("temporary", status = 503, retryable = true)
+                }
+                throw GoogleBooksException(
+                    "quota",
+                    status = 403,
+                    apiReason = "dailyLimitExceeded",
+                    apiKeyConfigured = true
+                )
+            }
+            fail("An all-failed wave must preserve the quota cause")
+        } catch (expected: GoogleBooksException) {
+            assertEquals(403, expected.status)
+            assertEquals("dailyLimitExceeded", expected.apiReason)
+            assertTrue(expected.userFacingNote.contains("API quota limit"))
+        }
+        assertEquals(listOf("temporary", "quota"), calls)
+    }
+
+    @Test fun rateLimitReasonAndKeyPresenceSurviveTheEmptyWaveFailure() = runBlocking {
+        val calls = mutableListOf<String>()
+        try {
+            searchQueryWavesDetailed(listOf("limited", "must-not-run"), 0) { query ->
+                calls += query
+                throw GoogleBooksException(
+                    "Google Books request failed (HTTP 429, reason=quotaExceeded).",
+                    status = 429,
+                    retryable = true,
+                    retryAfterMillis = 60_000,
+                    apiReason = "quotaExceeded",
+                    apiKeyConfigured = true
+                )
+            }
+            fail("An all-failed rate-limited wave must not look like exhaustion")
+        } catch (expected: GoogleBooksException) {
+            assertEquals(429, expected.status)
+            assertEquals("quotaExceeded", expected.apiReason)
+            assertTrue(expected.apiKeyConfigured)
+            assertTrue(expected.retryAfterMillis == 60_000L)
+            assertTrue(expected.userFacingNote.contains("API quota limit"))
+            assertTrue(expected.userFacingNote.contains("sent a Books API key"))
+            assertTrue(expected.userFacingNote.contains("not a guaranteed fix"))
+        }
+        assertEquals(listOf("limited"), calls)
+    }
 }

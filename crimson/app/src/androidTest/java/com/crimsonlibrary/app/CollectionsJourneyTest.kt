@@ -35,7 +35,9 @@ class CollectionsJourneyTest {
             ActivityScenario.launch(MainActivity::class.java).use {
                 compose.awaitShelfAfterOnboarding()
                 compose.waitUntil(20000) { compose.onAllNodesWithTag("shelf-grid").fetchSemanticsNodes().isNotEmpty() }
-                compose.onNodeWithTag("manage-collections").performClick()
+                // The header scrolls on short screens; bring the action into view before tapping it.
+                compose.onNodeWithTag("manage-collections").performScrollTo().performClick()
+                compose.waitUntil(10000) { compose.onAllNodesWithTag("collection-name").fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("collection-name").performTextInput("Blossom shelf")
                 compose.onNodeWithText("Create collection").performClick()
                 compose.waitUntil(10000) { runBlocking { dao.collections().first().any { it.name == "Blossom shelf" } } }
@@ -43,14 +45,14 @@ class CollectionsJourneyTest {
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Collection Book 1"))
                 compose.openBookDetail(ids[0])
                 compose.waitForBookAction("Edit details")
-                compose.onNodeWithTag("book-detail-collections").performClick()
+                compose.onNodeWithTag("book-detail-collections").performScrollTo().performClick()
                 val collection = runBlocking { dao.collections().first().first { it.name == "Blossom shelf" } }
                 compose.onNodeWithTag("collection-member-${collection.id}").performClick()
                 compose.waitUntil(10000) { runBlocking { dao.collectionMemberships().first().any { it.bookId == ids[0] && it.collectionId == collection.id } } }
                 compose.onNodeWithText("Done").performClick()
                 compose.onNodeWithTag("shelf-grid").performScrollToNode(hasText("Collection Book 1"))
                 compose.openBookDetail(ids[0])
-                compose.onNodeWithText("Edit details").performClick()
+                compose.onNodeWithText("Edit details").performScrollTo().performClick()
                 compose.onNodeWithTag("edit-series").performTextInput("Moon Cycle")
                 compose.onNodeWithTag("edit-series-number").performTextInput("2")
                 compose.onNodeWithText("Save").performClick()

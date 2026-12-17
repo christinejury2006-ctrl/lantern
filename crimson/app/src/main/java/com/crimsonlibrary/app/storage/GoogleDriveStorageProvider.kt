@@ -132,18 +132,14 @@ class GoogleDriveStorageProvider(
             "application/json", sha256, "library-state-v1", { _, _ -> }, LIBRARY_STATE_TYPE)
         require(uploaded.objectKey == LIBRARY_STATE_KEY && uploaded.objectType == LIBRARY_STATE_TYPE &&
             uploaded.sizeBytes == localFile.length() && uploaded.sha256.equals(sha256, true))
-        // Read back the new snapshot before pruning older copies. If verification fails,
-        // the previous backup remains available for recovery.
+        // Independently verify each new snapshot. Older Drive snapshots are intentionally
+        // retained as recovery points even after this upload succeeds.
         val verified = gateway.verifyRemote(uploaded.objectId, sha256)
         require(verified.objectId == uploaded.objectId && verified.objectKey == LIBRARY_STATE_KEY &&
             verified.objectType == LIBRARY_STATE_TYPE && verified.sizeBytes == localFile.length() &&
             verified.sha256.equals(sha256, true)) {
             "The global library-state snapshot failed independent remote verification."
         }
-        gateway.listLibraryStates().filter {
-            it.objectKey == LIBRARY_STATE_KEY && it.objectType == LIBRARY_STATE_TYPE &&
-                it.objectId != verified.objectId
-        }.forEach { stale -> gateway.delete(stale.objectId) }
         return verified.copy(providerId = PROVIDER_ID, verified = true, objectType = LIBRARY_STATE_TYPE)
     }
 

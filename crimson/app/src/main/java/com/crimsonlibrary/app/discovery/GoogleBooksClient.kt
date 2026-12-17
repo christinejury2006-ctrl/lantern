@@ -2,9 +2,6 @@ package com.crimsonlibrary.app.discovery
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -12,6 +9,8 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 
 /** Public Google Books volume metadata. A preview URL is not a download entitlement. */
 data class GoogleBook(
@@ -43,19 +42,57 @@ class GoogleBooksException(
     /** 429 and 5xx are worth retrying; 4xx client errors are not. */
     val retryable: Boolean = false,
     /** Server-provided Retry-After in milliseconds, when present. */
-    val retryAfterMillis: Long? = null
+    val retryAfterMillis: Long? = null,
+    /** Google's structured error reason, when the response includes one. Never includes a key. */
+    val apiReason: String? = null,
+    /** Whether this APK sent a build-time API key; the key value is never exposed. */
+    val apiKeyConfigured: Boolean = false,
+    /** Whether the failed request also carried a Google Books OAuth bearer token. */
+    val booksOAuthUsed: Boolean = false
 ) : IOException(message, cause) {
+    internal val isQuotaOrRateLimited: Boolean
+        get() = status == 429 || (apiReason != null && apiReason in QUOTA_REASONS)
+
     /** Short, user-facing explanation of why discovery was incomplete. */
     val userFacingNote: String
         get() = when {
-            status == 429 -> "Google Books is rate-limiting searches right now."
+            isQuotaOrRateLimited -> rateLimitNote()
             status != null && status in 500..599 -> "Google Books returned a temporary server error."
+            status == 401 && booksOAuthUsed ->
+                "Google Books rejected the sign-in credentials. Reconnect Google Books and confirm the Books OAuth scope."
             status == 401 ->
-                "Google Books rejected the request credentials. Personalized recommendations need the Books OAuth scope; reconnect Google Books and try again."
+                "Google Books rejected public-search credentials. Check this build's API key and project access."
+            status == 403 && booksOAuthUsed ->
+                "Google Books rejected the request. Personalized recommendations need the Books OAuth scope; a configured API key can also be refused by key restrictions."
             status == 403 ->
-                "Google Books rejected the request. Check this build's Google Books configuration: an API key can be refused by key restrictions, and personalized recommendations need the Books OAuth scope."
+                "Google Books rejected public volume search. Check that the Books API is enabled and any configured API key has valid restrictions."
             else -> message ?: "A Google Books search could not be completed."
         }
+
+    private fun rateLimitNote(): String {
+        val reason = when (apiReason) {
+            "userRateLimitExceeded", "rateLimitExceeded" -> "Google reports a request-rate limit."
+            "dailyLimitExceeded", "quotaExceeded" -> "Google reports an API quota limit."
+            else -> if (status == 429) "Google Books is rate-limiting requests (HTTP 429)."
+                else "Google Books reports an API quota or rate limit."
+        }
+        val attribution = when {
+            apiKeyConfigured -> "This request sent a Books API key; check that project's Books API quota and key restrictions."
+            booksOAuthUsed -> "This request used Books sign-in OAuth and sent no Books API key."
+            else -> "This request used anonymous public search; this response alone does not confirm the limiting quota scope."
+        }
+        val flow = if (booksOAuthUsed) {
+            "This Books recommendation request used OAuth; public volume searches do not use that bearer token."
+        } else {
+            "This public search did not use a Books OAuth token."
+        }
+        val wait = retryAfterMillis?.let { " Retry-After is about ${((it + 999L) / 1000L).coerceAtLeast(1L)} seconds." }.orEmpty()
+        return "$reason $attribution $flow A new key is not a guaranteed fix.$wait"
+    }
+
+    private companion object {
+        val QUOTA_REASONS = setOf("userRateLimitExceeded", "rateLimitExceeded", "dailyLimitExceeded", "quotaExceeded")
+    }
 }
 
 /**
@@ -73,48 +110,55 @@ internal data class QueryWaveResult(
 
 internal suspend fun searchQueryWaves(
     queries: List<String>,
-    waveDelayMillis: Long = 350,
+    waveDelayMillis: Long = 750,
     fetch: suspend (String) -> List<GoogleBook>
 ): List<GoogleBook> = searchQueryWavesDetailed(queries, waveDelayMillis, fetch).books
 
 internal suspend fun searchQueryWavesDetailed(
     queries: List<String>,
-    waveDelayMillis: Long = 350,
+    waveDelayMillis: Long = 750,
     fetch: suspend (String) -> List<GoogleBook>
 ): QueryWaveResult {
     val results = mutableListOf<List<GoogleBook>>()
     val failures = mutableListOf<Throwable>()
-    // Two concurrent queries per wave instead of three: the anonymous Google Books quota
-    // (no API key configured) rate-limits bursts, and a 429 wave used to be reported as
-    // "some searches failed" even though the connection was fine.
-    queries.chunked(2).forEachIndexed { wave, group ->
-        if (wave > 0 && waveDelayMillis > 0) delay(waveDelayMillis)
-        val batch = coroutineScope {
-            group.map { query ->
-                async {
-                    try {
-                        Result.success(fetch(query))
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (failure: Exception) {
-                        Result.failure(failure)
-                    }
-                }
-            }.awaitAll()
-        }
-        batch.forEach { result ->
-            result.onSuccess { results.add(it) }.onFailure { failures.add(it) }
+    // Keep requests serial and stop the wave when Google returns a client/quota error. A
+    // burst of genre queries after HTTP 429 only spends more of the same exhausted quota.
+    for ((index, query) in queries.withIndex()) {
+        if (index > 0 && waveDelayMillis > 0) delay(waveDelayMillis)
+        try {
+            results += fetch(query)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            failures += failure
+            val status = (failure as? GoogleBooksException)?.status
+            if (status != null && status in 400..499) break
         }
     }
-    val failureNote = failures.firstOrNull()?.let { failure ->
+    val primaryFailure = failures.firstOrNull { (it as? GoogleBooksException)?.isQuotaOrRateLimited == true }
+        ?: failures.firstOrNull()
+    val failureNote = primaryFailure?.let { failure ->
         (failure as? GoogleBooksException)?.userFacingNote ?: "A Google Books search could not be completed."
     }
     if (failures.isNotEmpty() && results.all { it.isEmpty() }) {
-        throw GoogleBooksException("Could not load Google Books results. Check your connection and try again.",
-            failures.first(), (failures.first() as? GoogleBooksException)?.status,
-            (failures.first() as? GoogleBooksException)?.retryable ?: true)
+        val booksFailure = primaryFailure as? GoogleBooksException
+        throw GoogleBooksException(
+            message = "Google Books discovery was incomplete; check the reported status and retry after its cooldown.",
+            cause = primaryFailure,
+            status = booksFailure?.status,
+            retryable = booksFailure?.retryable ?: true,
+            retryAfterMillis = booksFailure?.retryAfterMillis,
+            apiReason = booksFailure?.apiReason,
+            apiKeyConfigured = booksFailure?.apiKeyConfigured ?: false,
+            booksOAuthUsed = booksFailure?.booksOAuthUsed ?: false
+        )
     }
-    return QueryWaveResult(DiscoveryEligibility.interleave(results), failures.isEmpty(), failures.size, failureNote)
+    return QueryWaveResult(
+        books = DiscoveryEligibility.interleave(results),
+        complete = failures.isEmpty(),
+        failedQueries = failures.size,
+        failureNote = failureNote
+    )
 }
 
 internal fun googleBooksPersonalizedRecommendationsUrl(locale: String, apiKey: String = ""): String =
@@ -129,9 +173,29 @@ internal fun googleBooksRecommendationRatingUrl(volumeId: String, rating: String
         "&locale=" + URLEncoder.encode(locale, Charsets.UTF_8.name()) +
         apiKeyParameter(apiKey)
 
-/** Anonymous quota is per IP; an optional project key attributes traffic to Crimson's project. */
+/** An optional project key changes quota attribution; it does not guarantee that rate limits disappear. */
 internal fun apiKeyParameter(apiKey: String): String =
     if (apiKey.isBlank()) "" else "&key=" + URLEncoder.encode(apiKey, Charsets.UTF_8.name())
+
+/** Extract only Google's stable reason code; never retain or display request URLs or API keys. */
+internal fun googleBooksApiErrorReason(body: String): String? = runCatching {
+    val error = JSONObject(body).optJSONObject("error") ?: return null
+    val first = error.optJSONArray("errors")?.optJSONObject(0)
+    first?.optString("reason")?.takeIf { it.isNotBlank() && it != "null" }
+        ?: error.optString("status").takeIf { it.isNotBlank() && it != "null" }
+}.getOrNull()
+
+/** Parse delta-seconds or an RFC 1123 Retry-After date, bounded to one day for diagnostics. */
+internal fun googleBooksRetryAfterMillis(value: String?, nowMillis: Long = System.currentTimeMillis()): Long? {
+    val raw = value?.trim()?.takeIf(String::isNotEmpty) ?: return null
+    val maxMillis = 24L * 60L * 60L * 1000L
+    val seconds = raw.toLongOrNull()
+    if (seconds != null) return if (seconds < 0) null else seconds.coerceAtMost(86_400L) * 1000L
+    val retryAt = runCatching {
+        ZonedDateTime.parse(raw, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()
+    }.getOrNull() ?: return null
+    return (retryAt - nowMillis).coerceIn(0L, maxMillis)
+}
 
 /**
  * Headers that let a Google API key restricted to Android applications work with this client.
@@ -186,21 +250,28 @@ class GoogleBooksClient(
     private val connectTimeoutMillis: Int = 8_000,
     private val readTimeoutMillis: Int = 12_000,
     /**
-     * Optional Google Books API key. Empty means anonymous requests, which share a per-IP
-     * quota and are the most common cause of HTTP 429 waves on a mobile network. Supply it
-     * with -PcrimsonGoogleBooksApiKey=... or CRIMSON_GOOGLE_BOOKS_API_KEY; it is never stored
-     * in the repository.
+     * Optional Google Books API key. Empty means anonymous public-search requests without
+     * project-key attribution; the limiting quota scope cannot be inferred from the client
+     * alone. A valid key attributes requests to a project, but cannot override that project's
+     * quota, a disabled API, bad restrictions, or request-rate limits. Supply it with
+     * -PcrimsonGoogleBooksApiKey=... or CRIMSON_GOOGLE_BOOKS_API_KEY; it is never stored in
+     * the repository and its value is never shown in diagnostics.
      */
     private val apiKey: String = defaultGoogleBooksApiKey(),
-    /** 429/5xx retries. Three attempts with backoff avoids showing a transient failure. */
+    /** Transient network/5xx retry budget. A 429 is retried at most once, only with a short Retry-After. */
     private val maxAttempts: Int = 3,
     /**
      * Android key-restriction headers applied to every request (see [androidAttestationHeaders]).
      * Defaults to none for plain-JVM callers; production passes [googleBooksAndroidHeaders].
      */
-    private val androidHeaders: () -> Map<String, String> = { emptyMap() }
+    private val androidHeaders: () -> Map<String, String> = { emptyMap() },
+    /** Injectable only for deterministic host-side request tests. */
+    private val connectionFactory: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
 ) {
     companion object {
+        private const val MIN_AUTOMATIC_RETRY_WAIT_MILLIS = 250L
+        private const val MAX_AUTOMATIC_429_WAIT_MILLIS = 5_000L
+
         fun defaultGoogleBooksApiKey(): String =
             runCatching { com.crimsonlibrary.app.BuildConfig.GOOGLE_BOOKS_API_KEY }.getOrDefault("")
     }
@@ -276,7 +347,7 @@ class GoogleBooksClient(
         require(volumeId.isNotBlank())
         require(rating == "HAVE_IT" || rating == "NOT_INTERESTED")
         val url = URL(googleBooksRecommendationRatingUrl(volumeId, rating, locale, apiKey))
-        val connection = (url.openConnection() as HttpURLConnection).apply {
+        val connection = connectionFactory(url).apply {
             requestMethod = "POST"
             connectTimeout = connectTimeoutMillis
             readTimeout = readTimeoutMillis
@@ -288,22 +359,36 @@ class GoogleBooksClient(
         try {
             val status = connection.responseCode
             if (status !in 200..299) {
-                val message = connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                throw GoogleBooksException("Google Books feedback failed (HTTP " + status + "). " + message.take(240),
-                    null, status, retryable = status == 429 || status in 500..599)
+                val body = connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val reason = googleBooksApiErrorReason(body)
+                val reasonText = reason?.let { ", reason=$it" }.orEmpty()
+                throw GoogleBooksException(
+                    message = "Google Books feedback failed (HTTP $status$reasonText).",
+                    status = status,
+                    retryable = status == 429 || status in 500..599,
+                    retryAfterMillis = googleBooksRetryAfterMillis(connection.getHeaderField("Retry-After")),
+                    apiReason = reason,
+                    apiKeyConfigured = apiKey.isNotBlank(),
+                    booksOAuthUsed = true
+                )
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: GoogleBooksException) {
             throw failure
         } catch (failure: Exception) {
-            throw GoogleBooksException("Could not send Google Books recommendation feedback.", failure)
+            throw GoogleBooksException(
+                "Could not send Google Books recommendation feedback.",
+                failure,
+                apiKeyConfigured = apiKey.isNotBlank(),
+                booksOAuthUsed = true
+            )
         } finally {
             connection.disconnect()
         }
     }
 
-    private fun fetchQuery(
+    private suspend fun fetchQuery(
         query: String,
         maxResults: Int,
         language: String,
@@ -317,7 +402,7 @@ class GoogleBooksClient(
         orderBy
     )
 
-    private fun requestVolumes(
+    private suspend fun requestVolumes(
         query: String,
         maxResults: Int,
         language: String,
@@ -334,9 +419,17 @@ class GoogleBooksClient(
                 return requestVolumesOnce(query, maxResults, language, startIndex, orderBy, endpoint, bearerToken, locale)
             } catch (failure: GoogleBooksException) {
                 if (!failure.retryable || attempt >= maxAttempts) throw failure
-                val backoff = failure.retryAfterMillis?.coerceIn(250L, 3_000L)
-                    ?: (350L * (1L shl (attempt - 1)) + (attempt * 97L))
-                Thread.sleep(backoff)
+                val backoff = if (failure.status == 429) {
+                    // Never hammer an exhausted quota. Retry once only when Google gave a
+                    // short explicit cooldown; otherwise surface the reason to the reader.
+                    val serverWait = failure.retryAfterMillis ?: throw failure
+                    if (attempt > 1 || serverWait > MAX_AUTOMATIC_429_WAIT_MILLIS) throw failure
+                    serverWait.coerceAtLeast(MIN_AUTOMATIC_RETRY_WAIT_MILLIS)
+                } else {
+                    failure.retryAfterMillis?.coerceAtMost(MAX_AUTOMATIC_429_WAIT_MILLIS)
+                        ?: (350L * (1L shl (attempt - 1)) + (attempt * 97L))
+                }
+                delay(backoff)
             }
         }
     }
@@ -364,7 +457,7 @@ class GoogleBooksClient(
             if (endpoint == "volumes/recommended") googleBooksPersonalizedRecommendationsUrl(locale, apiKey)
             else "https://www.googleapis.com/books/v1/" + endpoint + "?" + parameters
         )
-        val connection = (url.openConnection() as HttpURLConnection).apply {
+        val connection = connectionFactory(url).apply {
             requestMethod = "GET"
             connectTimeout = connectTimeoutMillis
             readTimeout = readTimeoutMillis
@@ -378,16 +471,17 @@ class GoogleBooksClient(
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             if (status !in 200..299) {
-                // Keep the first bytes of Google's error body: it names the real cause
-                // (quota exceeded, API not enabled, invalid key) instead of "some searches
-                // failed" with no explanation.
-                val detail = body.take(240).replace(Regex("\\s+"), " ").trim()
-                val retryAfter = connection.getHeaderField("Retry-After")?.let { retryAfterMillis(it) }
+                val reason = googleBooksApiErrorReason(body)
+                val retryAfter = googleBooksRetryAfterMillis(connection.getHeaderField("Retry-After"))
+                val reasonText = reason?.let { ", reason=$it" }.orEmpty()
                 throw GoogleBooksException(
-                    "Google Books request failed (HTTP " + status + ")." + (if (detail.isBlank()) "" else " " + detail),
-                    null, status,
+                    "Google Books request failed (HTTP $status$reasonText).",
+                    status = status,
                     retryable = status == 429 || status in 500..599,
-                    retryAfterMillis = retryAfter
+                    retryAfterMillis = retryAfter,
+                    apiReason = reason,
+                    apiKeyConfigured = apiKey.isNotBlank(),
+                    booksOAuthUsed = bearerToken != null
                 )
             }
             val items = JSONObject(body).optJSONArray("items") ?: return emptyList()
@@ -449,15 +543,17 @@ class GoogleBooksClient(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            throw GoogleBooksException("Could not load Google Books results. Check your connection and try again.",
-                error, retryable = error is IOException)
+            throw GoogleBooksException(
+                "Could not load Google Books results. Check your connection and try again.",
+                error,
+                retryable = error is IOException,
+                apiKeyConfigured = apiKey.isNotBlank(),
+                booksOAuthUsed = bearerToken != null
+            )
         } finally {
             connection.disconnect()
         }
     }
-
-    /** Parses an HTTP Retry-After value given in seconds (the only form Google uses). */
-    private fun retryAfterMillis(value: String): Long? = value.toLongOrNull()?.coerceIn(0L, 5L)?.times(1000L)
 
     private fun https(value: String): String =
         if (value.startsWith("http://")) "https://" + value.removePrefix("http://") else value

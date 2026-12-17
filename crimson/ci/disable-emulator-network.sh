@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+trap 'status=$?; echo "::error::Offline emulator network setup stopped at line ${LINENO}: ${BASH_COMMAND} (exit=${status})"; exit "$status"' ERR
 
 adb wait-for-device
 # adb root restarts adbd. Immediately after an emulator reboot the device can be
